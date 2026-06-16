@@ -345,7 +345,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
       {/* ── Navbar ── */}
       <header className="lp2-header">
         <div className="lp2-header-inner">
-          <a href="#" className="lp2-brand">
+          <a href="/" className="lp2-brand">
             <LogoMark />
             <span className="lp2-brand-name">Pariksha<span className="lp2-brand-dot">GPT</span></span>
           </a>
