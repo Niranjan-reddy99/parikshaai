@@ -14,6 +14,7 @@ interface ExamDetailSubjectBreakdownProps {
   setExpandedSubjects: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   browseWithFilters: (subject?: string, topic?: string, subtopic?: string) => void;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
+  examLoading?: boolean;
 }
 
 export function ExamDetailSubjectBreakdown({
@@ -26,6 +27,7 @@ export function ExamDetailSubjectBreakdown({
   setExpandedSubjects,
   browseWithFilters,
   startPractice,
+  examLoading,
 }: ExamDetailSubjectBreakdownProps) {
   return (
     <div className="glass-panel" style={{ borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}>
@@ -46,7 +48,9 @@ export function ExamDetailSubjectBreakdown({
       </div>
 
       {weightage.length === 0 ? (
-        <div style={{ padding: '40px 20px', textAlign: 'center', color: C.textTert, fontSize: 13 }}>No data for selected year</div>
+        <div style={{ padding: '40px 20px', textAlign: 'center', color: C.textTert, fontSize: 13 }}>
+          {examLoading ? 'Loading subject breakdown...' : 'No data for selected year'}
+        </div>
       ) : (
         <div>
           {weightage.map((subjectData, subjectIndex) => {

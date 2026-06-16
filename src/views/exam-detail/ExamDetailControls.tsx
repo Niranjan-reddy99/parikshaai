@@ -74,45 +74,41 @@ export function ExamDetailControls({
         })}
       </div>
 
-      {(examPaperLoading || availablePapers.length > 1) && (
+      {availablePapers.length > 1 && (
         <div style={{ marginBottom: 28 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
             Question Paper
           </div>
-          {examPaperLoading ? (
-            <div style={{ fontSize: 13, color: C.textSec }}>Loading available papers...</div>
-          ) : (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {availablePapers.map((paper, index) => {
-                const isActive = (paper.paper_id || null) === selectedPaperId && (paper.shift_label || null) === selectedShiftLabel;
-                const label = getPaperDisplayLabel(paper, index);
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {availablePapers.map((paper, index) => {
+              const isActive = (paper.paper_id || null) === selectedPaperId && (paper.shift_label || null) === selectedShiftLabel;
+              const label = getPaperDisplayLabel(paper, index);
 
-                return (
-                  <button
-                    key={`${paper.paper_id || 'paper'}::${paper.shift_label || index}`}
-                    onClick={() => {
-                      setSelectedPaperId(paper.paper_id || null);
-                      setSelectedShiftLabel(paper.shift_label || null);
-                    }}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: 12,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      background: isActive ? C.accentDim : C.surface,
-                      border: `1px solid ${isActive ? C.accent : C.border}`,
-                      color: isActive ? C.accent : C.textSec,
-                    }}
-                  >
-                    <span style={{ fontSize: 12, fontWeight: 700 }}>{label}</span>
-                    <span style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", opacity: 0.8 }}>{paper.question_count}Q</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+              return (
+                <button
+                  key={`${paper.paper_id || 'paper'}::${paper.shift_label || index}`}
+                  onClick={() => {
+                    setSelectedPaperId(paper.paper_id || null);
+                    setSelectedShiftLabel(paper.shift_label || null);
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 12,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: isActive ? C.accentDim : C.surface,
+                    border: `1px solid ${isActive ? C.accent : C.border}`,
+                    color: isActive ? C.accent : C.textSec,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>{label}</span>
+                  <span style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", opacity: 0.8 }}>{paper.question_count}Q</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </>

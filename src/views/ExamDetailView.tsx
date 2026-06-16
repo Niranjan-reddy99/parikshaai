@@ -106,6 +106,7 @@ export function ExamDetailView({
         setExpandedSubjects={setExpandedSubjects}
         browseWithFilters={browseWithFilters}
         startPractice={startPractice}
+        examLoading={examLoading}
       />
     </div>
   );
