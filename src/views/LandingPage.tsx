@@ -3,6 +3,7 @@ import { motion, useInView, AnimatePresence } from 'motion/react';
 import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
+  Award, Shield, GraduationCap, Building2,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 
@@ -14,21 +15,66 @@ interface LandingPageProps {
 }
 
 const COMMISSIONS = [
-  { key: 'UPSC',    label: 'UPSC',    full: 'Union Public Service Commission',          color: '#3b82f6', bg: 'rgba(59,130,246,0.12)' },
-  { key: 'APPSC',   label: 'APPSC',   full: 'AP Public Service Commission',              color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
-  { key: 'TSPSC',   label: 'TSPSC',   full: 'Telangana State PSC',                       color: '#8b5cf6', bg: 'rgba(139,92,246,0.12)' },
-  { key: 'APSLPRB', label: 'APSLPRB', full: 'AP State Level Police Recruitment Board',   color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
-  { key: 'TSLPRB',  label: 'TSLPRB',  full: 'TS State Level Police Recruitment Board',   color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
-  { key: 'SSC',     label: 'SSC',     full: 'Staff Selection Commission',                color: '#06b6d4', bg: 'rgba(6,182,212,0.12)' },
+  {
+    key: 'UPSC',
+    label: 'UPSC',
+    full: 'Union Public Service Commission',
+    color: '#3b82f6',
+    bg: 'rgba(59,130,246,0.12)',
+    icon: <Shield size={18} />,
+    exams: ['CSE GS Prelims', 'CDS GS', 'CAPF Essay & GS', 'NDA GS'],
+  },
+  {
+    key: 'APPSC',
+    label: 'APPSC',
+    full: 'AP Public Service Commission',
+    color: '#10b981',
+    bg: 'rgba(16,185,129,0.12)',
+    icon: <Award size={18} />,
+    exams: ['Group I Prelims', 'Group II GS', 'AEE General Studies'],
+  },
+  {
+    key: 'TSPSC',
+    label: 'TSPSC',
+    full: 'Telangana State PSC',
+    color: '#8b5cf6',
+    bg: 'rgba(139,92,246,0.12)',
+    icon: <GraduationCap size={18} />,
+    exams: ['Group I Prelims', 'Group II GS', 'DAO GS', 'AEE GS'],
+  },
+  {
+    key: 'APSLPRB',
+    label: 'APSLPRB',
+    full: 'AP Police Recruitment Board',
+    color: '#f59e0b',
+    bg: 'rgba(245,158,11,0.12)',
+    icon: <ShieldCheck size={18} />,
+    exams: ['Police SI Mains', 'SI Prelims'],
+  },
+  {
+    key: 'TSLPRB',
+    label: 'TSLPRB',
+    full: 'TS Police Recruitment Board',
+    color: '#ef4444',
+    bg: 'rgba(239,68,68,0.12)',
+    icon: <ShieldCheck size={18} />,
+    exams: ['Police SI Mains', 'SI Prelims'],
+  },
+  {
+    key: 'SSC',
+    label: 'SSC',
+    full: 'Staff Selection Commission',
+    color: '#06b6d4',
+    bg: 'rgba(6,182,212,0.12)',
+    icon: <Building2 size={18} />,
+    exams: ['CGL Tier 1', 'CGL Tier 2 GS'],
+  },
 ];
 
 const FEATURES = [
-  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official papers only', desc: 'Every question sourced directly from published official exam papers. Zero generated content, zero filler — ever.' },
-  { icon: <Brain size={22} />, color: '#8b5cf6', title: 'Pattern Intelligence', desc: 'Each question tagged with its frame, trap, and skill needed — so you know HOW to solve it, not just the answer.' },
-  { icon: <Sparkles size={22} />, color: '#14b8a6', title: 'AI explanations on demand', desc: 'Detailed AI reasoning for why each option is right or wrong, with a specific solve hint tailored to the question type.' },
-  { icon: <BarChart3 size={22} />, color: '#f59e0b', title: 'Weakness tracking by topic', desc: 'Auto analysis of where you\'re losing marks — down to subtopic level — so every session targets the right gaps.' },
-  { icon: <Clock size={22} />, color: '#ef4444', title: 'Timed mock test mode', desc: 'Full-length timed simulations with the actual question mix from any past paper. Builds exam temperament, not just knowledge.' },
-  { icon: <TrendingUp size={22} />, color: '#10b981', title: 'Year-by-year trend analysis', desc: 'See which topics your exam has repeated across years, which are new, and exactly where the examiner\'s focus is shifting.' },
+  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official Exam Papers Only', desc: 'Every question is sourced directly from published official exam papers. Covers UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB, and more. Zero filler — ever.' },
+  { icon: <Brain size={22} />, color: '#8b5cf6', title: 'Pattern Intelligence & AI', desc: 'Every question has detailed AI explanations and is tagged with its question frame, trap type, and cognitive skill needed to solve it.' },
+  { icon: <BarChart3 size={22} />, color: '#14b8a6', title: 'Performance & Trend Tracking', desc: 'Track your weakness by topic and subtopic automatically. Simulates real past papers under timed mock test conditions.' },
 ];
 
 const STEPS = [
@@ -37,22 +83,9 @@ const STEPS = [
   { num: '03', icon: '📊', title: 'Fix weak areas', desc: 'Your dashboard shows which patterns you struggle with and which topics need attention — updated after every session.' },
 ];
 
-const PROBLEMS = [
-  'Practise random MCQs that never appeared in actual official papers',
-  'Have no idea which topics are high-priority vs rarely tested',
-  'Get "correct answer" without understanding why they got it wrong',
-  'Can\'t tell if they\'re improving or just getting lucky on familiar questions',
-];
-
-const SOLUTIONS = [
-  'Practice only questions from actual official papers — every year, every commission',
-  'See exactly which topics your exam tests most, with year-by-year frequency data',
-  'Get AI explanations + trap alerts that explain the examiner\'s exact trick',
-  'Track accuracy by topic, pattern type, and across time — no guesswork',
-];
 
 const PRICING_FEATURES = [
-  '9,700+ questions from official papers (growing)',
+  '8,940+ questions from official papers (growing)',
   'All current commissions — UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB',
   'AI explanation on every question',
   'Pattern intelligence tags (pattern, trap, skill)',
@@ -71,13 +104,9 @@ const MARQUEE_ITEMS = [
 
 const FAQ_ITEMS = [
   { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB and more. We add new commissions and papers as they\'re released — your subscription includes everything, current and future.' },
-  { q: 'Which exams are currently available?', a: 'UPSC (Prelims GS, CAPF, CDS, NDA), APPSC (Group I, II, AEE, Forest SO, EO, Agriculture Officer), TSPSC (Group I, II, III, AEE, DAO, TPBO), SSC (CGL), APSLPRB (SI Mains), TSLPRB (SI Mains, Prelims), AP High Court and several more. The list keeps growing.' },
   { q: 'Are these real official questions or AI-generated?', a: 'Every question is sourced directly from published official exam papers. We never generate or simulate questions. AI is only used for explanations and pattern tagging — the questions themselves are 100% official.' },
   { q: 'What is "Pattern Intelligence" and why does it matter?', a: 'Each question is tagged with three layers: the question frame (e.g. statement-based, assertion-reason), the examiner\'s trap (e.g. absolute wording, negation), and the cognitive skill you need to solve it. This tells you HOW to approach a question type — not just whether your answer was right or wrong.' },
-  { q: 'How is ParikshaGPT different from other PYQ apps?', a: 'Most PYQ apps show questions and answers. ParikshaGPT adds AI explanations for every question, pattern tags that decode examiner tricks, topic-level accuracy tracking, timed mock tests with the actual paper\'s question mix, and coverage across multiple state commissions — not just UPSC.' },
   { q: 'Will new papers be added during my subscription?', a: 'Yes. Every new official paper we add is immediately available to all subscribers at no extra charge. There are no per-exam fees ever.' },
-  { q: 'Is there a free trial?', a: 'Yes — you can explore the app without entering any payment details. Questions you answer during the trial are saved and carry over when you subscribe.' },
-  { q: 'Can I install this as an app on my phone or desktop?', a: 'Yes. ParikshaGPT is a Progressive Web App (PWA). After logging in you\'ll see an "Install App" option. Once installed it opens like a native app, loads faster, and works with poor connectivity. No app store needed.' },
 ];
 
 // ── SVG Components ──────────────────────────────────────────────────────────
@@ -131,7 +160,7 @@ function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
 
 // ── Interactive hero demo question ─────────────────────────────────────────
 
-function HeroDemoCard({ onLogin }: { onLogin: () => void }) {
+function HeroDemoCard({ onLogin, totalQuestions }: { onLogin: () => void; totalQuestions: number }) {
   const [selected, setSelected] = useState<string | null>(null);
   const correct = 'C';
   const revealed = selected !== null;
@@ -216,7 +245,7 @@ function HeroDemoCard({ onLogin }: { onLogin: () => void }) {
               className="lp2-demo-unlock-btn"
               onClick={onLogin}
             >
-              Practice 9,700+ questions like this <ArrowRight size={14} />
+              Practice {totalQuestions.toLocaleString()}+ questions like this <ArrowRight size={14} />
             </motion.button>
           )
         }
@@ -293,7 +322,7 @@ function FaqList() {
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageProps) {
-  const totalQuestions = catalogSummary?.total_questions ?? 9736;
+  const totalQuestions = catalogSummary?.total_questions ?? 8940;
   const commissionMap = catalogSummary?.commission_map ?? {};
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -412,7 +441,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroDemoCard onLogin={onLogin} />
+            <HeroDemoCard onLogin={onLogin} totalQuestions={totalQuestions} />
           </motion.div>
         </div>
       </section>
@@ -484,59 +513,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
         </div>
       </section>
 
-      {/* ── Problem section ── */}
-      <section className="lp2-section lp2-section-alt">
-        <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow lp2-eyebrow-amber">The problem</div>
-            <h2 className="lp2-h2">Random MCQ practice is why most aspirants fail</h2>
-            <p className="lp2-section-p">
-              Most aspirants spend hundreds of hours on questions the examiner never asked,
-              from topics that haven't appeared in a decade — for the wrong exam entirely.
-            </p>
-          </div>
-
-          <div className="lp2-comparison-grid">
-            <motion.div
-              className="lp2-comparison-col lp2-comparison-bad"
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: '-40px' }}
-              transition={{ duration: 0.5 }}
-            >
-              <div className="lp2-comparison-header">
-                <XCircle size={16} color="#ef4444" />
-                <span>What most aspirants do</span>
-              </div>
-              {PROBLEMS.map((p, i) => (
-                <div key={i} className="lp2-comparison-item lp2-comparison-item-bad">
-                  <XCircle size={13} color="#ef4444" style={{ flexShrink: 0, marginTop: 2 }} />
-                  {p}
-                </div>
-              ))}
-            </motion.div>
-
-            <motion.div
-              className="lp2-comparison-col lp2-comparison-good"
-              initial={{ opacity: 0, x: 20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: '-40px' }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-            >
-              <div className="lp2-comparison-header">
-                <CheckCircle2 size={16} color="#14b8a6" />
-                <span>What ParikshaGPT enables</span>
-              </div>
-              {SOLUTIONS.map((s, i) => (
-                <div key={i} className="lp2-comparison-item lp2-comparison-item-good">
-                  <CheckCircle2 size={13} color="#14b8a6" style={{ flexShrink: 0, marginTop: 2 }} />
-                  {s}
-                </div>
-              ))}
-            </motion.div>
-          </div>
-        </div>
-      </section>
 
       {/* ── Pattern Intelligence ── */}
       <section className="lp2-section">
@@ -657,16 +633,25 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
                   style={{ '--c-color': c.color } as React.CSSProperties}
                 >
                   <div className="lp2-commission-accent" style={{ background: c.color }} />
-                  <div className="lp2-commission-logo" style={{ background: c.bg, color: c.color }}>
-                    {c.label}
-                  </div>
-                  <div className="lp2-commission-abbr" style={{ color: c.color }}>{c.label}</div>
-                  <div className="lp2-commission-full">{c.full}</div>
-                  {count > 0 && (
-                    <div className="lp2-commission-count">
-                      {count.toLocaleString()}+ questions
+                  <div className="lp2-comm-card-header">
+                    <div className="lp2-comm-icon-wrap" style={{ background: c.bg, color: c.color }}>
+                      {c.icon}
                     </div>
-                  )}
+                    {count > 0 && (
+                      <div className="lp2-commission-count">
+                        {count.toLocaleString()}+ PYQs
+                      </div>
+                    )}
+                  </div>
+                  <h3 className="lp2-commission-abbr">{c.label}</h3>
+                  <p className="lp2-commission-full">{c.full}</p>
+                  <div className="lp2-comm-exams-list">
+                    {c.exams.map((exam, idx) => (
+                      <span key={idx} className="lp2-comm-exam-tag">
+                        {exam}
+                      </span>
+                    ))}
+                  </div>
                 </motion.div>
               );
             })}
@@ -676,13 +661,27 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: COMMISSIONS.length * 0.07 }}
-              style={{ '--c-color': '#94a3b8', opacity: 0.65 } as React.CSSProperties}
+              style={{ '--c-color': '#94a3b8' } as React.CSSProperties}
             >
               <div className="lp2-commission-accent" style={{ background: '#94a3b8' }} />
-              <div className="lp2-commission-logo" style={{ background: 'rgba(148,163,184,0.12)', color: '#94a3b8' }}>+</div>
-              <div className="lp2-commission-abbr" style={{ color: 'var(--lp-text-3)' }}>More</div>
-              <div className="lp2-commission-full">More commissions and exams being added continuously</div>
-              <div className="lp2-commission-count" style={{ background: 'rgba(148,163,184,0.12)', color: '#94a3b8' }}>All included</div>
+              <div className="lp2-comm-card-header">
+                <div className="lp2-comm-icon-wrap" style={{ background: 'rgba(148,163,184,0.12)', color: '#94a3b8' }}>
+                  <Sparkles size={18} />
+                </div>
+                <div className="lp2-commission-count" style={{ background: 'rgba(148,163,184,0.12)', color: '#94a3b8' }}>
+                  All included
+                </div>
+              </div>
+              <h3 className="lp2-commission-abbr" style={{ color: 'var(--lp-text-2)' }}>And More...</h3>
+              <p className="lp2-commission-full">More commissions and exam papers being added continuously to your subscription.</p>
+              <div className="lp2-comm-exams-list">
+                <span className="lp2-comm-exam-tag" style={{ color: '#94a3b8', background: 'rgba(148,163,184,0.06)', borderColor: 'rgba(148,163,184,0.15)' }}>
+                  State PSCs
+                </span>
+                <span className="lp2-comm-exam-tag" style={{ color: '#94a3b8', background: 'rgba(148,163,184,0.06)', borderColor: 'rgba(148,163,184,0.15)' }}>
+                  Police Exams
+                </span>
+              </div>
             </motion.div>
           </div>
         </div>
