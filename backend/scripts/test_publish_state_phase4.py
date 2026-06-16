@@ -19,6 +19,7 @@ class _FakeTable:
         self.name = name
         self.db = db
         self._filters: list[tuple[str, object]] = []
+        self._in_filters: list[tuple[str, list]] = []
         self._range = None
         self._limit = None
         self._order = None
@@ -32,6 +33,10 @@ class _FakeTable:
 
     def eq(self, key, value):
         self._filters.append((key, value))
+        return self
+
+    def in_(self, key, values):
+        self._in_filters.append((key, values))
         return self
 
     def range(self, start, end):
@@ -66,7 +71,9 @@ class _FakeTable:
         return self
 
     def _matches(self, row):
-        return all(row.get(key) == value for key, value in self._filters)
+        eq_match = all(row.get(key) == value for key, value in self._filters)
+        in_match = all(row.get(key) in values for key, values in self._in_filters)
+        return eq_match and in_match
 
     def execute(self):
         rows = [row for row in self.db[self.name] if self._matches(row)]
@@ -263,7 +270,7 @@ def _load_main_module(fake_supabase: _FakeSupabase):
     import os
     os.environ["ADMIN_API_KEY"] = "test-admin-key"
 
-    path = Path(__file__).with_name("main.py")
+    path = Path(__file__).parent.parent / "main.py"
     spec = importlib.util.spec_from_file_location("tested_backend_main_phase4", path)
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader

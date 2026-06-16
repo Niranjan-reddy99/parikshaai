@@ -1,18 +1,15 @@
-from supabase import create_client
-import os
-import asyncio
-from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
+cache_dir = Path("/Users/niranjan/Downloads/upsc-ai-strategy-engine/backend/cache")
+p41 = cache_dir / "tcsion_v12_c1564cda51806e7a_p0041.json"
+p42 = cache_dir / "tcsion_v12_c1564cda51806e7a_p0042.json"
 
-async def main():
-    try:
-        from config import supabase
-        res = supabase.table("jobs").select("*").ilike("exam_name", "%tspsc aee%").execute()
-        for j in res.data:
-            print(f"Job: {j['exam_name']} {j['exam_year']}, paper_id: {j.get('paper_id')}")
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-
-asyncio.run(main())
+if p41.exists():
+    print(f"p41 contents: {p41.read_text()}")
+else:
+    print("p41 does not exist")
+    
+if p42.exists():
+    print(f"p42 contents: {p42.read_text()}")
+else:
+    print("p42 does not exist")

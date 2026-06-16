@@ -317,21 +317,21 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       }
       const promise: Promise<string | null> = (async () => {
         try {
-          let token = tokenParam;
+          let activeToken = token;
           let res = await fetch(singleUrl(id), {
             signal: AbortSignal.timeout(30000),
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
           });
           if (res.status === 401) {
             try {
               const { auth } = await import('../firebase');
-              token = await auth.currentUser?.getIdToken(true) ?? null;
+              activeToken = await auth.currentUser?.getIdToken(true) ?? null;
             } catch {
-              token = null;
+              activeToken = null;
             }
             res = await fetch(singleUrl(id), {
               signal: AbortSignal.timeout(30000),
-              headers: token ? { Authorization: `Bearer ${token}` } : {},
+              headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
             });
           }
           if (!res.ok) return null;

@@ -158,7 +158,7 @@ def collect_public_exam_rows(
         "correct_answer", "correct_answers", "answer_status", "subject", "topic", "subtopic", "difficulty", "exam_name", "exam_year",
         "question_type", "concept", "question_number", "needs_review", "passage", "has_image", "image_url", "paper_id", "practice_ready", "shift_label",
         "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
-        "question_hash", "created_at", "updated_at",
+        "question_hash", "created_at", "updated_at", "public_visibility",
     ], supported_cols)
 
     all_data: list[dict] = []
@@ -311,9 +311,98 @@ def stream_public_exam_page(
         "correct_answer", "correct_answers", "answer_status", "subject", "topic", "subtopic", "difficulty", "exam_name", "exam_year",
         "question_type", "concept", "question_number", "needs_review", "passage", "has_image", "image_url", "paper_id", "practice_ready", "shift_label",
         "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
-        "question_hash", "created_at", "updated_at",
+        "question_hash", "created_at", "updated_at", "public_visibility",
     ], supported_cols)
 
+    # ── Fast-path: for exam+year scoped queries (99% of traffic) avoid a full
+    # table scan. Instead: one cheap COUNT query for total, then a single
+    # direct-range fetch for the requested page. O(limit) instead of O(total).
+    # Fall back to the full-scan path only for cross-exam queries or text search.
+    use_fast_path = (
+        normalized_exam_name
+        and exam_year
+        and not search
+        # publishable_paper_ids check: fast path only when we can push the paper
+        # filter directly to the DB (i.e. list is small enough to send as .in_())
+        and (publishable_paper_ids is None or len(publishable_paper_ids) <= 200)
+    )
+
+    def _build_base_query(select: str):
+        q = apply_public_question_filter(supabase.table("questions").select(select), supported_cols)
+        if normalized_exam_name:
+            q = q.eq("exam_name", normalized_exam_name)
+        if exam_year:
+            q = q.eq("exam_year", exam_year)
+        if paper_id:
+            q = q.eq("paper_id", paper_id)
+        if shift_label:
+            q = q.eq("shift_label", shift_label)
+        if subject and has_canonical_subject:
+            q = q.eq(subject_col, subject)
+        if topic and has_canonical_topic:
+            q = q.eq(topic_col, topic)
+        if subtopic and has_canonical_subtopic:
+            q = q.eq(subtopic_col, subtopic)
+        if difficulty:
+            q = q.eq("difficulty", difficulty)
+        if publishable_paper_ids is not None:
+            paper_ids_list = list(publishable_paper_ids)
+            if not paper_ids_list:
+                q = q.in_("paper_id", ["__EMPTY__"])
+            elif len(paper_ids_list) <= 200:
+                q = q.in_("paper_id", paper_ids_list)
+        return q
+
+    if use_fast_path:
+        # 1. Get total count with a lightweight ID-only query.
+        try:
+            count_result = _build_base_query("id").execute()
+            total_count = len(count_result.data or [])
+        except Exception:
+            total_count = 0
+
+        # 2. Fetch only the requested page directly.
+        page_rows: list[dict] = []
+        if total_count > 0:
+            try:
+                page_result = (
+                    _apply_public_question_order(
+                        _build_base_query(select_clause),
+                        supported_cols,
+                        question_first=scoped_question_order,
+                    )
+                    .order("exam_name", desc=False)
+                    .order("exam_year", desc=True)
+                    .range(offset, offset + limit - 1)
+                ).execute()
+                for row in (page_result.data or []):
+                    if not row_matches_selected_papers(row, publishable_paper_ids):
+                        continue
+                    sanitized = sanitize_public_question_row(row)
+                    if sanitized is None:
+                        continue
+                    if subject and sanitized.get("subject") != subject:
+                        continue
+                    if topic and sanitized.get("topic") != topic:
+                        continue
+                    if subtopic and sanitized.get("subtopic") != subtopic:
+                        continue
+                    page_rows.append(sanitized)
+            except Exception:
+                pass  # fall-through returns empty page
+
+        has_more = (offset + len(page_rows)) < total_count
+        next_cursor = str(offset + len(page_rows)) if has_more else None
+        return {
+            "questions": page_rows,
+            "total": total_count,
+            "limit": limit,
+            "offset": offset,
+            "has_more": has_more,
+            "next_cursor": next_cursor,
+        }
+
+    # ── Slow-path: full scan (used for cross-exam / text-search queries) ──────
     page_rows: list[dict] = []
     seen_keys: set[tuple[str, ...]] = set()
     page_row_index_by_key: dict[tuple[str, ...], int] = {}
@@ -343,7 +432,7 @@ def stream_public_exam_page(
             query = query.eq("shift_label", shift_label)
         if difficulty:
             query = query.eq("difficulty", difficulty)
-            
+
         if publishable_paper_ids is not None:
             paper_ids_list = list(publishable_paper_ids)
             if not paper_ids_list:

@@ -85,6 +85,24 @@ class CanonicalTaxonomyTests(unittest.TestCase):
         self.assertEqual(result["canonical_subject"], "Polity")
         self.assertEqual(result["canonical_topic_family"], "Government of India Act 1935")
 
+    def test_maharatna_companies_question_forces_economy_industry(self):
+        result = derive_canonical_taxonomy(
+            "Economy",
+            "Infrastructure & Industry",
+            "Maharatna companies",
+        )
+        self.assertEqual(result["canonical_subject"], "Economy")
+        self.assertEqual(result["canonical_topic_family"], "Industries & Industrial Policy")
+
+    def test_maharatna_companies_ai_history_misclassification_overridden_to_economy(self):
+        result = derive_canonical_taxonomy(
+            "History",
+            "Indus Valley Civilization",
+            "Which of the following is a Maharatna company? Options: A. NTPC B. ONGC C. BHEL D. All of the above",
+        )
+        self.assertEqual(result["canonical_subject"], "Economy")
+        self.assertEqual(result["canonical_topic_family"], "Industries & Industrial Policy")
+
 
 if __name__ == "__main__":
     unittest.main()

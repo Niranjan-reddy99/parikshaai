@@ -352,20 +352,53 @@ interface QuestionTextProps {
   style?: React.CSSProperties;
 }
 
+const defaultTextStyle: React.CSSProperties = {
+  whiteSpace: 'pre-wrap',
+  lineHeight: 1.7,
+  margin: 0,
+};
+
 export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextProps) {
   const imageBlock = hasImage ? <ImageBlock url={imageUrl} /> : null;
 
-  // 1. Match-the-following — image block omitted; the rendered table IS the content.
+  // 1. Match-the-following — try to render the structured table first.
+  // For asymmetric matches (has_image=true), also show the image below the
+  // table as a supplemental reference so students can see the original layout.
   const matchData = parseMatch(text);
   if (matchData) {
     return (
       <div style={{ marginBottom: 4 }}>
         <MatchTable data={matchData} />
+        {hasImage && (
+          <div style={{ marginTop: 10 }}>
+            {imageBlock}
+          </div>
+        )}
       </div>
     );
   }
 
-  // 2. Check if text (excluding __MATCH__ lines) has a pipe table
+  // 2. If text has __MATCH__: marker but parseMatch failed (malformed JSON),
+  // show just the image fallback rather than raw garbled text.
+  if (text.includes('__MATCH__:')) {
+    const stemEnd = text.indexOf('__MATCH__:');
+    const stem = text.slice(0, stemEnd).trim();
+    return (
+      <div>
+        {stem && <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{stem}</p>}
+        {imageBlock || (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6,
+            padding: '4px 10px', borderRadius: 6, marginTop: 8,
+            background: 'rgba(251,191,36,0.10)', border: '1px solid rgba(251,191,36,0.25)',
+            fontSize: 11, color: '#FBBF24', fontWeight: 600 }}>
+            📊 Match the following — refer to the original paper.
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 3. Check if text has a pipe table
   const tableRows = parseTable(text);
   if (tableRows) {
     const firstPipeLine = text.split('\n').findIndex(l => l.includes('|'));
@@ -380,7 +413,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     );
   }
 
-  // 3. Plain text (MCQ, Assertion-Reason, Statement-based, etc.)
+  // 4. Plain text (MCQ, Assertion-Reason, Statement-based, etc.)
   return (
     <div>
       <p style={{ ...defaultTextStyle, ...style }}>{text}</p>
@@ -388,6 +421,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     </div>
   );
 }
+
 
 function ImageBlock({ url }: { url?: string }) {
   const [expanded, setExpanded] = React.useState(false);
@@ -436,8 +470,3 @@ function ImageBlock({ url }: { url?: string }) {
   );
 }
 
-const defaultTextStyle: React.CSSProperties = {
-  whiteSpace: 'pre-wrap',
-  lineHeight: 1.7,
-  margin: 0,
-};

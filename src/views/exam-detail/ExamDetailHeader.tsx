@@ -26,9 +26,9 @@ export function ExamDetailHeader({
   onBack,
 }: ExamDetailHeaderProps) {
   // Keep the last non-zero count so the header never flashes "0 questions"
-  // during a mid-navigation cache-key transition.
-  const stableCount = useRef(0);
-  if (!examLoading && examQuestionCount > 0) stableCount.current = examQuestionCount;
+  // during a mid-navigation cache-key transition or on first render.
+  const stableCount = useRef(examQuestionCount);
+  if (examQuestionCount > 0) stableCount.current = examQuestionCount;
   const displayCount = stableCount.current || examQuestionCount;
 
   return (
@@ -50,9 +50,9 @@ export function ExamDetailHeader({
             {selectedCommission} <span style={{ opacity: 0.35 }}>—</span> {selectedExamType}
           </h1>
           <p style={{ fontSize: 13, color: C.textSec, fontFamily: "'DM Mono', monospace" }}>
-            {examLoading
-              ? `${selectedYear} · ${selectedExamName}${displayCount ? ` · ${displayCount} questions` : ' · Loading...'}`
-              : `${examQuestionCount} questions · ${selectedYear} · ${selectedExamName}`}
+            {examLoading && !displayCount
+              ? `${selectedYear} · ${selectedExamName} · Loading...`
+              : `${displayCount} questions · ${selectedYear} · ${selectedExamName}`}
           </p>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>

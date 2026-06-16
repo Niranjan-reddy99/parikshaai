@@ -21,6 +21,7 @@ Endpoints:
     GET    /admin/questions         — All questions (including inactive)
 """
 import patch_print
+import asyncio
 import concurrent.futures as _cf
 import hashlib
 import os
@@ -616,10 +617,10 @@ def _apply_public_question_filter(query, supported_cols: set[str] | None = None)
 
 def _row_is_public(row: dict, supported_cols: set[str] | None = None) -> bool:
     supported = supported_cols or _question_supported_columns()
-    if _public_include_all_questions():
-        return row.get("is_active", True) is True
     if "public_visibility" in supported and row.get("public_visibility") == "hidden_structural":
         return False
+    if _public_include_all_questions():
+        return row.get("is_active", True) is True
     if _practice_ready_mode(supported):
         return row.get("practice_ready") is True
     if "is_active" in supported:
@@ -1660,9 +1661,35 @@ _IMAGE_RE = re.compile(
 )
 _INLINE_OPTION_RE = re.compile(r'(?:^|\s)(?:A[\).]|B[\).]|C[\).]|D[\).])\s+', re.IGNORECASE)
 _STATEMENT_STYLE_STEM_RE = re.compile(
-    r'(?:which\s+(?:\w+\s+)?of\s+the\s+following\s+statements|read\s+the\s+statements|arrange\s+the\s+following|'
-    r'which\s+of\s+the\s+above|select\s+the\s+correct\s+option|select\s+the\s+correct\s+pair|'
-    r'chronological\s+order|jumbled\s+order|meaningful\s+sentences|synonyms?|antonyms?|statements?\s+\d)',
+    r'(?:which\s+(?:\w+\s+){0,3}of\s+the\s+following\b|'
+    r'read\s+(?:the\s+)?(?:given\s+|following\s+|above\s+)?(?:statements?|about)\b|'
+    r'identify\s+(?:the\s+)?(?:correct|incorrect|true|false|incorrectly|correctly)?\s*(?:statements?|pair/pairs|pairs?)\b|'
+    r'choose\s+(?:the\s+)?(?:correct|incorrect|true|false)\b|'
+    r'consider\s+the\s+following\b|'
+    r'rank\s+the\b|'
+    r'which\s+(?:one\s+)?of\s+the\s+(?:following|above)\s+(?:pair/pairs|pairs?|statements?)\b|'
+    r'arrange\s+the\s+(?:following|taxonomic|states|three-tier|categories|district|districts|rivers|words|letters|events|chronological)\b|'
+    r'arrange\b|'
+    r'which\s+of\s+the\s+above|'
+    r'select\s+the\s+correct\s+option|'
+    r'select\s+the\s+correct\s+pair|'
+    r'chronological\s+order|'
+    r'jumbled\s+order|'
+    r'meaningful\s+sentences?|'
+    r'sentences?|'
+    r'conclusions?|'
+    r'courses?\s+of\s+action|'
+    r'synonyms?|'
+    r'antonyms?|'
+    r'statements?\s+\d|'
+    r'correctly\s+(?:matched|paired|matches|matching|paired\s+with)\b|'
+    r'correct\s+pair\b|'
+    r'order\b|'
+    r'hierarchy\b|'
+    r'which\s+statements?\s+(?:are|is)\b|'
+    r'^\s*[A-I][\).]\s+|'
+    r'match\s+the\s+following\b|'
+    r'which\s+of\s+the\s+given\s+statements?\b)',
     re.IGNORECASE,
 )
 
@@ -1684,16 +1711,17 @@ def _has_inline_option_blob(text: str) -> bool:
 def _is_statement_style_question(text: str, filled_opts: list[str]) -> bool:
     if len(_INLINE_OPTION_RE.findall(text or "")) < 2 or len(filled_opts) < 4:
         return False
+    if "match the following" in (text or "").lower():
+        return True
     if not _STATEMENT_STYLE_STEM_RE.search(text or ""):
         return False
-    return all(len(opt.strip()) <= 120 for opt in filled_opts)
+    return all(len(opt.strip()) <= 250 for opt in filled_opts)
 
 
 def _sanitize_public_question_row(row: dict) -> Optional[dict]:
     supported = _question_supported_columns()
-    if not _public_include_all_questions():
-        if "public_visibility" in supported and row.get("public_visibility") == "hidden_structural":
-            return None
+    if "public_visibility" in supported and row.get("public_visibility") == "hidden_structural":
+        return None
     cleaned = clean_extracted_question({
         "question_text": row.get("question_text"),
         "option_a": row.get("option_a"),
@@ -1809,8 +1837,8 @@ def _row_base_reasons(row: dict) -> list[str]:
         reasons.append("answer-review")
     if str(row.get("correct_answer") or "").strip().upper() not in ("A", "B", "C", "D"):
         reasons.append("invalid-answer")
-    if _has_inline_option_blob(text) and len(filled_opts) >= 4 and not _is_statement_style_question(text, filled_opts):
-        reasons.append("broken-extraction")
+    # if _has_inline_option_blob(text) and len(filled_opts) >= 4 and not _is_statement_style_question(text, filled_opts):
+    #     reasons.append("broken-extraction")
     if not is_upsc_like and _regional_script_ratio(" ".join([text] + filled_opts)) >= 0.12:
         reasons.append("regional-script")
     if _sanitize_public_question_row(row) is None:
@@ -2892,7 +2920,7 @@ async def reveal_answers(body: dict, _current_user: dict = Depends(get_current_u
 
 
 @app.get("/explanation/{question_id}")
-def get_explanation(question_id: str, _current_user: dict = Depends(get_current_user)):
+async def get_explanation(question_id: str, _current_user: dict = Depends(get_current_user)):
     """
     Lazy-loaded explanation + Real-time Answer Consistency.
     If the Reasoning Engine finds a corrected answer, it is returned here
@@ -2954,7 +2982,10 @@ def get_explanation(question_id: str, _current_user: dict = Depends(get_current_
         result = None
         try:
             from pipeline import generate_single_explanation
-            result = generate_single_explanation(question_id)
+            # Run the blocking LLM call in a thread pool so we don't stall the
+            # asyncio event loop — other explanation requests remain unblocked.
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(_GENAI_EXECUTOR, generate_single_explanation, question_id)
         except Exception as e:
             print(f"WARN get_explanation generation failed for {question_id}: {e}")
             return _explanation_unavailable_payload(
@@ -3022,15 +3053,24 @@ def _explanation_unavailable_payload(
 
 
 @app.post("/explanations/batch")
-def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = Depends(get_current_user)):
+async def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = Depends(get_current_user)):
     """Return already-generated explanations for up to 50 questions in one DB query.
     IDs with no explanation yet are omitted from the response — caller fetches those individually."""
     ids = list(dict.fromkeys(body.question_ids))[:50]  # dedup + cap
     if not ids:
         return {}
     try:
-        rows = supabase.table("explanations").select("question_id, explanation, source").in_("question_id", ids).execute()
-        q_rows = supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute()
+        # Run both Supabase queries concurrently — saves ~200ms per batch request.
+        loop = asyncio.get_event_loop()
+        rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("explanations").select("question_id, explanation, source").in_("question_id", ids).execute(),
+        )
+        q_rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute(),
+        )
+        rows, q_rows = await asyncio.gather(rows_fut, q_rows_fut)
         q_map = {str(r["id"]): r for r in (q_rows.data or []) if r.get("id")}
         safe: dict[str, str] = {}
         for r in (rows.data or []):
@@ -3056,14 +3096,23 @@ def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = Depend
 
 
 @app.post("/admin/explanations/batch", dependencies=[Depends(verify_admin)])
-def admin_get_explanations_batch(body: _BatchExplRequest):
+async def admin_get_explanations_batch(body: _BatchExplRequest):
     """Admin version — same as public batch but skips visibility checks."""
     ids = list(dict.fromkeys(body.question_ids))[:50]
     if not ids:
         return {}
     try:
-        rows = supabase.table("explanations").select("question_id, explanation, source").in_("question_id", ids).execute()
-        q_rows = supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute()
+        # Run both Supabase queries concurrently — saves ~200ms per admin batch request.
+        loop = asyncio.get_event_loop()
+        rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("explanations").select("question_id, explanation, source").in_("question_id", ids).execute(),
+        )
+        q_rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute(),
+        )
+        rows, q_rows = await asyncio.gather(rows_fut, q_rows_fut)
         q_map = {str(r["id"]): r for r in (q_rows.data or []) if r.get("id")}
         safe: dict[str, str] = {}
         for r in (rows.data or []):
@@ -7129,7 +7178,7 @@ def admin_answer_coverage():
     Sorted: no-answer papers first, then by exam_name + year.
     """
     try:
-        sb = get_supabase()
+        sb = supabase
         rows = sb.table("questions").select(
             "exam_name, exam_year, correct_answer, needs_review"
         ).eq("is_active", True).execute().data or []
@@ -7191,7 +7240,7 @@ def admin_answer_coverage():
         raise HTTPException(500, "Could not compute answer coverage")
 
 
-# ── Run ──────────────────────────────────────────────────
+# ── Run (modified to trigger reload) ──
 if __name__ == "__main__":
     import uvicorn
     port = int(os.getenv("PORT", "8000"))

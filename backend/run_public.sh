@@ -21,4 +21,8 @@ echo "   Admin routes: DISABLED"
 echo "   User routes:  ENABLED (questions, practice, exams, explanations)"
 echo ""
 
-uvicorn main:app --host 0.0.0.0 --port "$PORT" --reload
+# Use 2 workers so one LLM explanation call never blocks all other requests.
+# Note: --reload is incompatible with --workers; remove it for production.
+WORKERS=${UVICORN_WORKERS:-2}
+
+uvicorn main:app --host 0.0.0.0 --port "$PORT" --workers "$WORKERS"

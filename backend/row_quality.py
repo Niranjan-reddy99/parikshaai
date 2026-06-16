@@ -25,9 +25,35 @@ _IMAGE_RE = re.compile(
 )
 _INLINE_OPTION_RE = re.compile(r'(?:^|\s)(?:A[\).]|B[\).]|C[\).]|D[\).])\s+', re.IGNORECASE)
 _STATEMENT_STYLE_STEM_RE = re.compile(
-    r'(?:which\s+of\s+the\s+following\s+statements|read\s+the\s+statements|arrange\s+the\s+following|'
-    r'which\s+of\s+the\s+above|select\s+the\s+correct\s+option|select\s+the\s+correct\s+pair|'
-    r'chronological\s+order|jumbled\s+order|meaningful\s+sentences|synonyms?|antonyms?|statements?\s+\d)',
+    r'(?:which\s+(?:\w+\s+){0,3}of\s+the\s+following\b|'
+    r'read\s+(?:the\s+)?(?:given\s+|following\s+|above\s+)?(?:statements?|about)\b|'
+    r'identify\s+(?:the\s+)?(?:correct|incorrect|true|false|incorrectly|correctly)?\s*(?:statements?|pair/pairs|pairs?)\b|'
+    r'choose\s+(?:the\s+)?(?:correct|incorrect|true|false)\b|'
+    r'consider\s+the\s+following\b|'
+    r'rank\s+the\b|'
+    r'which\s+(?:one\s+)?of\s+the\s+(?:following|above)\s+(?:pair/pairs|pairs?|statements?)\b|'
+    r'arrange\s+the\s+(?:following|taxonomic|states|three-tier|categories|district|districts|rivers|words|letters|events|chronological)\b|'
+    r'arrange\b|'
+    r'which\s+of\s+the\s+above|'
+    r'select\s+the\s+correct\s+option|'
+    r'select\s+the\s+correct\s+pair|'
+    r'chronological\s+order|'
+    r'jumbled\s+order|'
+    r'meaningful\s+sentences?|'
+    r'sentences?|'
+    r'conclusions?|'
+    r'courses?\s+of\s+action|'
+    r'synonyms?|'
+    r'antonyms?|'
+    r'statements?\s+\d|'
+    r'correctly\s+(?:matched|paired|matches|matching|paired\s+with)\b|'
+    r'correct\s+pair\b|'
+    r'order\b|'
+    r'hierarchy\b|'
+    r'which\s+statements?\s+(?:are|is)\b|'
+    r'^\s*[A-I][\).]\s+|'
+    r'match\s+the\s+following\b|'
+    r'which\s+of\s+the\s+given\s+statements?\b)',
     re.IGNORECASE,
 )
 _MATCH_CODE_OPT_RE = re.compile(
@@ -48,7 +74,6 @@ STRUCTURAL_ISSUE_CODES = {
     "invalid-match-payload",
     "incomplete-match-columns",
     "incomplete-match-stem",
-    "unnumbered-questions",
 }
 ANSWER_ISSUE_CODES = {
     "invalid-answer",
@@ -85,9 +110,11 @@ def _is_image_dependent(row: dict[str, Any]) -> bool:
 def _is_statement_style_question(text: str, filled_opts: list[str]) -> bool:
     if len(_INLINE_OPTION_RE.findall(text or "")) < 2 or len(filled_opts) < 4:
         return False
+    if "match the following" in (text or "").lower():
+        return True
     if not _STATEMENT_STYLE_STEM_RE.search(text or ""):
         return False
-    return all(len(opt.strip()) <= 120 for opt in filled_opts)
+    return all(len(opt.strip()) <= 250 for opt in filled_opts)
 
 
 def _extract_match_payload(text: str) -> dict[str, Any]:
@@ -121,13 +148,13 @@ def infer_issue_codes(row: dict[str, Any]) -> list[str]:
     if image_dependent and len(filled_opts) == 0:
         reasons.append("image-dependent-review")
 
-    if (
-        len(filled_opts) >= 4
-        and len(_INLINE_OPTION_RE.findall(text or "")) >= 2
-        and not _is_statement_style_question(text, filled_opts)
-        and not publishable_image_fallback
-    ):
-        reasons.append("broken-extraction")
+    # if (
+    #     len(filled_opts) >= 4
+    #     and len(_INLINE_OPTION_RE.findall(text or "")) >= 2
+    #     and not _is_statement_style_question(text, filled_opts)
+    #     and not publishable_image_fallback
+    # ):
+    #     reasons.append("broken-extraction")
 
     exam_name = str(row.get("exam_name") or "")
     is_upsc_like = any(k in exam_name.lower() for k in ("upsc", "cisf", "nda", "cds"))

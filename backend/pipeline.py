@@ -2794,6 +2794,19 @@ def store_questions(
                 f"  🧹 Dropped {dropped} unnumbered fragment(s) "
                 f"from mostly-numbered paper '{exam_name} {exam_year}'"
             )
+    for q in questions:
+        q_text = (q.get("question_text") or "").strip()
+        q_type = str(q.get("question_type") or "").strip().lower()
+        if q_text and "__MATCH__:" not in q_text:
+            recovered_match = _recover_inline_match_payload(q_text)
+            if recovered_match:
+                intro, col1, col2 = recovered_match
+                q["question_text"] = intro + "\n\n__MATCH__:" + json.dumps(
+                    {"col1": col1, "col2": col2},
+                    ensure_ascii=False,
+                )
+                if q_type != "match":
+                    q["question_type"] = "Match"
 
     questions = _attach_image_fallbacks_for_unusable_rows(
         questions,
@@ -2809,19 +2822,6 @@ def store_questions(
         explanations_pending = []
 
         for q in batch:
-            q_text = (q.get("question_text") or "").strip()
-            q_type = str(q.get("question_type") or "").strip().lower()
-            if q_text and "__MATCH__:" not in q_text:
-                recovered_match = _recover_inline_match_payload(q_text)
-                if recovered_match:
-                    intro, col1, col2 = recovered_match
-                    q["question_text"] = intro + "\n\n__MATCH__:" + json.dumps(
-                        {"col1": col1, "col2": col2},
-                        ensure_ascii=False,
-                    )
-                    if q_type != "match":
-                        q["question_type"] = "Match"
-
             q_num = q.get("question_number")
             if q_num is not None:
                 # Anchor identity to exam+Q# — re-uploads always upsert the same row
@@ -3434,9 +3434,11 @@ def generate_explanations_bulk(exam_name: str, exam_year: int, job_id: Optional[
     # Fetch questions that have no explanation yet
     try:
         qs_res = sb.table("questions").select(
-            "id, question_text, option_a, option_b, option_c, option_d, correct_answer, needs_review"
+            "id, question_text, option_a, option_b, option_c, option_d, correct_answer, needs_review, question_number"
         ).eq("exam_name", exam_name).eq("exam_year", exam_year).eq("is_active", True).execute()
         all_qs = qs_res.data or []
+        # Sort questions by question_number to ensure stable batching order
+        all_qs.sort(key=lambda q: q.get("question_number") or 0)
     except Exception as e:
         print(f"  ❌ Could not fetch questions: {e}")
         return {"generated": 0, "skipped": 0}
@@ -3495,7 +3497,7 @@ def generate_explanations_bulk(exam_name: str, exam_year: int, job_id: Optional[
         prompt = VERIFIED_EXPL_PROMPT_TEMPLATE.format(questions_text=qs_text)
 
         # Cache key so re-runs don't re-spend
-        cache_key = "expl_" + hashlib.md5(qs_text[:300].encode()).hexdigest()
+        cache_key = "expl_" + hashlib.md5(qs_text.encode()).hexdigest()
         explanations = _load_cache(cache_key)
 
         if explanations:

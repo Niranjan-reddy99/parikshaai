@@ -519,13 +519,22 @@ def refresh_paper_publish_state(
                 offset += 1000
 
         total = len(rows)
+        try:
+            p_res = sb.table("papers").select("lifecycle_status").eq("id", paper_id).limit(1).execute()
+            current_lifecycle = p_res.data[0].get("lifecycle_status") if p_res.data else None
+        except Exception:
+            current_lifecycle = None
+
         if has_quality_fields:
             visible = sum(1 for row in rows if _row_is_publicly_visible(row))
             hidden = max(0, total - visible)
             structural_issue_count = sum(1 for row in rows if _row_is_structurally_broken(row))
             threshold = _structural_failure_threshold(total)
             publish_status = "draft"
-            lifecycle_status = "ingested" if total else "processing"
+            if current_lifecycle in {"replaced", "archived"}:
+                lifecycle_status = current_lifecycle
+            else:
+                lifecycle_status = "ingested" if total else "processing"
             if total == 0:
                 publish_status = "blocked"
             elif visible == 0:
@@ -540,7 +549,10 @@ def refresh_paper_publish_state(
             visible = sum(1 for row in rows if bool(row.get("is_active", True)))
             hidden = max(0, total - visible)
             structural_issue_count = 0
-            lifecycle_status = "ingested" if total else "processing"
+            if current_lifecycle in {"replaced", "archived"}:
+                lifecycle_status = current_lifecycle
+            else:
+                lifecycle_status = "ingested" if total else "processing"
             publish_status = "publishable" if visible > 0 else "blocked"
 
         (

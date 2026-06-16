@@ -1009,6 +1009,16 @@ STRICT RULES:
 - Do NOT flatten the table into one paragraph if you can read the rows.
 - Do NOT return placeholders like "[table image]" unless the table is genuinely unreadable.
 
+SPLIT QUESTIONS EXTRACTION RULE (CRITICAL):
+- In TCSiON exams, questions often split across page boundaries.
+- If a page starts with a question stem AND/OR options (e.g. "Identify the...", "3. [text]", "4. [text]") at the very top before any new "Question Number : N" header:
+  - These are the remaining parts of the question that started on the previous page.
+  - You MUST still extract these!
+  - Estimate their question number:
+    - If the first new header on the page is the Telugu version of a question (e.g. Question 91), then the English block preceding it is the English version of that same question (Question 91).
+    - If the first new header on the page is a completely new English question (e.g. Question 91), then any options/dangling text at the top belong to the previous question (Question 90).
+  - Return them under that estimated question number (e.g. "q": 91) with the question text and all available options/answer fields filled.
+
 Return ONLY a valid JSON array. No markdown backticks, no explanation:
 [{"q":1,"text":"...","question_type":"mcq","a":"...","b":"...","c":"...","d":"...","ans":2}, {"q":4,"text":"Match the following athletes with their respective sports:","question_type":"match","match_left":["Sharath Kamal","Nikhat Zareen","Lakshya Sen","Seema Punia"],"match_right":["Discus throw","Badminton","Table tennis","Boxing"],"a":"1-B, 2-C, 3-D, 4-A","b":"1-C, 2-D, 3-B, 4-A","c":"1-A, 2-B, 3-C, 4-D","d":"1-C, 2-B, 3-D, 4-A","ans":2}]
 
@@ -1285,7 +1295,8 @@ def _extract_tcsion_page(
                 opt_d  = (item.get("d") or "").strip()
                 normalized_q_text, normalized_q_type = _normalize_tcsion_match_question(item, q_text)
 
-                if not normalized_q_text or len(normalized_q_text) < 5:
+                has_any_option = any(str(item.get(k) or "").strip() for k in ("a", "b", "c", "d", "match_left", "match_right"))
+                if (not normalized_q_text or len(normalized_q_text) < 5) and not has_any_option:
                     continue  # skip empty/noise
 
                 questions.append({
@@ -1421,6 +1432,46 @@ def _extract_tcsion_target_question(
     cache_file.write_text("[]")
     return []
 
+def _merge_two_questions(existing: dict, new_q: dict) -> dict:
+    """Merge two extracted question dictionaries, specifically supporting cross-page splits."""
+    merged = dict(existing)
+    
+    # Merge text fields: keep the longer one
+    for field in ("question_text", "passage"):
+        val_exist = str(existing.get(field) or "").strip()
+        val_new = str(new_q.get(field) or "").strip()
+        if len(val_new) > len(val_exist):
+            merged[field] = new_q.get(field)
+            
+    # Merge options: copy if existing is empty
+    for opt in ("option_a", "option_b", "option_c", "option_d"):
+        val_exist = str(existing.get(opt) or "").strip()
+        val_new = str(new_q.get(opt) or "").strip()
+        if val_new and not val_exist:
+            merged[opt] = new_q.get(opt)
+            
+    # Merge other fields
+    if new_q.get("correct_answer") and not existing.get("correct_answer"):
+        merged["correct_answer"] = new_q["correct_answer"]
+    if new_q.get("question_type") == "Match" and existing.get("question_type") != "Match":
+        merged["question_type"] = "Match"
+    if new_q.get("has_image"):
+        merged["has_image"] = True
+    if new_q.get("image_url") and not existing.get("image_url"):
+        merged["image_url"] = new_q["image_url"]
+        
+    for col in ("match_left", "match_right"):
+        if new_q.get(col) and not existing.get(col):
+            merged[col] = new_q[col]
+            
+    # Recompute needs_review based on options completeness and answer availability
+    has_opts = all(str(merged.get(opt) or "").strip() for opt in ("option_a", "option_b", "option_c", "option_d"))
+    # Match questions with image are allowed to have empty option text
+    is_image_match = merged.get("question_type") == "Match" and merged.get("has_image")
+    merged["needs_review"] = (merged.get("correct_answer") is None) or (not is_image_match and not has_opts)
+    
+    return merged
+
 
 def extract_tcsion_vision(
     pdf_path: str,
@@ -1445,14 +1496,7 @@ def extract_tcsion_vision(
             if n not in seen:
                 seen[n] = q
             else:
-                # Prefer the more complete version: replace if new has all 4 options
-                # and the stored one doesn't. TCSiON PDFs show each question twice;
-                # the first occurrence (preview page) often has partial options.
-                existing = seen[n]
-                existing_opts = sum(1 for k in ("option_a","option_b","option_c","option_d") if existing.get(k))
-                new_opts = sum(1 for k in ("option_a","option_b","option_c","option_d") if q.get(k))
-                if new_opts > existing_opts:
-                    seen[n] = q
+                seen[n] = _merge_two_questions(seen[n], q)
         if progress_callback:
             progress_callback(i + 1, total_pages)
 
@@ -1772,6 +1816,8 @@ def extract_ap_hc_vision(
             n = q["question_number"]
             if n not in seen:
                 seen[n] = q
+            else:
+                seen[n] = _merge_two_questions(seen[n], q)
         # Reset after every page. Gemini re-extracts the passage on every page it appears,
         # so cross-page carry is never needed. Keeping last_passage alive across pages
         # causes Q61's sentence-rearrangement "passage" to bleed into Q62-Q64.
@@ -2136,6 +2182,31 @@ def process_cbt_job_background(
         # Calculate hash ONCE at start to prevent FileNotFoundError in large loops
         print(f"[CBT job {job_id[:12]}] Generating PDF hash...")
         pdf_hash = hashlib.sha256(Path(pdf_path).read_bytes()).hexdigest()[:16]
+
+        # When force_replace is requested, delete ALL cached vision pages for this PDF
+        # so Gemini re-runs a fresh extraction instead of reusing stale page results.
+        # This is critical: without this, re-uploading the same PDF reuses broken
+        # cached page data even though the user explicitly asked for a fresh extraction.
+        if force_replace:
+            cache_prefixes = [
+                f"tcsion_v12_{pdf_hash}_p",    # TCSiON vision cache
+                f"aphc_v6_{pdf_hash}_p",        # AP High Court vision cache
+                f"cbt_v11_ans_{pdf_hash}_p",    # Telegram CBT answer-only cache
+                f"tcsion_target_v1_{pdf_hash}_", # TCSiON targeted repair cache
+            ]
+            deleted_count = 0
+            for prefix in cache_prefixes:
+                for cf in CACHE_DIR.glob(f"{prefix}*.json"):
+                    try:
+                        cf.unlink()
+                        deleted_count += 1
+                    except Exception:
+                        pass
+            if deleted_count:
+                print(f"[CBT job {job_id[:12]}] force_replace: cleared {deleted_count} cached page(s) for pdf_hash={pdf_hash}")
+                _upd(error=f"Cache cleared ({deleted_count} pages) — running fresh extraction...")
+            else:
+                print(f"[CBT job {job_id[:12]}] force_replace: no existing cache found for pdf_hash={pdf_hash}")
 
         # Step 1: detect shifts — write progress to error_log (TEXT, no CHECK constraint)
         # keeping status="processing" so the frontend polling branch stays correct.
@@ -2555,7 +2626,7 @@ def recover_missing_cbt_questions_only(
     is_tcsion = _is_tcsion_format(pdf_path)
     pdf_hash = hashlib.sha256(Path(pdf_path).read_bytes()).hexdigest()[:16]
 
-    recovered: list[dict] = []
+    recovered_by_qnum: dict[int, dict] = {}
     total_target_count = max(len(missing_set), 1)
     persisted_qnums: set[int] = set()
     current_rows_by_qnum: dict[int, dict] = {}
@@ -2598,6 +2669,32 @@ def recover_missing_cbt_questions_only(
             str(merged.get(k) or "").strip() for k in ("question_text", "option_a", "option_b", "option_c", "option_d")
         )
         return merged
+
+    def _merge_hits_into_recovered(new_hits: list[dict]):
+        for q in new_hits:
+            qn = int(q.get("question_number") or 0)
+            if qn <= 0:
+                continue
+            if qn in recovered_by_qnum:
+                recovered_by_qnum[qn] = _merge_two_questions(recovered_by_qnum[qn], q)
+            else:
+                recovered_by_qnum[qn] = q
+
+    def _merge_and_flush_incremental(new_hits: list[dict], label: str):
+        if not new_hits:
+            return
+        _merge_hits_into_recovered(new_hits)
+        
+        to_flush = []
+        for q in new_hits:
+            qn = int(q.get("question_number") or 0)
+            if qn > 0 and qn not in persisted_qnums:
+                merged_q = recovered_by_qnum[qn]
+                merged_with_db = _merge_hit_with_current_row(merged_q)
+                if _is_repair_row_usable(merged_with_db):
+                    to_flush.append(merged_with_db)
+        if to_flush:
+            _flush_recovered_incremental(to_flush, label)
 
     def _flush_recovered_incremental(hits: list[dict], label: str) -> list[int]:
         if not hits:
@@ -2655,8 +2752,8 @@ def recover_missing_cbt_questions_only(
     def _report_target_progress(stage_floor: int, stage_ceiling: int, label: str):
         recovered_qnums = {
             int(q.get("question_number") or 0)
-            for q in recovered
-            if int(q.get("question_number") or 0) > 0 and _is_repair_row_usable(q)
+            for q in recovered_by_qnum.values()
+            if int(q.get("question_number") or 0) > 0 and _is_repair_row_usable(_merge_hit_with_current_row(q))
         }
         pct = stage_floor + int((stage_ceiling - stage_floor) * len(recovered_qnums) / total_target_count)
         _upd(
@@ -2680,13 +2777,12 @@ def recover_missing_cbt_questions_only(
         try:
             full_text = "\n".join(doc[i].get_text("text") for i in range(total_pages))
             holistic_hits = [
-                _merge_hit_with_current_row(q)
+                q
                 for q in _parse_tcsion_full_text(full_text)
                 if int(q.get("question_number") or 0) in missing_set
             ]
             if holistic_hits:
-                recovered.extend(holistic_hits)
-                _flush_recovered_incremental(holistic_hits, "holistic-tcs-parse")
+                _merge_and_flush_incremental(holistic_hits, "holistic-tcs-parse")
                 _report_target_progress(20, 35, "Recovered target rows from holistic TCS parse...")
         except Exception as e:
             print(f"  [warn] holistic TCS parse failed during repair: {e}")
@@ -2731,17 +2827,16 @@ def recover_missing_cbt_questions_only(
                 page_qs = _extract_tcsion_page(pdf_path, pdf_hash, page_idx, doc[page_idx], tracker)
                 hits = [
                     q for q in page_qs
-                    if int(q.get("question_number") or 0) in missing_set and _is_repair_row_usable(q)
+                    if int(q.get("question_number") or 0) in missing_set
                 ]
                 if hits:
-                    recovered.extend(hits)
-                    _flush_recovered_incremental(
+                    _merge_and_flush_incremental(
                         hits,
                         f"targeted-page p{page_idx + 1}",
                     )
                     _report_target_progress(35, 70, f"Recovered target rows from targeted CBT pages ({idx}/{len(candidate_pages)})...")
             doc.close()
-            recovered_qnums = {int(q.get("question_number") or 0) for q in recovered}
+            recovered_qnums = {int(q.get("question_number") or 0) for q in recovered_by_qnum.values()}
             remaining_targets = sorted(n for n in missing_set if n not in recovered_qnums)
             if remaining_targets:
                 doc = fitz.open(pdf_path)
@@ -2768,12 +2863,11 @@ def recover_missing_cbt_questions_only(
                         )
                         hits = [
                             q for q in hits
-                            if int(q.get("question_number") or 0) == target_qn and _is_repair_row_usable(q)
+                            if int(q.get("question_number") or 0) == target_qn
                         ]
                         if hits:
                             deep_recovered.extend(hits)
-                            recovered.extend(hits)
-                            _flush_recovered_incremental(
+                            _merge_and_flush_incremental(
                                 hits,
                                 f"deep-target q{target_qn} p{page_idx + 1}",
                             )
@@ -2787,7 +2881,7 @@ def recover_missing_cbt_questions_only(
                     # hits were already added to recovered as they landed so progress
                     # stays truthful while deep recovery is still running
                     pass
-                recovered_qnums = {int(q.get("question_number") or 0) for q in recovered}
+                recovered_qnums = {int(q.get("question_number") or 0) for q in recovered_by_qnum.values()}
                 missing_set = {n for n in missing_set if n not in recovered_qnums}
                 shifts = []
             else:
@@ -2857,41 +2951,26 @@ def recover_missing_cbt_questions_only(
                 continue
 
             shift_hits = [q for q in merged if int(q.get("question_number") or 0) in missing_set]
-            shift_hits = [q for q in shift_hits if _is_repair_row_usable(q)]
             if shift_hits:
-                recovered.extend(shift_hits)
-                _flush_recovered_incremental(
+                _merge_and_flush_incremental(
                     shift_hits,
                     f"shift-scan {shift.shift_label}",
                 )
-                recovered_qnums = {int(q.get("question_number") or 0) for q in recovered}
+                recovered_qnums = {int(q.get("question_number") or 0) for q in recovered_by_qnum.values()}
                 missing_set = {n for n in missing_set if n not in recovered_qnums}
                 _report_target_progress(base + 5, end, f"Recovered {len(recovered_qnums)} target CBT rows so far...")
-            _upd(progress=end, error=f"Recovered {len(recovered)} target CBT rows so far...")
+            _upd(progress=end, error=f"Recovered {len(recovered_by_qnum)} target CBT rows so far...")
             if not missing_set:
                 break
 
-    if not recovered:
+    if not recovered_by_qnum:
         _upd(progress=100, status="completed", error="CBT repair finished, but no target rows were recovered.")
         tracker.print_summary()
         return {"recovered": 0, "inserted": 0, "missing_numbers": sorted(missing_set)}
 
     by_qnum: dict[int, dict] = {}
-    for q in recovered:
-        qn = int(q.get("question_number") or 0)
-        if qn <= 0:
-            continue
-        current = by_qnum.get(qn)
-        score = len((q.get("question_text") or "").strip()) + sum(
-            len((q.get(k) or "").strip()) for k in ("option_a", "option_b", "option_c", "option_d")
-        )
-        current_score = -1
-        if current:
-            current_score = len((current.get("question_text") or "").strip()) + sum(
-                len((current.get(k) or "").strip()) for k in ("option_a", "option_b", "option_c", "option_d")
-            )
-        if current is None or score >= current_score:
-            by_qnum[qn] = q
+    for qn, q in recovered_by_qnum.items():
+        by_qnum[qn] = _merge_hit_with_current_row(q)
 
     target_qnums = {int(n) for n in missing_numbers if int(n) > 0}
     usable_target_rows = [

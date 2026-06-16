@@ -245,6 +245,14 @@ def parse_answer_key(pdf_path: str, expected_count: int = 150) -> dict[int, str]
     """
     text = _extract_pdf_text(pdf_path)
 
+    # Pre-flight check: If this is a candidate response sheet/question paper, do not parse as an answer key.
+    # Response sheets often contain question numbers followed by option lists like "1.", "2.", "3.", "4." 
+    # under a heading like "Ans" which causes false-positive 100% matches against verbose answer key rules.
+    text_lower = text.lower()
+    if "chosen option" in text_lower or "candidate name" in text_lower or "candidate id" in text_lower:
+        print("  ℹ️  Pre-flight check: PDF appears to be a candidate response sheet, not a standalone answer key. Skipping key extraction.")
+        return {}
+
     candidates = [
         ("verbose", _try_verbose(text)),
         ("inline",  _try_inline(text)),
@@ -337,6 +345,11 @@ def parse_answer_key_multiset(pdf_path: str, expected_count: int = 150) -> dict[
     Falls back to vision extraction if text parsing fails.
     """
     text = _extract_pdf_text(pdf_path)
+    text_lower = text.lower()
+    if "chosen option" in text_lower or "candidate name" in text_lower or "candidate id" in text_lower:
+        print("  ℹ️  Pre-flight check: PDF appears to be a candidate response sheet, not a standalone answer key. Skipping multiset key extraction.")
+        return {}
+
     result: dict[str, dict[int, str]] = {}
 
     # Strategy 1: Find set-specific sections like "SET A" or "SERIES A" headers

@@ -36,3 +36,10 @@ backend/snapshots/
 backend/upsc.db
 backend/backend_logs.txt
 backend/*.db
+.vercel
+
+# Temporary scratch and project summary files
+backend/scratch*
+backend/test_db.py
+project_summary.md
+project_summary.pdf

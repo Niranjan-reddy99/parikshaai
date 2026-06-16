@@ -55,7 +55,7 @@ export function ExamDetailModeCards({
           <span style={{ padding: '6px 14px', background: C.accentDim, border: `1px solid ${C.accent}40`, borderRadius: 99, fontSize: 11, fontWeight: 700, color: C.accentText, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Play style={{ width: 10, height: 10 }} /> Start Practice
           </span>
-          <span style={{ fontSize: 11, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>{examQuestionCount}Qs</span>
+          <span style={{ fontSize: 11, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>{examQuestionCount > 0 ? `${examQuestionCount}Qs` : '—'}</span>
         </div>
       </button>
 
@@ -80,7 +80,7 @@ export function ExamDetailModeCards({
           <span style={{ padding: '6px 14px', background: C.blueDim, border: `1px solid ${C.blue}40`, borderRadius: 99, fontSize: 11, fontWeight: 700, color: C.blue, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Clock style={{ width: 10, height: 10 }} /> {examDuration} Timer
           </span>
-          <span style={{ fontSize: 11, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>{examQuestionCount}Qs</span>
+          <span style={{ fontSize: 11, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>{examQuestionCount > 0 ? `${examQuestionCount}Qs` : '—'}</span>
         </div>
       </button>
     </div>

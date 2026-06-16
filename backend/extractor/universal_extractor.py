@@ -439,11 +439,19 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
 ### 🔗 MATCH-THE-FOLLOWING (CRITICAL):
 - When you see a question with two columns (Column I / Column II, List I / List II, or A/B/C/D paired with 1/2/3/4):
   - Set question_type to "match"
-  - Put the left-column items IN ORDER into match_col1 (plain text strings, e.g. ["Item A", "Item B", "Item C", "Item D"])
-  - Put the right-column items IN ORDER into match_col2 (plain text strings, e.g. ["Desc 1", "Desc 2", "Desc 3", "Desc 4"])
+  - Put the left-column items IN ORDER into match_col1 (plain text strings)
+  - Put the right-column items IN ORDER into match_col2 (plain text strings)
   - Put the answer-code options (e.g. "A-1, B-2, C-3, D-4") in option_a, option_b, option_c, option_d as usual
-  - Do NOT embed the column table in question_text — keep question_text as just the question stem (e.g. "Match the following columns about Constitutional Amendment Acts:")
-  - ALWAYS set has_image: false for match questions — the column data is captured in match_col1/match_col2, not as an image
+  - Do NOT embed the column table in question_text — keep question_text as just the question stem
+
+- **SYMMETRIC match** (equal items both sides, e.g. 4 left + 4 right):
+  - Set has_image: false — the column data is fully captured in match_col1/match_col2
+
+- **ASYMMETRIC match** (DIFFERENT item counts, e.g. 4 left items + 5 right items — very common in UPSC):
+  - STILL extract both columns fully into match_col1 and match_col2 (even though lengths differ)
+  - Set has_image: true — this signals the pipeline to also save the page image as a visual fallback
+  - Set needs_review: true
+  - Example: left has A/B/C/D (4 items), right has 1/2/3/4/5 (5 items) → match_col1 has 4 entries, match_col2 has 5 entries
 
 ### 🖼️ IMAGE / FIGURE QUESTIONS (CRITICAL):
 - Set has_image: true ONLY when the question genuinely requires a visual to answer it:
@@ -451,8 +459,9 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
   - Geometric figures, maps, diagrams, Venn diagrams
   - Data interpretation tables where the data is in a printed grid (not a match column)
   - Questions that say "refer to the figure above", "from the given chart", "based on the following graph"
+  - ASYMMETRIC match-the-following (different item counts on left vs right)
 - For aptitude questions with figures/charts: set has_image: true and extract whatever text you can read
-- Do NOT set has_image: true for match-the-following, statement-based, or plain MCQ questions
+- Do NOT set has_image: true for SYMMETRIC match-the-following, statement-based, or plain MCQ questions
 
 ### ✅ CORRECT ANSWER EXTRACTION (IMPORTANT FOR CBT/RESPONSE SHEETS):
 - If the document is an official response sheet with color-coded options (e.g. green line, green text, or green background for the correct option and red for others), you MUST identify the option marked in GREEN.
@@ -483,7 +492,7 @@ Return ONLY a JSON list of objects. For plain MCQ:
   }
 ]
 
-For match-the-following questions include match_col1 and match_col2:
+For SYMMETRIC match-the-following (equal column lengths):
 [
   {
     "question_number": 15,
@@ -498,6 +507,25 @@ For match-the-following questions include match_col1 and match_col2:
     "passage": null,
     "has_image": false,
     "needs_review": false,
+    "question_type": "match"
+  }
+]
+
+For ASYMMETRIC match-the-following (different column lengths, e.g. 4 left + 5 right):
+[
+  {
+    "question_number": 22,
+    "question_text": "Match List I with List II:",
+    "match_col1": ["Item A", "Item B", "Item C", "Item D"],
+    "match_col2": ["Desc 1", "Desc 2", "Desc 3", "Desc 4", "Desc 5"],
+    "option_a": "A-1, B-3, C-4, D-2",
+    "option_b": "A-2, B-1, C-3, D-5",
+    "option_c": "A-3, B-2, C-5, D-1",
+    "option_d": "A-4, B-5, C-1, D-3",
+    "correct_answer": null,
+    "passage": null,
+    "has_image": true,
+    "needs_review": true,
     "question_type": "match"
   }
 ]"""
@@ -664,6 +692,7 @@ def _recover_inline_match_payload(question_text: str) -> tuple[str, list[str], l
     right_sorted = [text for _, text in sorted(right, key=_right_key)]
     if len(left_sorted) < 2 or len(right_sorted) < 2:
         return None
+    # Allow asymmetric lists (e.g. 4 left + 5 right) — caller handles the mismatch
 
     intro = "\n".join(intro_lines).strip()
     if not intro:
@@ -727,6 +756,8 @@ def _raw_page_looks_low_quality(questions: list[dict]) -> bool:
             if not has_structured_match:
                 broken += 1
                 continue
+            # Asymmetric match (e.g. 4 left + 5 right): NOT broken — keep with has_image fallback
+            # The normaliser will set has_image=True and needs_review=True for these.
 
     # 3. Detect generic "Hallucination" patterns (Zero tolerance for Research/Teaching noise)
     # If the exam is NDA but Flash starts generating generic practice test questions.
@@ -1113,9 +1144,12 @@ def _normalise_question(
         subtopic, difficulty, question_type, has_image, needs_review
     """
     try:
-        q_num = raw.get("q_num")
-        q_type_raw = (raw.get("type") or "mcq").lower().strip()
-        question_text = _strip_telugu((raw.get("question") or "").strip())
+        q_num = raw.get("q_num") or raw.get("question_number")
+        # Support both raw AI output keys ('type', 'question') and already-normalized
+        # cache schema keys ('question_type', 'question_text') — they differ because
+        # the cache sometimes stores intermediate pipeline data.
+        q_type_raw = (raw.get("type") or raw.get("question_type") or "mcq").lower().strip()
+        question_text = _strip_telugu((raw.get("question") or raw.get("question_text") or "").strip())
 
         # ── Reject orphan option-only fragments ──────────────────────────────
         # When a match-type question's OPTIONS get split off from their parent
@@ -1177,11 +1211,18 @@ def _normalise_question(
                 question_text = question_text[:700].rsplit(' ', 1)[0].strip() + '...'
 
         # ── Embed match columns into question_text ────────────────────────────
+        _is_asymmetric_match = False
         if q_type_raw == "match":
             match_col1 = raw.get("match_col1") or []
             match_col2 = raw.get("match_col2") or []
-            if not match_col1 or not match_col2 or len(match_col1) != len(match_col2):
-                # Incomplete match — flag for review but still store what we have
+            if not match_col1 or not match_col2:
+                # Truly incomplete — flag for review
+                raw["needs_review"] = True
+            elif len(match_col1) != len(match_col2):
+                # ASYMMETRIC match (e.g. 4 left items + 5 right items — common in UPSC)
+                # Store both columns as-is, mark needs_review, and preserve the page
+                # image as a visual fallback so the student can still read the question.
+                _is_asymmetric_match = True
                 raw["needs_review"] = True
             match_payload = json.dumps({"col1": match_col1, "col2": match_col2}, ensure_ascii=False)
             question_text = question_text + "\n\n__MATCH__:" + match_payload
@@ -1190,6 +1231,9 @@ def _normalise_question(
             if recovered_match:
                 intro, match_col1, match_col2 = recovered_match
                 q_type_raw = "match"
+                if len(match_col1) != len(match_col2):
+                    _is_asymmetric_match = True
+                    raw["needs_review"] = True
                 question_text = intro + "\n\n__MATCH__:" + json.dumps(
                     {"col1": match_col1, "col2": match_col2},
                     ensure_ascii=False,
@@ -1198,6 +1242,14 @@ def _normalise_question(
 
         # ── Normalise options → A/B/C/D ───────────────────────────────────────
         opts_raw = raw.get("options") or {}
+        # Also accept already-normalised option_a/b/c/d keys from cache
+        if not opts_raw:
+            opts_raw = {
+                k: raw[k] for k in ("option_a", "option_b", "option_c", "option_d")
+                if raw.get(k)
+            }
+            # Remap option_a→A, option_b→B, etc.
+            opts_raw = {k.replace("option_", "").upper(): v for k, v in opts_raw.items()}
         mapped: dict[str, str] = {}
         for k, v in opts_raw.items():
             norm_k = _OPTION_MAP.get(str(k).strip())
@@ -1217,8 +1269,13 @@ def _normalise_question(
         # Match questions: the two-column table IS the content — rendered by the
         # frontend MatchTable. Never treat them as image-dependent regardless of
         # what Gemini says (it flags the column layout as a "table/image").
+        # EXCEPTION: asymmetric match (left/right column counts differ) — we store
+        # the image as a visual fallback since the table cannot be rendered cleanly.
         if q_type_raw == "match":
-            has_image = False
+            if _is_asymmetric_match:
+                has_image = True   # preserve image as visual fallback
+            else:
+                has_image = False  # symmetric match — table renders fine, no image needed
         else:
             if _VISUAL_DEPENDENCY_RE.search(question_text):
                 has_image = True

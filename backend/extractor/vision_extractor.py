@@ -135,10 +135,13 @@ EXTRACTION_PROMPT = """You are an expert AI data extractor parsing an exam paper
 1. LANGUAGE: Extract questions in ENGLISH ONLY. Skip Telugu/regional text entirely.
 2. CORRECT ANSWER: Find the visually marked option (boxed rectangle OR green tick) and set "correct" to that option number (1/2/3/4). If no mark is visible, set "correct": null and "needs_review": true.
 3. BLANK/COVER PAGES: If the page is blank, "ROUGH WORK", or a pure instruction page, return [].
-4. MATCH THE FOLLOWING — FATAL ERROR PREVENTION:
-   - Extract EXACTLY 4 distinct options. NEVER combine or merge Option 3 and Option 4.
+4. MATCH THE FOLLOWING — TWO COLUMN QUESTIONS:
+   - Extract EXACTLY 4 distinct answer-code options. NEVER combine or merge Option 3 and Option 4.
    - Never drop pairings. Options must look like "1-A, 2-B, 3-C, 4-D" or "A-I, B-II, C-III, D-IV".
    - All 4 options must be present and non-empty.
+   - Also extract the left and right column items into match_col1 and match_col2 arrays.
+   - SYMMETRIC match (equal items both sides, e.g. 4 left + 4 right): set has_image: false.
+   - ASYMMETRIC match (DIFFERENT counts, e.g. 4 left + 5 right — common in UPSC/APPSC): extract both columns fully, set has_image: true and needs_review: true.
 5. ASSERTION-REASON: Extract the A and R statements completely with their labels. All 4 code options (e.g., "Both A and R are true") must be present.
 6. CROSS-PAGE QUESTIONS (most important change):
    - If a question's TEXT is visible but OPTIONS are cut off at the bottom of the page:
@@ -163,9 +166,12 @@ Each element:
     "4": "<option text or empty string if cut off>"
   },
   "correct": "<1|2|3|4 or null if not determinable>",
-  "has_image": <true if a diagram/figure/table is part of the question, else false>,
-  "needs_review": <true if answer is uncertain OR options are incomplete, else false>
+  "has_image": <true if diagram/figure/table present OR asymmetric match columns, else false>,
+  "needs_review": <true if answer is uncertain OR options are incomplete OR asymmetric match, else false>,
+  "match_col1": ["<left col item 1>", "..."],
+  "match_col2": ["<right col item 1>", "<right col item 2>", "..."]
 }
+Note: match_col1 and match_col2 are optional — only include them for match-the-following questions.
 
 If no questions are on this page, return: []
 """
@@ -319,6 +325,31 @@ def _normalise_question(raw: dict, exam_name: str, year: int, series: str) -> Op
         correct_raw = str(raw.get("correct") or "").strip()
         answer = _OPTION_MAP.get(correct_raw.upper()) if correct_raw else None
 
+        # ── Asymmetric match detection ─────────────────────────────────────
+        # If the AI extracted match columns with unequal lengths (e.g. 4 left + 5 right)
+        # set has_image=True so the page image is stored as a visual fallback.
+        match_col1 = raw.get("match_col1") or []
+        match_col2 = raw.get("match_col2") or []
+        is_asymmetric_match = (
+            isinstance(match_col1, list) and isinstance(match_col2, list)
+            and len(match_col1) >= 2 and len(match_col2) >= 2
+            and len(match_col1) != len(match_col2)
+        )
+
+        has_image = bool(raw.get("has_image")) or is_asymmetric_match
+        needs_review = (
+            bool(raw.get("needs_review"))
+            or answer is None
+            or partial
+            or is_asymmetric_match
+        )
+
+        # Embed match columns into question_text if present (mirrors universal_extractor)
+        import json as _json
+        if match_col1 and match_col2:
+            match_payload = _json.dumps({"col1": match_col1, "col2": match_col2}, ensure_ascii=False)
+            question_text = question_text + "\n\n__MATCH__:" + match_payload
+
         return {
             # ── pipeline.py / Supabase column names ──────────────────────────
             "question_text": question_text,
@@ -333,8 +364,8 @@ def _normalise_question(raw: dict, exam_name: str, year: int, series: str) -> Op
             "subtopic": None,
             "difficulty": "Medium",
             # ── extra metadata ────────────────────────────────────────────────
-            "has_image": bool(raw.get("has_image")),
-            "needs_review": bool(raw.get("needs_review")) or answer is None or partial,
+            "has_image": has_image,
+            "needs_review": needs_review,
             "series": series,
         }
     except Exception as e:

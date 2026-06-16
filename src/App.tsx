@@ -606,6 +606,21 @@ function AppContent() {
     }
   }, [view, examSession]);
 
+  // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
+  useEffect(() => {
+    if (view === "exam-detail" && catalogSummary && !dataLoading && selectedExamName) {
+      const commissionExams = (catalogSummary.commission_map || {})[selectedCommission] || {};
+      const exists = Object.values(commissionExams).some(
+        (info: any) =>
+          info.fullName === selectedExamName &&
+          (info.years || []).includes(selectedYear)
+      );
+      if (!exists) {
+        setView("home");
+      }
+    }
+  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, dataLoading]);
+
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
   useEffect(() => {
     if (user && (!catalogSummary || !feedSummary) && !dataLoading) {
@@ -1615,11 +1630,17 @@ function AppContent() {
   const examOutline = examOutlineCache[selectedExamCacheKey] || null;
   const examPaperManifest =
     examPaperManifestCache[`${selectedExamName}::${selectedYear}`] || null;
+  // examQuestionCount: try each source in order of authority.
+  // examOutline and examPageState come from API (loaded after paint).
+  // catalogCount comes from the catalog snapshot (available immediately from
+  // localStorage) — so the header never flashes "0 questions" on first open.
+  const catalogExamInfo = commissionMap[selectedCommission]?.[selectedExamType];
+  const catalogCount = catalogExamInfo?.yearCounts?.[String(selectedYear)] ?? catalogExamInfo?.count ?? 0;
   const examQuestionCount =
     examOutline?.total_count ||
-    examPageState[selectedExamCacheKey]
-      ?.totalCount ||
-    examYearQs.length;
+    examPageState[selectedExamCacheKey]?.totalCount ||
+    examYearQs.length ||
+    catalogCount;
   const availableSubjects = useMemo(
     () => (feedSummary?.subjects || []).map((item) => item.subject),
     [feedSummary]

@@ -34,6 +34,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// ── Token cache (module-level, survives re-renders) ─────────────────────────
+// Firebase ID tokens are valid for 60 min. Caching avoids a Firebase SDK round-
+// trip on every API call. We refresh proactively 5 min before expiry.
+const _tokenCache = {
+  token: null as string | null,
+  expiresAt: 0, // epoch ms
+};
+const _TOKEN_TTL_MS = 55 * 60 * 1000; // 55 min (5 min safety margin)
+const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000; // refresh if <5 min left
+
+function _clearTokenCache() {
+  _tokenCache.token = null;
+  _tokenCache.expiresAt = 0;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -74,6 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
+      // Clear the cached token whenever the user identity changes so we never
+      // serve a stale token from a previous session.
+      _clearTokenCache();
       setUser(u);
       setAuthLoading(false);
       if (u) {
@@ -111,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     try { await signOut(auth); } catch {}
+    _clearTokenCache();
     setUser(null);
     setIsPremium(false);
     setSubscriptionLoaded(false);
@@ -118,8 +137,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const getApiToken = async (): Promise<string | null> => {
     try {
-      return (await auth.currentUser?.getIdToken()) ?? null;
+      const now = Date.now();
+      // Serve cached token if it has more than the refresh threshold remaining.
+      if (_tokenCache.token && now < _tokenCache.expiresAt - _TOKEN_REFRESH_THRESHOLD_MS) {
+        return _tokenCache.token;
+      }
+      // Otherwise fetch a fresh token and cache it.
+      const fresh = (await auth.currentUser?.getIdToken()) ?? null;
+      if (fresh) {
+        _tokenCache.token = fresh;
+        _tokenCache.expiresAt = now + _TOKEN_TTL_MS;
+      } else {
+        _clearTokenCache();
+      }
+      return fresh;
     } catch {
+      _clearTokenCache();
       return null;
     }
   };
