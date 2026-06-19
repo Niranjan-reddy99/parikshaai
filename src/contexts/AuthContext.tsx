@@ -6,6 +6,7 @@ import {
   signOut,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile,
   type User,
@@ -47,6 +48,13 @@ const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000; // refresh if <5 min left
 function _clearTokenCache() {
   _tokenCache.token = null;
   _tokenCache.expiresAt = 0;
+}
+
+function verificationActionSettings() {
+  return {
+    url: window.location.origin,
+    handleCodeInApp: false,
+  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -113,14 +121,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const handleEmailSignIn = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email, password);
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    await cred.user.reload();
+    if (!cred.user.emailVerified) {
+      await sendEmailVerification(cred.user, verificationActionSettings());
+      await signOut(auth);
+      _clearTokenCache();
+      throw Object.assign(new Error('Email address is not verified.'), {
+        code: 'auth/email-not-verified',
+      });
+    }
     setShowAuthModal(false);
   };
 
   const handleEmailSignUp = async (name: string, email: string, password: string) => {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(cred.user, { displayName: name });
-    setShowAuthModal(false);
+    await sendEmailVerification(cred.user, verificationActionSettings());
+    await signOut(auth);
+    _clearTokenCache();
   };
 
   const handleForgotPassword = async (email: string) => {

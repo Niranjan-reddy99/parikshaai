@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { C } from '../lib/tokens';
 import { type CommissionMap, type Question, type View } from '../types';
+import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { BrowseExamPicker } from './browse/BrowseExamPicker';
 import { BrowseQuestionList } from './browse/BrowseQuestionList';
 import { type BrowseCategoryTab } from './browse/browseConfig';
@@ -66,10 +67,12 @@ export function BrowseView({
   if (examLoading && examYearQs.length === 0) {
     return (
       <div style={{ maxWidth: 900, margin: '0 auto', padding: '28px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: C.textSec, fontSize: 14, padding: '40px 0' }}>
-          <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} />
-          Loading questions…
-        </div>
+        <StableLoadingPanel
+          title="Loading question browser"
+          subtitle="Fetching the first batch and keeping the page layout steady."
+          rows={5}
+          minHeight={360}
+        />
       </div>
     );
   }

@@ -26,6 +26,7 @@ import {
 import { auth, db } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
+import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
 import { Navbar } from "./components/Navbar";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { QuestionModal } from "./components/QuestionModal";
@@ -156,38 +157,16 @@ function ViewLoadingFallback({
   return (
     <div
       style={{
-        minHeight: 320,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        minHeight: 420,
+        padding: "28px 16px",
       }}
     >
-      <div
-        className="glass-panel"
-        style={{
-          borderRadius: 18,
-          padding: "22px 26px",
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          color: C.textSec,
-        }}
-      >
-        <Loader2
-          style={{
-            width: 18,
-            height: 18,
-            color: C.accent,
-            animation: "spin 1s linear infinite",
-          }}
-        />
-        <div>
-          <div style={{ fontSize: 14, color: C.text }}>{label}</div>
-          <div style={{ fontSize: 12, color: C.textTert }}>
-            Preparing the screen without blocking the rest of the app.
-          </div>
-        </div>
-      </div>
+      <StableLoadingPanel
+        title={label}
+        subtitle="Preparing the screen without shifting the page around."
+        rows={5}
+        minHeight={360}
+      />
     </div>
   );
 }
@@ -293,7 +272,7 @@ function AppContent() {
     selectedYear, setSelectedYear,
     selectedPaperId, setSelectedPaperId,
     selectedShiftLabel, setSelectedShiftLabel,
-    examCache, examOutlineCache, examPageState, examPaperManifestCache,
+    examCache, examOutlineCache, examOutlineLoading, examPageState, examPaperManifestCache,
     examLoading, examPaperLoading,
     buildQuestionSetKey, mapQuestion, getExamPageEntry,
     loadExamPapers, resolvePaperSelector, loadExamOutline,
@@ -1663,8 +1642,23 @@ function AppContent() {
     setFilterSubject("All");
     setSearchQuery("");
     setView("exam-detail");
-    void loadExamPapers(examName, latestYear);
-    void loadExamOutline(examName, latestYear);
+    if (firstPaper) {
+      void loadExamOutline(examName, latestYear, false, {
+        paperId: firstPaper.paper_id || null,
+        shiftLabel: firstPaper.shift_label || null,
+      });
+    }
+    void loadExamPapers(examName, latestYear).then((manifest) => {
+      const selectedPaper = manifest?.papers?.[0];
+      if (!selectedPaper) {
+        void loadExamOutline(examName, latestYear);
+        return;
+      }
+      void loadExamOutline(examName, latestYear, false, {
+        paperId: selectedPaper.paper_id || null,
+        shiftLabel: selectedPaper.shift_label || null,
+      });
+    });
   };
 
   const topSearchConfig = useMemo(() => {
@@ -1789,6 +1783,12 @@ function AppContent() {
     [examCache, selectedExamCacheKey]
   );
   const examOutline = examOutlineCache[selectedExamCacheKey] || null;
+  const subjectBreakdownLoading =
+    Boolean(examOutlineLoading[selectedExamCacheKey]) ||
+    (view === "exam-detail" &&
+      Boolean(selectedExamName && selectedYear) &&
+      !isLocked(selectedExamName, selectedYear, selectedCommission) &&
+      !examOutline);
   const examPaperManifest =
     examPaperManifestCache[`${selectedExamName}::${selectedYear}`] || null;
   // examQuestionCount: try each source in order of authority.
@@ -2265,6 +2265,7 @@ function AppContent() {
                       weightage={weightage}
                       examQuestionCount={examQuestionCount}
                       examLoading={examLoading}
+                      subjectBreakdownLoading={subjectBreakdownLoading}
                       startPractice={startPractice}
                       startMockExam={startMockExam}
                       browseWithFilters={browseWithFilters}

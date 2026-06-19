@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { C } from '../../lib/tokens';
 import { COLORS } from '../../lib/examUtils';
 import { type WeightageItem } from '../../types';
+import { StableLoadingPanel } from '../../components/skeletons/StableLoadingPanel';
 
 interface ExamDetailSubjectBreakdownProps {
   selectedCommission: string;
@@ -48,9 +49,20 @@ export function ExamDetailSubjectBreakdown({
       </div>
 
       {weightage.length === 0 ? (
-        <div style={{ padding: '40px 20px', textAlign: 'center', color: C.textTert, fontSize: 13 }}>
-          {examLoading ? 'Loading subject breakdown...' : 'No data for selected year'}
-        </div>
+        examLoading ? (
+          <div style={{ padding: 20 }}>
+            <StableLoadingPanel
+              title="Loading exact subject breakdown"
+              subtitle="Preparing the selected paper or shift without changing the layout."
+              rows={5}
+              minHeight={300}
+            />
+          </div>
+        ) : (
+          <div style={{ padding: '40px 20px', textAlign: 'center', color: C.textTert, fontSize: 13 }}>
+            No data for selected paper
+          </div>
+        )
       ) : (
         <div>
           {weightage.map((subjectData, subjectIndex) => {

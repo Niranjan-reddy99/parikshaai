@@ -16,7 +16,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'error' | 'reset_sent'>('idle');
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error' | 'reset_sent' | 'verification_sent'>('idle');
   const [error, setError] = useState('');
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -46,6 +46,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
         await onEmailSignIn(email.trim(), password);
       } else {
         await onEmailSignUp(name.trim(), email.trim(), password);
+        setStatus('verification_sent');
       }
     } catch (e: any) {
       setError(friendlyError(e?.code));
@@ -126,7 +127,60 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
           </button>
         </div>
 
-        {showForgot ? (
+        {status === 'verification_sent' ? (
+          <div style={{ textAlign: 'left', padding: '10px 0 2px' }}>
+            <div style={{
+              width: 42,
+              height: 42,
+              borderRadius: 12,
+              margin: '0 auto 12px',
+              background: 'var(--blue-soft)',
+              color: 'var(--blue)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 18,
+              fontWeight: 800,
+            }}>
+              @
+            </div>
+            <div style={{ color: 'var(--text)', fontWeight: 800, fontSize: 18, marginBottom: 10, textAlign: 'center' }}>
+              Welcome to ParikshaGPT
+            </div>
+            <p style={{ color: 'var(--text-sec)', fontSize: 13.5, lineHeight: 1.65, margin: '0 0 10px' }}>
+              Hello Aspirant,
+            </p>
+            <p style={{ color: 'var(--text-sec)', fontSize: 13.5, lineHeight: 1.65, margin: '0 0 10px' }}>
+              Thank you for signing up for ParikshaGPT. You are one step away from starting a more structured and focused preparation journey.
+            </p>
+            <p style={{ color: 'var(--text-sec)', fontSize: 13.5, lineHeight: 1.65, margin: 0 }}>
+              Please confirm your email address to activate your account and continue with your diagnostic test, personalized study plan, practice sessions, and progress dashboard.
+            </p>
+            <div style={{
+              marginTop: 14,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--blue-soft)',
+              color: 'var(--blue)',
+              fontSize: 12.5,
+              fontWeight: 600,
+              lineHeight: 1.5,
+            }}>
+              Verification link sent to {email.trim()}. Check your inbox and spam folder.
+            </div>
+            <button
+              onClick={() => {
+                setTab('signin');
+                setStatus('idle');
+                setPassword('');
+                setConfirm('');
+              }}
+              style={{ ...primaryBtnStyle(false), marginTop: 14 }}
+            >
+              Back to sign in
+            </button>
+          </div>
+        ) : showForgot ? (
           <>
             {status === 'reset_sent' ? (
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
@@ -305,6 +359,8 @@ function friendlyError(code?: string): string {
       return 'Password must be at least 6 characters.';
     case 'auth/invalid-email':
       return 'Enter a valid email address.';
+    case 'auth/email-not-verified':
+      return 'Please verify your email address first. We sent a fresh verification link.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Try again in a few minutes.';
     case 'auth/network-request-failed':

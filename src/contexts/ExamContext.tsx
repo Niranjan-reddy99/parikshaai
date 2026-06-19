@@ -47,6 +47,7 @@ interface ExamContextValue {
   // Cache state (read by views for display)
   examCache: Record<string, Question[]>;
   examOutlineCache: Record<string, ExamOutline>;
+  examOutlineLoading: Record<string, boolean>;
   examPageState: Record<string, ExamPageEntry>;
   examPaperManifestCache: Record<string, ExamPaperManifest>;
 
@@ -177,6 +178,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
   // ── Cache state ───────────────────────────────────────────────────────────
   const [examCache, setExamCache] = useState<Record<string, Question[]>>({});
   const [examOutlineCache, setExamOutlineCache] = useState<Record<string, ExamOutline>>({});
+  const [examOutlineLoading, setExamOutlineLoading] = useState<Record<string, boolean>>({});
   const [examPageState, setExamPageState] = useState<Record<string, ExamPageEntry>>({});
   const [examPaperManifestCache, setExamPaperManifestCache] = useState<Record<string, ExamPaperManifest>>({});
 
@@ -414,6 +416,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
     if (!forceReload) {
       const cached = getCachedExamOutline(key);
       if (cached) {
+        setExamOutlineLoading((prev) => ({ ...prev, [key]: false }));
         setExamOutlineCache((prev) => ({ ...prev, [key]: cached }));
         void (async () => {
           try {
@@ -435,6 +438,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         return cached;
       }
     }
+    setExamOutlineLoading((prev) => ({ ...prev, [key]: true }));
     try {
       const params = new URLSearchParams({
         exam_name: examName,
@@ -450,6 +454,8 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       return data;
     } catch {
       return null;
+    } finally {
+      setExamOutlineLoading((prev) => ({ ...prev, [key]: false }));
     }
   };
 
@@ -869,6 +875,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         setSelectedShiftLabel,
         examCache,
         examOutlineCache,
+        examOutlineLoading,
         examPageState,
         examPaperManifestCache,
         examLoading,

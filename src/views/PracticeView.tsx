@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { QuestionCardSkeleton } from '../components/skeletons/QuestionCardSkeleton';
+import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
@@ -88,14 +89,17 @@ export function PracticeView({
   // =========================
   if (practiceInitLoading && !practiceQueue.length) return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '80px 16px', textAlign: 'center' }}>
-      <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: C.accent, animation: 'spin 1s linear infinite' }} />
-      <h3 style={{ fontFamily: "var(--font-sans)", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Preparing practice set</h3>
-      <p style={{ fontSize: 13, color: C.textSec, marginBottom: 10 }}>{practiceInitMessage || 'Loading questions...'}</p>
-      <p style={{ fontSize: 12, color: C.textTert }}>
+      <StableLoadingPanel
+        title="Preparing practice set"
+        subtitle={practiceInitMessage || 'Building a focused question queue from the server.'}
+        rows={4}
+        minHeight={340}
+      />
+      <div style={{ fontSize: 12, color: C.textTert, marginTop: 12 }}>
         {practiceLoadProgress.total
           ? `${practiceLoadProgress.loaded} of ${practiceLoadProgress.total} questions loaded`
-          : 'Building topic session from the server'}
-      </p>
+          : 'This usually takes a moment on first load.'}
+      </div>
     </div>
   );
 

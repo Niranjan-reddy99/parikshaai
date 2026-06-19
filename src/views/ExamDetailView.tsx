@@ -29,6 +29,7 @@ interface ExamDetailViewProps {
   weightage: WeightageItem[];
   examQuestionCount: number;
   examLoading: boolean;
+  subjectBreakdownLoading: boolean;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
   startMockExam: (examName: string, year: number) => void;
   browseWithFilters: (subject?: string, topic?: string, subtopic?: string) => void;
@@ -43,7 +44,7 @@ export function ExamDetailView({
   selectedCommission, selectedExamType, selectedExamName, selectedYear, setSelectedYear,
   commissionMap, examPaperManifest, examPaperLoading,
   selectedPaperId, selectedShiftLabel, setSelectedPaperId, setSelectedShiftLabel,
-  weightage, examQuestionCount, examLoading,
+  weightage, examQuestionCount, examLoading, subjectBreakdownLoading,
   startPractice, startMockExam, browseWithFilters, setView,
   isLocked, onLockedClick,
   setExamSession,
@@ -121,7 +122,7 @@ export function ExamDetailView({
         setExpandedSubjects={setExpandedSubjects}
         browseWithFilters={browseWithFilters}
         startPractice={startPractice}
-        examLoading={examLoading}
+        examLoading={subjectBreakdownLoading}
       />
     </div>
   );
