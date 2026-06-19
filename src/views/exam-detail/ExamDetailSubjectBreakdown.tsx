@@ -33,7 +33,7 @@ export function ExamDetailSubjectBreakdown({
     <div className="glass-panel" style={{ borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: `1px solid ${C.border}` }}>
         <div>
-          <div style={{ fontSize: 16, fontFamily: "'Fraunces', Georgia, serif", color: C.text }}>Subject Breakdown</div>
+          <div style={{ fontSize: 16, fontFamily: "var(--font-sans)", color: C.text }}>Subject Breakdown</div>
           <div style={{ fontSize: 12, color: C.textSec, marginTop: 2 }}>
             {selectedCommission} {selectedExamType} {selectedYear}
           </div>
@@ -74,7 +74,7 @@ export function ExamDetailSubjectBreakdown({
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                         <span style={{ fontWeight: 600, color: C.text, fontSize: 14 }}>{subjectData.subject}</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: C.textSec, fontFamily: "'DM Mono', monospace" }}>{subjectData.count} Q</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: C.textSec, fontFamily: "var(--font-mono)" }}>{subjectData.count} Q</span>
                           <span style={{ fontSize: 11, fontWeight: 800, color: '#000', background: subjectColor, padding: '2px 8px', borderRadius: 6 }}>{subjectData.pct}%</span>
                           {isExpanded ? <ChevronUp style={{ width: 14, height: 14, color: C.textTert }} /> : <ChevronDown style={{ width: 14, height: 14, color: C.textTert }} />}
                         </div>
@@ -108,7 +108,7 @@ export function ExamDetailSubjectBreakdown({
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                               <span style={{ fontSize: 13, color: C.textSec, fontWeight: 500 }}>{topicData.topic}</span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <span style={{ fontSize: 11, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>{topicData.count} Q</span>
+                                <span style={{ fontSize: 11, color: C.textTert, fontFamily: "var(--font-mono)" }}>{topicData.count} Q</span>
                                 <span style={{ fontSize: 10, fontWeight: 700, color: C.textTert, background: C.surface, padding: '1px 6px', borderRadius: 4 }}>{topicData.pct}%</span>
                               </div>
                             </div>

@@ -6,6 +6,7 @@ import {
   Award, Shield, GraduationCap, Building2,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
+import { LANDING_PRICING_FEATURES, PREMIUM_PLANS } from '../lib/pricing';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -83,16 +84,6 @@ const STEPS = [
   { num: '03', icon: '📊', title: 'Fix weak areas', desc: 'Your dashboard shows which patterns you struggle with and which topics need attention — updated after every session.' },
 ];
 
-
-const PRICING_FEATURES = [
-  '8,940+ questions from official papers (growing)',
-  'All current commissions — UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB',
-  'AI explanation on every question',
-  'Pattern intelligence tags (pattern, trap, skill)',
-  'Topic-wise accuracy tracking',
-  'Timed mock test mode',
-  'New exams and papers added as they\'re released',
-];
 
 const MARQUEE_ITEMS = [
   'UPSC Prelims GS', 'UPSC CAPF', 'UPSC CDS', 'APPSC Group I',
@@ -730,22 +721,22 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">Pricing</div>
             <h2 className="lp2-h2">One flat price. Every PYQ. All commissions.</h2>
-            <p className="lp2-section-p">No per-exam fees. No subject restrictions. Cancel anytime.</p>
+            <p className="lp2-section-p">No per-exam fees. No subject restrictions. Fixed-duration access.</p>
           </div>
 
           <div className="lp2-pricing-grid">
             <motion.div className="lp2-pricing-card"
               initial={{ opacity: 0, y: 28 }} animate={pricingInView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.5, delay: 0.1 }}>
-              <div className="lp2-plan-label">6 Months</div>
+              <div className="lp2-plan-label">{PREMIUM_PLANS.half_yearly.label}</div>
               <div className="lp2-plan-price">
-                <span className="lp2-plan-amount" style={{ fontSize: '36px' }}>₹499</span>
+                <span className="lp2-plan-amount">{PREMIUM_PLANS.half_yearly.price}</span>
               </div>
-              <div className="lp2-plan-per">All commissions included</div>
-              <button className="lp2-plan-cta lp2-plan-cta-ghost" onClick={onUpgrade}>Get started</button>
+              <div className="lp2-plan-per">{PREMIUM_PLANS.half_yearly.subtext} · all commissions included</div>
+              <button className="lp2-plan-cta lp2-plan-cta-ghost" onClick={onUpgrade}>{PREMIUM_PLANS.half_yearly.cta}</button>
               <div className="lp2-plan-divider" />
               <ul className="lp2-plan-features">
-                {PRICING_FEATURES.map((f, i) => (
+                {LANDING_PRICING_FEATURES.map((f, i) => (
                   <li key={i} className="lp2-plan-feature">
                     <CheckCircle2 size={13} color="#14b8a6" style={{ flexShrink: 0 }} />{f}
                   </li>
@@ -756,18 +747,18 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
             <motion.div className="lp2-pricing-card lp2-pricing-card-featured"
               initial={{ opacity: 0, y: 28 }} animate={pricingInView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.5, delay: 0.2 }}>
-              <div className="lp2-plan-best-badge">Best Value</div>
-              <div className="lp2-plan-label lp2-plan-label-white">Annual</div>
+              <div className="lp2-plan-best-badge">{PREMIUM_PLANS.yearly.badge}</div>
+              <div className="lp2-plan-label lp2-plan-label-white">{PREMIUM_PLANS.yearly.label}</div>
               <div className="lp2-plan-price">
-                <span className="lp2-plan-amount" style={{ fontSize: '36px' }}>₹899</span>
+                <span className="lp2-plan-amount">{PREMIUM_PLANS.yearly.price}</span>
               </div>
-              <div className="lp2-plan-per">Less than ₹75/month</div>
+              <div className="lp2-plan-per">{PREMIUM_PLANS.yearly.subtext}</div>
               <button className="lp2-plan-cta lp2-plan-cta-primary" onClick={onUpgrade}>
-                Get best value <ArrowRight size={15} />
+                {PREMIUM_PLANS.yearly.cta} <ArrowRight size={15} />
               </button>
               <div className="lp2-plan-divider lp2-plan-divider-white" />
               <ul className="lp2-plan-features">
-                {PRICING_FEATURES.map((f, i) => (
+                {LANDING_PRICING_FEATURES.map((f, i) => (
                   <li key={i} className="lp2-plan-feature lp2-plan-feature-white">
                     <CheckCircle2 size={13} color="#2dd4bf" style={{ flexShrink: 0 }} />{f}
                   </li>

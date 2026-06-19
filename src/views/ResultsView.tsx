@@ -231,7 +231,7 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
   // ── Shared table cell style ──────────────────────────────────────────────────
   const numCell = (_val: number | string, color: string): React.CSSProperties => ({
     fontSize: 12, fontWeight: 700, color, textAlign: 'center',
-    fontFamily: "'DM Mono', monospace",
+    fontFamily: "var(--font-mono)",
   });
 
   return (
@@ -257,7 +257,7 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
           <Trophy style={{ width: 34, height: 34, color: '#2563eb' }} />
         </div>
 
-        <div style={{ fontSize: 52, fontWeight: 800, color: C.text, fontFamily: "'DM Mono', monospace", lineHeight: 1 }}>
+        <div style={{ fontSize: 52, fontWeight: 800, color: C.text, fontFamily: "var(--font-mono)", lineHeight: 1 }}>
           {correct}<span style={{ fontSize: 26, color: C.textSec }}>/{totalQuestions}</span>
         </div>
         <div style={{ fontSize: 13, color: C.textSec, marginTop: 4, marginBottom: 20 }}>{examName} · {year}</div>
@@ -282,7 +282,7 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
             { label: 'Time',     value: formatTime(timeTaken), color: C.blue },
           ].map(({ label, value, color }) => (
             <div key={label} style={{ padding: '10px 6px', background: C.bg, borderRadius: 10, border: `1px solid ${C.border}` }}>
-              <p style={{ fontSize: 18, fontWeight: 800, color, fontFamily: "'DM Mono', monospace" }}>{value}</p>
+              <p style={{ fontSize: 18, fontWeight: 800, color, fontFamily: "var(--font-mono)" }}>{value}</p>
               <p style={{ fontSize: 9, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 2 }}>{label}</p>
             </div>
           ))}

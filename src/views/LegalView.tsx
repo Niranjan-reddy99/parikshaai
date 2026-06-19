@@ -119,8 +119,8 @@ function TermsOfService() {
       </Section>
 
       <Section title="4. Free vs Premium Access">
-        <P><strong>Free plan:</strong> Access to a limited set of question papers (one paper per exam, as indicated on the platform).</P>
-        <P><strong>Premium plan:</strong> Full access to all papers, years, advanced analytics, unlimited bookmarks, and all AI features. Premium access is granted upon successful payment and remains active for the subscribed duration.</P>
+        <P><strong>Free plan:</strong> Access to one free paper per commission, including Practice Mode and Exam Mode on those free papers, plus up to 100 bookmarked questions.</P>
+        <P><strong>Premium plan:</strong> Full access to all papers and years, Practice Mode and Exam Mode everywhere, advanced analytics, unlimited bookmarks, saved attempt history, and all AI features. Premium access is granted upon successful payment and remains active for the subscribed duration.</P>
         <P>We reserve the right to change the scope of free and premium features with reasonable notice.</P>
       </Section>
 

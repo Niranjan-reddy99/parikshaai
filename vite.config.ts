@@ -62,16 +62,6 @@ export default defineConfig(({ mode }) => {
                       cacheableResponse: { statuses: [0, 200] },
                     },
                   },
-                  {
-                    urlPattern: ({ url }) => url.port === '8000' || url.pathname.startsWith('/api/'),
-                    handler: 'NetworkFirst',
-                    options: {
-                      cacheName: 'api-cache',
-                      networkTimeoutSeconds: 10,
-                      expiration: { maxEntries: 50, maxAgeSeconds: 60 * 5 },
-                      cacheableResponse: { statuses: [0, 200] },
-                    },
-                  },
                 ],
               },
             }),
@@ -105,6 +95,13 @@ export default defineConfig(({ mode }) => {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify — file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
+      proxy: {
+        '/api': {
+          target: env.VITE_API_URL || env.BACKEND_URL || 'http://127.0.0.1:8000',
+          changeOrigin: true,
+          rewrite: (p) => p.replace(/^\/api/, ''),
+        },
+      },
       watch: {
         ignored: ['**/backend/**']
       }

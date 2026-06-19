@@ -68,7 +68,7 @@ export function ExamDetailControls({
             >
               {yearLocked && <Lock style={{ width: 11, height: 11 }} />}
               {year}
-              {!yearLocked && <span style={{ fontSize: 10, opacity: 0.7, fontFamily: "'DM Mono', monospace" }}>({count}Q)</span>}
+              {!yearLocked && <span style={{ fontSize: 10, opacity: 0.7, fontFamily: "var(--font-mono)" }}>({count}Q)</span>}
             </button>
           );
         })}
@@ -104,7 +104,7 @@ export function ExamDetailControls({
                   }}
                 >
                   <span style={{ fontSize: 12, fontWeight: 700 }}>{label}</span>
-                  <span style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", opacity: 0.8 }}>{paper.question_count}Q</span>
+                  <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", opacity: 0.8 }}>{paper.question_count}Q</span>
                 </button>
               );
             })}

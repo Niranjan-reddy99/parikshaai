@@ -194,7 +194,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const lc = levelColors[Math.min(level, 6)] ?? levelColors[6];
 
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", maxWidth: 760 }}>
+    <div style={{ fontFamily: "var(--font-sans)", maxWidth: 760 }}>
 
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
@@ -457,18 +457,18 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Subscription</div>
         {isPremium ? (
           <div style={{
-            background: 'linear-gradient(135deg, rgba(245,158,11,0.10), rgba(217,119,6,0.06))',
-            border: '1.5px solid rgba(245,158,11,0.35)',
+            background: 'linear-gradient(135deg, rgba(37,99,235,0.10), rgba(15,159,140,0.06))',
+            border: '1.5px solid rgba(37,99,235,0.28)',
             borderRadius: 12, padding: '18px 20px',
             display: 'flex', alignItems: 'center', gap: 14,
           }}>
-            <div style={{ width: 42, height: 42, borderRadius: 10, background: 'linear-gradient(135deg,#f59e0b,#d97706)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, boxShadow: '0 4px 12px rgba(245,158,11,0.28)' }}>
+            <div style={{ width: 42, height: 42, borderRadius: 10, background: 'linear-gradient(135deg,#2563eb,#0f9f8c)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, boxShadow: '0 4px 12px rgba(37,99,235,0.24)' }}>
               👑
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
                 <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>Premium</span>
-                <span style={{ padding: '2px 8px', background: 'rgba(245,158,11,0.15)', color: '#d97706', borderRadius: 4, fontSize: 11, fontWeight: 700 }}>Active</span>
+                <span style={{ padding: '2px 8px', background: 'var(--blue-soft)', color: 'var(--blue)', borderRadius: 4, fontSize: 11, fontWeight: 700 }}>Active</span>
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>All papers unlocked · Full access across every commission</div>
             </div>
@@ -484,17 +484,17 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
                   <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>Free Plan</span>
                   <span style={{ padding: '2px 8px', background: 'var(--green-soft)', color: 'var(--green)', borderRadius: 4, fontSize: 11, fontWeight: 700 }}>Active</span>
                 </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>One paper per commission · Upgrade to unlock everything</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>Free plan · One paper per commission · 100 bookmarks</div>
               </div>
               <button
                 onClick={onUpgrade}
                 style={{
                   padding: '9px 18px',
-                  background: 'linear-gradient(135deg,#f59e0b,#d97706)',
+                  background: 'linear-gradient(135deg,#2563eb,#0f9f8c)',
                   border: 'none', borderRadius: 8,
                   fontSize: 13, fontWeight: 700, color: 'white',
                   cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
-                  boxShadow: '0 4px 14px rgba(245,158,11,0.30)',
+                  boxShadow: '0 4px 14px rgba(37,99,235,0.26)',
                   display: 'flex', alignItems: 'center', gap: 6,
                 }}
               >
@@ -506,9 +506,9 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
             </div>
             {/* Mini feature teaser */}
             <div style={{ borderTop: '1px solid var(--border)', padding: '12px 20px', background: 'var(--bg-alt)', display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-              {['All years 2015→present', 'Every commission', 'AI explanations instantly', 'Full leaderboard'].map(f => (
+              {['All papers and years', 'Practice + Exam Mode everywhere', 'Unlimited bookmarks', 'Saved attempt history'].map(f => (
                 <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--text-sec)' }}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="20 6 9 17 4 12"/>
                   </svg>
                   {f}

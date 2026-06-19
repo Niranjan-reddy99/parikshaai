@@ -62,7 +62,6 @@ function formatUpdatedAt(value: string | null | undefined) {
 }
 
 export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
-  const [tab, setTab] = useState<'overall' | 'friends'>('overall');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all-time');
   const [entryLimit, setEntryLimit] = useState(50);
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -208,16 +207,6 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const totalAspirants = leaderboard?.total_aspirants ?? entries.length;
   const lastUpdatedLabel = formatUpdatedAt(leaderboard?.updated_at);
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '9px 22px', fontSize: 14, fontWeight: active ? 700 : 500,
-    color: active ? 'var(--text)' : 'var(--text-sec)',
-    background: 'none',
-    borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-    borderBottom: `2px solid ${active ? '#2563eb' : 'transparent'}`,
-    cursor: 'pointer', fontFamily: 'inherit',
-    transition: 'color 0.1s, border-color 0.1s',
-  });
-
   const rankBadge = (rank: number) => {
     if (rank === 1) return { text: '🥇', bg: 'rgba(234,179,8,0.2)', color: 'var(--warn)' };
     if (rank === 2) return { text: '🥈', bg: 'rgba(148,163,184,0.18)', color: 'var(--text-sec)' };
@@ -228,7 +217,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const top3 = entries.filter(e => (e.rank || 0) <= 3).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   return (
-    <div className="leaderboard-shell" style={{ fontFamily: "'Inter', sans-serif" }}>
+    <div className="leaderboard-shell" style={{ fontFamily: "var(--font-sans)" }}>
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div style={{ marginBottom: 20 }}>
@@ -242,19 +231,11 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
 
         {/* ── Left column ─────────────────────────────────────────────── */}
         <div>
-          {/* Tabs */}
-          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 18 }}>
-            {(['overall', 'friends'] as const).map(t => (
-              <button key={t} onClick={() => setTab(t)} style={{
-                padding: '8px 18px', fontSize: 13.5, fontWeight: tab === t ? 700 : 500,
-                color: tab === t ? 'var(--text)' : 'var(--text-sec)',
-                background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                borderBottom: `2px solid ${tab === t ? '#2563eb' : 'transparent'}`,
-                cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize',
-              }}>
-                {t}
-              </button>
-            ))}
+          {/* Standings Header & Toolbar */}
+          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 18, paddingBottom: 8, alignItems: 'center' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>
+              Overall Standings
+            </div>
             <div className="leaderboard-toolbar" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
               <select
                 value={timeFilter}

@@ -153,7 +153,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
               onClick={() => goTo(index)}
               style={{
                 flexShrink: 0, width: 32, height: 32, borderRadius: 6,
-                fontSize: 11, fontFamily: "'DM Mono', monospace", cursor: 'pointer',
+                fontSize: 11, fontFamily: "var(--font-mono)", cursor: 'pointer',
                 transition: 'all 0.15s',
                 border: isCurrent ? '2px solid #2563eb' : '1px solid var(--border)',
                 background: isCurrent ? '#2563eb' : isAnswered ? 'rgba(52,211,153,0.12)' : 'var(--bg-alt)',

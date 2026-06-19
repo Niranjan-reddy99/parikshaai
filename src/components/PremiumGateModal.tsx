@@ -2,22 +2,12 @@ import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
+import { PREMIUM_FEATURES, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
 
 interface PremiumGateModalProps {
   freePaperLabel: string;
   onClose: () => void;
 }
-
-type Plan = 'monthly' | 'yearly';
-
-const FEATURES = [
-  'All previous year papers across every commission',
-  'Advanced analytics — accuracy trends, weak-area deep-dives',
-  'Unlimited bookmarks and custom practice sets',
-  'AI explanations for every question, instantly',
-  'Full leaderboard visibility and rank tracking',
-  'Unlock all years: 2015 → present for all exams',
-];
 
 function CheckIcon() {
   return (
@@ -27,14 +17,9 @@ function CheckIcon() {
   );
 }
 
-const PLANS: Record<Plan, { label: string; price: string; subtext: string; paise: number }> = {
-  monthly: { label: 'Monthly', price: '₹149', subtext: 'per month', paise: 14900 },
-  yearly:  { label: 'Yearly',  price: '₹999', subtext: 'per year · save 44%', paise: 99900 },
-};
-
 export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalProps) {
   const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
-  const [selectedPlan, setSelectedPlan] = useState<Plan>('yearly');
+  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -68,13 +53,13 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
           amount,
           currency,
           name: 'ParikshaGPT',
-          description: `${PLANS[selectedPlan].label} Premium`,
+          description: `${PREMIUM_PLANS[selectedPlan].label} Premium`,
           order_id,
           prefill: {
             name: user.displayName ?? undefined,
             email: user.email ?? undefined,
           },
-          theme: { color: '#f59e0b' },
+          theme: { color: '#2563eb' },
           handler: async (response: RazorpaySuccessResponse) => {
             try {
               const verifyRes = await fetch(`${API_BASE}/payment/verify`, {
@@ -160,55 +145,55 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         <div style={{ textAlign: 'center', marginBottom: 22 }}>
           <div style={{
             width: 56, height: 56, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+            background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             margin: '0 auto 14px',
-            boxShadow: '0 8px 24px rgba(245,158,11,0.28)',
+            boxShadow: '0 8px 24px rgba(37,99,235,0.24)',
           }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="white" stroke="none" aria-hidden="true">
               <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
             </svg>
           </div>
           <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: '0 0 8px', letterSpacing: '-0.3px' }}>
-            Unlock Premium Access
+            Choose your Premium plan
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0, lineHeight: 1.6 }}>
             Free plan includes <strong style={{ color: 'var(--text)' }}>{freePaperLabel}</strong> only.
-            Upgrade for all{' '}
-            <strong style={{ color: 'var(--text)' }}>2,500+ papers</strong> across every exam.
+            Upgrade for <strong style={{ color: 'var(--text)' }}>all locked papers</strong>, unlimited bookmarks,
+            and saved attempt history across every exam.
           </p>
         </div>
 
         {/* Plan picker */}
         <div style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
-          {(Object.entries(PLANS) as [Plan, typeof PLANS[Plan]][]).map(([key, p]) => (
+          {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
             <button
               key={key}
               onClick={() => setSelectedPlan(key)}
               style={{
                 flex: 1, padding: '12px 10px', borderRadius: 12, cursor: 'pointer',
                 border: selectedPlan === key
-                  ? '2px solid #f59e0b'
+                  ? '2px solid var(--blue)'
                   : '2px solid var(--border)',
-                background: selectedPlan === key ? 'rgba(245,158,11,0.08)' : 'var(--bg-alt)',
+                background: selectedPlan === key ? 'var(--blue-soft)' : 'var(--bg-alt)',
                 textAlign: 'center', transition: 'all 0.15s', fontFamily: 'inherit',
               }}
             >
               <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 {p.label}
               </div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? '#d97706' : 'var(--text)' }}>
+              <div style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
                 {p.price}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
                 {p.subtext}
               </div>
-              {key === 'yearly' && (
+              {p.badge && (
                 <div style={{
                   marginTop: 5, fontSize: 10, fontWeight: 700, color: '#16a34a',
                   background: 'var(--green-soft)', borderRadius: 4, padding: '2px 6px', display: 'inline-block',
                 }}>
-                  BEST VALUE
+                  {p.badge.toUpperCase()}
                 </div>
               )}
             </button>
@@ -217,7 +202,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
 
         {/* Feature list */}
         <div style={{ marginBottom: 18 }}>
-          {FEATURES.map((text) => (
+          {PREMIUM_FEATURES.map((text) => (
             <div key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
               <span style={{ flexShrink: 0, marginTop: 1, color: '#16a34a', display: 'flex' }}>
                 <CheckIcon />
@@ -256,12 +241,12 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
             disabled={loading}
             style={{
               width: '100%', padding: '13px 0',
-              background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #f59e0b, #d97706)',
+              background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
               border: 'none', borderRadius: 10,
               fontSize: 15, fontWeight: 700,
               color: loading ? 'var(--text-sec)' : 'white',
               cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
-              boxShadow: loading ? 'none' : '0 4px 16px rgba(245,158,11,0.32)',
+              boxShadow: loading ? 'none' : '0 4px 16px rgba(37,99,235,0.28)',
               marginBottom: 10,
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
               transition: 'all 0.15s',
@@ -280,7 +265,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
                 </svg>
-                Pay {PLANS[selectedPlan].price} with Razorpay
+                Pay {PREMIUM_PLANS[selectedPlan].price} with Razorpay
               </>
             )}
           </button>

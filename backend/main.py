@@ -21,6 +21,12 @@ Endpoints:
     GET    /admin/questions         — All questions (including inactive)
 """
 import patch_print
+import os
+try:
+    import certifi
+    os.environ['SSL_CERT_FILE'] = certifi.where()
+except ImportError:
+    pass
 import asyncio
 import concurrent.futures as _cf
 import hashlib
@@ -182,13 +188,13 @@ async def _pre_warm_firebase_keys():
 _cors_origins = (
     os.getenv(
         "CORS_ORIGINS",
-        "http://localhost:5173,http://localhost:4000,http://127.0.0.1:4000,http://localhost:4001,http://127.0.0.1:4001",
+        "http://localhost:5173,http://localhost:4000,http://127.0.0.1:4000,http://localhost:4001,http://127.0.0.1:4001,http://localhost:4002,http://127.0.0.1:4002,http://localhost:4003,http://127.0.0.1:4003",
     )
     .split(",")
 )
 _cors_origin_regex = os.getenv(
     "CORS_ORIGIN_REGEX",
-    r"^https://.*\.up\.railway\.app$",
+    r"^(http://localhost:\d+|http://127\.0\.0\.1:\d+)$",
 ).strip() or None
 
 app.add_middleware(
@@ -199,6 +205,38 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
 )
+
+
+class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.url.path.startswith(("/admin", "/user", "/payment", "/exam-sessions")):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+
+app.add_middleware(_SecurityHeadersMiddleware)
+
+_MAX_REQUEST_BYTES = int(os.getenv("MAX_REQUEST_MB", "12")) * 1024 * 1024
+
+
+class _RequestSizeLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                if int(content_length) > _MAX_REQUEST_BYTES:
+                    return JSONResponse({"detail": "Request body too large"}, status_code=413)
+            except ValueError:
+                return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+        return await call_next(request)
+
+
+app.add_middleware(_RequestSizeLimitMiddleware)
 
 # ── Rate limiting (in-memory sliding window, Priority 6) ─────────────────────
 import collections
@@ -224,6 +262,26 @@ def _check_uid_rate_limit(uid: str) -> None:
 _RL_WINDOW_S = 60
 _RL_MAX_PUBLIC = 120   # req/min for unauthenticated public endpoints
 _RL_MAX_AUTH   = 300   # req/min for authenticated users
+
+_MAX_PDF_UPLOAD_BYTES = int(os.getenv("MAX_PDF_UPLOAD_MB", "100")) * 1024 * 1024
+_MAX_ANSWER_KEY_BYTES = int(os.getenv("MAX_ANSWER_KEY_MB", "25")) * 1024 * 1024
+
+
+def _read_pdf_upload(file: UploadFile, *, label: str = "PDF", max_bytes: int = _MAX_PDF_UPLOAD_BYTES) -> bytes:
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(400, f"Only PDF files accepted for {label}")
+
+    content = file.file.read(max_bytes + 1)
+    if not content:
+        raise HTTPException(400, f"Uploaded {label} is empty")
+    if len(content) > max_bytes:
+        max_mb = max_bytes // 1024 // 1024
+        raise HTTPException(413, f"{label} too large ({len(content)//1024//1024} MB). Max allowed: {max_mb} MB.")
+    if content[:4] != b"%PDF":
+        raise HTTPException(400, f"Invalid {label} file")
+    return content
+
 
 _RL_CLEANUP_COUNTER = 0
 _RL_CLEANUP_INTERVAL = 500  # clean stale IPs every N requests
@@ -348,6 +406,19 @@ _free_paper_ids_cache: set[str] | None = None
 _free_paper_ids_cache_ts: float = 0.0
 _FREE_PAPER_IDS_TTL = 300  # 5 min
 _PUBLISHABLE_PAPER_IDS_TTL = 60  # seconds
+_FREE_BOOKMARK_LIMIT = 100
+_KNOWN_COMMISSION_PREFIXES = (
+    "UPSC",
+    "APPSC",
+    "TSPSC",
+    "SSC",
+    "APSLPRB",
+    "TSLPRB",
+    "APHC",
+    "TSHC",
+    "IBPS",
+    "RRB",
+)
 
 _DEVANAGARI_RE = re.compile(r'[\u0900-\u097F]')
 _TELUGU_RE = re.compile(r'[\u0C00-\u0C7F]')
@@ -2609,13 +2680,23 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 # PUBLIC ENDPOINTS (No auth — questions are shared data)
 # ══════════════════════════════════════════════════════════
 
-@app.get("/health")
-def health():
+@app.get("/livez")
+def livez():
+    return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
+
+
+@app.get("/readyz")
+def readyz():
     try:
         r = supabase.table("questions").select("id", count="exact").limit(1).execute()
         return {"status": "ok", "questions_count": r.count, "time": datetime.now(timezone.utc).isoformat()}
     except Exception:
-        return {"status": "error", "database": "unreachable"}
+        raise HTTPException(503, "database unreachable")
+
+
+@app.get("/health")
+def health():
+    return livez()
 
 
 # ══════════════════════════════════════════════════════════════════════ #
@@ -3208,6 +3289,7 @@ async def get_practice_questions(
     subject: Optional[str] = Query(None),
     topic: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
+    commission: Optional[str] = Query(None),
     count: int = Query(10, ge=1, le=50),
     _current_user: dict = Depends(get_current_user),
 ):
@@ -3237,6 +3319,8 @@ async def get_practice_questions(
             q = q.eq(topic_col, topic)
         if difficulty:
             q = q.eq("difficulty", difficulty)
+        if commission:
+            q = q.ilike("exam_name", f"{commission}%")
 
         q = q.limit(max(count * 10, 200))
         result = q.execute()
@@ -3773,7 +3857,7 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
 
     try:
         from firebase_admin import firestore
-        db = firestore.client()
+        db = _firestore_db()
         ref = db.collection("attempts").document()
         ref.set({
             "userId": uid,
@@ -3805,7 +3889,7 @@ def get_my_progress(user: dict = Depends(get_current_user)):
     from firebase_admin import firestore
 
     try:
-        db = firestore.client()
+        db = _firestore_db()
         docs = db.collection("attempts").where("userId", "==", user["uid"]).stream()
         attempts = [doc.to_dict() or {} for doc in docs]
 
@@ -3949,19 +4033,45 @@ def _get_subscription_cached(firebase_uid: str) -> dict:
     return result
 
 
+def _infer_commission_from_exam_name(exam_name: str) -> str:
+    upper_name = (exam_name or "").upper()
+    for commission in _KNOWN_COMMISSION_PREFIXES:
+        if upper_name.startswith(commission) or f" {commission} " in upper_name:
+            return commission
+    return upper_name.split()[0] if upper_name.split() else "GENERAL"
+
+
 def _get_free_papers_set() -> frozenset:
-    """Return a frozenset of (exam_name_lower, year) pairs free for all authenticated users."""
+    """Return one free (exam_name_lower, year) pair per commission."""
     global _free_papers_cache, _free_papers_cache_ts
     now = time.time()
     if _free_papers_cache is not None and (now - _free_papers_cache_ts) < _FREE_PAPERS_CACHE_TTL:
         return _free_papers_cache
     try:
-        _free_papers_cache = frozenset([("prelims gs paper 1", 2026)])
+        res = supabase.table("papers").select("exam_name, exam_year").execute()
+        rows = res.data or []
+        candidates_by_commission: dict[str, tuple[str, int]] = {}
+        for row in rows:
+            name = normalize_exam_name(str(row.get("exam_name") or ""))
+            try:
+                year = int(row.get("exam_year") or 0)
+            except (TypeError, ValueError):
+                year = 0
+            if not name or not year:
+                continue
+            commission = _infer_commission_from_exam_name(name)
+            current = candidates_by_commission.get(commission)
+            candidate = (name, year)
+            if current is None or year > current[1] or (year == current[1] and name < current[0]):
+                candidates_by_commission[commission] = candidate
+        _free_papers_cache = frozenset(
+            (name.lower(), year) for name, year in candidates_by_commission.values()
+        )
         _free_papers_cache_ts = now
         return _free_papers_cache
     except Exception as exc:
         print(f"WARN _get_free_papers_set: {exc}")
-        return frozenset()
+        return _free_papers_cache or frozenset()
 
 
 def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | None) -> None:
@@ -3978,7 +4088,7 @@ def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | Non
         sub = _get_subscription_cached(uid)
         if sub.get("is_premium"):
             return
-    if (exam_name.lower(), exam_year) in _get_free_papers_set():
+    if (normalize_exam_name(exam_name).lower(), exam_year) in _get_free_papers_set():
         return
     if not uid:
         raise HTTPException(401, "Login required to access this exam.")
@@ -4038,8 +4148,9 @@ import hmac as _hmac
 
 _RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 _RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
-_PLAN_AMOUNT_PAISE: dict[str, int] = {"monthly": 14900, "yearly": 99900}  # ₹149, ₹999
-_PLAN_DAYS: dict[str, int] = {"monthly": 30, "yearly": 365}
+_RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+_PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 49900, "yearly": 89900}  # ₹499, ₹899
+_PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
 
 
 def _razorpay_client() -> "_razorpay.Client":
@@ -4047,20 +4158,20 @@ def _razorpay_client() -> "_razorpay.Client":
 
 
 class _CreateOrderBody(BaseModel):
-    plan: str  # "monthly" | "yearly"
+    plan: str  # "half_yearly" | "yearly"
 
 
 @app.post("/payment/create-order")
 def create_payment_order(body: _CreateOrderBody, user: dict = Depends(get_current_user)):
     plan = body.plan.lower()
     if plan not in _PLAN_AMOUNT_PAISE:
-        raise HTTPException(400, f"Invalid plan '{plan}'. Must be 'monthly' or 'yearly'.")
+        raise HTTPException(400, f"Invalid plan '{plan}'. Must be 'half_yearly' or 'yearly'.")
     if not _RAZORPAY_KEY_ID or not _RAZORPAY_KEY_SECRET:
         raise HTTPException(503, "Payment gateway not configured.")
 
     uid = user["uid"]
     amount_paise = _PLAN_AMOUNT_PAISE[plan]
-    receipt = f"{uid[:10]}-{plan[0]}-{int(time.time())}"
+    receipt = f"{uid[:10]}-{plan[:2]}-{int(time.time())}"
 
     try:
         order = _razorpay_client().order.create({
@@ -4110,7 +4221,9 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
         raise HTTPException(400, "Payment signature verification failed.")
 
     plan = body.plan.lower()
-    days = _PLAN_DAYS.get(plan, 30)
+    if plan not in _PLAN_DAYS:
+        raise HTTPException(400, f"Invalid plan '{plan}'. Must be 'half_yearly' or 'yearly'.")
+    days = _PLAN_DAYS[plan]
     uid = user["uid"]
     expires_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
 
@@ -4142,11 +4255,14 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
 @app.post("/payment/webhook")
 async def razorpay_webhook(request: Request):
     """Razorpay webhook — handles async events (payment.captured, payment.failed)."""
+    if not _RAZORPAY_WEBHOOK_SECRET:
+        raise HTTPException(503, "Payment webhook not configured.")
+
     body_bytes = await request.body()
     signature = request.headers.get("x-razorpay-signature", "")
 
     expected = _hmac.new(
-        key=_RAZORPAY_KEY_SECRET.encode("utf-8"),
+        key=_RAZORPAY_WEBHOOK_SECRET.encode("utf-8"),
         msg=body_bytes,
         digestmod=hashlib.sha256,
     ).hexdigest()
@@ -4521,11 +4637,35 @@ class BookmarkPayload(BaseModel):
 def add_bookmark(payload: BookmarkPayload, user: dict = Depends(get_current_user)):
     uid = user["uid"]
     try:
+        existing = (
+            supabase.table("bookmarks")
+            .select("question_id")
+            .eq("firebase_uid", uid)
+            .eq("question_id", payload.question_id)
+            .limit(1)
+            .execute()
+        )
+        already_bookmarked = bool(existing.data)
+        if not already_bookmarked and not _get_subscription_cached(uid).get("is_premium"):
+            current = (
+                supabase.table("bookmarks")
+                .select("question_id")
+                .eq("firebase_uid", uid)
+                .limit(_FREE_BOOKMARK_LIMIT)
+                .execute()
+            )
+            if len(current.data or []) >= _FREE_BOOKMARK_LIMIT:
+                raise HTTPException(
+                    403,
+                    f"Free plan supports up to {_FREE_BOOKMARK_LIMIT} bookmarks. Upgrade for unlimited bookmarks.",
+                )
         supabase.table("bookmarks").upsert(
             {"firebase_uid": uid, "question_id": payload.question_id, "note": payload.note},
             on_conflict="firebase_uid,question_id",
         ).execute()
         return {"status": "bookmarked"}
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[ERROR] Bookmark failed: {e}")
         raise HTTPException(500, "Bookmark failed")
@@ -4708,12 +4848,7 @@ def admin_upload_pdf(
     Uses threading.Thread instead of BackgroundTasks so tasks
     survive uvicorn --reload restarts.
     """
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(400, "Only PDF files accepted")
-    _pdf_content = file.file.read()
-    file.file.seek(0)
-    if not _pdf_content[:4] == b"%PDF":
-        raise HTTPException(400, "Invalid PDF file")
+    content = _read_pdf_upload(file, label="question paper")
 
     # Normalize exam_name: collapse multiple spaces, strip edges, preserve original casing
     exam_name = normalize_exam_name(exam_name)
@@ -4724,11 +4859,6 @@ def admin_upload_pdf(
     )
     missing_reupload_mode = bool(repair_missing_only and existing_missing_numbers) and not force_replace
 
-    content = file.file.read()
-
-    MAX_SIZE = 100 * 1024 * 1024  # 100 MB
-    if len(content) > MAX_SIZE:
-        raise HTTPException(413, f"File too large ({len(content)//1024//1024} MB). Max allowed: 100 MB.")
     file_hash = hashlib.sha256(content).hexdigest()
 
     # ── Multi-billion Dollar Deduction & Overwrite Intelligence ─────────────
@@ -4838,7 +4968,7 @@ def admin_upload_pdf(
         # Parse answer key synchronously if provided
         answer_key_map: dict | None = None
         if answer_key_file and answer_key_file.filename:
-            ak_content = answer_key_file.file.read()
+            ak_content = _read_pdf_upload(answer_key_file, label="answer key", max_bytes=_MAX_ANSWER_KEY_BYTES)
             if ak_content:
                 with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as ak_tmp:
                     ak_tmp.write(ak_content)
@@ -5039,13 +5169,6 @@ def admin_upload_pattern_book(
     This route extracts practice questions into pattern_books + pattern_questions
     instead of the public question-paper pipeline.
     """
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(400, "Only PDF files accepted")
-    _pb_magic = file.file.read(4)
-    file.file.seek(0)
-    if _pb_magic != b"%PDF":
-        raise HTTPException(400, "Invalid PDF file")
-
     exam_name = normalize_exam_name(exam_name)
     chapter = normalize_exam_name(series) or exam_name
     book_title = (
@@ -5055,11 +5178,7 @@ def admin_upload_pattern_book(
     )
     exam_target = "SSC CGL" if "ssc" in exam_name.lower() else exam_name
 
-    content = file.file.read()
-    max_size = 100 * 1024 * 1024
-    if len(content) > max_size:
-        raise HTTPException(413, f"File too large ({len(content)//1024//1024} MB). Max allowed: 100 MB.")
-
+    content = _read_pdf_upload(file, label="pattern book")
     file_hash = hashlib.sha256(content).hexdigest()
     existing_job = supabase.table("jobs").select("id, status, exam_name, exam_year").eq("file_hash", file_hash).execute()
     if existing_job.data:
@@ -5158,10 +5277,7 @@ def admin_inject_answers(
     Useful when the question paper was uploaded earlier without an answer key.
     Matches by question_number within the given exam_name + exam_year.
     """
-    if not answer_key_file.filename.lower().endswith(".pdf"):
-        raise HTTPException(400, "Only PDF files accepted for answer key")
-
-    ak_content = answer_key_file.file.read()
+    ak_content = _read_pdf_upload(answer_key_file, label="answer key", max_bytes=_MAX_ANSWER_KEY_BYTES)
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as ak_tmp:
         ak_tmp.write(ak_content)
         ak_tmp_path = ak_tmp.name
@@ -7238,6 +7354,134 @@ def admin_answer_coverage():
     except Exception as e:
         print(f"[ERROR] answer-coverage: {e}")
         raise HTTPException(500, "Could not compute answer coverage")
+
+
+# ══════════════════════════════════════════════════════════
+# EXAM SESSIONS (attempt saving / history)
+# ══════════════════════════════════════════════════════════
+
+class ExamSessionCreate(BaseModel):
+    examName: str = Field(..., min_length=1, max_length=160)
+    year: int = Field(..., ge=1900, le=2100)
+    paperId: Optional[str] = None
+    shiftLabel: Optional[str] = Field(None, max_length=80)
+    duration: int = Field(..., ge=0, le=86400)
+    startTime: int = Field(..., ge=0)
+    answers: dict
+    questions: list = Field(..., min_length=1, max_length=300)
+    score: int = Field(..., ge=0)
+    totalCount: int = Field(..., ge=1, le=300)
+
+
+def _firestore_db():
+    from firebase_admin import firestore
+    database_id = os.getenv("FIRESTORE_DATABASE_ID", "ai-studio-5cd61f3f-7182-4025-9aa7-b351b8650884")
+    try:
+        return firestore.client(database_id=database_id)
+    except TypeError:
+        return firestore.client(database=database_id)
+
+
+@app.post("/exam-sessions")
+def save_exam_session(session: ExamSessionCreate, user: dict = Depends(get_current_user)):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if session.score > session.totalCount:
+        raise HTTPException(status_code=422, detail="Score cannot exceed totalCount")
+
+    db = _firestore_db()
+
+    session_data = session.dict()
+    session_data["userId"] = uid
+    session_data["submittedAt"] = datetime.now(timezone.utc).isoformat()
+    
+    try:
+        session_ref = db.collection("exam_sessions").document()
+        session_ref.set(session_data)
+        return {"id": session_ref.id, "status": "success"}
+    except Exception as e:
+        print(f"[ERROR] save_exam_session failed uid={uid}: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=503, detail="Exam session storage is unavailable")
+
+
+@app.get("/exam-sessions")
+def list_exam_sessions(
+    exam_name: Optional[str] = None,
+    year: Optional[int] = None,
+    paperId: Optional[str] = None,
+    shiftLabel: Optional[str] = None,
+    user: dict = Depends(get_current_user)
+):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    try:
+        db = _firestore_db()
+        # Fetching documents for the user to query in memory (avoids composite index constraint)
+        docs = db.collection("exam_sessions").where("userId", "==", uid).stream()
+        
+        results = []
+        for d in docs:
+            data = d.to_dict()
+            
+            # Apply optional filters in Python
+            if exam_name and data.get("examName") != exam_name:
+                continue
+            if year is not None and data.get("year") != year:
+                continue
+            if paperId is not None and data.get("paperId") != paperId:
+                continue
+            if shiftLabel is not None and data.get("shiftLabel") != shiftLabel:
+                continue
+
+            results.append({
+                "id": d.id,
+                "examName": data.get("examName"),
+                "year": data.get("year"),
+                "paperId": data.get("paperId"),
+                "shiftLabel": data.get("shiftLabel"),
+                "submittedAt": data.get("submittedAt"),
+                "score": data.get("score"),
+                "totalCount": data.get("totalCount"),
+                "duration": data.get("duration"),
+                "startTime": data.get("startTime"),
+            })
+            
+        # Sort in memory descending by submittedAt
+        results.sort(key=lambda x: x.get("submittedAt", ""), reverse=True)
+        return results
+    except Exception as e:
+        print(f"[ERROR] list_exam_sessions failed uid={uid}: {type(e).__name__}: {e}")
+        return []
+
+
+@app.get("/exam-sessions/{session_id}")
+def get_exam_session(session_id: str, user: dict = Depends(get_current_user)):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    db = _firestore_db()
+
+    try:
+        doc_ref = db.collection("exam_sessions").document(session_id)
+        doc = doc_ref.get()
+        if not doc.exists:
+            raise HTTPException(status_code=404, detail="Exam session not found")
+            
+        data = doc.to_dict()
+        if data.get("userId") != uid:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        data["id"] = doc.id
+        return data
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] get_exam_session failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve exam session")
 
 
 # ── Run (modified to trigger reload) ──

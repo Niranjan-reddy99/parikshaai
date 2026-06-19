@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { type CommissionMap, type ExamPaperManifest, type WeightageItem, type View } from '../types';
+import { type CommissionMap, type ExamPaperManifest, type WeightageItem, type View, type ExamSession } from '../types';
 import { ExamDetailControls } from './exam-detail/ExamDetailControls';
 import { ExamDetailHeader } from './exam-detail/ExamDetailHeader';
 import { ExamDetailModeCards } from './exam-detail/ExamDetailModeCards';
 import { ExamDetailSubjectBreakdown } from './exam-detail/ExamDetailSubjectBreakdown';
+import { ExamDetailAttemptHistory } from './exam-detail/ExamDetailAttemptHistory';
 import {
   getAvailablePapers,
   getAvailableYears,
@@ -34,6 +35,8 @@ interface ExamDetailViewProps {
   setView: (v: View) => void;
   isLocked: (examName: string, year: number, commission?: string) => boolean;
   onLockedClick: () => void;
+  setExamSession: (s: ExamSession | null) => void;
+  setExamTimer: (seconds: number) => void;
 }
 
 export function ExamDetailView({
@@ -43,6 +46,8 @@ export function ExamDetailView({
   weightage, examQuestionCount, examLoading,
   startPractice, startMockExam, browseWithFilters, setView,
   isLocked, onLockedClick,
+  setExamSession,
+  setExamTimer,
 }: ExamDetailViewProps) {
   const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
 
@@ -64,7 +69,7 @@ export function ExamDetailView({
         examQuestionCount={examQuestionCount}
         selectedPaperLabel={selectedPaperLabel}
         availablePaperCount={availablePapers.length}
-        onBack={() => setView('home')}
+        onBack={() => setView('commission')}
       />
 
       <ExamDetailControls
@@ -94,6 +99,16 @@ export function ExamDetailView({
         onLockedClick={onLockedClick}
         startPractice={startPractice}
         startMockExam={startMockExam}
+      />
+
+      <ExamDetailAttemptHistory
+        examName={selectedExamName}
+        year={selectedYear}
+        paperId={selectedPaperId}
+        shiftLabel={selectedShiftLabel}
+        setExamSession={setExamSession}
+        setExamTimer={setExamTimer}
+        setView={setView}
       />
 
       <ExamDetailSubjectBreakdown

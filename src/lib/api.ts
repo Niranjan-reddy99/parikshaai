@@ -39,4 +39,52 @@ export const API_BASE =
   runtimeApiUrl?.replace(/\/$/, '') ||
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
   hostnameApiUrl ||
-  'http://localhost:8000';
+  'http://127.0.0.1:8000';
+
+function localProxyUrl(input: string) {
+  if (typeof window === 'undefined') return null;
+  const localFrontend = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (!localFrontend || window.location.port === '8000') return null;
+  try {
+    const url = new URL(input);
+    if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== '8000') return null;
+    return `/api${url.pathname}${url.search}`;
+  } catch {
+    return null;
+  }
+}
+
+export async function apiFetch(input: string, init: RequestInit = {}) {
+  const proxyUrl = localProxyUrl(input);
+  try {
+    return await fetch(proxyUrl || input, init);
+  } catch (error) {
+    if (proxyUrl) {
+      try {
+        return await fetch(input, init);
+      } catch {
+        // Fall through to the localhost retry below.
+      }
+    }
+    if (input.startsWith('http://localhost:8000')) {
+      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), init);
+    }
+    throw error;
+  }
+}
+
+export async function readApiError(res: Response, fallback: string) {
+  try {
+    const data = await res.json();
+    const detail = data?.detail || data?.message || data?.error;
+    if (detail) return `${fallback} (${res.status}: ${detail})`;
+  } catch {
+    try {
+      const text = await res.text();
+      if (text) return `${fallback} (${res.status}: ${text})`;
+    } catch {
+      // ignore
+    }
+  }
+  return `${fallback} (${res.status})`;
+}

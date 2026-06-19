@@ -622,7 +622,7 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
   }
 
   return (
-    <div className="feed-shell" style={{ fontFamily: "'Inter', sans-serif" }}>
+    <div className="feed-shell" style={{ fontFamily: "var(--font-sans)" }}>
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
           PYQ Feed

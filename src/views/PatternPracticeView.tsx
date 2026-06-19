@@ -193,7 +193,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
           <div style={{ fontSize: 56, marginBottom: 16 }}>
             {acc >= 80 ? '🏆' : acc >= 60 ? '💪' : acc >= 40 ? '📚' : '🎯'}
           </div>
-          <h2 style={{ fontSize: 28, fontWeight: 400, fontFamily: "'Fraunces', Georgia, serif", color: C.text, marginBottom: 8 }}>
+          <h2 style={{ fontSize: 28, fontWeight: 400, fontFamily: "var(--font-sans)", color: C.text, marginBottom: 8 }}>
             Session Complete
           </h2>
           <p style={{ fontSize: 13, color: C.textSec, marginBottom: 36 }}>
@@ -214,8 +214,8 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
               ]),
             ].map(({ label, val, color }) => (
               <div key={label} className="glass-panel" style={{ borderRadius: 12, padding: '16px 20px', textAlign: 'left' }}>
-                <div style={{ fontSize: 10, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: "'DM Mono', monospace", marginBottom: 6 }}>{label}</div>
-                <div style={{ fontSize: 24, fontWeight: 700, fontFamily: "'DM Mono', monospace", color }}>{val}</div>
+                <div style={{ fontSize: 10, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: "var(--font-mono)", marginBottom: 6 }}>{label}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, fontFamily: "var(--font-mono)", color }}>{val}</div>
               </div>
             ))}
           </div>
@@ -263,7 +263,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
             <button key={i} ref={isActive ? patternMobileActiveBtnRef : undefined} onClick={() => jump(i)}
               style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 6, background: bg, border,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 11, fontFamily: "'DM Mono', monospace", color, cursor: 'pointer', transition: 'all 0.15s' }}>
+                fontSize: 11, fontFamily: "var(--font-mono)", color, cursor: 'pointer', transition: 'all 0.15s' }}>
               {i + 1}
             </button>
           );
@@ -279,7 +279,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
               <ArrowLeft style={{ width: 14, height: 14 }} /> Back
             </button>
             <div style={{ width: 1, height: 20, background: C.border }} />
-            <span style={{ fontSize: 11, fontFamily: "'DM Mono', monospace", color: C.textSec, flexShrink: 0 }}>
+            <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: C.textSec, flexShrink: 0 }}>
               {index + 1} / {filteredQuestions.length}
             </span>
             <div style={{ flex: 1, height: 4, background: 'var(--c-surface3)', borderRadius: 4, overflow: 'hidden' }}>
@@ -324,9 +324,9 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
             </div>
 
             {/* Question text */}
-            <div style={{ fontSize: 18, fontWeight: 400, color: C.text, marginBottom: 32, fontFamily: "'Fraunces', Georgia, serif", lineHeight: 1.7 }}>
+            <div style={{ fontSize: 18, fontWeight: 400, color: C.text, marginBottom: 32, fontFamily: "var(--font-sans)", lineHeight: 1.7 }}>
               <QuestionText text={q.question_text} hasImage={false} imageUrl={null}
-                style={{ fontSize: 18, fontWeight: 400, fontFamily: "'Fraunces', Georgia, serif" }} />
+                style={{ fontSize: 18, fontWeight: 400, fontFamily: "var(--font-sans)" }} />
             </div>
 
             {/* Options */}
@@ -342,7 +342,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                       textAlign: 'left', transition: 'all 0.15s', userSelect: 'none' }}>
                     <div style={{ width: 26, height: 26, borderRadius: 6, background: os.keyBg, border: `1px solid ${C.border}`,
                       display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 500, fontSize: 11,
-                      fontFamily: "'DM Mono', monospace", color: os.keyColor, flexShrink: 0, marginTop: 1, transition: 'all 0.15s' }}>
+                      fontFamily: "var(--font-mono)", color: os.keyColor, flexShrink: 0, marginTop: 1, transition: 'all 0.15s' }}>
                       {key}
                     </div>
                     <span style={{ flex: 1, fontSize: 14, fontWeight: 300, color: os.textColor, lineHeight: 1.6, paddingTop: 2 }}>
@@ -395,7 +395,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                     <div style={{ fontSize: 12, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Brain style={{ width: 14, height: 14, color: C.accent }} /> Detailed Solution
                     </div>
-                    <div style={{ fontSize: 14, lineHeight: 1.6, color: C.text, fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+                    <div style={{ fontSize: 14, lineHeight: 1.6, color: C.text, fontFamily: "var(--font-sans)" }}>
                       <QuestionText text={q.explanation} hasImage={false} imageUrl={null} />
                     </div>
                   </div>
@@ -430,7 +430,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
 
         {/* Side panel — hidden on mobile, replaced by horizontal strip above */}
         <div className="pattern-quiz-sidebar glass-panel" style={{ borderRadius: 16, padding: '24px 20px', position: 'sticky', top: 0 }}>
-          <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", textTransform: 'uppercase', letterSpacing: '0.06em',
+          <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em',
             color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
             <span>Questions</span><span>{index + 1}/{filteredQuestions.length}</span>
           </div>
@@ -446,7 +446,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
               return (
                 <button key={i} ref={i === index ? activeQRef : undefined} onClick={() => jump(i)}
                   style={{ aspectRatio: '1', borderRadius: 6, background: bg, border, display: 'flex',
-                    alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "'DM Mono', monospace",
+                    alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "var(--font-mono)",
                     color, cursor: 'pointer', transition: 'all 0.15s' }}>
                   {i + 1}
                 </button>
@@ -455,7 +455,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
           </div>
 
           <div style={{ height: 1, background: C.border, margin: '0 0 16px' }} />
-          <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>Session</div>
+          <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>Session</div>
           {(() => {
             const c = sessionAnswers.filter(a => a?.correct === true).length;
             const w = sessionAnswers.filter(a => a?.correct === false).length;
@@ -468,7 +468,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
               <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 padding: '5px 0', borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
                 <span style={{ color: C.textSec }}>{label}</span>
-                <span style={{ fontFamily: "'DM Mono', monospace", fontWeight: 500, color: col }}>{val}</span>
+                <span style={{ fontFamily: "var(--font-mono)", fontWeight: 500, color: col }}>{val}</span>
               </div>
             ));
           })()}
@@ -492,7 +492,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
             <TrendingUp style={{ width: 22, height: 22, color: '#f59e0b' }} />
           </div>
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 400, fontFamily: "'Fraunces', Georgia, serif", color: C.text, margin: 0 }}>
+            <h1 style={{ fontSize: 24, fontWeight: 400, fontFamily: "var(--font-sans)", color: C.text, margin: 0 }}>
               Pattern Practice
             </h1>
             <p style={{ fontSize: 13, color: C.textSec, margin: 0 }}>SSC CGL · Chapter-wise Questions</p>
@@ -525,12 +525,12 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                   {book.exam_target}
                 </span>
               </div>
-              <h3 style={{ fontSize: 15, fontWeight: 500, color: C.text, margin: '0 0 6px', fontFamily: "'DM Sans', system-ui, sans-serif", lineHeight: 1.4 }}>
+              <h3 style={{ fontSize: 15, fontWeight: 500, color: C.text, margin: '0 0 6px', fontFamily: "var(--font-sans)", lineHeight: 1.4 }}>
                 {book.chapter || book.title}
               </h3>
               <p style={{ fontSize: 12, color: C.textSec, margin: '0 0 16px' }}>{book.title}</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 12, fontFamily: "'DM Mono', monospace", color: C.textTert }}>
+                <span style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: C.textTert }}>
                   {book.question_count} questions
                 </span>
                 <span style={{ fontSize: 12, color: C.accent, fontWeight: 600 }}>Start →</span>

@@ -39,7 +39,7 @@ export function MockQuestionPalette({
                 transition: 'all 0.1s',
                 background: isCurrent ? C.blueDim : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
                 color: isCurrent ? C.blue : isAnswered ? '#34D399' : C.textTert,
-                fontFamily: "'DM Mono', monospace",
+                fontFamily: "var(--font-mono)",
               }}
             >
               {index + 1}

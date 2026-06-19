@@ -32,7 +32,7 @@ export const Button = ({
       cursor: disabled || loading ? 'not-allowed' : 'pointer',
       opacity: disabled || loading ? 0.5 : 1,
       transition: 'opacity 0.15s, transform 0.1s',
-      fontFamily: "'DM Sans', system-ui, sans-serif",
+      fontFamily: "var(--font-sans)",
       whiteSpace: 'nowrap',
       ...VARIANTS[variant],
       ...style,

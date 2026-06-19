@@ -39,16 +39,16 @@ export function MockQuestionPanel({
       {question.passage && (
         <div style={{ padding: '16px 20px', borderRadius: 12, background: C.surface3, border: `1px solid ${C.border}`, marginBottom: 20 }}>
           <p style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Passage</p>
-          <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "'Fraunces', Georgia, serif" }}>{question.passage}</p>
+          <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "var(--font-sans)" }}>{question.passage}</p>
         </div>
       )}
 
-      <div style={{ fontSize: 18, fontWeight: 400, color: C.text, lineHeight: 1.7, marginBottom: 32, fontFamily: "'Fraunces', Georgia, serif" }}>
+      <div style={{ fontSize: 18, fontWeight: 400, color: C.text, lineHeight: 1.7, marginBottom: 32, fontFamily: "var(--font-sans)" }}>
         <QuestionText
           text={question.question}
           hasImage={(question as any).has_image}
           imageUrl={(question as any).image_url}
-          style={{ fontSize: 18, fontWeight: 400, fontFamily: "'Fraunces', Georgia, serif", lineHeight: 1.7 }}
+          style={{ fontSize: 18, fontWeight: 400, fontFamily: "var(--font-sans)", lineHeight: 1.7 }}
         />
       </div>
 
@@ -68,7 +68,7 @@ export function MockQuestionPanel({
                 if (!isSelected) event.currentTarget.style.borderColor = C.border;
               }}
             >
-              <div style={{ width: 32, height: 32, borderRadius: 8, background: isSelected ? `${C.blue}30` : C.surface3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12, color: isSelected ? C.blue : C.textSec, flexShrink: 0, fontFamily: "'DM Mono', monospace" }}>
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: isSelected ? `${C.blue}30` : C.surface3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12, color: isSelected ? C.blue : C.textSec, flexShrink: 0, fontFamily: "var(--font-mono)" }}>
                 {optionKey}
               </div>
               <span style={{ flex: 1, fontSize: 14, fontWeight: 400, color: isSelected ? C.text : C.textSec, lineHeight: 1.5 }}>{optionValue}</span>

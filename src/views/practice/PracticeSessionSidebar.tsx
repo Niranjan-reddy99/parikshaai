@@ -21,11 +21,11 @@ export function PracticeSessionSidebar({
 
   return (
     <div className="surface-card" style={{ borderRadius: 18, padding: '20px 16px' }}>
-      <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 14 }}>
+      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 14 }}>
         Session Navigator
       </div>
 
-      <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Questions</span>
         <span style={{ color: C.textTert }}>
           {practiceIndex + 1}/{practiceQueueLength}
@@ -70,7 +70,7 @@ export function PracticeSessionSidebar({
               key={index}
               ref={index === practiceIndex ? activeQuestionRef : undefined}
               onClick={() => jumpToPracticeQuestion(index)}
-              style={{ aspectRatio: '1', borderRadius: 6, background, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "'DM Mono', monospace", color, cursor: 'pointer', transition: 'all 0.15s' }}
+              style={{ aspectRatio: '1', borderRadius: 6, background, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "var(--font-mono)", color, cursor: 'pointer', transition: 'all 0.15s' }}
             >
               {index + 1}
             </button>
@@ -80,7 +80,7 @@ export function PracticeSessionSidebar({
 
       <div style={{ height: 1, background: 'var(--border)', margin: '0 0 16px' }} />
 
-      <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>
+      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>
         Session
       </div>
 
@@ -92,7 +92,7 @@ export function PracticeSessionSidebar({
       ].map((statItem) => (
         <div key={statItem.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid var(--border)', fontSize: 12 }}>
           <span style={{ color: C.textSec }}>{statItem.label}</span>
-          <span style={{ fontFamily: "'DM Mono', monospace", fontWeight: 500, color: statItem.color }}>{statItem.value}</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontWeight: 500, color: statItem.color }}>{statItem.value}</span>
         </div>
       ))}
     </div>

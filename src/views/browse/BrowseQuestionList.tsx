@@ -251,7 +251,7 @@ export function BrowseQuestionList({
                     {question.difficulty}
                   </span>
                 </div>
-                <span className="browse-question-number" style={{ fontSize: 10.5, color: C.textTert, fontWeight: 700, fontFamily: 'monospace', flexShrink: 0 }}>
+                <span className="browse-question-number" style={{ fontSize: 10.5, color: C.textTert, fontWeight: 700, fontFamily: 'var(--font-mono)', flexShrink: 0 }}>
                   Q{index + 1}
                 </span>
               </div>

@@ -114,10 +114,10 @@ export function BrowseView({
         }}>
           <div style={{
             width: 56, height: 56, borderRadius: '50%',
-            background: 'linear-gradient(135deg,#f59e0b,#d97706)',
+            background: 'linear-gradient(135deg,#2563eb,#0f9f8c)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             margin: '0 auto 18px',
-            boxShadow: '0 8px 24px rgba(245,158,11,0.25)',
+            boxShadow: '0 8px 24px rgba(37,99,235,0.24)',
           }}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
@@ -125,18 +125,18 @@ export function BrowseView({
           </div>
           <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)', marginBottom: 8 }}>Premium Paper</div>
           <div style={{ fontSize: 13.5, color: 'var(--text-sec)', maxWidth: 340, margin: '0 auto 22px', lineHeight: 1.7 }}>
-            Questions for this paper are available on the Premium plan. Upgrade to browse and practice all papers.
+            Questions for this paper are available on the Premium plan. View the plan details to unlock every paper and saved attempt review.
           </div>
           <button
             onClick={onLockedClick}
             style={{
-              padding: '11px 28px', background: 'linear-gradient(135deg,#f59e0b,#d97706)',
+              padding: '11px 28px', background: 'linear-gradient(135deg,#2563eb,#0f9f8c)',
               border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700,
               color: 'white', cursor: 'pointer', fontFamily: 'inherit',
-              boxShadow: '0 4px 14px rgba(245,158,11,0.3)',
+              boxShadow: '0 4px 14px rgba(37,99,235,0.26)',
             }}
           >
-            Unlock Premium Access
+            View Premium Plans
           </button>
         </div>
       </div>

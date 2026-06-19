@@ -2,6 +2,11 @@
 Database configuration — Supabase + Firebase Admin SDK
 """
 import os
+try:
+    import certifi
+    os.environ['SSL_CERT_FILE'] = certifi.where()
+except ImportError:
+    pass
 import time
 import threading
 import concurrent.futures

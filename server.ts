@@ -1,15 +1,9 @@
 import express, { Request, Response, NextFunction } from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
-import multer from "multer";
-import { createWorker } from "tesseract.js";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
-import { createRequire } from "module";
 import admin from "firebase-admin";
-
-const require = createRequire(import.meta.url);
-const pdf = require("pdf-parse");
 
 dotenv.config();
 
@@ -33,8 +27,6 @@ async function requireAuth(req: Request, res: Response, next: NextFunction) {
     res.status(401).json({ error: "Invalid or expired token" });
   }
 }
-
-const upload = multer({ storage: multer.memoryStorage() });
 
 // --- Types ---
 interface Question {
@@ -132,6 +124,10 @@ async function startServer() {
   // OAuth popup's window.closed without COOP blocking it.
   app.use((_req, res, next) => {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
 
@@ -300,7 +296,7 @@ Based on this complete data, provide your expert analysis.`
     }
   });
 
-  app.post("/api/extract-questions", upload.single("file"), async (req, res) => {
+  app.post("/api/extract-questions", requireAuth, async (_req, res) => {
     // This endpoint is now deprecated in favor of client-side extraction
     res.status(410).json({ error: "Please use client-side extraction." });
   });
@@ -317,7 +313,7 @@ Based on this complete data, provide your expert analysis.`
 
     // Serve runtime config before static files so the browser gets JS not HTML
     app.get("/runtime-config.js", (_req, res) => {
-      const apiUrl = process.env.VITE_API_URL || process.env.BACKEND_URL || "http://localhost:8000";
+      const apiUrl = process.env.VITE_API_URL || process.env.BACKEND_URL || "http://127.0.0.1:8000";
       res.setHeader("Content-Type", "application/javascript");
       res.setHeader("Cache-Control", "no-store");
       res.send(`window.__APP_CONFIG__ = ${JSON.stringify({

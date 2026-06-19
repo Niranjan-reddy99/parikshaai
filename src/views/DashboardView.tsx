@@ -1,12 +1,15 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
-  ResponsiveContainer, BarChart, Bar, Cell,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
-import { type View, type CommissionMap } from '../types/index';
-import { type UserStats } from '../lib/stats';
-import { API_BASE } from '../lib/api';
-import { auth } from '../firebase';
+import { type CommissionMap, type View } from '../types/index';
+import { type RecentAttempt, type UserStats } from '../lib/stats';
 
 interface DashboardViewProps {
   user: { displayName: string | null; uid: string };
@@ -19,30 +22,10 @@ interface DashboardViewProps {
   onOpenFeed?: (subject?: string) => void;
 }
 
-const BENCHMARK = 70;
+const TARGET_ACCURACY = 70;
 
-type Tab = 'overview' | 'strengths' | 'topic' | 'patterns' | 'test-analysis';
-
-const PATTERN_META: Record<string, { label: string; desc: string }> = {
-  'STATEMENT-BASED':       { label: 'Statement Analysis',    desc: 'True/false statements — identify which are correct' },
-  'ASSERTION-REASON':      { label: 'Assertion-Reason',      desc: 'Does the reason correctly explain the assertion?' },
-  'MATCH-THE-FOLLOWING':   { label: 'Match the Following',   desc: 'Pair items from two columns correctly' },
-  'RANKING-ORDER':         { label: 'Ranking & Ordering',    desc: 'Arrange items in chronological or logical sequence' },
-  'CODING-DECODING':       { label: 'Coding & Decoding',     desc: 'Letter or number substitution pattern questions' },
-  'FILL-IN-THE-BLANK':     { label: 'Fill in the Blank',     desc: 'Complete the sentence or data with the right term' },
-  'ARITHMETIC-CALCULATION':{ label: 'Arithmetic',            desc: 'Numerical computation and quantitative reasoning' },
-  'FACTUAL-RECALL':        { label: 'Factual Recall',        desc: 'Direct knowledge — dates, names, facts, definitions' },
-  'COMPREHENSION':         { label: 'Reading Comprehension', desc: 'Questions derived from a given passage' },
-  'MAP-BASED':             { label: 'Map-Based',             desc: 'Identify locations, rivers, boundaries on a map' },
-  'DIAGRAM-BASED':         { label: 'Diagram / Chart',       desc: 'Interpret data from charts, graphs, or diagrams' },
-};
-
-function patternMeta(rawTag: string) {
-  const key = (rawTag ?? '').toUpperCase().replace(/\s+/g, '-');
-  return PATTERN_META[key] ?? {
-    label: rawTag.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-    desc: 'Question pattern accuracy',
-  };
+function percent(correct: number, total: number): number {
+  return total > 0 ? Math.round((correct / total) * 100) : 0;
 }
 
 function parseAttemptTimeToSeconds(value: string): number {
@@ -55,1089 +38,615 @@ function parseAttemptTimeToSeconds(value: string): number {
   return minutes * 60 + seconds;
 }
 
-function formatAttemptSeconds(totalSeconds: number): string {
+function formatSeconds(totalSeconds: number): string {
   const safe = Math.max(Math.round(totalSeconds || 0), 0);
+  if (!safe) return 'No signal';
   if (safe >= 60) return `${Math.floor(safe / 60)}m ${safe % 60}s`;
   return `${safe}s`;
 }
 
-function paceLabel(seconds: number): string {
-  if (seconds <= 30) return 'Fast';
-  if (seconds <= 60) return 'Balanced';
-  return 'Slow';
+function readinessLabel(score: number): string {
+  if (score >= 85) return 'Exam Ready';
+  if (score >= 65) return 'Advanced';
+  if (score >= 35) return 'Intermediate';
+  return 'Beginner';
 }
 
-function SectionCard({ children, style, className }: { children: React.ReactNode; style?: React.CSSProperties; className?: string }) {
+function readinessTone(score: number): string {
+  if (score >= 85) return 'You are close to exam rhythm. Protect accuracy and keep revising mistakes.';
+  if (score >= 65) return 'You have a useful base. Weak-area recovery will now move the score fastest.';
+  if (score >= 35) return 'You are building consistency. One focused subject block at a time is enough.';
+  return 'Start with short diagnostic sets. The goal is signal, not volume.';
+}
+
+function Card({
+  children,
+  className = '',
+  style,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   return (
-    <div className={className} style={{
-      background: 'var(--bg)', border: '1px solid var(--border)',
-      borderRadius: 12, padding: '18px 20px', ...style,
-    }}>
+    <section
+      className={`progress-redesign-card ${className}`}
+      style={style}
+    >
       {children}
+    </section>
+  );
+}
+
+function SectionTitle({
+  eyebrow,
+  title,
+  subtitle,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="progress-section-title">
+      {eyebrow && <span>{eyebrow}</span>}
+      <h2>{title}</h2>
+      {subtitle && <p>{subtitle}</p>}
     </div>
   );
 }
 
-function SectionHeader({
-  title, action, onAction,
-}: { title: string; action?: string; onAction?: () => void }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-      <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{title}</span>
-      {action && (
-        <button
-          onClick={onAction}
-          style={{
-            background: 'none', border: 'none', fontSize: 12, color: '#2563eb',
-            fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-          }}
-        >
-          {action}
-        </button>
-      )}
-    </div>
-  );
+function getFirstExam(commissionMap: CommissionMap) {
+  const firstCommission = Object.keys(commissionMap || {})[0];
+  if (!firstCommission) return null;
+  const firstExam = Object.values(commissionMap[firstCommission] || {})[0];
+  if (!firstExam) return null;
+  return { commission: firstCommission, exam: firstExam };
 }
 
 export function DashboardView({
-  stats, setView, startPractice, commissionMap, onOpenFeed,
+  user,
+  availableSubjects,
+  commissionMap,
+  stats,
+  setView,
+  openCommission,
+  startPractice,
+  onOpenFeed,
 }: DashboardViewProps) {
-  const [tab, setTab] = useState<Tab>('overview');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Server-side weakness report — resolves pattern tags from all past attempts,
-  // including those answered before pattern tagging was introduced.
-  const [serverReport, setServerReport] = useState<{
-    pattern_weaknesses: { pattern_tag: string; accuracy: number; total: number; correct: number }[];
-    topic_weaknesses: { subject: string; topic: string; subtopic: string; accuracy: number; total: number; correct: number }[];
-    weaknesses: { subject: string; accuracy: number; total: number; correct: number }[];
-  } | null>(null);
-
-  useEffect(() => {
-    if (tab !== 'patterns') return;
-    let cancelled = false;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    (async () => {
-      try {
-        const currentUser = auth.currentUser;
-        if (!currentUser) return;
-        const token = await currentUser.getIdToken(true);
-        const res = await fetch(`${API_BASE}/user/weakness-report`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-        if (cancelled || !res.ok) return;
-        const data = await res.json();
-        setServerReport(data);
-      } catch {
-        // silently ignore — localStorage data is shown immediately
-      } finally {
-        clearTimeout(timeout);
-      }
-    })();
-    return () => { cancelled = true; controller.abort(); };
-  }, [tab]);
-
-  const overallAccuracy = useMemo(() => {
-    const vals = Object.values(stats.bySubject || {});
-    const total = vals.reduce((a, s) => a + s.total, 0);
-    const correct = vals.reduce((a, s) => a + s.correct, 0);
-    return total > 0 ? Math.round((correct / total) * 100) : 0;
+  const subjectRows = useMemo(() => {
+    return Object.entries(stats.bySubject || {})
+      .map(([subject, value]) => ({
+        subject,
+        correct: value.correct,
+        total: value.total,
+        accuracy: percent(value.correct, value.total),
+      }))
+      .sort((a, b) => b.total - a.total);
   }, [stats.bySubject]);
 
-  const totalAnswered = stats.totalAnswered || 0;
+  const totalCorrect = useMemo(
+    () => subjectRows.reduce((sum, row) => sum + row.correct, 0),
+    [subjectRows],
+  );
+  const totalAnswered = stats.totalAnswered || subjectRows.reduce((sum, row) => sum + row.total, 0);
+  const overallAccuracy = percent(totalCorrect, totalAnswered);
   const hasData = totalAnswered > 0;
 
-  const subjects = useMemo(() =>
-    Object.entries(stats.bySubject || {}).sort((a, b) => b[1].total - a[1].total),
-    [stats.bySubject]
-  );
+  const strongSubjects = useMemo(() => {
+    return subjectRows
+      .filter((row) => row.total >= 5)
+      .sort((a, b) => b.accuracy - a.accuracy || b.total - a.total)
+      .slice(0, 3);
+  }, [subjectRows]);
 
-  const weakSubjects = useMemo(() =>
-    Object.entries(stats.bySubject || {})
-      .filter(([, s]) => s.total >= 5)
-      .map(([subject, s]) => ({ subject, pct: Math.round((s.correct / s.total) * 100) }))
-      .sort((a, b) => a.pct - b.pct)
-      .slice(0, 5),
-    [stats.bySubject]
-  );
-
-  const strengthRows = useMemo(() =>
-    Object.entries(stats.bySubject || {})
-      .filter(([, s]) => s.total >= 5)
-      .map(([subject, s]) => ({
-        subject,
-        correct: s.correct,
-        total: s.total,
-        pct: s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0,
-        gapToBenchmark: (s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0) - BENCHMARK,
-      }))
-      .sort((a, b) => b.pct - a.pct),
-    [stats.bySubject]
-  );
-
-  const strongSubjects = useMemo(() => strengthRows.slice(0, 4), [strengthRows]);
+  const weakSubjects = useMemo(() => {
+    return subjectRows
+      .filter((row) => row.total >= 5)
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+      .slice(0, 3);
+  }, [subjectRows]);
 
   const topicRows = useMemo(() => {
-    const map = new Map<string, {
-      topic: string;
-      subject: string;
-      total: number;
-      correct: number;
-      lastSeenIndex: number;
-    }>();
-    (stats.recentAttempts || []).forEach((attempt, index) => {
-      const subject = attempt.subject || 'General';
-      const topic = attempt.topic || 'General';
-      const key = `${subject}::${topic}`;
-      const current = map.get(key) || {
-        topic,
-        subject,
-        total: 0,
-        correct: 0,
-        lastSeenIndex: index,
-      };
-      current.total += 1;
-      if (attempt.correct) current.correct += 1;
-      current.lastSeenIndex = Math.min(current.lastSeenIndex, index);
-      map.set(key, current);
-    });
-    return Array.from(map.values())
-      .map((row) => ({
-        ...row,
-        pct: row.total > 0 ? Math.round((row.correct / row.total) * 100) : 0,
-      }))
-      .sort((a, b) => b.total - a.total || a.lastSeenIndex - b.lastSeenIndex);
-  }, [stats.recentAttempts]);
-
-  const mostPracticedTopic = topicRows[0] || null;
-  const needsWorkTopics = topicRows.filter((row) => row.total >= 2).sort((a, b) => a.pct - b.pct).slice(0, 4);
-  const topicCoverageSummary = useMemo(() => {
-    const totalSubjectsTouched = subjects.length;
-    const totalTopicsTouched = topicRows.length;
-    const dominantSubject = subjects[0]?.[0] || '—';
-    const dominantSubjectShare = totalAnswered > 0 && subjects[0]
-      ? Math.round((subjects[0][1].total / totalAnswered) * 100)
-      : 0;
-    return {
-      totalSubjectsTouched,
-      totalTopicsTouched,
-      dominantSubject,
-      dominantSubjectShare,
-    };
-  }, [subjects, topicRows, totalAnswered]);
-
-  const subjectCoverageRows = useMemo(() =>
-    subjects.slice(0, 8).map(([subject, value]) => ({
-      subject,
-      total: value.total,
-      pct: totalAnswered > 0 ? Math.round((value.total / totalAnswered) * 100) : 0,
-      accuracy: value.total > 0 ? Math.round((value.correct / value.total) * 100) : 0,
-    })),
-    [subjects, totalAnswered]
-  );
-
-  const recentAttemptReview = useMemo(() => (stats.recentAttempts || []).slice(0, 20), [stats.recentAttempts]);
-
-  const testReviewSummary = useMemo(() => {
-    const attempts = recentAttemptReview;
-    const total = attempts.length;
-    const correct = attempts.filter((attempt) => attempt.correct).length;
-    const wrong = total - correct;
-    const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
-    const times = attempts.map((attempt) => parseAttemptTimeToSeconds(attempt.time)).filter((value) => value > 0);
-    const avgSeconds = times.length ? Math.round(times.reduce((sum, value) => sum + value, 0) / times.length) : 0;
-    const fastestSeconds = times.length ? Math.min(...times) : 0;
-    const slowestSeconds = times.length ? Math.max(...times) : 0;
-    return { total, correct, wrong, accuracy, avgSeconds, fastestSeconds, slowestSeconds };
-  }, [recentAttemptReview]);
-
-  const paceBreakdown = useMemo(() => {
-    const buckets: Record<string, number> = { Fast: 0, Balanced: 0, Slow: 0 };
-    recentAttemptReview.forEach((attempt) => {
-      const label = paceLabel(parseAttemptTimeToSeconds(attempt.time));
-      buckets[label] += 1;
-    });
-    return [
-      { name: 'Fast (<30s)', value: buckets.Fast, fill: '#16a34a', desc: 'under 30 seconds' },
-      { name: 'Balanced (30–60s)', value: buckets.Balanced, fill: '#2563eb', desc: '30–60 seconds' },
-      { name: 'Slow (>60s)', value: buckets.Slow, fill: '#f59e0b', desc: 'over 60 seconds' },
-    ];
-  }, [recentAttemptReview]);
-
-  // Rolling 5-question accuracy — shows a real trend instead of 0/100 spikes per question
-  const recentAccuracyTrend = useMemo(() => {
-    const ordered = [...recentAttemptReview].reverse();
-    const WINDOW = 5;
-    return ordered.map((_, index) => {
-      const start = Math.max(0, index - WINDOW + 1);
-      const slice = ordered.slice(start, index + 1);
-      const rolling = Math.round((slice.filter(a => a.correct).length / slice.length) * 100);
-      return { name: `Q${index + 1}`, Accuracy: rolling };
-    });
-  }, [recentAttemptReview]);
-
-  const mistakeBySubject = useMemo(() => {
-    const map = new Map<string, number>();
-    recentAttemptReview.forEach((attempt) => {
-      if (attempt.correct) return;
-      map.set(attempt.subject, (map.get(attempt.subject) || 0) + 1);
-    });
-    return Array.from(map.entries())
-      .map(([subject, wrong]) => ({ subject, wrong }))
-      .sort((a, b) => b.wrong - a.wrong)
-      .slice(0, 5);
-  }, [recentAttemptReview]);
-
-  const mistakeByTopic = useMemo(() => {
-    const map = new Map<string, { subject: string; topic: string; wrong: number }>();
-    recentAttemptReview.forEach((attempt) => {
-      if (attempt.correct) return;
-      const subject = attempt.subject || 'General';
-      const topic = attempt.topic || 'General';
-      const key = `${subject}::${topic}`;
-      const current = map.get(key) || { subject, topic, wrong: 0 };
-      current.wrong += 1;
-      map.set(key, current);
-    });
-    return Array.from(map.values()).sort((a, b) => b.wrong - a.wrong).slice(0, 5);
-  }, [recentAttemptReview]);
-
-  const reviewHighlights = useMemo(() => {
-    if (!recentAttemptReview.length) return [];
-    const hints: string[] = [];
-    if (testReviewSummary.accuracy < BENCHMARK) {
-      hints.push(`Recent review accuracy is ${testReviewSummary.accuracy}%, below your ${BENCHMARK}% benchmark.`);
-    } else {
-      hints.push(`Recent review accuracy is ${testReviewSummary.accuracy}%, holding above benchmark.`);
-    }
-    if (testReviewSummary.avgSeconds > 60) {
-      hints.push(`Average solve time is ${formatAttemptSeconds(testReviewSummary.avgSeconds)} — speed is a drag on output.`);
-    } else if (testReviewSummary.avgSeconds > 0) {
-      hints.push(`Average solve time is ${formatAttemptSeconds(testReviewSummary.avgSeconds)} — pace is controlled.`);
-    }
-    if (mistakeBySubject[0]) {
-      hints.push(`Most recent mistakes are clustering in ${mistakeBySubject[0].subject}.`);
-    }
-    if (mistakeByTopic[0]) {
-      hints.push(`Top risky topic right now: ${mistakeByTopic[0].subject} → ${mistakeByTopic[0].topic}.`);
-    }
-    return hints.slice(0, 4);
-  }, [recentAttemptReview, testReviewSummary, mistakeBySubject, mistakeByTopic]);
-
-  const firstExamEntry = useMemo(() => {
-    const firstC = Object.keys(commissionMap)[0];
-    return firstC ? Object.values(commissionMap[firstC] || {})[0] : null;
-  }, [commissionMap]);
-
-  const patternWeaknesses = useMemo(() => {
-    return Object.entries(stats.byPattern || {})
-      .filter(([, v]) => v.total >= 2)
-      .map(([pattern, v]) => ({
-        pattern,
-        total: v.total,
-        correct: v.correct,
-        pct: v.total > 0 ? Math.round((v.correct / v.total) * 100) : 0,
-      }))
-      .sort((a, b) => a.pct - b.pct);
-  }, [stats.byPattern]);
-
-  const topicWeaknesses = useMemo(() => {
     return Object.values(stats.byTopic || {})
-      .filter((v) => v.total >= 2)
-      .map((v) => ({
-        ...v,
-        pct: v.total > 0 ? Math.round((v.correct / v.total) * 100) : 0,
+      .filter((row) => row.total >= 2)
+      .map((row) => ({
+        subject: row.subject || 'General',
+        topic: row.topic || row.subtopic || 'General',
+        subtopic: row.subtopic,
+        correct: row.correct,
+        total: row.total,
+        accuracy: percent(row.correct, row.total),
       }))
-      .sort((a, b) => a.pct - b.pct)
-      .slice(0, 6);
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+      .slice(0, 4);
   }, [stats.byTopic]);
 
-  const accuracyColor = overallAccuracy >= BENCHMARK ? '#16a34a' : overallAccuracy >= 50 ? '#f59e0b' : '#ef4444';
-  const primaryWeakSubject = weakSubjects[0] || null;
-  const primaryWeakTopic = needsWorkTopics[0] || null;
-  const focusTitle = primaryWeakTopic
-    ? `${primaryWeakTopic.subject}: ${primaryWeakTopic.topic}`
-    : primaryWeakSubject?.subject || 'Build a reliable practice signal';
-  const focusCopy = primaryWeakTopic
-    ? `${primaryWeakTopic.pct}% accuracy across recent attempts. A short focused set here will give you the fastest improvement signal.`
-    : primaryWeakSubject
-      ? `${primaryWeakSubject.pct}% accuracy right now. Start here before adding more new topics.`
-      : 'Answer one short practice set so ParikshaGPT can identify your weak and strong areas clearly.';
-  const progressTone = overallAccuracy >= BENCHMARK
-    ? 'You are above the target benchmark. Keep the rhythm steady.'
-    : overallAccuracy >= 50
-      ? 'You are close. The fastest gain is focused review, not more random solving.'
-      : 'Start small. Accuracy will improve fastest by fixing one weak area at a time.';
+  const recentAttempts = useMemo(
+    () => (stats.recentAttempts || []).slice(0, 20),
+    [stats.recentAttempts],
+  );
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '9px 18px', fontSize: 13.5, fontWeight: active ? 700 : 500,
-    color: active ? '#2563eb' : 'var(--text-sec)', background: 'none',
-    borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-    borderBottom: `2px solid ${active ? '#2563eb' : 'transparent'}`,
-    cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' as const,
-    transition: 'color 0.1s, border-color 0.1s',
-  });
+  const recentAccuracyTrend = useMemo(() => {
+    const ordered = [...recentAttempts].reverse();
+    const windowSize = 5;
+    return ordered.map((_, index) => {
+      const slice = ordered.slice(Math.max(0, index - windowSize + 1), index + 1);
+      return {
+        name: `Q${index + 1}`,
+        accuracy: Math.round((slice.filter((attempt) => attempt.correct).length / slice.length) * 100),
+      };
+    });
+  }, [recentAttempts]);
+
+  const recentMistakes = useMemo(() => {
+    return recentAttempts
+      .filter((attempt) => !attempt.correct)
+      .slice(0, 5);
+  }, [recentAttempts]);
+
+  const averagePaceSeconds = useMemo(() => {
+    const times = recentAttempts
+      .map((attempt) => parseAttemptTimeToSeconds(attempt.time))
+      .filter((value) => value > 0);
+    if (!times.length) return 0;
+    return Math.round(times.reduce((sum, value) => sum + value, 0) / times.length);
+  }, [recentAttempts]);
+
+  const paceBreakdown = useMemo(() => {
+    return recentAttempts.reduce(
+      (acc, attempt) => {
+        const seconds = parseAttemptTimeToSeconds(attempt.time);
+        if (!seconds) return acc;
+        if (seconds <= 30) acc.fast += 1;
+        else if (seconds <= 60) acc.balanced += 1;
+        else acc.slow += 1;
+        return acc;
+      },
+      { fast: 0, balanced: 0, slow: 0 },
+    );
+  }, [recentAttempts]);
+
+  const activeDays = useMemo(
+    () => Object.values(stats.dailyActivity || {}).filter((count) => count > 0).length,
+    [stats.dailyActivity],
+  );
+
+  const readiness = useMemo(() => {
+    const volumeScore = Math.min((totalAnswered / 500) * 100, 100);
+    const accuracyScore = overallAccuracy;
+    const consistencyScore = Math.min((stats.streak / 14) * 100, 100);
+    const breadthTarget = Math.max(Math.min(availableSubjects.length || 6, 8), 4);
+    const breadthScore = Math.min((subjectRows.length / breadthTarget) * 100, 100);
+    return Math.round(
+      volumeScore * 0.3 +
+      accuracyScore * 0.45 +
+      consistencyScore * 0.15 +
+      breadthScore * 0.1,
+    );
+  }, [availableSubjects.length, overallAccuracy, stats.streak, subjectRows.length, totalAnswered]);
+
+  const patternRows = useMemo(() => {
+    return Object.entries(stats.byPattern || {})
+      .filter(([, value]) => value.total >= 2)
+      .map(([pattern, value]) => ({
+        pattern: pattern.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+        correct: value.correct,
+        total: value.total,
+        accuracy: percent(value.correct, value.total),
+      }))
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+      .slice(0, 5);
+  }, [stats.byPattern]);
+
+  const coverageSummary = useMemo(() => {
+    const topicCount = Object.keys(stats.byTopic || {}).length;
+    const patternCount = Object.keys(stats.byPattern || {}).length;
+    return {
+      subjects: subjectRows.length,
+      topics: topicCount,
+      patterns: patternCount,
+      activeDays,
+    };
+  }, [activeDays, stats.byPattern, stats.byTopic, subjectRows.length]);
+
+  const focusSubject = weakSubjects[0] || null;
+  const focusTopic = topicRows[0] || null;
+  const focusTitle = focusTopic
+    ? `${focusTopic.subject}: ${focusTopic.topic}`
+    : focusSubject?.subject || 'Build your first practice signal';
+  const focusDescription = focusTopic
+    ? `${focusTopic.accuracy}% accuracy across ${focusTopic.total} attempts. Review errors here before starting broad practice.`
+    : focusSubject
+      ? `${focusSubject.accuracy}% accuracy from ${focusSubject.total} attempts. This is the clearest recovery area.`
+      : 'Answer a short diagnostic set so ParikshaGPT can identify your strengths and weak areas.';
+
+  const recommendations = useMemo(() => {
+    const items: string[] = [];
+    if (!hasData) {
+      return [
+        'Start with a 20-question mixed practice set to create your baseline.',
+        'After the set, review every wrong answer before attempting a new one.',
+        'Come back here once you have solved a few questions across 2-3 subjects.',
+      ];
+    }
+    if (focusTopic) {
+      items.push(`Do a focused 20-question block on ${focusTopic.topic} in ${focusTopic.subject}.`);
+    } else if (focusSubject) {
+      items.push(`Revise core notes for ${focusSubject.subject}, then solve one short PYQ set.`);
+    }
+    if (overallAccuracy < TARGET_ACCURACY) {
+      items.push(`Bring accuracy from ${overallAccuracy}% to ${TARGET_ACCURACY}% before increasing speed.`);
+    } else {
+      items.push('Maintain accuracy with mixed revision sets instead of only comfort-zone topics.');
+    }
+    if (averagePaceSeconds > 60) {
+      items.push(`Your recent average pace is ${formatSeconds(averagePaceSeconds)}. Practice timed elimination on easier questions.`);
+    } else if (averagePaceSeconds > 0) {
+      items.push(`Your recent pace is ${formatSeconds(averagePaceSeconds)} per question. Keep review quality high.`);
+    }
+    if (stats.streak < 3) {
+      items.push('Do one small session today to rebuild consistency.');
+    }
+    return items.slice(0, 4);
+  }, [averagePaceSeconds, focusSubject, focusTopic, hasData, overallAccuracy, stats.streak]);
+
+  const firstExam = useMemo(() => getFirstExam(commissionMap), [commissionMap]);
+
+  const recentActivity = useMemo(() => {
+    const attempts = recentAttempts.slice(0, 5).map((attempt: RecentAttempt) => ({
+      title: attempt.correct ? 'Correct practice attempt' : 'Mistake to review',
+      detail: `${attempt.subject || 'General'} - ${attempt.topic || 'Practice'}${attempt.time ? ` - ${attempt.time}` : ''}`,
+      tone: attempt.correct ? 'good' : 'review',
+    }));
+    if (attempts.length) return attempts;
+    return Object.entries(stats.dailyActivity || {})
+      .filter(([, count]) => count > 0)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 4)
+      .map(([date, count]) => ({
+        title: `${count} questions solved`,
+        detail: new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        tone: 'neutral',
+      }));
+  }, [recentAttempts, stats.dailyActivity]);
+
+  const displayName = user.displayName?.split(' ')[0] || 'Aspirant';
+
+  const startRecommendedPractice = () => {
+    if (focusSubject) {
+      const exam = firstExam?.exam;
+      if (exam) {
+        startPractice(exam.fullName, exam.years?.[0] || 2024, focusSubject.subject);
+        return;
+      }
+      onOpenFeed?.(focusSubject.subject);
+      return;
+    }
+
+    if (firstExam?.exam) {
+      startPractice(firstExam.exam.fullName, firstExam.exam.years?.[0] || 2024);
+      return;
+    }
+
+    setView('home');
+  };
 
   return (
-    <div className="dashboard-shell" style={{ fontFamily: "'Inter', sans-serif" }}>
-
-      {/* ── Page header ─────────────────────────────────────────────────────── */}
-      <div className="dashboard-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
+    <div className="dashboard-shell progress-redesign-page">
+      <div className="progress-redesign-header">
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 3px', color: 'var(--text)', letterSpacing: '-0.3px' }}>
-            My Progress
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: 0 }}>
-            Clear signals on where you are improving and where you should focus next.
-          </p>
+          <span className="progress-kicker">My Progress</span>
+          <h1>{displayName}, here is your preparation signal</h1>
+          <p>One clean view of where you stand, what is holding you back, and what to do next.</p>
         </div>
-        <div className="dashboard-header-badges" style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '7px 13px', background: 'var(--blue-soft)',
-            border: '1px solid rgba(37,99,235,0.2)', borderRadius: 10,
-            fontSize: 12.5, fontWeight: 700, color: 'var(--blue)',
-          }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 3v18h18"/><polyline points="7 14 11 10 15 13 21 7"/>
-            </svg>
-            {overallAccuracy}% overall accuracy
+        <button className="progress-primary-action" onClick={startRecommendedPractice}>
+          Practice next
+        </button>
+      </div>
+
+      {!hasData ? (
+        <Card className="progress-empty-state">
+          <SectionTitle
+            eyebrow="Current status"
+            title="No practice signal yet"
+            subtitle="Solve a short set first. This page becomes useful only after it can read your accuracy, weak subjects, and recent mistakes."
+          />
+          <div className="progress-empty-actions">
+            <button onClick={startRecommendedPractice}>Start diagnostic practice</button>
+            {firstExam && openCommission && (
+              <button className="secondary" onClick={() => openCommission(firstExam.commission)}>
+                Browse exams
+              </button>
+            )}
           </div>
-          {stats.streak > 0 && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 7,
-              padding: '7px 13px', background: 'var(--red-soft)',
-              border: '1px solid rgba(220,77,77,0.2)', borderRadius: 10,
-              fontSize: 12.5, fontWeight: 700, color: 'var(--red)',
-            }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-              </svg>
-              {stats.streak} day streak
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Tabs ────────────────────────────────────────────────────────────── */}
-      <div className="dashboard-tabs" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 24, gap: 0 }}>
-        <button style={tabStyle(tab === 'overview')} onClick={() => setTab('overview')}>Overview</button>
-        <button style={tabStyle(tab === 'strengths')} onClick={() => setTab('strengths')}>Focus Areas</button>
-        <button style={tabStyle(tab === 'topic')} onClick={() => setTab('topic')}>Topics</button>
-        <button style={tabStyle(tab === 'patterns')} onClick={() => setTab('patterns')}>Patterns</button>
-        <button style={tabStyle(tab === 'test-analysis')} onClick={() => setTab('test-analysis')}>Tests</button>
-      </div>
-
-      {/* ── OVERVIEW TAB ────────────────────────────────────────────────────── */}
-      {tab === 'overview' && (
+        </Card>
+      ) : (
         <>
-          {!hasData ? (
-            <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '56px 32px', textAlign: 'center' }}>
-              <div style={{
-                width: 56, height: 56, borderRadius: 14, background: 'var(--blue-soft)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px',
-              }}>
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-                </svg>
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>No activity yet</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-sec)', maxWidth: 340, margin: '0 auto 24px', lineHeight: 1.7 }}>
-                Answer questions in practice mode to see your accuracy, subject mastery, and improvement trends here.
-              </div>
-              {firstExamEntry && (
-                <button
-                  onClick={() => startPractice(firstExamEntry.fullName, firstExamEntry.years?.[0] || 2024)}
-                  style={{ padding: '10px 22px', background: '#2563eb', color: 'white', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                  Start Practicing
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="progress-overview">
-              <section className="progress-coach-panel">
-                <div className="progress-coach-copy">
-                  <span className="progress-eyebrow">Focus now</span>
-                  <h2>{focusTitle}</h2>
-                  <p>{focusCopy}</p>
+          <div className="progress-hero-grid">
+            <Card className="progress-status-card">
+              <SectionTitle eyebrow="Your current status" title="Preparation snapshot" />
+              <div className="progress-metric-grid">
+                <div>
+                  <span>Questions Solved</span>
+                  <strong>{totalAnswered.toLocaleString()}</strong>
                 </div>
-                <div className="progress-coach-actions">
-                  <button onClick={() => setTab(primaryWeakSubject ? 'strengths' : 'topic')}>
-                    View focus areas
-                  </button>
-                  <button className="secondary" onClick={() => setView('home')}>
-                    Practice
-                  </button>
+                <div>
+                  <span>Accuracy</span>
+                  <strong>{overallAccuracy}%</strong>
                 </div>
-              </section>
-
-              <div className="progress-quick-stats">
-                {[
-                  {
-                    label: 'Accuracy',
-                    value: `${overallAccuracy}%`,
-                    hint: progressTone,
-                    color: accuracyColor,
-                  },
-                  {
-                    label: 'Solved',
-                    value: totalAnswered.toLocaleString(),
-                    hint: 'Total questions answered so far.',
-                    color: '#2563eb',
-                  },
-                  {
-                    label: 'Pace',
-                    value: testReviewSummary.avgSeconds > 0 ? formatAttemptSeconds(testReviewSummary.avgSeconds) : 'No signal',
-                    hint: testReviewSummary.avgSeconds > 0 ? `${paceLabel(testReviewSummary.avgSeconds)} recent pace.` : 'Answer timed questions to measure pace.',
-                    color: '#0891b2',
-                  },
-                ].map((item) => (
-                  <div className="progress-stat-card" key={item.label} style={{ borderTopColor: item.color }}>
-                    <span>{item.label}</span>
-                    <strong>{item.value}</strong>
-                    <p>{item.hint}</p>
-                  </div>
-                ))}
+                <div>
+                  <span>Current Streak</span>
+                  <strong>{stats.streak}d</strong>
+                </div>
+                <div>
+                  <span>Avg Pace</span>
+                  <strong>{formatSeconds(averagePaceSeconds)}</strong>
+                </div>
               </div>
+            </Card>
 
-              <div className="progress-simple-grid">
-                <SectionCard className="progress-simple-card">
-                  <SectionHeader title="Improve first" action="Open details" onAction={() => setTab('strengths')} />
-                  {weakSubjects.length === 0 ? (
-                    <p className="progress-empty-copy">Practice a little more to reveal your first weak area.</p>
-                  ) : (
-                    <div className="progress-list">
-                      {weakSubjects.slice(0, 3).map(({ subject, pct }, index) => (
-                        <div className="progress-list-row" key={subject} style={{ alignItems: 'flex-start' }}>
-                          <span className="progress-row-index">{index + 1}</span>
-                          <div style={{ flex: 1 }}>
-                            <strong>{subject}</strong>
-                            <p>{pct}% accuracy. Review this before adding new topics.</p>
-                            {onOpenFeed && (
-                              <button
-                                onClick={() => onOpenFeed(subject)}
-                                style={{
-                                  marginTop: 4, background: 'none', border: 'none',
-                                  padding: 0, fontSize: 11.5, color: '#2563eb',
-                                  fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                                  display: 'flex', alignItems: 'center', gap: 3,
-                                }}
-                              >
-                                Browse PYQ Feed →
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </SectionCard>
-
-                <SectionCard className="progress-simple-card">
-                  <SectionHeader title="Keep confident" action="See topics" onAction={() => setTab('topic')} />
-                  {strongSubjects.length === 0 ? (
-                    <p className="progress-empty-copy">A few more attempts will show your reliable areas.</p>
-                  ) : (
-                    <div className="progress-list">
-                      {strongSubjects.slice(0, 3).map(({ subject, pct, total }) => (
-                        <div className="progress-list-row is-strong" key={subject}>
-                          <span className="progress-row-index">OK</span>
-                          <div>
-                            <strong>{subject}</strong>
-                            <p>{pct}% accuracy from {total} attempts. Use this as confidence, not comfort-zone practice.</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </SectionCard>
+            <Card className="progress-readiness-card">
+              <SectionTitle eyebrow="Exam readiness" title={`${readiness}% ${readinessLabel(readiness)}`} />
+              <div className="progress-readiness-track" aria-label={`Exam readiness ${readiness}%`}>
+                <div style={{ width: `${readiness}%` }} />
               </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ── STRENGTHS & WEAKNESSES TAB ──────────────────────────────────────── */}
-      {tab === 'strengths' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div className="dashboard-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-            {[
-              { label: 'Overall Accuracy', value: `${overallAccuracy}%`, hint: overallAccuracy >= BENCHMARK ? 'On track' : `${Math.max(BENCHMARK - overallAccuracy, 0)}% below target`, color: accuracyColor },
-              { label: 'Strong Subjects', value: strongSubjects.length, hint: strongSubjects.length > 0 ? `${strongSubjects.map(s => s.subject.split(' ')[0]).join(', ')}` : 'Practice to identify', color: '#16a34a' },
-              { label: 'Needs Attention', value: weakSubjects.length, hint: weakSubjects.length > 0 ? `Starting with ${weakSubjects[0].subject}` : 'Keep practicing', color: '#ef4444' },
-              { label: 'Practice Streak', value: `${stats.streak}d`, hint: stats.streak > 0 ? 'Consistency is compounding' : 'Restart with a short session', color: '#e11d48' },
-            ].map(({ label, value, hint, color }) => (
-              <div key={label} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderLeft: `3px solid ${color}`, borderRadius: 12, padding: '16px 18px' }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>{label}</div>
-                <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text)', lineHeight: 1 }}>{value}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-sec)', marginTop: 8, lineHeight: 1.5 }}>{hint}</div>
+              <p>{readinessTone(readiness)}</p>
+              <div className="progress-readiness-scale">
+                <span>Beginner</span>
+                <span>Intermediate</span>
+                <span>Advanced</span>
+                <span>Ready</span>
               </div>
-            ))}
+            </Card>
           </div>
 
-          <div className="dashboard-split-grid" style={{ display: 'grid', gridTemplateColumns: '1.15fr 0.85fr', gap: 20 }}>
-            <SectionCard>
-              <SectionHeader title="Strongest Subjects" />
-              {strongSubjects.length === 0 ? (
-                <div style={{ color: 'var(--text-tert)', fontSize: 13, lineHeight: 1.6 }}>
-                  Practice at least 5 questions in a subject to classify it as a strength.
+          <div className="progress-trend-grid">
+            <Card className="progress-trend-card">
+              <SectionTitle
+                eyebrow="Performance trend"
+                title="Are you improving?"
+                subtitle="Rolling accuracy from your recent attempts. It smooths question-by-question spikes."
+              />
+              {recentAccuracyTrend.length >= 2 ? (
+                <div className="progress-chart-wrap">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={recentAccuracyTrend} margin={{ top: 8, right: 8, bottom: 0, left: -24 }}>
+                      <CartesianGrid stroke="var(--border)" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tert)' }} tickLine={false} axisLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--text-tert)' }} tickLine={false} axisLine={false} />
+                      <Tooltip
+                        cursor={{ stroke: 'rgba(37,99,235,0.2)' }}
+                        contentStyle={{
+                          background: 'var(--bg)',
+                          border: '1px solid var(--border)',
+                          borderRadius: 8,
+                          color: 'var(--text)',
+                          boxShadow: '0 14px 30px rgba(15, 23, 42, 0.12)',
+                        }}
+                        formatter={(value) => [`${value}%`, 'Accuracy']}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="accuracy"
+                        stroke="#2563eb"
+                        strokeWidth={3}
+                        dot={{ r: 3, strokeWidth: 2, fill: 'var(--bg)' }}
+                        activeDot={{ r: 5 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {strongSubjects.map(({ subject, pct, total, correct, gapToBenchmark }) => (
-                    <div key={subject} style={{ padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-alt)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{subject}</span>
-                        <span style={{ fontSize: 12, fontWeight: 800, color: '#16a34a' }}>{pct}%</span>
+                <p className="progress-muted-copy">Answer a few more questions to form a reliable trend.</p>
+              )}
+            </Card>
+
+            <Card className="progress-focus-card">
+              <SectionTitle eyebrow="Focus here next" title={focusTitle} subtitle={focusDescription} />
+              <button onClick={startRecommendedPractice}>Start focused practice</button>
+            </Card>
+          </div>
+
+          <Card>
+            <SectionTitle
+              eyebrow="Strengths and weaknesses"
+              title="What is helping you, and what is costing marks"
+            />
+            <div className="progress-subject-columns">
+              <div>
+                <h3>Strong Subjects</h3>
+                {strongSubjects.length ? (
+                  <div className="progress-subject-list">
+                    {strongSubjects.map((row) => (
+                      <div className="progress-subject-row is-strong" key={row.subject}>
+                        <div>
+                          <strong>{row.subject}</strong>
+                          <span>{row.correct}/{row.total} correct</span>
+                        </div>
+                        <b>{row.accuracy}%</b>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 8 }}>
-                        {correct}/{total} correct · {gapToBenchmark >= 0 ? `${gapToBenchmark}% above target` : `${Math.abs(gapToBenchmark)}% below target`}
+                    ))}
+                  </div>
+                ) : (
+                  <p className="progress-muted-copy">Solve at least 5 questions in a subject to classify strengths.</p>
+                )}
+              </div>
+
+              <div>
+                <h3>Weak Subjects</h3>
+                {weakSubjects.length ? (
+                  <div className="progress-subject-list">
+                    {weakSubjects.map((row) => (
+                      <div className="progress-subject-row is-weak" key={row.subject}>
+                        <div>
+                          <strong>{row.subject}</strong>
+                          <span>{Math.max(TARGET_ACCURACY - row.accuracy, 0)}% to reach target</span>
+                        </div>
+                        <b>{row.accuracy}%</b>
                       </div>
-                      <div style={{ height: 5, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden' }}>
-                        <div style={{ width: `${pct}%`, height: '100%', background: '#16a34a', borderRadius: 99 }} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="progress-muted-copy">No clear weak subject yet. Keep building the sample size.</p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <div className="progress-detail-grid">
+            <Card>
+              <SectionTitle
+                eyebrow="Topics costing marks"
+                title="Recover marks at topic level"
+                subtitle="These are narrower than subjects, so they are easier to fix in one sitting."
+              />
+              {topicRows.length ? (
+                <div className="progress-topic-list">
+                  {topicRows.map((row) => (
+                    <div className="progress-topic-row" key={`${row.subject}-${row.topic}`}>
+                      <div>
+                        <strong>{row.topic}</strong>
+                        <span>{row.subject}{row.subtopic ? ` - ${row.subtopic}` : ''}</span>
+                      </div>
+                      <div>
+                        <b>{row.accuracy}%</b>
+                        <span>{row.correct}/{row.total}</span>
                       </div>
                     </div>
                   ))}
                 </div>
+              ) : (
+                <p className="progress-muted-copy">Answer a few more questions in the same topics to reveal topic-level weaknesses.</p>
               )}
-            </SectionCard>
+            </Card>
 
-            <SectionCard>
-              <SectionHeader title="Needs Work" />
-              {weakSubjects.length === 0 ? (
-                <div style={{ color: 'var(--text-tert)', fontSize: 13, lineHeight: 1.6 }}>
-                  No weak pattern yet. Answer more questions to see which subjects need recovery.
+            <Card>
+              <SectionTitle
+                eyebrow="Recent mistakes"
+                title="Review before solving more"
+                subtitle="A short mistake loop usually improves accuracy faster than another random set."
+              />
+              {recentMistakes.length ? (
+                <div className="progress-mistake-list">
+                  {recentMistakes.map((attempt, index) => (
+                    <div className="progress-mistake-row" key={`${attempt.q}-${index}`}>
+                      <strong>{attempt.subject || 'General'} - {attempt.topic || 'Practice'}</strong>
+                      <p>{attempt.q}</p>
+                      <span>{attempt.time ? `${attempt.time} spent` : 'Needs review'}</span>
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {weakSubjects.map(({ subject, pct }) => {
-                    const color = pct >= 55 ? '#f59e0b' : '#ef4444';
-                    return (
-                      <div key={subject} style={{ paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 5 }}>
-                          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{subject}</span>
-                          <span style={{ fontSize: 12, fontWeight: 700, color }}>{pct}%</span>
-                        </div>
-                        <div style={{ height: 5, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden', marginBottom: 6 }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99 }} />
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-tert)' }}>
-                          {pct >= BENCHMARK ? 'Stable — room to improve.' : `Needs ${BENCHMARK - pct}% more to hit target.`}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <p className="progress-muted-copy">No recent mistakes in the local trail. Keep the review habit after each set.</p>
               )}
-            </SectionCard>
+            </Card>
           </div>
 
-          <div className="dashboard-half-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-            <SectionCard>
-              <SectionHeader title="Performance Signals" />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {[
-                  { label: 'Best current subject', value: strongSubjects[0]?.subject || 'Not enough data', color: '#16a34a' },
-                  { label: 'Most fragile subject', value: weakSubjects[0]?.subject || 'No weak signal yet', color: '#ef4444' },
-                  { label: 'Correct answers (total)', value: Object.values(stats.bySubject || {}).reduce((a, s) => a + s.correct, 0).toLocaleString(), color: '#2563eb' },
-                  { label: 'Total XP earned', value: `${stats.xp} XP`, color: '#7c3aed' },
-                ].map(({ label, value, color }) => (
-                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '11px 0', borderBottom: '1px solid var(--border)' }}>
-                    <span style={{ fontSize: 13, color: 'var(--text-sec)' }}>{label}</span>
-                    <span style={{ fontSize: 13, fontWeight: 700, color }}>{value}</span>
-                  </div>
-                ))}
-              </div>
-            </SectionCard>
+          <Card className="progress-advanced-card">
+            <div className="progress-advanced-head">
+              <SectionTitle
+                eyebrow="Advanced insights"
+                title="More detail when you need it"
+                subtitle="All-subject accuracy, pattern weakness, coverage, and pace are kept here so the main page stays calm."
+              />
+              <button onClick={() => setShowAdvanced((value) => !value)}>
+                {showAdvanced ? 'Hide details' : 'Show details'}
+              </button>
+            </div>
 
-            <SectionCard>
-              <SectionHeader title="Where to Focus Next" />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ padding: '12px 14px', background: 'var(--blue-soft)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 10, fontSize: 12.5, color: 'var(--blue)', lineHeight: 1.6 }}>
-                  {weakSubjects.length > 0
-                    ? `Open your next session with ${weakSubjects[0].subject} — that's currently your clearest path to gaining marks.`
-                    : 'Practice across 2–3 subjects so the app can identify reliable strengths and weak spots.'}
-                </div>
-                {strongSubjects[0] && (
-                  <div style={{ padding: '12px 14px', background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6 }}>
-                    {strongSubjects[0].subject} is your strongest area. Use it for confidence, but don't over-practice your comfort zone.
-                  </div>
-                )}
-                {needsWorkTopics.length > 0 && (
-                  <div style={{ padding: '12px 14px', background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', borderRadius: 10, fontSize: 12.5, color: 'var(--warn)', lineHeight: 1.6 }}>
-                    Risky topics: {needsWorkTopics.map((row) => `${row.subject} → ${row.topic}`).join(' · ')}.
-                  </div>
-                )}
-              </div>
-            </SectionCard>
-          </div>
-        </div>
-      )}
-
-      {/* ── TOPIC ANALYSIS TAB ──────────────────────────────────────────────── */}
-      {tab === 'topic' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div className="dashboard-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-            {[
-              { label: 'Subjects Touched', value: topicCoverageSummary.totalSubjectsTouched, hint: 'Breadth of your practice', color: '#2563eb' },
-              { label: 'Topics Seen', value: topicCoverageSummary.totalTopicsTouched, hint: 'From recent sessions', color: '#7c3aed' },
-              { label: 'Most Practiced', value: mostPracticedTopic?.topic || '—', hint: mostPracticedTopic ? `${mostPracticedTopic.total} recent attempts` : 'No topic trail yet', color: '#0891b2' },
-              { label: 'Dominant Subject', value: topicCoverageSummary.dominantSubject, hint: topicCoverageSummary.dominantSubjectShare ? `${topicCoverageSummary.dominantSubjectShare}% of your attempts` : 'No mix yet', color: '#f59e0b' },
-            ].map(({ label, value, hint, color }) => (
-              <div key={label} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderLeft: `3px solid ${color}`, borderRadius: 12, padding: '16px 18px' }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>{label}</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-sec)', marginTop: 8, lineHeight: 1.5 }}>{hint}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="dashboard-split-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: 20 }}>
-            <SectionCard>
-              <SectionHeader title="Recent Topic Coverage" />
-              {topicRows.length === 0 ? (
-                <div style={{ color: 'var(--text-tert)', fontSize: 13 }}>No data yet. Start practicing to see topic analysis.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {topicRows.slice(0, 8).map((row) => {
-                    const color = row.pct >= 75 ? '#16a34a' : row.pct >= 50 ? '#f59e0b' : '#ef4444';
-                    return (
-                      <div key={`${row.subject}-${row.topic}`} style={{ padding: '12px 14px', background: 'var(--bg-alt)', borderRadius: 10, border: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{row.topic}</span>
-                          <span style={{ fontSize: 12, fontWeight: 700, color }}>{row.pct}%</span>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-tert)', marginBottom: 8 }}>
-                          {row.subject} · {row.correct}/{row.total} correct
-                        </div>
-                        <div style={{ height: 5, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden' }}>
-                          <div style={{ width: `${row.pct}%`, height: '100%', background: color, borderRadius: 99 }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </SectionCard>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <SectionCard>
-                <SectionHeader title="Subject Coverage Mix" />
-                {subjectCoverageRows.length === 0 ? (
-                  <div style={{ color: 'var(--text-tert)', fontSize: 13 }}>No practice data yet.</div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {subjectCoverageRows.map((row) => (
+            {showAdvanced && (
+              <div className="progress-advanced-grid">
+                <div>
+                  <h3>All Subjects</h3>
+                  <div className="progress-compact-list">
+                    {subjectRows.length ? subjectRows.map((row) => (
                       <div key={row.subject}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                          <span style={{ fontSize: 12.5, color: 'var(--text)', fontWeight: 500 }}>{row.subject}</span>
-                          <span style={{ fontSize: 11.5, color: 'var(--text-tert)', fontWeight: 600 }}>{row.total}Q · {row.pct}%</span>
-                        </div>
-                        <div style={{ height: 5, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden' }}>
-                          <div style={{ width: `${row.pct}%`, height: '100%', background: '#2563eb', borderRadius: 99 }} />
-                        </div>
+                        <span>{row.subject}</span>
+                        <b>{row.accuracy}% - {row.total}Q</b>
                       </div>
-                    ))}
+                    )) : <p className="progress-muted-copy">No subject data yet.</p>}
                   </div>
-                )}
-              </SectionCard>
-
-              {subjectCoverageRows.length > 0 && (
-                <SectionCard>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6 }}>
-                    {subjectCoverageRows[0].pct >= 50
-                      ? <><span style={{ fontWeight: 700, color: 'var(--text)' }}>{subjectCoverageRows[0].subject}</span> is taking {subjectCoverageRows[0].pct}% of your practice. Consider balancing adjacent areas.</>
-                      : 'Practice is spread reasonably. Keep rotating subjects to prevent blind spots.'}
-                  </div>
-                </SectionCard>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── PATTERNS TAB ────────────────────────────────────────────────────── */}
-      {tab === 'patterns' && (() => {
-        // Merge localStorage (real-time) + server (covers all past attempts).
-        // Server data is authoritative for historical pattern accuracy.
-        const serverPatterns = serverReport?.pattern_weaknesses ?? [];
-        const serverTopics   = serverReport?.topic_weaknesses   ?? [];
-        // Pattern data only comes from the server (requires questions to be tagged + practiced).
-        // Never fall back to topic data here — topics belong in the Topics tab.
-        const activePatternList = serverPatterns.length > 0 ? serverPatterns : patternWeaknesses;
-        const activeTopicList   = serverTopics;
-
-        return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {activePatternList.length === 0 && activeTopicList.length === 0 ? (
-            <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '56px 32px', textAlign: 'center' }}>
-              <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>Pattern analysis not ready yet</div>
-              <div style={{ fontSize: 13.5, color: 'var(--text-sec)', maxWidth: 420, margin: '0 auto', lineHeight: 1.8 }}>
-                Questions are being classified by type (factual-recall, statement-based, assertion-reason…).
-                Once you practice a few of those tagged questions, your accuracy by question-type will appear here.
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Pattern accuracy cards */}
-              {activePatternList.length > 0 && (
-                <SectionCard>
-                  <SectionHeader title="Pattern-level accuracy" />
-                  <p style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 14, lineHeight: 1.6 }}>
-                    Where you struggle by question style — not just subject.
-                  </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {activePatternList.map((item) => {
-                      const rawTag = (item as any).pattern_tag ?? (item as any).pattern ?? '';
-                      const { label, desc } = patternMeta(rawTag);
-                      const pct   = (item as any).accuracy ?? (item as any).pct ?? 0;
-                      const { correct, total } = item as any;
-                      const color = pct >= 70 ? '#16a34a' : pct >= 50 ? '#f59e0b' : '#ef4444';
-                      const isWeak = pct < BENCHMARK;
-                      return (
-                        <div key={rawTag} style={{ padding: '13px 16px', background: isWeak ? 'rgba(239,68,68,0.03)' : 'var(--bg-alt)', border: `1px solid ${isWeak ? 'rgba(239,68,68,0.18)' : 'var(--border)'}`, borderRadius: 10 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                            <div>
-                              <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>{label}</div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-tert)' }}>{desc}</div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 12 }}>
-                              {isWeak && <span style={{ fontSize: 10, fontWeight: 600, color: '#ef4444', background: 'rgba(239,68,68,0.1)', padding: '2px 7px', borderRadius: 99 }}>needs work</span>}
-                              <span style={{ fontSize: 14, fontWeight: 800, color }}>{pct}%</span>
-                            </div>
-                          </div>
-                          <div style={{ height: 4, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden', marginBottom: 7 }}>
-                            <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99, transition: 'width 0.4s ease' }} />
-                          </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: 11.5, color: 'var(--text-tert)' }}>{correct}/{total} answered correctly</span>
-                            {isWeak && (
-                              <button onClick={() => setView('browse')}
-                                style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)', background: 'var(--blue-soft)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit' }}>
-                                Practice →
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </SectionCard>
-              )}
-
-              {/* Topic weakness cards */}
-              {activeTopicList.length > 0 && (
-                <SectionCard>
-                  <SectionHeader title="Weakest topics (all attempts)" />
-                  <p style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 14, lineHeight: 1.6 }}>
-                    Topics where your accuracy is lowest across all attempts — not just recent ones.
-                  </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {activeTopicList.map((item) => {
-                      const { subject, topic, subtopic, correct, total } = item as any;
-                      const pct = (item as any).accuracy ?? (item as any).pct ?? 0;
-                      const color = pct >= 70 ? '#16a34a' : pct >= 50 ? '#f59e0b' : '#ef4444';
-                      const isWeak = pct < BENCHMARK;
-                      return (
-                        <div key={`${subject}::${topic}`} style={{ padding: '11px 13px', background: isWeak ? 'rgba(239,68,68,0.04)' : 'var(--bg-alt)', border: `1px solid ${isWeak ? 'rgba(239,68,68,0.18)' : 'var(--border)'}`, borderRadius: 10 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                            <div>
-                              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{topic}</span>
-                              <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
-                                {subject}{subtopic ? ` · ${subtopic}` : ''}
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                              {isWeak && (
-                                <button onClick={() => startPractice('', 0, subject, topic)}
-                                  style={{ fontSize: 11, fontWeight: 600, color: 'var(--blue)', background: 'var(--blue-soft)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', fontFamily: 'inherit' }}>
-                                  Practice →
-                                </button>
-                              )}
-                              <span style={{ fontSize: 13, fontWeight: 800, color }}>{pct}%</span>
-                            </div>
-                          </div>
-                          <div style={{ height: 4, background: 'var(--bg-canvas)', borderRadius: 99, overflow: 'hidden' }}>
-                            <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 99 }} />
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 5 }}>{correct}/{total} correct</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </SectionCard>
-              )}
-
-              {/* Actionable insight */}
-              {(activePatternList[0] || activeTopicList[0]) && (() => {
-                const p0 = activePatternList[0] as any;
-                const t0 = activeTopicList[0] as any;
-                const p0pct = p0?.accuracy ?? p0?.pct ?? 0;
-                return (
-                  <SectionCard>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>Next best move</div>
-                    <div style={{ fontSize: 13, color: 'var(--text-sec)', lineHeight: 1.7 }}>
-                      {p0 && p0pct < BENCHMARK
-                        ? <>Your weakest question type is <strong style={{ color: '#7c6fff' }}>{patternMeta(p0.pattern_tag ?? p0.pattern ?? '').label}</strong> at {p0pct}% accuracy. Slow down on these question types in your next session.</>
-                        : t0
-                          ? <>Focus on <strong style={{ color: 'var(--text)' }}>{t0.topic}</strong> ({t0.subject}) — {t0.accuracy ?? t0.pct}% accuracy, your clearest gain opportunity.</>
-                          : 'Keep practicing to surface deeper pattern-level insights.'}
-                    </div>
-                    <button onClick={() => setView('home')}
-                      style={{ marginTop: 14, padding: '9px 20px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-                      Start practice session
-                    </button>
-                  </SectionCard>
-                );
-              })()}
-            </>
-          )}
-        </div>
-        );
-      })()}
-
-      {/* ── TEST ANALYSIS TAB ───────────────────────────────────────────────── */}
-      {tab === 'test-analysis' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div className="dashboard-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-            {[
-              { label: 'Attempts Reviewed', value: testReviewSummary.total, hint: 'Latest answered questions in view', color: '#2563eb' },
-              { label: 'Recent Accuracy', value: `${testReviewSummary.accuracy}%`, hint: `${testReviewSummary.correct} correct / ${testReviewSummary.wrong} wrong`, color: testReviewSummary.accuracy >= BENCHMARK ? '#16a34a' : '#ef4444' },
-              { label: 'Average Pace', value: formatAttemptSeconds(testReviewSummary.avgSeconds), hint: 'Time per question (recent)', color: '#0891b2' },
-              { label: 'Fastest / Slowest', value: `${formatAttemptSeconds(testReviewSummary.fastestSeconds)} / ${formatAttemptSeconds(testReviewSummary.slowestSeconds)}`, hint: 'Useful for spotting overthinking', color: '#f59e0b' },
-            ].map(({ label, value, hint, color }) => (
-              <div key={label} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderLeft: `3px solid ${color}`, borderRadius: 12, padding: '16px 18px' }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>{label}</div>
-                <div style={{ fontSize: 19, fontWeight: 800, color: 'var(--text)', lineHeight: 1.2 }}>{value}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-sec)', marginTop: 8, lineHeight: 1.5 }}>{hint}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="dashboard-half-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-            <SectionCard>
-              <SectionHeader title="Accuracy Trend (rolling 5 questions)" />
-              <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 10, lineHeight: 1.5 }}>
-                Each point = your accuracy on the last 5 questions up to that point. The dotted line is the 70% target. Rising = improving.
-              </div>
-              {recentAccuracyTrend.length < 5 ? (
-                <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tert)', fontSize: 13 }}>
-                  Answer at least 5 questions to see your accuracy trend.
                 </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={200}>
-                  <LineChart data={recentAccuracyTrend} margin={{ top: 8, right: 10, left: -20, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tert)' }} interval="preserveStartEnd" />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--text-tert)' }} tickFormatter={(v) => `${v}%`} />
-                    <ReferenceLine y={70} stroke="#f59e0b" strokeDasharray="4 3" strokeWidth={1.5}
-                      label={{ value: '70% target', position: 'insideTopRight', fontSize: 10, fill: '#f59e0b' }} />
-                    <Tooltip
-                      contentStyle={{ fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}
-                      formatter={(value) => [`${value}%`, 'Rolling accuracy']}
-                      labelFormatter={(label) => `After question ${label.replace('Q', '')}`}
-                    />
-                    <Line type="monotone" dataKey="Accuracy" stroke="#2563eb" strokeWidth={2.5}
-                      dot={{ r: 3, fill: '#2563eb' }} activeDot={{ r: 5 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
-            </SectionCard>
 
-            <SectionCard>
-              <SectionHeader title="Time per question" />
-              <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 10, lineHeight: 1.5 }}>
-                How many of your last 20 questions fell into each speed bucket. Slow = overthinking; Fast = confident or guessing.
-              </div>
-              {testReviewSummary.total === 0 ? (
-                <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tert)', fontSize: 13 }}>
-                  No timing data yet.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={190}>
-                  <BarChart data={paceBreakdown} margin={{ top: 10, right: 10, left: -20, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tert)' }} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--text-tert)' }} allowDecimals={false} label={{ value: 'questions', angle: -90, position: 'insideLeft', fontSize: 10, fill: 'var(--text-tert)', dy: 30 }} />
-                    <Tooltip
-                      contentStyle={{ fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}
-                      formatter={(value, _name, entry) => [`${value} questions`, (entry.payload as typeof paceBreakdown[0]).desc]}
-                    />
-                    <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                      {paceBreakdown.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </SectionCard>
-          </div>
-
-          <div className="dashboard-split-grid" style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.1fr', gap: 20 }}>
-            <SectionCard>
-              <SectionHeader title="Mistake Concentration" />
-              <div className="desktop-only" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>By Subject</div>
-                  {mistakeBySubject.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: 'var(--text-tert)' }}>No recent mistakes.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {mistakeBySubject.map((row) => (
-                        <div key={row.subject} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
-                          <span style={{ fontSize: 13, color: 'var(--text)' }}>{row.subject}</span>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#ef4444' }}>{row.wrong} wrong</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>By Topic</div>
-                  {mistakeByTopic.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: 'var(--text-tert)' }}>No topic-level error cluster yet.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {mistakeByTopic.map((row) => (
-                        <div key={`${row.subject}-${row.topic}`} style={{ padding: '10px 12px', background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 10 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{row.topic}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-tert)', marginTop: 3 }}>{row.subject} · {row.wrong} wrong</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="mobile-only" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ padding: '12px 14px', background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 12 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
-                    Biggest subject drag
+                  <h3>Pattern Weakness</h3>
+                  <div className="progress-compact-list">
+                    {patternRows.length ? patternRows.map((row) => (
+                      <div key={row.pattern}>
+                        <span>{row.pattern}</span>
+                        <b>{row.accuracy}% - {row.total}Q</b>
+                      </div>
+                    )) : <p className="progress-muted-copy">Pattern data appears after tagged practice attempts.</p>}
                   </div>
-                  {mistakeBySubject.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: 'var(--text-tert)' }}>No recent mistakes recorded.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {mistakeBySubject.slice(0, 3).map((row, index) => (
-                        <div key={row.subject} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                          <span style={{ fontSize: 12.5, color: 'var(--text)' }}>{index + 1}. {row.subject}</span>
-                          <span style={{ fontSize: 11.5, fontWeight: 700, color: '#ef4444' }}>{row.wrong} wrong</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
-                <div style={{ padding: '12px 14px', background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 12 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
-                    Top risky topics
-                  </div>
-                  {mistakeByTopic.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: 'var(--text-tert)' }}>No topic cluster yet.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {mistakeByTopic.slice(0, 3).map((row) => (
-                        <div key={`${row.subject}-${row.topic}`} style={{ padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{row.topic}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 3 }}>{row.subject} · {row.wrong} wrong</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </SectionCard>
 
-            <SectionCard className="dashboard-review-card">
-              <SectionHeader title="Reviewer Notes" />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
-                {reviewHighlights.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: 'var(--text-tert)' }}>No review insights yet.</div>
-                ) : reviewHighlights.map((note) => (
-                  <div key={note} style={{ padding: '11px 14px', borderRadius: 10, background: 'var(--bg-alt)', border: '1px solid var(--border)', fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6 }}>
-                    {note}
+                <div>
+                  <h3>Coverage</h3>
+                  <div className="progress-coverage-grid">
+                    <div><strong>{coverageSummary.subjects}</strong><span>Subjects</span></div>
+                    <div><strong>{coverageSummary.topics}</strong><span>Topics</span></div>
+                    <div><strong>{coverageSummary.patterns}</strong><span>Patterns</span></div>
+                    <div><strong>{coverageSummary.activeDays}</strong><span>Active days</span></div>
+                  </div>
+                </div>
+
+                <div>
+                  <h3>Pace Details</h3>
+                  <div className="progress-coverage-grid">
+                    <div><strong>{paceBreakdown.fast}</strong><span>Fast</span></div>
+                    <div><strong>{paceBreakdown.balanced}</strong><span>Balanced</span></div>
+                    <div><strong>{paceBreakdown.slow}</strong><span>Slow</span></div>
+                    <div><strong>{formatSeconds(averagePaceSeconds)}</strong><span>Average</span></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <div className="progress-bottom-grid">
+            <Card className="progress-recommendation-card">
+              <SectionTitle
+                eyebrow="Study recommendations"
+                title="What should you do today?"
+                subtitle="Based on your recent questions, accuracy, pace, and consistency."
+              />
+              <div className="progress-recommendation-list">
+                {recommendations.map((item, index) => (
+                  <div key={item}>
+                    <span>{index + 1}</span>
+                    <p>{item}</p>
                   </div>
                 ))}
               </div>
+            </Card>
 
-              <div className="dashboard-review-table-head desktop-only" style={{
-                display: 'grid', gridTemplateColumns: '1fr 110px 110px 84px 84px',
-                padding: '8px 12px', background: 'var(--bg-alt)',
-                borderRadius: '8px 8px 0 0', fontSize: 11, fontWeight: 700,
-                color: 'var(--text-tert)', textTransform: 'uppercase',
-                letterSpacing: '0.04em', gap: 10,
-              }}>
-                <div>Question</div>
-                <div style={{ textAlign: 'center' }}>Subject</div>
-                <div style={{ textAlign: 'center' }}>Topic</div>
-                <div style={{ textAlign: 'center' }}>Result</div>
-                <div style={{ textAlign: 'right' }}>Pace</div>
-              </div>
-              {recentAttemptReview.map((att, i) => {
-                const seconds = parseAttemptTimeToSeconds(att.time);
-                const pace = paceLabel(seconds);
-                const paceColor = pace === 'Fast' ? '#16a34a' : pace === 'Balanced' ? '#2563eb' : '#f59e0b';
-                return (
-                  <div
-                    className="dashboard-review-table-row desktop-only"
-                    key={i}
-                    style={{
-                      display: 'grid', gridTemplateColumns: '1fr 110px 110px 84px 84px',
-                      padding: '10px 12px', borderTop: '1px solid var(--border)',
-                      fontSize: 13, gap: 10, alignItems: 'center',
-                    }}
-                  >
-                    <div style={{ fontWeight: 500, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {att.q}
-                    </div>
-                    <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-sec)' }}>
-                      {att.subject.split(' ')[0]}
-                    </div>
-                    <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-sec)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {att.topic || 'General'}
-                    </div>
-                    <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 600, color: att.correct ? '#16a34a' : '#ef4444' }}>
-                      {att.correct ? '✓ Correct' : '✗ Wrong'}
-                    </div>
-                    <div style={{ textAlign: 'right', fontSize: 11.5, color: paceColor, fontWeight: 700 }}>
-                      {att.time} · {pace}
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="mobile-only" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {recentAttemptReview.slice(0, 4).map((att, i) => {
-                  const seconds = parseAttemptTimeToSeconds(att.time);
-                  const pace = paceLabel(seconds);
-                  const paceColor = pace === 'Fast' ? '#16a34a' : pace === 'Balanced' ? '#2563eb' : '#f59e0b';
-                  return (
-                    <div key={i} style={{ padding: '12px 14px', background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 12 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)', lineHeight: 1.5, marginBottom: 8 }}>
-                        {att.q}
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#2563eb', background: 'rgba(37,99,235,0.08)', borderRadius: 999, padding: '3px 8px' }}>
-                          {att.subject}
-                        </span>
-                        <span style={{ fontSize: 10.5, color: 'var(--text-tert)', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 999, padding: '3px 8px' }}>
-                          {att.topic || 'General'}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: att.correct ? '#16a34a' : '#ef4444' }}>
-                          {att.correct ? 'Correct' : 'Wrong'}
-                        </span>
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: paceColor }}>
-                          {att.time} · {pace}
-                        </span>
+            <Card className="progress-activity-card">
+              <SectionTitle
+                eyebrow="Recent activity"
+                title="Latest practice trail"
+                subtitle={`${activeDays} active day${activeDays === 1 ? '' : 's'} recorded locally.`}
+              />
+              {recentActivity.length ? (
+                <div className="progress-activity-list">
+                  {recentActivity.map((item, index) => (
+                    <div className={`progress-activity-row ${item.tone}`} key={`${item.title}-${index}`}>
+                      <span />
+                      <div>
+                        <strong>{item.title}</strong>
+                        <p>{item.detail}</p>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </SectionCard>
+                  ))}
+                </div>
+              ) : (
+                <p className="progress-muted-copy">Your recent practice will appear here after the next session.</p>
+              )}
+            </Card>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

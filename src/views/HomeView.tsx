@@ -8,6 +8,7 @@ interface HomeViewProps {
   openCommission?: (c: string) => void;
   openExam: (examName: string, commission: string, examType: string, preferredYear?: number) => void;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
+  startCommissionPractice?: (commission: string, count: number) => void;
   setView: (v: View) => void;
   openQuestionBankHome: () => void;
   openFeedWithSubject?: (subject: string) => void;
@@ -16,7 +17,7 @@ interface HomeViewProps {
   userId: string;
 }
 
-const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB'];
+const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
 
 const COMMISSION_META: Record<string, { gradient: string; abbr: string; label: string }> = {
   UPSC:    { gradient: 'linear-gradient(135deg,#1e3a8a,#2563eb)', abbr: 'U',  label: 'Civil Services' },
@@ -29,6 +30,8 @@ const COMMISSION_META: Record<string, { gradient: string; abbr: string; label: s
   SSC:     { gradient: 'linear-gradient(135deg,#92400e,#d97706)', abbr: 'S',  label: 'Staff Selection' },
   IBPS:    { gradient: 'linear-gradient(135deg,#1e3a5f,#3b82f6)', abbr: 'IB', label: 'Banking' },
   RRB:     { gradient: 'linear-gradient(135deg,#7f1d1d,#dc2626)', abbr: 'R',  label: 'Railways' },
+  AP:      { gradient: 'linear-gradient(135deg,#134e4a,#14b8a6)', abbr: 'AP', label: 'AP Govt' },
+  TS:      { gradient: 'linear-gradient(135deg,#4a044e,#a21caf)', abbr: 'TS', label: 'TS Govt' },
 };
 
 const CANONICAL_SUBJECTS = [
@@ -91,14 +94,15 @@ function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }
   );
 }
 
-function GoalsModal({ dailyGoal, examYear, onSave, onClose }: {
+function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose }: {
   dailyGoal: number;
-  examYear: number;
-  onSave: (goal: number, year: number) => void;
+  targetCommission: string;
+  commissions: string[];
+  onSave: (goal: number, commission: string) => void;
   onClose: () => void;
 }) {
   const [goal, setGoal] = useState(dailyGoal);
-  const [year, setYear] = useState(examYear);
+  const [commission, setCommission] = useState(targetCommission);
   return (
     <div
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -109,15 +113,19 @@ function GoalsModal({ dailyGoal, examYear, onSave, onClose }: {
         style={{ background: 'var(--bg)', borderRadius: 20, padding: 24, width: 320, boxShadow: '0 24px 48px -12px rgba(0,0,0,0.2)', border: '1px solid var(--border)' }}
       >
         <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Update prep settings</div>
-        <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 20 }}>Set your exam target and daily question goal.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 20 }}>Set your target commission and daily question goal.</div>
         <label style={{ display: 'block', marginBottom: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Exam Year</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Target Commission</div>
           <select
-            value={year}
-            onChange={e => setYear(Number(e.target.value))}
+            value={commission}
+            onChange={e => setCommission(e.target.value)}
             style={{ width: '100%', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-alt)', fontSize: 13, fontFamily: 'inherit', color: 'var(--text)' }}
           >
-            {[2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
+            {commissions.map(c => (
+              <option key={c} value={c}>
+                {c} ({COMMISSION_META[c]?.label || c})
+              </option>
+            ))}
           </select>
         </label>
         <label style={{ display: 'block', marginBottom: 20 }}>
@@ -138,7 +146,7 @@ function GoalsModal({ dailyGoal, examYear, onSave, onClose }: {
             Cancel
           </button>
           <button
-            onClick={() => onSave(goal, year)}
+            onClick={() => onSave(goal, commission)}
             style={{ flex: 1, padding: '9px 0', borderRadius: 10, border: 'none', background: '#2563eb', fontSize: 12.5, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }}
           >
             Save
@@ -151,7 +159,7 @@ function GoalsModal({ dailyGoal, examYear, onSave, onClose }: {
 
 export function HomeView({
   commissionMap, openCommission,
-  startPractice, openExam,
+  startPractice, startCommissionPractice, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
   stats, userDisplayName, userId,
 }: HomeViewProps) {
@@ -164,8 +172,8 @@ export function HomeView({
   const [dailyGoal, setDailyGoal] = useState(() =>
     parseInt(localStorage.getItem(`pyq_dailygoal_${userId}`) || '20', 10)
   );
-  const [examYear, setExamYear] = useState(() =>
-    parseInt(localStorage.getItem(`pyq_examyear_${userId}`) || '2026', 10)
+  const [targetCommission, setTargetCommission] = useState(() =>
+    localStorage.getItem(`pyq_targetcommission_${userId}`) || 'UPSC'
   );
 
   const today = new Date().toISOString().split('T')[0];
@@ -219,40 +227,40 @@ export function HomeView({
       return {
         chip: 'Well done',
         heading: 'Daily target reached',
-        sub: `You've answered ${todayCount} questions today. Review weak areas or explore patterns to stay sharp.`,
-        primaryLabel: 'Review weak areas',
-        primaryAction: () => setView('dashboard'),
-        secondaryLabel: 'Explore patterns',
-        secondaryAction: () => setView('pattern-practice'),
+        sub: `You've answered ${todayCount} questions today. Keep practicing ${targetCommission} questions to stay sharp.`,
+        primaryLabel: `Practice ${targetCommission} questions`,
+        primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
+        secondaryLabel: `${todayCount}/${dailyGoal} done`,
+        secondaryAction: null,
       };
     }
     if (hasActivityToday && lastSubject) {
       return {
         chip: 'Resume',
-        heading: `Continue ${lastSubject} practice`,
+        heading: `Continue ${targetCommission} practice`,
         sub: `${remainingToday} more question${remainingToday === 1 ? '' : 's'} to hit today's target.`,
         primaryLabel: 'Resume practice',
-        primaryAction: () => firstExam && startPractice(firstExam.fullName, firstExam.years[0], lastSubject),
+        primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
         secondaryLabel: `${todayCount}/${dailyGoal} done`,
         secondaryAction: null,
       };
     }
     return {
       chip: 'Start',
-      heading: 'Begin today\'s practice session',
-      sub: `Practice ${dailyGoal} real PYQs to build consistent momentum. Every question counts.`,
+      heading: `Practice ${targetCommission} questions`,
+      sub: `Start a custom practice session of ${dailyGoal} random PYQs to hit your target.`,
       primaryLabel: 'Start practicing',
-      primaryAction: () => firstExam && startPractice(firstExam.fullName, firstExam.years[0]),
+      primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
       secondaryLabel: `Goal: ${dailyGoal} questions`,
       secondaryAction: null,
     };
   })();
 
-  const handleSaveGoals = (goal: number, year: number) => {
+  const handleSaveGoals = (goal: number, commission: string) => {
     setDailyGoal(goal);
-    setExamYear(year);
+    setTargetCommission(commission);
     localStorage.setItem(`pyq_dailygoal_${userId}`, String(goal));
-    localStorage.setItem(`pyq_examyear_${userId}`, String(year));
+    localStorage.setItem(`pyq_targetcommission_${userId}`, commission);
     setShowGoals(false);
   };
 
@@ -263,7 +271,8 @@ export function HomeView({
       {showGoals && (
         <GoalsModal
           dailyGoal={dailyGoal}
-          examYear={examYear}
+          targetCommission={targetCommission}
+          commissions={commissions}
           onSave={handleSaveGoals}
           onClose={() => setShowGoals(false)}
         />
@@ -315,7 +324,7 @@ export function HomeView({
               </div>
             </div>
             <button
-              onClick={() => setView('dashboard')}
+              onClick={() => setShowGoals(true)}
               style={{ fontSize: 11.5, fontWeight: 600, color: 'rgba(255,255,255,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
             >
               Edit goals
@@ -499,40 +508,60 @@ export function HomeView({
 
         {/* Profile Context */}
         <div className="surface-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              PROFILE CONTEXT
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 14 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
+                Prep plan
+              </div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', lineHeight: 1.25 }}>
+                Tune Today's Focus
+              </div>
             </div>
-            <div style={{
-              padding: '3px 9px', borderRadius: 20,
-              background: strongest ? 'rgba(22,163,74,0.1)' : 'rgba(245,158,11,0.1)',
-              fontSize: 10.5, fontWeight: 700,
-              color: strongest ? '#16a34a' : '#d97706',
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '5px 9px', borderRadius: 999,
+              background: strongest ? 'var(--green-soft)' : 'var(--warn-soft)',
+              border: `1px solid ${strongest ? 'rgba(15,159,140,0.2)' : 'rgba(212,138,23,0.22)'}`,
+              fontSize: 11, fontWeight: 800,
+              color: strongest ? 'var(--green)' : 'var(--warn)',
+              whiteSpace: 'nowrap',
             }}>
-              {strongest ? 'Active' : 'Getting started'}
-            </div>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: strongest ? 'var(--green)' : 'var(--warn)' }} />
+              {strongest ? 'Personalized' : 'Set up'}
+            </span>
           </div>
 
-          <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)', marginBottom: 14 }}>Prep settings</div>
+          <p style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6, margin: '0 0 14px' }}>
+            Choose your target exam and daily question count. ParikshaGPT uses this to shape your daily practice mix.
+          </p>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--blue-soft)', color: 'var(--blue)', fontSize: 11.5, fontWeight: 800 }}>
+              {targetCommission}
+            </span>
+            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--bg-alt)', border: '1px solid var(--border)', color: 'var(--text-sec)', fontSize: 11.5, fontWeight: 800 }}>
+              {dailyGoal} questions/day
+            </span>
+          </div>
 
           {[
             {
-              label: 'EXAM YEAR',
-              value: String(examYear),
+              label: 'Target exam',
+              value: `${targetCommission} (${COMMISSION_META[targetCommission]?.label || targetCommission})`,
               icon: <Target size={13} color="#2563eb" />,
             },
             {
-              label: 'DAILY TARGET',
+              label: 'Daily target',
               value: `${dailyGoal} questions`,
               icon: <Zap size={13} color="#f59e0b" />,
             },
             ...(strongest ? [{
-              label: 'STRONGEST',
+              label: 'Strongest',
               value: strongest.name.split(' ')[0],
               icon: <TrendingUp size={13} color="#16a34a" />,
             }] : []),
             ...(weakest && weakest.name !== strongest?.name ? [{
-              label: 'WEAKEST',
+              label: 'Needs work',
               value: weakest.name.split(' ')[0],
               icon: <TrendingDown size={13} color="#dc2626" />,
             }] : []),
@@ -547,11 +576,11 @@ export function HomeView({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {item.icon}
-                <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-sec)' }}>
                   {item.label}
                 </span>
               </div>
-              <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text)', textAlign: 'right', marginLeft: 8 }}>
                 {item.value}
               </span>
             </div>

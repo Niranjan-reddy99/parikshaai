@@ -1,5 +1,7 @@
 import { type Question } from '../types';
 
+export const FREE_BOOKMARK_LIMIT = 100;
+
 const key = (uid: string) => `pyq_bookmarks_${uid}`;
 
 export function loadBookmarkMap(uid: string): Record<string, Question> {
@@ -20,6 +22,25 @@ export function toggleBookmark(uid: string, q: Question): { map: Record<string, 
   map[q.id] = q;
   saveBookmarkMap(uid, map);
   return { map, added: true };
+}
+
+export function toggleBookmarkWithLimit(
+  uid: string,
+  q: Question,
+  limit = FREE_BOOKMARK_LIMIT,
+): { map: Record<string, Question>; added: boolean; limitReached: boolean } {
+  const map = loadBookmarkMap(uid);
+  if (map[q.id]) {
+    delete map[q.id];
+    saveBookmarkMap(uid, map);
+    return { map, added: false, limitReached: false };
+  }
+  if (Object.keys(map).length >= limit) {
+    return { map, added: false, limitReached: true };
+  }
+  map[q.id] = q;
+  saveBookmarkMap(uid, map);
+  return { map, added: true, limitReached: false };
 }
 
 export function removeBookmark(uid: string, id: string): Record<string, Question> {

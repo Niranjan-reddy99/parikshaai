@@ -30,6 +30,7 @@ interface NavbarProps {
   onNavigate?: () => void;
   theme?: 'light' | 'dark';
   toggleTheme?: () => void;
+  isPremium?: boolean;
 }
 
 function NavIcon({ name }: { name: string }) {
@@ -76,6 +77,12 @@ function NavIcon({ name }: { name: string }) {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
         <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+    ),
+    crown: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m2 6 5 12h10l5-12-6 5-4-7-4 7-6-5Z" />
+        <path d="M7 18h10" />
       </svg>
     ),
     wrench: (
@@ -143,6 +150,7 @@ export function Navbar({
   onNavigate,
   theme = 'light',
   toggleTheme = () => {},
+  isPremium = false,
 }: NavbarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
@@ -250,14 +258,23 @@ export function Navbar({
     },
   ];
 
+  const planItems: NavItemDef[] = [
+    {
+      id: 'premium',
+      icon: 'crown',
+      label: 'Premium',
+      isActive: view === 'premium',
+      badge: isPremium
+        ? { text: 'ACTIVE', color: 'var(--blue)', bg: 'var(--blue-soft)' }
+        : { text: 'UPGRADE', color: 'var(--blue)', bg: 'var(--blue-soft)' },
+      onClick: () => setView('premium'),
+    },
+  ];
+
   const communityItems: NavItemDef[] = [
     {
       id: 'feed', icon: 'feed', label: 'PYQ Feed', isActive: view === 'feed',
       onClick: () => setView('feed'),
-    },
-    {
-      id: 'referral', icon: 'users', label: 'Refer & Earn', isActive: view === 'referral',
-      onClick: () => setView('referral'),
     },
   ];
 
@@ -364,6 +381,10 @@ export function Navbar({
         {/* TRACK */}
         <SectionLabel label="Track" />
         {trackItems.map(renderItem)}
+
+        {/* PLAN */}
+        <SectionLabel label="Plan" />
+        {planItems.map(renderItem)}
 
         {/* COMMUNITY */}
         <SectionLabel label="Community" />

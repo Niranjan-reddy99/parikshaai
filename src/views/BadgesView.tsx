@@ -52,10 +52,10 @@ export function BadgesView({ stats }: BadgesViewProps) {
 
       {/* ── Page header ───────────────────────────────────────────────────────── */}
       <div>
-        <div style={{ fontSize: 11, fontFamily: "'DM Mono', monospace", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+        <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
           Milestones
         </div>
-        <h2 style={{ fontFamily: "'Fraunces', Georgia, serif", fontSize: 24, fontWeight: 400, letterSpacing: '-0.3px', color: C.text, marginBottom: 6 }}>
+        <h2 style={{ fontFamily: "var(--font-sans)", fontSize: 24, fontWeight: 400, letterSpacing: '-0.3px', color: C.text, marginBottom: 6 }}>
           Achievements <em style={{ fontStyle: 'italic', color: C.headingEm }}>& Badges</em>
         </h2>
         <p style={{ fontSize: 13, color: C.textTert, lineHeight: 1.5 }}>
@@ -65,7 +65,7 @@ export function BadgesView({ stats }: BadgesViewProps) {
 
       {/* ── Progress bar ──────────────────────────────────────────────────────── */}
       <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 12, color: C.textTert, fontFamily: "'DM Mono', monospace" }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 12, color: C.textTert, fontFamily: "var(--font-mono)" }}>
           <span>{earned.length} earned</span>
           <span>{badges.length - earned.length} remaining</span>
         </div>
@@ -78,7 +78,7 @@ export function BadgesView({ stats }: BadgesViewProps) {
       {stats.totalAnswered === 0 ? (
         <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '60px 40px', textAlign: 'center' }}>
           <div style={{ fontSize: 40, display: 'block', marginBottom: 16 }}>🏆</div>
-          <div style={{ fontFamily: "'Fraunces', Georgia, serif", fontSize: 20, fontWeight: 400, color: C.text, marginBottom: 8 }}>Start practicing to earn badges</div>
+          <div style={{ fontFamily: "var(--font-sans)", fontSize: 20, fontWeight: 400, color: C.text, marginBottom: 8 }}>Start practicing to earn badges</div>
           <div style={{ fontSize: 13, color: C.textTert }}>Answer questions, build streaks, and unlock achievements.</div>
         </div>
       ) : (
@@ -102,7 +102,7 @@ export function BadgesView({ stats }: BadgesViewProps) {
               </span>
               <div style={{ fontSize: 13, fontWeight: 500, color: b.earned ? C.text : C.textSec, marginBottom: 4 }}>{b.name}</div>
               <div style={{ fontSize: 11, color: C.textTert, lineHeight: 1.5, marginBottom: 10 }}>{b.desc}</div>
-              <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", color: b.earned ? C.warn : C.textTert }}>
+              <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: b.earned ? C.warn : C.textTert }}>
                 {b.earned ? '✓ Earned' : 'Locked'}
               </div>
             </div>

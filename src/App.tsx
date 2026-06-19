@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { API_BASE } from "./lib/api";
+import { addDoc, collection } from "firebase/firestore";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -22,7 +23,7 @@ import {
   X,
   Menu,
 } from "lucide-react";
-import { auth } from "./firebase";
+import { auth, db } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { Navbar } from "./components/Navbar";
@@ -30,7 +31,7 @@ import { OnboardingModal } from "./components/OnboardingModal";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
-import { ToastProvider } from "./components/Toast";
+import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 
 import { DashboardView } from "./views/DashboardView";
@@ -74,8 +75,18 @@ const ReferralView = lazy(() =>
 const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
+const PremiumView = lazy(() =>
+  import("./views/PremiumView").then((m) => ({ default: m.PremiumView }))
+);
 
-import { loadBookmarkMap, toggleBookmark, removeBookmark, clearBookmarks } from "./lib/bookmarks";
+import {
+  FREE_BOOKMARK_LIMIT,
+  loadBookmarkMap,
+  toggleBookmark,
+  toggleBookmarkWithLimit,
+  removeBookmark,
+  clearBookmarks,
+} from "./lib/bookmarks";
 import { parseExamName } from "./lib/examUtils";
 import {
   BLOCKED_EXPLANATION,
@@ -181,6 +192,10 @@ function ViewLoadingFallback({
   );
 }
 
+function cleanFirestorePayload<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
   const icons: Record<string, React.ReactNode> = {
     explore: (
@@ -222,6 +237,7 @@ function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" |
 }
 
 function AppContent() {
+  const { showToast } = useToast();
   const [bookmarkMap, setBookmarkMap] = useState<Record<string, Question>>({});
   const bookmarkIdsRef = useRef<Set<string>>(new Set());
   const [isMobileLayout, setIsMobileLayout] = useState(() =>
@@ -263,7 +279,10 @@ function AppContent() {
     getApiToken,
   } = useAuth();
 
-  const isPremium = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? true : realIsPremium;
+  const localPremiumOverride =
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    localStorage.getItem('pariksha_force_premium') === '1';
+  const isPremium = realIsPremium || localPremiumOverride;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
@@ -494,6 +513,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
+      "premium",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -529,6 +549,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
+      "premium",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -731,6 +752,39 @@ function AppContent() {
         });
       })
     );
+  };
+
+  const saveExamSession = async (session: ExamSession) => {
+    if (!auth.currentUser) return;
+    try {
+      let score = 0;
+      session.questions.forEach((q, idx) => {
+        const selected = session.answers[idx];
+        if (selected && isAcceptedAnswer(q, selected)) {
+          score++;
+        }
+      });
+      const sessionPayload = {
+        examName: session.examName,
+        year: session.year,
+        paperId: session.paperId || null,
+        shiftLabel: session.shiftLabel || null,
+        duration: session.duration,
+        startTime: session.startTime,
+        answers: session.answers,
+        questions: session.questions,
+        score,
+        totalCount: session.totalCount || session.questions.length,
+      };
+      await addDoc(collection(db, "exam_sessions"), cleanFirestorePayload({
+        userId: auth.currentUser.uid,
+        ...sessionPayload,
+        submittedAt: new Date().toISOString(),
+        storageFallback: "client-firestore",
+      }));
+    } catch (err) {
+      console.error("Client Firestore exam-session save failed:", err);
+    }
   };
 
 
@@ -1046,12 +1100,95 @@ function AppContent() {
     }
   };
 
+  const startCommissionPractice = async (commission: string, count: number) => {
+    const requestId = ++topicPracticeRequestRef.current;
+    const queueLabel = `${commission} Daily Target Practice`;
+
+    // ── Shared state reset ──────────────────────────────────────────────────
+    setSelectedExamName(queueLabel);
+    setSelectedYear(0);
+    setPracticeSubject("All");
+    setPracticeTopic("All");
+    setPracticePaperId(null);
+    setPracticeShiftLabel(null);
+    setPracticeBackView(getSafePracticeBackView(view));
+    setPracticeQueue([]);
+    setPracticeIndex(0);
+    setPracticeAnswered(false);
+    setPracticeSelectedOption(null);
+    setPracticeAnswerLoading(false);
+    setPracticeExplanationLoading(false);
+    setPracticeSessionAnswers([]);
+    setPracticeLoadMoreError(null);
+    setPracticeBatchLoading(false);
+    setGlobalError(null);
+    setView("practice");
+
+    setPracticeInitLoading(true);
+    setPracticeInitMessage("Loading target practice questions...");
+
+    try {
+      let token = await getApiToken();
+      const params = new URLSearchParams({
+        commission,
+        count: String(count),
+      });
+      let res = await fetch(`${API_BASE}/practice?${params}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.status === 401) {
+        try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+        res = await fetch(`${API_BASE}/practice?${params}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      }
+      if (!res.ok) {
+        throw new Error(`Failed to load practice questions (${res.status})`);
+      }
+      const data = await res.json();
+      const mapped = (data.questions || []).map(mapQuestion);
+
+      if (topicPracticeRequestRef.current !== requestId) return;
+
+      if (mapped.length === 0) {
+        throw new Error(`No questions found for ${commission}`);
+      }
+
+      setPracticeQueue(mapped);
+      practiceStartRef.current = Date.now();
+      setPracticeSessionAnswers(new Array(mapped.length).fill(null));
+      setPracticeHasMore(false);
+      setPracticeNextCursor(null);
+      setPracticeLoadProgress({ loaded: mapped.length, total: mapped.length });
+      setPracticeInitLoading(false);
+      setPracticeInitMessage("");
+
+      const sessionId = ++prefetchSessionRef.current;
+      prefetchExplanations(mapped, sessionId);
+    } catch (e: any) {
+      if (topicPracticeRequestRef.current !== requestId) return;
+      setPracticeInitLoading(false);
+      setGlobalError(e?.message || "Failed to load practice questions");
+      setView(getSafePracticeBackView(view));
+    }
+  };
+
 
   // ── Bookmark actions ────────────────────────────────────────────────────────
   const uid = () => user?.uid ?? "";
 
   const toggleBookmarkQ = (q: Question) => {
-    const { map, added } = toggleBookmark(uid(), q);
+    const result = realIsPremium
+      ? { ...toggleBookmark(uid(), q), limitReached: false }
+      : toggleBookmarkWithLimit(uid(), q, FREE_BOOKMARK_LIMIT);
+    if (result.limitReached) {
+      showToast(
+        `Free plan supports up to ${FREE_BOOKMARK_LIMIT} bookmarks. Upgrade to save unlimited questions.`,
+        "info",
+      );
+      return;
+    }
+    const { map, added } = result;
     setBookmarkMap(map);
     bookmarkIdsRef.current = new Set(Object.keys(map));
     // Brief toast-style feedback via title attr — no extra UI needed
@@ -1369,6 +1506,7 @@ function AppContent() {
     }
 
     void persistMockAttempts(finalSession);
+    void saveExamSession(finalSession);
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(finalSession.questions, {
       sessionId,
@@ -1562,13 +1700,36 @@ function AppContent() {
     [catalogSummary]
   );
 
+  const freePapersByCommission = useMemo(() => {
+    const entries: Record<string, { examName: string; year: number }> = {};
+    Object.entries(commissionMap).forEach(([commission, exams]) => {
+      const candidates = Object.values(exams)
+        .flatMap((info) =>
+          (info.years || []).map((year) => ({ examName: info.fullName, year }))
+        )
+        .filter((candidate) => candidate.examName && candidate.year);
+      candidates.sort((a, b) => {
+        if (b.year !== a.year) return b.year - a.year;
+        return a.examName.localeCompare(b.examName);
+      });
+      const freePaper = candidates[0];
+      if (freePaper) entries[commission] = freePaper;
+    });
+    return entries;
+  }, [commissionMap]);
+
+  const normalizePaperKey = (value: string) => value.trim().toLowerCase();
+
   const isLocked = (examName: string, year: number, commission?: string): boolean => {
     if (isPremium) return false;
     if (!year) return false; // topic practice uses year=0, never locked
-    
-    // Only UPSC CSE Prelims GS Paper 1 2026 is free
-    const isFreePaper = examName.toLowerCase().includes("prelims gs paper 1") && year === 2026;
-    return !isFreePaper;
+
+    const freePaper = commission ? freePapersByCommission[commission] : null;
+    if (!freePaper) return true;
+    return !(
+      normalizePaperKey(freePaper.examName) === normalizePaperKey(examName) &&
+      freePaper.year === year
+    );
   };
 
   useEffect(() => {
@@ -1929,6 +2090,7 @@ function AppContent() {
                 onNavigate={() => setMobileNavOpen(false)}
                 theme={theme}
                 toggleTheme={toggleTheme}
+                isPremium={realIsPremium}
               />
             </div>
           </div>
@@ -1960,6 +2122,7 @@ function AppContent() {
               onComingSoon={() => setShowComingSoon(true)}
               theme={theme}
               toggleTheme={toggleTheme}
+              isPremium={realIsPremium}
             />
           </div>
 
@@ -2038,12 +2201,21 @@ function AppContent() {
                     <LegalView setView={setView} />
                   </Suspense>
                 )}
+                {view === "premium" && (
+                  <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
+                    <PremiumView
+                      isPremium={realIsPremium}
+                      onUpgrade={() => setShowPremiumModal(true)}
+                    />
+                  </Suspense>
+                )}
                 {view === "home" && (
                   <HomeView
                     commissionMap={commissionMap}
                     openCommission={openCommission}
                     openExam={openExam}
                     startPractice={startPractice}
+                    startCommissionPractice={startCommissionPractice}
                     setView={setView}
                     openQuestionBankHome={openQuestionBankHome}
                     openFeedWithSubject={(subject) => {
@@ -2068,7 +2240,7 @@ function AppContent() {
                     setSelectedExamType={setSelectedExamType}
                     setSelectedYear={setSelectedYear}
                     isLocked={isLocked}
-                    onLockedClick={() => setShowPremiumModal(true)}
+                    onLockedClick={() => setView("premium")}
                   />
                 )}
                 {view === "exam-detail" && (
@@ -2098,7 +2270,9 @@ function AppContent() {
                       browseWithFilters={browseWithFilters}
                       setView={setView}
                       isLocked={isLocked}
-                      onLockedClick={() => setShowPremiumModal(true)}
+                      onLockedClick={() => setView("premium")}
+                      setExamSession={setExamSession}
+                      setExamTimer={setExamTimer}
                     />
                   </Suspense>
                 )}
@@ -2177,7 +2351,7 @@ function AppContent() {
                       examYearQs={examYearQs}
                       filteredQs={filteredQs}
                       examIsLocked={isLocked(selectedExamName, selectedYear, selectedCommission)}
-                      onLockedClick={() => setShowPremiumModal(true)}
+                      onLockedClick={() => setView("premium")}
                       totalCount={examQuestionCount}
                       hasMore={Boolean(
                         examPageState[selectedExamCacheKey]?.hasMore
@@ -2377,7 +2551,7 @@ function AppContent() {
         )}
         {showPremiumModal && (
           <PremiumGateModal
-            freePaperLabel="one free paper in each commission"
+            freePaperLabel="one free paper per commission"
             onClose={() => setShowPremiumModal(false)}
           />
         )}

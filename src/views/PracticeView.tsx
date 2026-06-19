@@ -89,7 +89,7 @@ export function PracticeView({
   if (practiceInitLoading && !practiceQueue.length) return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '80px 16px', textAlign: 'center' }}>
       <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: C.accent, animation: 'spin 1s linear infinite' }} />
-      <h3 style={{ fontFamily: "'Inter', sans-serif", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Preparing practice set</h3>
+      <h3 style={{ fontFamily: "var(--font-sans)", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Preparing practice set</h3>
       <p style={{ fontSize: 13, color: C.textSec, marginBottom: 10 }}>{practiceInitMessage || 'Loading questions...'}</p>
       <p style={{ fontSize: 12, color: C.textTert }}>
         {practiceLoadProgress.total
@@ -106,7 +106,7 @@ export function PracticeView({
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
         </svg>
       </div>
-      <h3 style={{ fontFamily: "'Inter', sans-serif", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>No questions found</h3>
+      <h3 style={{ fontFamily: "var(--font-sans)", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>No questions found</h3>
       <p style={{ fontSize: 13, color: C.textSec, marginBottom: 24 }}>Try adjusting your subject or topic filters.</p>
       <button onClick={() => setView(backView)}
         style={{ padding: '9px 18px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.textSec, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontFamily: "inherit" }}>
@@ -118,7 +118,7 @@ export function PracticeView({
   if (!currentPracticeQ) return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '80px 16px', textAlign: 'center' }}>
       <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: C.accent, animation: 'spin 1s linear infinite' }} />
-      <h3 style={{ fontFamily: "'Inter', sans-serif", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Refreshing practice session</h3>
+      <h3 style={{ fontFamily: "var(--font-sans)", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Refreshing practice session</h3>
       <p style={{ fontSize: 13, color: C.textSec, marginBottom: 24 }}>
         The question set changed after your edit, so we’re re-aligning the current practice queue.
       </p>
@@ -178,7 +178,7 @@ export function PracticeView({
                   key={index}
                   ref={isActive ? mobileActiveBtnRef : undefined}
                   onClick={() => jumpToPracticeQuestion(index)}
-                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 6, background: bg, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "'DM Mono', monospace", color, cursor: 'pointer', transition: 'all 0.15s' }}
+                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 6, background: bg, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "var(--font-mono)", color, cursor: 'pointer', transition: 'all 0.15s' }}
                 >
                   {index + 1}
                 </button>

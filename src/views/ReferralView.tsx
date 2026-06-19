@@ -113,7 +113,7 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
   });
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', fontFamily: "'Inter', sans-serif" }}>
+    <div style={{ maxWidth: 900, margin: '0 auto', fontFamily: "var(--font-sans)" }}>
 
       {/* ── Hero banner ─────────────────────────────────────────────────────── */}
       <div style={{
@@ -177,7 +177,7 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
                   flex: 1, padding: '12px 16px', background: 'var(--bg-alt)',
                   border: '1px solid var(--border)', borderRadius: 10,
                   fontSize: 22, fontWeight: 800, letterSpacing: '0.12em', color: 'var(--text)',
-                  fontFamily: "'SF Mono', 'Fira Code', monospace",
+                  fontFamily: "var(--font-mono)",
                 }}>
                   {code}
                 </div>
@@ -391,7 +391,7 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
             <div style={{
               padding: '12px 16px', background: 'var(--bg-alt)', border: '1px solid var(--border)',
               borderRadius: 10, fontSize: 20, fontWeight: 800, letterSpacing: '0.12em', color: 'var(--text)',
-              fontFamily: "'SF Mono', 'Fira Code', monospace", marginBottom: 10,
+              fontFamily: "var(--font-mono)", marginBottom: 10,
               textAlign: 'center',
             }}>
               {code}

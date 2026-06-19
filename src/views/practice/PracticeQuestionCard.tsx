@@ -162,13 +162,13 @@ export function PracticeQuestionCard({
       {question.passage && (
         <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-alt)', border: `1px solid ${C.border}`, marginBottom: 20 }}>
           <p style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Passage</p>
-          <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "'Inter', sans-serif" }}>{question.passage}</p>
+          <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "var(--font-sans)" }}>{question.passage}</p>
         </div>
       )}
 
       <div style={{ fontSize: 17, fontWeight: 500, color: C.text, marginBottom: 28 }}>
         <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
+          <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
             Question {practiceIndex + 1}
           </div>
           {question.topic && (
@@ -179,7 +179,7 @@ export function PracticeQuestionCard({
         </div>
         {showQuestionSource && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: `1px solid ${C.border}`, background: C.bg, color: C.textSec, fontSize: 11, fontWeight: 600, marginBottom: 12 }}>
-            <span style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Exam</span>
+            <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Exam</span>
             <span style={{ width: 1, height: 12, background: C.border, flexShrink: 0 }} />
             <span>{sourceLabel}</span>
           </div>
@@ -232,7 +232,7 @@ export function PracticeQuestionCard({
                   justifyContent: 'center',
                   fontWeight: 500,
                   fontSize: 11,
-                  fontFamily: "'DM Mono', monospace",
+                  fontFamily: "var(--font-mono)",
                   color: styles.keyColor,
                   flexShrink: 0,
                   marginTop: 1,
@@ -323,7 +323,7 @@ export function PracticeQuestionCard({
 
           {question.source && (
             <div style={{ padding: '7px 14px', borderRadius: 8, marginBottom: 16, fontSize: 11, color: C.textSec, background: C.bg, border: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 10, fontFamily: "'DM Mono', monospace", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', flexShrink: 0 }}>Source</span>
+              <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', flexShrink: 0 }}>Source</span>
               <span style={{ width: 1, height: 12, background: C.border, flexShrink: 0 }} />
               <span>{question.source}</span>
             </div>
