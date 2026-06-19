@@ -99,21 +99,21 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
 
   return (
     <div
+      className="premium-modal-backdrop"
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         background: 'rgba(0,0,0,0.52)',
         backdropFilter: 'blur(6px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 20,
       }}
     >
       <div
+        className="premium-modal-panel"
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--bg)',
           borderRadius: 20,
-          padding: '32px 32px 24px',
           maxWidth: 460,
           width: '100%',
           boxShadow: '0 24px 64px rgba(0,0,0,0.24)',
@@ -165,7 +165,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         </div>
 
         {/* Plan picker */}
-        <div style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
+        <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
           {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
             <button
               key={key}
@@ -284,7 +284,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         </button>
 
         <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-tert)', margin: '8px 0 0' }}>
-          Secured by Razorpay · No auto-renewal · Cancel anytime
+          Secured by Razorpay · No auto-renewal · Fixed-duration access
         </p>
       </div>
     </div>

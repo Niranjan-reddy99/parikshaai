@@ -328,6 +328,14 @@
   margin-bottom: 6px;
 }
 
+.premium-modal-backdrop {
+  padding: 20px;
+}
+
+.premium-modal-panel {
+  padding: 32px 32px 24px;
+}
+
 .progress-section-title {
   margin-bottom: 16px;
 }
@@ -3570,6 +3578,88 @@ body {
 @media (max-width: 480px) {
   .badges-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .premium-page {
+    gap: 14px;
+    max-width: none;
+    padding-bottom: 18px;
+  }
+
+  .premium-hero {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px 16px;
+  }
+
+  .premium-hero h1 {
+    font-size: 24px;
+    line-height: 1.16;
+  }
+
+  .premium-hero p,
+  .premium-plan-head p,
+  .premium-value-grid p {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .premium-status-card {
+    padding: 14px;
+  }
+
+  .premium-plan-grid,
+  .premium-value-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .premium-plan-card,
+  .premium-value-grid > div {
+    padding: 18px 16px;
+  }
+
+  .premium-price-options {
+    grid-template-columns: 1fr;
+  }
+
+  .premium-price-options > div {
+    padding: 13px 14px;
+  }
+
+  .premium-feature-list {
+    gap: 10px;
+  }
+
+  .premium-pay-button,
+  .premium-active-note {
+    min-height: 48px;
+    position: sticky;
+    bottom: 72px;
+    z-index: 2;
+  }
+
+  .premium-value-grid span {
+    margin-bottom: 10px;
+  }
+
+  .premium-modal-backdrop {
+    align-items: flex-end !important;
+    padding: 10px;
+  }
+
+  .premium-modal-panel {
+    max-width: none !important;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    border-radius: 18px 18px 14px 14px !important;
+    padding: 24px 18px 18px;
+  }
+
+  .premium-modal-plan-picker {
+    flex-direction: column;
   }
 }
 
