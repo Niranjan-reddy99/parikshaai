@@ -1947,6 +1947,11 @@ function AppContent() {
               try {
                 if (user?.uid) {
                   localStorage.setItem(`pyq_onboarded_${user.uid}`, "1");
+                  const promptKey = `pyq_premium_prompted_${user.uid}`;
+                  if (!realIsPremium && !localStorage.getItem(promptKey)) {
+                    localStorage.setItem(promptKey, "1");
+                    setShowPremiumModal(true);
+                  }
                 }
               } catch { /* ignore quota errors */ }
               setShowOnboarding(false);

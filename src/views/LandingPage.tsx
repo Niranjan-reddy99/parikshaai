@@ -829,17 +829,53 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
       {/* ── Footer ── */}
       <footer className="lp2-footer">
         <div className="lp2-footer-inner">
-          <div className="lp2-footer-brand">
-            <LogoMark />
-            <span className="lp2-brand-name" style={{ fontSize: 13 }}>Pariksha<span className="lp2-brand-dot">GPT</span></span>
+          <div className="lp2-footer-main">
+            <div className="lp2-footer-brand-block">
+              <div className="lp2-footer-brand">
+                <LogoMark />
+                <span className="lp2-brand-name" style={{ fontSize: 15 }}>Pariksha<span className="lp2-brand-dot">GPT</span></span>
+              </div>
+              <p className="lp2-footer-p">
+                AI-powered PYQ practice for serious aspirants. Real papers, focused revision, and exam readiness across Indian competitive exams.
+              </p>
+              <div className="lp2-footer-actions">
+                <button type="button" onClick={onLogin}>Start free</button>
+                <button type="button" onClick={onUpgrade}>View plans</button>
+              </div>
+            </div>
+
+            <div className="lp2-footer-columns">
+              <div className="lp2-footer-col">
+                <h3>Product</h3>
+                <a href="#features">Features</a>
+                <a href="#how">How it works</a>
+                <a href="#pricing">Pricing</a>
+                <button type="button" onClick={onLogin}>Sign in</button>
+              </div>
+              <div className="lp2-footer-col">
+                <h3>Exams</h3>
+                <a href="#commissions">UPSC</a>
+                <a href="#commissions">APPSC</a>
+                <a href="#commissions">TSPSC</a>
+                <a href="#commissions">SSC</a>
+              </div>
+              <div className="lp2-footer-col">
+                <h3>Company</h3>
+                <a href="#faq">FAQ</a>
+                <a href="mailto:support@parikshagpt.in">Contact</a>
+                <a href="#pricing">Premium</a>
+              </div>
+              <div className="lp2-footer-col">
+                <h3>Legal</h3>
+                <a href="/legal">Privacy Policy</a>
+                <a href="/legal">Terms</a>
+              </div>
+            </div>
           </div>
-          <p className="lp2-footer-p">
-            © {new Date().getFullYear()} ParikshaGPT. Real PYQs, AI intelligence — UPSC, APPSC, TSPSC, SSC and growing.
-          </p>
-          <div className="lp2-footer-links">
-            <a href="#" className="lp2-footer-link">Privacy</a>
-            <a href="#" className="lp2-footer-link">Terms</a>
-            <a href="#" className="lp2-footer-link">Contact</a>
+
+          <div className="lp2-footer-bottom">
+            <span>© {new Date().getFullYear()} ParikshaGPT. All rights reserved.</span>
+            <span>Made for focused exam preparation.</span>
           </div>
         </div>
       </footer>
