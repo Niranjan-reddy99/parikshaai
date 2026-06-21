@@ -1,6 +1,7 @@
 import express, { Request, Response, NextFunction } from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
+import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import admin from "firebase-admin";
@@ -21,11 +22,64 @@ async function requireAuth(req: Request, res: Response, next: NextFunction) {
     return;
   }
   try {
-    await admin.auth().verifyIdToken(token);
+    (req as any).user = await admin.auth().verifyIdToken(token);
     next();
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });
   }
+}
+
+const AI_RATE_WINDOW_MS = Number(process.env.AI_RATE_WINDOW_MS || 60_000);
+const AI_RATE_MAX_REQUESTS = Number(process.env.AI_RATE_MAX_REQUESTS || 12);
+const aiRateBuckets = new Map<string, number[]>();
+const reportCache = new Map<string, { expiresAt: number; value: unknown }>();
+const REPORT_CACHE_TTL_MS = Number(process.env.REPORT_CACHE_TTL_MS || 6 * 60 * 60 * 1000);
+const REPORT_CACHE_MAX_ENTRIES = Number(process.env.REPORT_CACHE_MAX_ENTRIES || 200);
+
+function checkAiRateLimit(req: Request, res: Response): boolean {
+  const uid = String((req as any).user?.uid || req.ip || "anonymous");
+  const now = Date.now();
+  const bucket = aiRateBuckets.get(uid)?.filter((ts) => now - ts < AI_RATE_WINDOW_MS) || [];
+  if (bucket.length >= AI_RATE_MAX_REQUESTS) {
+    res.status(429).json({ error: "Too many AI requests. Please try again shortly." });
+    aiRateBuckets.set(uid, bucket);
+    return false;
+  }
+  bucket.push(now);
+  aiRateBuckets.set(uid, bucket);
+  return true;
+}
+
+function getReportCacheKey(body: ReportRequest): string {
+  const stableQuestions = (body.questions || []).map((q) => ({
+    question: q.question,
+    answer: q.answer,
+    subject: q.subject,
+    topic: q.topic,
+    difficulty: q.difficulty,
+  }));
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ examName: body.examName, year: body.year, questions: stableQuestions }))
+    .digest("hex");
+}
+
+function getCachedReport(key: string): unknown | null {
+  const item = reportCache.get(key);
+  if (!item) return null;
+  if (item.expiresAt < Date.now()) {
+    reportCache.delete(key);
+    return null;
+  }
+  return item.value;
+}
+
+function setCachedReport(key: string, value: unknown) {
+  if (reportCache.size >= REPORT_CACHE_MAX_ENTRIES) {
+    const firstKey = reportCache.keys().next().value;
+    if (firstKey) reportCache.delete(firstKey);
+  }
+  reportCache.set(key, { expiresAt: Date.now() + REPORT_CACHE_TTL_MS, value });
 }
 
 // --- Types ---
@@ -136,6 +190,8 @@ async function startServer() {
     console.error("CRITICAL: GEMINI_API_KEY is not set in the environment.");
   }
   const ai = new GoogleGenAI({ apiKey: apiKey || "missing-key" });
+  const reportModel = process.env.AI_MODEL_REPORT || "gemini-2.0-flash-lite";
+  const chatModel = process.env.AI_MODEL_CHAT || "gemini-2.0-flash-lite";
 
   // API Routes
   app.get("/api/health", (req, res) => {
@@ -145,10 +201,18 @@ async function startServer() {
   // --- POST-EXAM INTELLIGENCE REPORT ---
   app.post("/api/generate-report", requireAuth, async (req, res) => {
     try {
+      if (!checkAiRateLimit(req, res)) return;
       const { questions, examName, year } = req.body as ReportRequest;
 
       if (!questions || questions.length === 0) {
         return res.status(400).json({ error: "No questions provided for analysis." });
+      }
+
+      const cacheKey = getReportCacheKey({ questions, examName, year });
+      const cachedReport = getCachedReport(cacheKey);
+      if (cachedReport) {
+        res.setHeader("X-Cache", "HIT");
+        return res.json(cachedReport);
       }
 
       console.log(`[Report] Generating report for "${examName}" (${year}) with ${questions.length} questions.`);
@@ -178,7 +242,7 @@ async function startServer() {
       // Step 3: Call Gemini AI for intelligent analysis
       console.log("[Report] Calling Gemini AI for intelligent analysis...");
       const aiResponse = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: reportModel,
         config: {
           systemInstruction: `You are an expert government exam analyst specializing in UPSC, SSC, Banking, Railways, and State PSC exams. You are given complete data about an exam paper. Analyze it deeply and provide sharp, specific, data-driven insights. DO NOT give generic statements. Be precise and analytical. Think like a serious exam coaching institute head analyst.`,
           responseMimeType: "application/json",
@@ -260,6 +324,8 @@ Based on this complete data, provide your expert analysis.`
       };
 
       console.log("[Report] Final report generated successfully.");
+      setCachedReport(cacheKey, finalReport);
+      res.setHeader("X-Cache", "MISS");
       res.json(finalReport);
 
     } catch (err: any) {
@@ -272,6 +338,7 @@ Based on this complete data, provide your expert analysis.`
   // --- CHAT ENDPOINT ---
   app.post("/api/chat", requireAuth, async (req, res) => {
     try {
+      if (!checkAiRateLimit(req, res)) return;
       const { messages, reportContext } = req.body as {
         messages: { role: 'user' | 'model'; parts: { text: string }[] }[];
         reportContext: string;
@@ -282,7 +349,7 @@ Based on this complete data, provide your expert analysis.`
       }
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: chatModel,
         config: {
           systemInstruction: `You are an expert UPSC exam analyst. You have already generated an intelligence report for the student. Here is the context of that report:\n\n${reportContext}\n\nAnswer the student's follow-up questions based on this report and your expertise. Be specific, concise, and actionable.`,
         },

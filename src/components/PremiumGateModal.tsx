@@ -123,13 +123,14 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
       >
         {/* Close */}
         <button
+          className="app-button app-icon-button"
           onClick={onClose}
           onMouseEnter={() => setHoverClose(true)}
           onMouseLeave={() => setHoverClose(false)}
           aria-label="Close"
           style={{
             position: 'absolute', top: 14, right: 14,
-            width: 30, height: 30, borderRadius: '50%',
+            width: 36, height: 36, minWidth: 36, borderRadius: '50%',
             background: hoverClose ? 'var(--bg-alt)' : 'transparent',
             border: '1px solid var(--border)',
             cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -168,6 +169,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
           {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
             <button
+              className="premium-plan-option app-card-interactive"
               key={key}
               onClick={() => setSelectedPlan(key)}
               style={{
@@ -238,9 +240,10 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
           </div>
         ) : (
           <button
+            className="app-button app-button-primary"
             disabled={loading}
             style={{
-              width: '100%', padding: '13px 0',
+              width: '100%', padding: '0 16px', minHeight: 48,
               background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
               border: 'none', borderRadius: 10,
               fontSize: 15, fontWeight: 700,
@@ -272,9 +275,10 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         )}
 
         <button
+          className="app-button"
           onClick={onClose}
           style={{
-            width: '100%', padding: '10px 0',
+            width: '100%', padding: '0 16px',
             background: 'none', border: 'none',
             fontSize: 13, color: 'var(--text-tert)',
             cursor: 'pointer', fontFamily: 'inherit',

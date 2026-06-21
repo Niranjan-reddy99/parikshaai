@@ -10,6 +10,7 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
 
   return createPortal(
     <div
+      className="app-modal-backdrop"
       style={{
         position: 'fixed', inset: 0, zIndex: 9000,
         background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(6px)',
@@ -18,6 +19,7 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
       }}
     >
       <div
+        className="onboarding-modal app-modal-panel"
         style={{
           width: '100%', maxWidth: 440,
           background: 'var(--bg)',
@@ -50,9 +52,9 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
         {/* Features */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 24 }}>
           {[
-            ['📚', 'Real PYQ Papers', 'UPSC, APPSC & TSPSC question banks'],
-            ['🤖', 'AI Explanations', 'Gemini-powered, generated on demand'],
-            ['📊', 'Analytics & Streaks', 'Track accuracy and weak areas'],
+            ['PYQ', 'Real PYQ Papers', 'UPSC, APPSC & TSPSC question banks'],
+            ['AI', 'AI Explanations', 'Gemini-powered, generated on demand'],
+            ['INS', 'Analytics & Streaks', 'Track accuracy and weak areas'],
           ].map(([icon, title, desc]) => (
             <div key={title} style={{
               display: 'flex', alignItems: 'center', gap: 12,
@@ -62,7 +64,7 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
               <div style={{
                 width: 32, height: 32, borderRadius: 8,
                 background: 'var(--blue-soft)', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', fontSize: 16, flexShrink: 0,
+                justifyContent: 'center', fontSize: 10, fontWeight: 900, color: 'var(--blue)', flexShrink: 0,
               }}>{icon}</div>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{title}</div>
@@ -74,6 +76,7 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
 
         {/* CTA */}
         <button
+          className="app-button app-button-primary"
           type="button"
           onClick={onComplete}
           style={{

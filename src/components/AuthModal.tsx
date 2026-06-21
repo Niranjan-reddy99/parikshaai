@@ -75,6 +75,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
 
   return (
     <div
+      className="auth-modal-backdrop"
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -88,6 +89,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.18 }}
         onClick={e => e.stopPropagation()}
+        className="auth-modal-panel"
         style={{
           width: '100%', maxWidth: 400,
           background: 'var(--bg)',
@@ -116,11 +118,11 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
             )}
           </div>
           <button
+            className="app-button app-icon-button"
             onClick={onClose}
             style={{
-              background: 'var(--bg-alt)', border: '1px solid var(--border)',
-              cursor: 'pointer', color: 'var(--text-tert)', padding: 6, lineHeight: 0,
-              borderRadius: 8, flexShrink: 0, marginLeft: 12,
+              color: 'var(--text-tert)', lineHeight: 0,
+              flexShrink: 0, marginLeft: 12,
             }}
           >
             <X size={16} />
@@ -169,6 +171,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
               Verification link sent to {email.trim()}. Check your inbox and spam folder.
             </div>
             <button
+              className="app-button app-button-primary"
               onClick={() => {
                 setTab('signin');
                 setStatus('idle');
@@ -184,7 +187,19 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
           <>
             {status === 'reset_sent' ? (
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
-                <div style={{ fontSize: 28, marginBottom: 10 }}>📬</div>
+                <div style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 12,
+                  margin: '0 auto 12px',
+                  background: 'var(--green-soft)',
+                  color: 'var(--green)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 18,
+                  fontWeight: 900,
+                }}>✓</div>
                 <div style={{ color: '#16a34a', fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Reset email sent!</div>
                 <div style={{ color: 'var(--text-sec)', fontSize: 13 }}>Check your inbox and follow the link.</div>
                 <button
@@ -200,6 +215,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
                   Enter your email and we'll send a password reset link.
                 </p>
                 <input
+                  className="app-input"
                   type="email"
                   placeholder="Email address"
                   value={forgotEmail}
@@ -208,7 +224,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
                   style={inputStyle}
                 />
                 {error && <div style={errorStyle}>{error}</div>}
-                <button onClick={handleForgot} disabled={isLoading} style={primaryBtnStyle(isLoading)}>
+                <button className="app-button app-button-primary" onClick={handleForgot} disabled={isLoading} style={primaryBtnStyle(isLoading)}>
                   {isLoading ? 'Sending…' : 'Send reset link'}
                 </button>
                 <button onClick={() => { setShowForgot(false); setError(''); setStatus('idle'); }} style={linkBtnStyle}>
@@ -220,7 +236,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
         ) : (
           <>
             {/* Google button */}
-            <button onClick={handleGoogle} disabled={isLoading} style={googleBtnStyle}>
+            <button className="app-button" onClick={handleGoogle} disabled={isLoading} style={googleBtnStyle}>
               <svg width="18" height="18" viewBox="0 0 48 48">
                 <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
                 <path fill="#FF3D00" d="m6.306 14.691 6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
@@ -241,6 +257,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {tab === 'signup' && (
                 <input
+                  className="app-input"
                   type="text"
                   placeholder="Full name"
                   value={name}
@@ -249,6 +266,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
                 />
               )}
               <input
+                className="app-input"
                 type="email"
                 placeholder="Email address"
                 value={email}
@@ -256,6 +274,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
                 style={inputStyle}
               />
               <input
+                className="app-input"
                 type="password"
                 placeholder="Password"
                 value={password}
@@ -265,6 +284,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
               />
               {tab === 'signup' && (
                 <input
+                  className="app-input"
                   type="password"
                   placeholder="Confirm password"
                   value={confirm}
@@ -289,6 +309,7 @@ export function AuthModal({ onClose, onGoogleSignIn, onEmailSignIn, onEmailSignU
             {error && <div style={{ ...errorStyle, marginTop: 10 }}>{error}</div>}
 
             <button
+              className="app-button app-button-primary"
               onClick={handleSubmit}
               disabled={isLoading}
               style={{ ...primaryBtnStyle(isLoading), marginTop: 14 }}

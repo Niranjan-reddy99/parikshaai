@@ -79,14 +79,14 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
     return merged;
   };
 
-  // Auto-prefetch explanations for all questions as soon as results mount.
-  // Phase 1: load already-generated explanations in batches.
-  // Phase 2: generate only the remaining missing ones with light concurrency.
-  const prefetchDoneRef = useRef(false);
+  // Hydrate only already-generated explanations on mount.
+  // Missing explanations stay lazy so a results screen never fans out paid AI
+  // calls for every question in the background.
+  const prefetchKeyRef = useRef('');
   useEffect(() => {
-    if (prefetchDoneRef.current) return;
-    prefetchDoneRef.current = true;
-    const CONCURRENCY = 3;
+    const prefetchKey = `${examName}:${year}:${qs.length}`;
+    if (prefetchKeyRef.current === prefetchKey) return;
+    prefetchKeyRef.current = prefetchKey;
     const work = qs
       .filter(q => q.id && (!q.explanation || q.explanation.length <= 5))
       .map(q => q.id!);
@@ -100,49 +100,11 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
           setExplanations(prev => ({ ...prev, ...cached }));
         }
       } catch {
-        // continue with generation requests
+        // Missing explanations are loaded only when the user opens one.
+        return;
       }
-
-      const missing = work.filter(id => !Object.prototype.hasOwnProperty.call(cached, id));
-      let i = 0;
-      const next = async () => {
-        if (i >= missing.length) return;
-        const id = missing[i++];
-        setLoadingExp(prev => new Set(prev).add(id));
-        try {
-          const res = await fetch(`${API_BASE}/explanation/${id}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
-          if (res.ok) {
-            const d = await res.json();
-            const source = (d.source || '').toString();
-            const expl = (d.explanation || '').trim();
-            if (source === 'blocked-unverified-answer') {
-              setExplanations(prev => ({ ...prev, [id]: BLOCKED_EXPLANATION }));
-            } else if (source === 'deleted-question') {
-              setExplanations(prev => ({ ...prev, [id]: DELETED_QUESTION_NOTE }));
-            } else if (source === 'multiple-correct-answers') {
-              setExplanations(prev => ({ ...prev, [id]: MULTIPLE_ANSWERS_NOTE }));
-            } else if (source === 'hidden-contradiction') {
-              setExplanations(prev => ({ ...prev, [id]: UNAVAILABLE_EXPLANATION }));
-            } else if (expl) {
-              setExplanations(prev => ({ ...prev, [id]: expl }));
-            } else {
-              setExplanations(prev => ({ ...prev, [id]: UNAVAILABLE_EXPLANATION }));
-            }
-          } else {
-            setExplanations(prev => ({ ...prev, [id]: 'failed' }));
-          }
-        } catch {
-          setExplanations(prev => ({ ...prev, [id]: 'failed' }));
-        } finally {
-          setLoadingExp(prev => { const n = new Set(prev); n.delete(id); return n; });
-          next();
-        }
-      };
-      for (let w = 0; w < CONCURRENCY; w++) next();
     })();
-  }, []);
+  }, [getApiToken, qs]);
 
   // ── Core stats ──────────────────────────────────────────────────────────────
   const deletedQuestionCount = qs.filter((question) => isDeletedQuestion(question)).length;

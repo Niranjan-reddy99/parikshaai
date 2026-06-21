@@ -89,8 +89,9 @@ export function CommissionView({
 
         <div className="commission-header-inner" style={{ display: 'flex', alignItems: 'flex-start', gap: 14, position: 'relative', zIndex: 1 }}>
           <button
+            className="app-icon-button"
             onClick={() => setView('home')}
-            style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff', flexShrink: 0, marginTop: 2 }}
+            style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff', flexShrink: 0, marginTop: 2 }}
           >
             <ArrowLeft style={{ width: 14, height: 14 }} />
           </button>
@@ -133,6 +134,7 @@ export function CommissionView({
             return (
               <div
                 key={examType}
+                className="app-card-interactive commission-exam-card"
                 onMouseEnter={() => setHoveredCard(examType)}
                 onMouseLeave={() => setHoveredCard(null)}
                 style={{
@@ -141,7 +143,10 @@ export function CommissionView({
                   boxShadow: hov ? '0 8px 24px rgba(15,23,42,0.09)' : 'none',
                   transition: 'border-color 0.15s, box-shadow 0.15s',
                 }}
-                onClick={() => openExam(info.fullName, selectedCommission, examType)}
+                onClick={() => {
+                  if (locked) { onLockedClick(); return; }
+                  openExam(info.fullName, selectedCommission, examType);
+                }}
               >
                 {/* Card top bar */}
                 <div style={{ height: 4, background: gradient }} />
@@ -176,6 +181,7 @@ export function CommissionView({
                       const ylocked = isLocked(info.fullName, y, selectedCommission);
                       return (
                         <span
+                          className="commission-year-pill"
                           key={y}
                           onClick={e => {
                             e.stopPropagation();
@@ -225,6 +231,7 @@ export function CommissionView({
                   {/* Action buttons */}
                   <div style={{ display: 'flex', gap: 8 }} onClick={e => e.stopPropagation()}>
                     <button
+                      className="app-button app-button-soft commission-card-action"
                       onClick={() => {
                         if (locked) { onLockedClick(); return; }
                         setSelectedExamName(info.fullName);
@@ -233,7 +240,7 @@ export function CommissionView({
                         startPractice(info.fullName, latestYear);
                       }}
                       style={{
-                        flex: 1, padding: '9px 0',
+                        flex: 1, padding: '0 10px', minHeight: 44,
                         background: locked ? 'var(--bg-alt)' : 'var(--blue-soft)',
                         border: `1px solid ${locked ? 'var(--border)' : 'rgba(37,99,235,0.25)'}`,
                         borderRadius: 9, fontSize: 12.5, fontWeight: 700,
@@ -247,6 +254,7 @@ export function CommissionView({
                       {locked ? 'Premium' : 'Practice'}
                     </button>
                     <button
+                      className="app-button commission-card-action"
                       onClick={() => {
                         if (locked) { onLockedClick(); return; }
                         setSelectedExamName(info.fullName);
@@ -255,7 +263,7 @@ export function CommissionView({
                         startMockExam(info.fullName, latestYear);
                       }}
                       style={{
-                        flex: 1, padding: '9px 0',
+                        flex: 1, padding: '0 10px', minHeight: 44,
                         background: 'var(--bg)', border: '1px solid var(--border)',
                         borderRadius: 9, fontSize: 12.5, fontWeight: 700,
                         color: locked ? C.textTert : C.textSec,
@@ -268,9 +276,13 @@ export function CommissionView({
                       {locked ? 'Locked' : 'Exam Mode'}
                     </button>
                     <button
-                      onClick={() => openExam(info.fullName, selectedCommission, examType)}
+                      className="app-button app-icon-button"
+                      onClick={() => {
+                        if (locked) { onLockedClick(); return; }
+                        openExam(info.fullName, selectedCommission, examType);
+                      }}
                       style={{
-                        width: 36, background: 'var(--bg)', border: '1px solid var(--border)',
+                        width: 44, minWidth: 44, height: 44, background: 'var(--bg)', border: '1px solid var(--border)',
                         borderRadius: 9, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                         flexShrink: 0,
                       }}

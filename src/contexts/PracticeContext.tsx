@@ -284,7 +284,6 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       onHydrate?: (questionId: string, explanation: string) => void;
     }
   ) => {
-    const singleUrl = (id: string) => `${API_BASE}/explanation/${id}`;
     const isActiveSession = () =>
       opts?.sessionId === undefined ||
       mockPrefetchSessionRef.current === opts.sessionId ||
@@ -307,71 +306,13 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       opts?.onHydrate?.(id, explanation);
     };
 
-    const fetchSingle = async (id: string, token: string | null): Promise<string | null> => {
-      if (!isActiveSession()) return null;
-      if (
-        isRenderableExplanation(explanationCacheRef.current[id]) ||
-        id in explanationInFlightRef.current
-      ) {
-        return explanationCacheRef.current[id] || null;
-      }
-      const promise: Promise<string | null> = (async () => {
-        try {
-          let activeToken = token;
-          let res = await fetch(singleUrl(id), {
-            signal: AbortSignal.timeout(30000),
-            headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
-          });
-          if (res.status === 401) {
-            try {
-              const { auth } = await import('../firebase');
-              activeToken = await auth.currentUser?.getIdToken(true) ?? null;
-            } catch {
-              activeToken = null;
-            }
-            res = await fetch(singleUrl(id), {
-              signal: AbortSignal.timeout(30000),
-              headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
-            });
-          }
-          if (!res.ok) return null;
-          const data = await res.json();
-          const explanation = (
-            typeof data.explanation === 'string' ? data.explanation : ''
-          ).trim();
-          hydrate(id, explanation);
-          return isRenderableExplanation(explanation) ? explanation : null;
-        } catch {
-          return null;
-        } finally {
-          delete explanationInFlightRef.current[id];
-        }
-      })();
-      explanationInFlightRef.current[id] = promise;
-      return promise;
-    };
-
     void (async () => {
-      const token = await getApiToken();
       try {
         const batch = await fetchBatchExplanations(work);
         if (!isActiveSession()) return;
         Object.entries(batch).forEach(([id, explanation]) => hydrate(id, explanation));
       } catch {
-        /* continue with single-generation pass */
-      }
-
-      if (!isActiveSession()) return;
-      const stillMissing = work.filter(
-        (id) => !isRenderableExplanation(explanationCacheRef.current[id])
-      );
-      for (let i = 0; i < stillMissing.length; i += 8) {
-        if (!isActiveSession()) return;
-        const group = stillMissing.slice(i, i + 8);
-        await Promise.allSettled(group.map((id) => fetchSingle(id, token)));
-        if (i + 8 < stillMissing.length) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
+        // Keep prewarming cheap: missing explanations generate only on reveal/open.
       }
     })();
   };

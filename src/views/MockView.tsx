@@ -28,6 +28,7 @@ function SubmitConfirmModal({
   const unanswered = total - answered;
   return (
     <div
+      className="app-modal-backdrop"
       onClick={onCancel}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
@@ -38,6 +39,7 @@ function SubmitConfirmModal({
       }}
     >
       <div
+        className="app-modal-panel mock-submit-modal"
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--bg)',
@@ -67,9 +69,10 @@ function SubmitConfirmModal({
 
         <div style={{ display: 'flex', gap: 10 }}>
           <button
+            className="app-button"
             onClick={onCancel}
             style={{
-              flex: 1, padding: '10px 0',
+              flex: 1, padding: '0 14px',
               background: 'var(--bg-alt)', border: '1px solid var(--border)',
               borderRadius: 9, fontSize: 13.5, fontWeight: 600,
               color: 'var(--text-sec)', cursor: 'pointer', fontFamily: 'inherit',
@@ -78,9 +81,10 @@ function SubmitConfirmModal({
             Continue Exam
           </button>
           <button
+            className="app-button app-button-primary"
             onClick={onConfirm}
             style={{
-              flex: 1, padding: '10px 0',
+              flex: 1, padding: '0 14px',
               background: '#2563eb', border: 'none',
               borderRadius: 9, fontSize: 13.5, fontWeight: 700,
               color: 'white', cursor: 'pointer', fontFamily: 'inherit',

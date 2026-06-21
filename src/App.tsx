@@ -35,15 +35,30 @@ import { PremiumGateModal } from "./components/PremiumGateModal";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 
-import { DashboardView } from "./views/DashboardView";
-import { HomeView } from "./views/HomeView";
-import { CommissionView } from "./views/CommissionView";
-import { MockView } from "./views/MockView";
-import { ResultsView } from "./views/ResultsView";
-import { BrowseView } from "./views/BrowseView";
-import { LeaderboardView } from "./views/LeaderboardView";
-import { LandingPage } from "./views/LandingPage";
-
+const DashboardView = lazy(() =>
+  import("./views/DashboardView").then((m) => ({ default: m.DashboardView }))
+);
+const HomeView = lazy(() =>
+  import("./views/HomeView").then((m) => ({ default: m.HomeView }))
+);
+const CommissionView = lazy(() =>
+  import("./views/CommissionView").then((m) => ({ default: m.CommissionView }))
+);
+const MockView = lazy(() =>
+  import("./views/MockView").then((m) => ({ default: m.MockView }))
+);
+const ResultsView = lazy(() =>
+  import("./views/ResultsView").then((m) => ({ default: m.ResultsView }))
+);
+const BrowseView = lazy(() =>
+  import("./views/BrowseView").then((m) => ({ default: m.BrowseView }))
+);
+const LeaderboardView = lazy(() =>
+  import("./views/LeaderboardView").then((m) => ({ default: m.LeaderboardView }))
+);
+const LandingPage = lazy(() =>
+  import("./views/LandingPage").then((m) => ({ default: m.LandingPage }))
+);
 const FeedView = lazy(() =>
   import("./views/FeedView").then((m) => ({ default: m.FeedView }))
 );
@@ -606,6 +621,12 @@ function AppContent() {
     }
   }, [view, examSession]);
 
+  useEffect(() => {
+    if (view === "feed" && subscriptionLoaded && !isPremium) {
+      setView("premium");
+    }
+  }, [view, subscriptionLoaded, isPremium]);
+
   // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
   useEffect(() => {
     if (view === "exam-detail" && catalogSummary && !dataLoading && selectedExamName) {
@@ -804,6 +825,12 @@ function AppContent() {
     subject = "All",
     topic = "All"
   ) => {
+    const parsed = parseExamName(examName);
+    if (isLocked(examName, year, parsed.commission || selectedCommission)) {
+      setView("premium");
+      return;
+    }
+
     const requestId = ++topicPracticeRequestRef.current;
     setPracticeInitLoading(false);
     setPracticeInitMessage("");
@@ -1073,8 +1100,13 @@ function AppContent() {
     } catch (e: any) {
       if (topicPracticeRequestRef.current !== requestId) return;
       setPracticeInitLoading(false);
+      const rawMessage = String(e?.message || "unknown error");
+      const friendlyMessage =
+        rawMessage.toLowerCase().includes("aborted")
+          ? "The server took too long to respond. Please try again."
+          : rawMessage;
       setGlobalError(
-        `Could not start practice for ${subject} → ${topic}: ${e?.message || "unknown error"}`
+        `Could not start practice for ${subject} → ${topic}: ${friendlyMessage}`
       );
     }
   };
@@ -1384,6 +1416,12 @@ function AppContent() {
   ]);
 
   const startMockExam = async (examName: string, year: number) => {
+    const parsed = parseExamName(examName);
+    if (isLocked(examName, year, parsed.commission || selectedCommission)) {
+      setView("premium");
+      return;
+    }
+
     const selector = await resolvePaperSelector(examName, year);
     const outlinePromise = loadExamOutline(examName, year, false, selector);
     const firstPage = await requestExamPage(examName, year, {
@@ -1610,6 +1648,15 @@ function AppContent() {
     setView("browse");
   };
 
+  const openFeed = (subject = "") => {
+    if (!isPremium) {
+      setView("premium");
+      return;
+    }
+    setFeedInitialSubject(subject || "All");
+    setView("feed");
+  };
+
   const openCommission = (commission: string) => {
     setSelectedCommission(commission);
     setView("commission");
@@ -1626,6 +1673,12 @@ function AppContent() {
       commissionMap[commission]?.[et] ?? commissionMap[commission]?.[examType];
     const latestYear =
       preferredYear ?? info?.years[0] ?? new Date().getFullYear();
+
+    if (isLocked(examName, latestYear, commission)) {
+      setSelectedCommission(commission);
+      setView("premium");
+      return;
+    }
 
     // Use cached manifest to set paperId synchronously — avoids the async
     // cache-key flip that causes a double loading flash on revisits.
@@ -1862,12 +1915,14 @@ function AppContent() {
   if (!user)
     return (
       <>
-        <LandingPage
-          onLogin={handleLogin}
-          onUpgrade={() => { sessionStorage.setItem('pendingUpgrade', '1'); handleLogin(); }}
-          catalogSummary={catalogSummary}
-          feedSummary={feedSummary}
-        />
+        <Suspense fallback={<ViewLoadingFallback label="Loading ParikshaGPT..." />}>
+          <LandingPage
+            onLogin={handleLogin}
+            onUpgrade={() => { sessionStorage.setItem('pendingUpgrade', '1'); handleLogin(); }}
+            catalogSummary={catalogSummary}
+            feedSummary={feedSummary}
+          />
+        </Suspense>
         <AnimatePresence>
           {showAuthModal && (
             <AuthModal
@@ -1909,7 +1964,7 @@ function AppContent() {
       label: "Feed",
       icon: "feed" as const,
       active: view === "feed" || view === "pattern-practice",
-      onClick: () => setShowComingSoon(true),
+      onClick: () => openFeed(),
     },
     {
       id: "progress",
@@ -2089,6 +2144,10 @@ function AppContent() {
                 openCommission={openCommission}
                 openExam={openExam}
                 openPatternPractice={() => setView("pattern-practice")}
+                onOpenFeed={() => {
+                  openFeed();
+                  setMobileNavOpen(false);
+                }}
                 handleLogout={handleLogout}
                 onComingSoon={() => setShowComingSoon(true)}
                 mode="drawer"
@@ -2123,6 +2182,7 @@ function AppContent() {
               openCommission={openCommission}
               openExam={openExam}
               openPatternPractice={() => setView("pattern-practice")}
+              onOpenFeed={() => openFeed()}
               handleLogout={handleLogout}
               onComingSoon={() => setShowComingSoon(true)}
               theme={theme}
@@ -2143,18 +2203,20 @@ function AppContent() {
                 transition={{ duration: 0.15 }}
               >
                 {view === "dashboard" && (
-                  <DashboardView
-                    user={user}
-                    availableSubjects={availableSubjects}
-                    commissionMap={commissionMap}
-                    stats={userStats}
-                    setView={setView}
-                    openCommission={openCommission}
-                    startPractice={startPractice}
-                    onOpenFeed={() => setShowComingSoon(true)}
-                  />
+                  <Suspense fallback={<ViewLoadingFallback label="Loading progress..." />}>
+                    <DashboardView
+                      user={user}
+                      availableSubjects={availableSubjects}
+                      commissionMap={commissionMap}
+                      stats={userStats}
+                      setView={setView}
+                      openCommission={openCommission}
+                      startPractice={startPractice}
+                      onOpenFeed={openFeed}
+                    />
+                  </Suspense>
                 )}
-                {view === "feed" && (
+                {view === "feed" && isPremium && (
                   <Suspense
                     fallback={
                       <ViewLoadingFallback label="Loading PYQ intelligence..." />
@@ -2215,38 +2277,39 @@ function AppContent() {
                   </Suspense>
                 )}
                 {view === "home" && (
-                  <HomeView
-                    commissionMap={commissionMap}
-                    openCommission={openCommission}
-                    openExam={openExam}
-                    startPractice={startPractice}
-                    startCommissionPractice={startCommissionPractice}
-                    setView={setView}
-                    openQuestionBankHome={openQuestionBankHome}
-                    openFeedWithSubject={(subject) => {
-                      setFeedInitialSubject(subject);
-                      setView('feed');
-                    }}
-                    stats={userStats}
-                    userDisplayName={user?.displayName ?? null}
-                    userId={user?.uid ?? ""}
-                  />
+                  <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
+                    <HomeView
+                      commissionMap={commissionMap}
+                      openCommission={openCommission}
+                      openExam={openExam}
+                      startPractice={startPractice}
+                      startCommissionPractice={startCommissionPractice}
+                      setView={setView}
+                      openQuestionBankHome={openQuestionBankHome}
+                      openFeedWithSubject={openFeed}
+                      stats={userStats}
+                      userDisplayName={user?.displayName ?? null}
+                      userId={user?.uid ?? ""}
+                    />
+                  </Suspense>
                 )}
                 {view === "commission" && (
-                  <CommissionView
-                    selectedCommission={selectedCommission}
-                    commissionMap={commissionMap}
-                    searchQuery={catalogSearchQuery}
-                    setView={setView}
-                    openExam={openExam}
-                    startPractice={startPractice}
-                    startMockExam={startMockExam}
-                    setSelectedExamName={setSelectedExamName}
-                    setSelectedExamType={setSelectedExamType}
-                    setSelectedYear={setSelectedYear}
-                    isLocked={isLocked}
-                    onLockedClick={() => setView("premium")}
-                  />
+                  <Suspense fallback={<ViewLoadingFallback label="Loading commission..." />}>
+                    <CommissionView
+                      selectedCommission={selectedCommission}
+                      commissionMap={commissionMap}
+                      searchQuery={catalogSearchQuery}
+                      setView={setView}
+                      openExam={openExam}
+                      startPractice={startPractice}
+                      startMockExam={startMockExam}
+                      setSelectedExamName={setSelectedExamName}
+                      setSelectedExamType={setSelectedExamType}
+                      setSelectedYear={setSelectedYear}
+                      isLocked={isLocked}
+                      onLockedClick={() => setView("premium")}
+                    />
+                  </Suspense>
                 )}
                 {view === "exam-detail" && (
                   <Suspense
@@ -2326,26 +2389,30 @@ function AppContent() {
                   </Suspense>
                 )}
                 {view === "mock" && examSession && (
-                  <MockView
-                    examSession={examSession}
-                    setExamSession={setExamSession}
-                    examTimer={examTimer}
-                    finishExam={finishExam}
-                    loadMoreQuestions={() => {
-                      void loadMoreMockQuestions();
-                    }}
-                    loadingMoreQuestions={mockBatchLoading}
-                  />
+                  <Suspense fallback={<ViewLoadingFallback label="Loading exam mode..." />}>
+                    <MockView
+                      examSession={examSession}
+                      setExamSession={setExamSession}
+                      examTimer={examTimer}
+                      finishExam={finishExam}
+                      loadMoreQuestions={() => {
+                        void loadMoreMockQuestions();
+                      }}
+                      loadingMoreQuestions={mockBatchLoading}
+                    />
+                  </Suspense>
                 )}
                 {view === "results" && examSession && (
-                  <ResultsView
-                    examSession={examSession}
-                    examTimer={examTimer}
-                    startMockExam={startMockExam}
-                    setExamSession={setExamSession}
-                    loadMoreResults={loadMoreResultQuestions}
-                    setView={setView}
-                  />
+                  <Suspense fallback={<ViewLoadingFallback label="Loading results..." />}>
+                    <ResultsView
+                      examSession={examSession}
+                      examTimer={examTimer}
+                      startMockExam={startMockExam}
+                      setExamSession={setExamSession}
+                      loadMoreResults={loadMoreResultQuestions}
+                      setView={setView}
+                    />
+                  </Suspense>
                 )}
                 {view === "browse" && (
                   <Suspense

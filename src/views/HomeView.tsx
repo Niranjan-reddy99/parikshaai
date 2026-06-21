@@ -284,20 +284,26 @@ export function HomeView({
       <div className="home-main-column">
 
         {/* Page header */}
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 6 }}>
-            {dateLabel}
+        <div className="home-page-header" style={{ marginBottom: 20 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 8 }}>
+              {dateLabel}
+            </div>
+            <h1 style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.03em', lineHeight: 1.15 }}>
+              Welcome back, {firstName}
+            </h1>
+            <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: '6px 0 0', lineHeight: 1.6 }}>
+              Your daily progress, bookmarked sessions, and recommended next step — all in one place.
+            </p>
           </div>
-          <h1 style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.03em', lineHeight: 1.15 }}>
-            Welcome back, {firstName}
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: '6px 0 0', lineHeight: 1.6 }}>
-            Your daily progress, bookmarked sessions, and recommended next step — all in one place.
-          </p>
+          <div className="home-readiness-chip">
+            <span>{todayCount}/{dailyGoal}</span>
+            <strong>Today’s goal</strong>
+          </div>
         </div>
 
         {/* ── Next Step card ── */}
-        <div style={{
+        <div className="home-focus-card" style={{
           background: '#0f172a',
           borderRadius: 20,
           padding: '22px 24px',
@@ -324,6 +330,7 @@ export function HomeView({
               </div>
             </div>
             <button
+              className="home-text-button"
               onClick={() => setShowGoals(true)}
               style={{ fontSize: 11.5, fontWeight: 600, color: 'rgba(255,255,255,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
             >
@@ -340,6 +347,7 @@ export function HomeView({
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
             <button
+              className="home-focus-primary"
               onClick={() => nextStep.primaryAction?.()}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 7,
@@ -351,7 +359,7 @@ export function HomeView({
               <Play size={13} strokeWidth={2.5} />
               {nextStep.primaryLabel}
             </button>
-            <div style={{
+            <div className="home-focus-note" style={{
               display: 'inline-flex', alignItems: 'center',
               padding: '10px 16px', borderRadius: 12,
               background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
@@ -365,12 +373,13 @@ export function HomeView({
 
         {/* ── Practice Library ── */}
         <div style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>PRACTICE LIBRARY</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Browse subjects</div>
             </div>
             <button
+              className="home-link-button"
               onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
             >
@@ -384,6 +393,7 @@ export function HomeView({
               const hov = hoveredSubject === subj.num;
               return (
                 <div
+                  className="home-subject-card"
                   key={subj.num}
                   onMouseEnter={() => setHoveredSubject(subj.num)}
                   onMouseLeave={() => setHoveredSubject(null)}
@@ -433,12 +443,13 @@ export function HomeView({
 
         {/* ── Commission Library ── */}
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <div>
               <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>YOUR COMMISSIONS</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>All question banks</div>
             </div>
             <button
+              className="home-link-button"
               onClick={openQuestionBankHome}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
             >
@@ -451,6 +462,7 @@ export function HomeView({
               const hov = hoveredCommission === commission;
               return (
                 <div
+                  className="home-commission-card"
                   key={commission}
                   onClick={() => openCommission ? openCommission(commission) : openQuestionBankHome()}
                   onMouseEnter={() => setHoveredCommission(commission)}
@@ -507,7 +519,7 @@ export function HomeView({
       <div className="home-sidebar">
 
         {/* Profile Context */}
-        <div className="surface-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
+        <div className="surface-card home-profile-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
@@ -587,6 +599,7 @@ export function HomeView({
           ))}
 
           <button
+            className="app-button"
             onClick={() => setShowGoals(true)}
             style={{
               width: '100%', marginTop: 4, padding: '9px 0',
@@ -601,7 +614,7 @@ export function HomeView({
         </div>
 
         {/* Progress Signals */}
-        <div className="surface-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
+        <div className="surface-card home-signals-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
             PROGRESS SIGNALS
           </div>

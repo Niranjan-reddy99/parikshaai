@@ -106,12 +106,12 @@ export function BrowseView({
             </h2>
             <p style={{ fontSize: 12, color: C.textSec }}>{selectedYear}</p>
           </div>
-          <button onClick={() => setView('exam-detail')}
+          <button className="app-button" onClick={() => setView('exam-detail')}
             style={{ padding: '7px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.textSec, fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}>
             <ArrowLeft style={{ width: 13, height: 13 }} /> Back to exam
           </button>
         </div>
-        <div style={{
+        <div className="app-empty-state browse-premium-empty" style={{
           background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 16,
           padding: '64px 32px', textAlign: 'center', marginTop: 16,
         }}>
@@ -131,9 +131,10 @@ export function BrowseView({
             Questions for this paper are available on the Premium plan. View the plan details to unlock every paper and saved attempt review.
           </div>
           <button
+            className="app-button app-button-primary"
             onClick={onLockedClick}
             style={{
-              padding: '11px 28px', background: 'linear-gradient(135deg,#2563eb,#0f9f8c)',
+              padding: '0 28px', background: 'linear-gradient(135deg,#2563eb,#0f9f8c)',
               border: 'none', borderRadius: 10, fontSize: 14, fontWeight: 700,
               color: 'white', cursor: 'pointer', fontFamily: 'inherit',
               boxShadow: '0 4px 14px rgba(37,99,235,0.26)',
@@ -161,11 +162,11 @@ export function BrowseView({
           </p>
         </div>
         <div className="browse-header-actions">
-          <button onClick={() => setView('exam-detail')}
+          <button className="app-button" onClick={() => setView('exam-detail')}
             style={{ padding: '7px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.textSec, fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}>
             <ArrowLeft style={{ width: 13, height: 13 }} /> Back to exam
           </button>
-          <button onClick={handleShowPicker}
+          <button className="app-button" onClick={handleShowPicker}
             style={{ padding: '7px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, color: C.textSec, fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}>
             Change question bank <ChevronRight style={{ width: 13, height: 13 }} />
           </button>

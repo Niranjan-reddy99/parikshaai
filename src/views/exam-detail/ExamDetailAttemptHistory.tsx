@@ -182,32 +182,34 @@ export function ExamDetailAttemptHistory({
   };
 
   return (
-    <div className="glass-panel" style={{ padding: '24px 28px', borderRadius: 22, marginTop: 24, position: 'relative' }}>
+    <div className="glass-panel attempt-history-panel" style={{ padding: '24px 28px', borderRadius: 22, marginTop: 24, position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
         <div>
           <h3 style={{ fontSize: 16, fontWeight: 800, color: C.text, margin: 0 }}>Past Attempts</h3>
           <p style={{ fontSize: 12, color: C.textSec, margin: '4px 0 0' }}>Your progress and mistargets on this exam paper</p>
         </div>
         <button
+          className="app-button"
           onClick={loadAttempts}
           disabled={loading}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.textTert, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}
+          style={{ minHeight: 34, background: 'none', border: '1px solid transparent', cursor: 'pointer', color: C.textTert, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '0 10px' }}
         >
           <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Refresh
         </button>
       </div>
 
       {loading && attempts.length === 0 ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '20px 0', fontSize: 13, color: C.textSec }}>
-          <Loader2 size={16} className="animate-spin" />
-          <span>Loading attempt history...</span>
+        <div className="attempt-history-skeleton">
+          <div />
+          <div />
+          <div />
         </div>
       ) : error ? (
-        <div style={{ padding: 14, borderRadius: 12, background: C.dangerDim, border: `1px solid ${C.danger}30`, color: C.danger, fontSize: 13 }}>
+        <div className="app-error-state" style={{ padding: 14, borderRadius: 12, background: C.dangerDim, border: `1px solid ${C.danger}30`, color: C.danger, fontSize: 13 }}>
           {error}
         </div>
       ) : attempts.length === 0 ? (
-        <div style={{ padding: '30px 20px', textAlign: 'center', border: `1px dashed ${C.border}`, borderRadius: 14 }}>
+        <div className="app-empty-state" style={{ padding: '30px 20px', textAlign: 'center', border: `1px dashed ${C.border}`, borderRadius: 14 }}>
           <Award size={28} style={{ color: C.textTert, marginBottom: 8, opacity: 0.6 }} />
           <div style={{ fontSize: 13.5, fontWeight: 700, color: C.textSec }}>No attempts logged yet</div>
           <div style={{ fontSize: 11.5, color: C.textTert, marginTop: 4 }}>Complete this paper in Exam Mode to save and analyze your attempts.</div>
@@ -223,6 +225,7 @@ export function ExamDetailAttemptHistory({
 
             return (
               <div
+                className="attempt-history-card"
                 key={attempt.id}
                 style={{
                   display: 'flex',
@@ -269,6 +272,7 @@ export function ExamDetailAttemptHistory({
                 </div>
 
                 <button
+                  className="app-button app-button-soft"
                   onClick={() => handleAnalyze(attempt.id)}
                   disabled={!!loadingSessionId}
                   style={{

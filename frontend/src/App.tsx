@@ -918,6 +918,7 @@ export default function App() {
   const [editorQuestion, setEditorQuestion] = useState<AdminQuestion | null>(null);
   const [creatingQuestionNumber, setCreatingQuestionNumber] = useState<number | null>(null);
   const [renameExamDraft, setRenameExamDraft] = useState('');
+  const [renameExamYearDraft, setRenameExamYearDraft] = useState('');
   const [publishingPaper, setPublishingPaper] = useState(false);
   const [renamingExam, setRenamingExam] = useState(false);
   const [generatingExplanations, setGeneratingExplanations] = useState(false);
@@ -966,6 +967,16 @@ export default function App() {
   const activeJob = useMemo(
     () => recentJobs.find((job) => job.id === currentJobId) || null,
     [currentJobId, recentJobs]
+  );
+
+  const hasPendingRename = Boolean(
+    reviewTarget &&
+    renameExamDraft.trim() &&
+    renameExamYearDraft.trim() &&
+    (
+      renameExamDraft.trim() !== reviewTarget.examName ||
+      Number(renameExamYearDraft) !== reviewTarget.examYear
+    )
   );
 
   const filteredQuestions = useMemo(() => {
@@ -1078,6 +1089,7 @@ export default function App() {
       setReviewWorkspace({ paper, repairItems, questions });
       setReviewTarget(resolvedTarget);
       setRenameExamDraft(resolvedTarget.examName);
+      setRenameExamYearDraft(String(resolvedTarget.examYear));
       if (!repairRes?.ok) {
         setReviewWarning('Repair analysis unavailable — questions loaded, you can still publish below.');
       }
@@ -1417,41 +1429,66 @@ export default function App() {
     }
   }, [loadReviewWorkspace, reviewTarget]);
 
+  const getRenameDraftTarget = useCallback((target: ReviewTarget) => {
+    const trimmedName = renameExamDraft.trim();
+    const parsedYear = Number(renameExamYearDraft);
+    const nextYear = Number.isInteger(parsedYear) ? parsedYear : 0;
+    if (!trimmedName || nextYear < 1900 || nextYear > 2100) {
+      throw new Error('Enter a valid exam name and year.');
+    }
+    return { examName: trimmedName, examYear: nextYear };
+  }, [renameExamDraft, renameExamYearDraft]);
+
+  const applyPendingRename = useCallback(async (
+    target: ReviewTarget,
+    options?: { reload?: boolean; successMessage?: boolean }
+  ): Promise<ReviewTarget> => {
+    const nextTarget = getRenameDraftTarget(target);
+    if (nextTarget.examName === target.examName && nextTarget.examYear === target.examYear) {
+      return target;
+    }
+
+    const params = new URLSearchParams({
+      old_name: target.examName,
+      new_name: nextTarget.examName,
+      exam_year: String(target.examYear),
+      new_year: String(nextTarget.examYear),
+    });
+    const res = await fetch(`${API_BASE}/admin/rename-exam?${params.toString()}`, {
+      method: 'PATCH',
+      headers: await adminHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || data.message || `Rename failed (${res.status})`);
+    }
+
+    if (options?.successMessage !== false) {
+      setReviewActionTone('success');
+      setReviewActionMessage(`Renamed paper to ${nextTarget.examName} ${nextTarget.examYear}.`);
+    }
+    if (options?.reload !== false) {
+      await loadReviewWorkspace(nextTarget);
+      void loadRecentJobs();
+    }
+    return nextTarget;
+  }, [getRenameDraftTarget, loadRecentJobs, loadReviewWorkspace]);
+
   const handleRenameExam = useCallback(async () => {
     if (!reviewTarget) return;
-    const trimmedName = renameExamDraft.trim();
-    if (!trimmedName || trimmedName === reviewTarget.examName) return;
 
     setRenamingExam(true);
     setReviewError('');
     setReviewActionMessage('');
     try {
-      const params = new URLSearchParams({
-        old_name: reviewTarget.examName,
-        new_name: trimmedName,
-        exam_year: String(reviewTarget.examYear),
-      });
-      const res = await fetch(`${API_BASE}/admin/rename-exam?${params.toString()}`, {
-        method: 'PATCH',
-        headers: await adminHeaders(),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || data.message || `Rename failed (${res.status})`);
-      }
-
-      const nextTarget = { examName: trimmedName, examYear: reviewTarget.examYear };
-      setReviewActionTone('success');
-      setReviewActionMessage(`Renamed paper to ${trimmedName}.`);
-      await loadReviewWorkspace(nextTarget);
-      void loadRecentJobs();
+      await applyPendingRename(reviewTarget);
     } catch (renameError: any) {
       setReviewActionTone('danger');
       setReviewActionMessage(renameError?.message || 'Could not rename this exam.');
     } finally {
       setRenamingExam(false);
     }
-  }, [loadRecentJobs, loadReviewWorkspace, renameExamDraft, reviewTarget]);
+  }, [applyPendingRename, reviewTarget]);
 
   const handlePublishPaper = useCallback(async () => {
     if (!reviewTarget) return;
@@ -1460,9 +1497,10 @@ export default function App() {
     setReviewError('');
     setReviewActionMessage('');
     try {
+      const target = await applyPendingRename(reviewTarget, { reload: false, successMessage: false });
       const params = new URLSearchParams({
-        exam_name: reviewTarget.examName,
-        exam_year: String(reviewTarget.examYear),
+        exam_name: target.examName,
+        exam_year: String(target.examYear),
       });
       const res = await fetch(`${API_BASE}/admin/publish-paper?${params.toString()}`, {
         method: 'POST',
@@ -1473,8 +1511,9 @@ export default function App() {
         throw new Error(data.detail || data.message || `Publish failed (${res.status})`);
       }
       setReviewActionTone('success');
-      setReviewActionMessage(data.message || 'Paper published to the learner app.');
-      await loadReviewWorkspace(reviewTarget);
+      setReviewActionMessage(data.message || `Paper published to the learner app as ${target.examName} ${target.examYear}.`);
+      await loadReviewWorkspace(target);
+      void loadRecentJobs();
     } catch (publishError: any) {
       setReviewActionTone('danger');
       setReviewActionMessage(
@@ -1483,7 +1522,7 @@ export default function App() {
     } finally {
       setPublishingPaper(false);
     }
-  }, [loadReviewWorkspace, reviewTarget]);
+  }, [applyPendingRename, loadRecentJobs, loadReviewWorkspace, reviewTarget]);
 
   const handleGenerateExplanations = useCallback(async () => {
     if (!reviewTarget) return;
@@ -1971,8 +2010,23 @@ export default function App() {
                           <span>Rename exam</span>
                           <input value={renameExamDraft} onChange={e => setRenameExamDraft(e.target.value)} placeholder="Exam name in frontend" />
                         </label>
+                        <label className="field" style={{ flex: '0 0 120px' }}>
+                          <span>Year</span>
+                          <input
+                            value={renameExamYearDraft}
+                            onChange={e => setRenameExamYearDraft(e.target.value)}
+                            placeholder="e.g. 2025"
+                            inputMode="numeric"
+                          />
+                        </label>
                         <button className="secondary-button" onClick={() => void handleRenameExam()}
-                          disabled={renamingExam || !reviewTarget || !renameExamDraft.trim() || renameExamDraft.trim() === reviewTarget.examName}>
+                          disabled={
+                            renamingExam ||
+                            !reviewTarget ||
+                            !renameExamDraft.trim() ||
+                            !renameExamYearDraft.trim() ||
+                            !hasPendingRename
+                          }>
                           {renamingExam ? <Loader2 size={14} className="spin" /> : <FilePenLine size={14} />} Rename
                         </button>
                       </div>
@@ -1980,8 +2034,8 @@ export default function App() {
                         <button className="secondary-button" onClick={() => void handleGenerateExplanations()} disabled={generatingExplanations || !reviewTarget}>
                           {generatingExplanations ? <Loader2 size={14} className="spin" /> : <FileText size={14} />} Generate explanations
                         </button>
-                        <button className="primary-button" onClick={() => void handlePublishPaper()} disabled={publishingPaper || !reviewTarget}>
-                          {publishingPaper ? <Loader2 size={14} className="spin" /> : <CheckCircle2 size={14} />} Publish to frontend
+                        <button className="primary-button" onClick={() => void handlePublishPaper()} disabled={publishingPaper || renamingExam || !reviewTarget}>
+                          {publishingPaper ? <Loader2 size={14} className="spin" /> : <CheckCircle2 size={14} />} {hasPendingRename ? 'Rename & publish' : 'Publish to frontend'}
                         </button>
                         {confirmDeletePaper ? (
                           <>

@@ -1,0 +1,19 @@
+name: Wake Render Backend
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping backend readiness endpoint
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 45 \
+            --retry 2 \
+            --retry-delay 5 \
+            "https://api.parikshagpt.in/readyz"

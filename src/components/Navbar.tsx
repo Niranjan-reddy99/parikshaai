@@ -25,6 +25,7 @@ interface NavbarProps {
   openExam: (examName: string, commission: string, examType: string) => void;
   onComingSoon: () => void;
   openPatternPractice: () => void;
+  onOpenFeed?: () => void;
   handleLogout: () => void;
   mode?: 'sidebar' | 'drawer';
   onNavigate?: () => void;
@@ -145,6 +146,7 @@ interface NavItemDef {
 export function Navbar({
   user, view, xp,
   setView, openQuestionBankHome, openPatternPractice: _openPatternPractice, handleLogout,
+  onOpenFeed,
   onComingSoon,
   mode = 'sidebar',
   onNavigate,
@@ -213,16 +215,18 @@ export function Navbar({
     display: 'flex',
     alignItems: 'center',
     gap: 9,
-    padding: '7px 10px',
-    borderRadius: 7,
+    minHeight: 38,
+    padding: '0 10px',
+    borderRadius: 9,
     cursor: 'pointer',
     fontSize: 13,
     fontWeight: active ? 600 : 500,
     color: active ? 'var(--text)' : hovered ? 'var(--text-sec)' : 'var(--text-tert)',
     background: active ? 'var(--bg-alt)' : hovered ? 'var(--bg-alt)' : 'transparent',
-    marginBottom: 1,
+    marginBottom: 2,
     userSelect: 'none' as const,
-    transition: 'background 0.1s, color 0.1s',
+    transition: 'background 0.15s ease, color 0.15s ease, transform 0.15s ease',
+    transform: hovered && !active ? 'translateX(2px)' : 'none',
     borderLeft: `2px solid ${active ? '#2563eb' : 'transparent'}`,
   });
 
@@ -274,7 +278,8 @@ export function Navbar({
   const communityItems: NavItemDef[] = [
     {
       id: 'feed', icon: 'feed', label: 'PYQ Feed', isActive: view === 'feed',
-      onClick: () => setView('feed'),
+      badge: !isPremium ? { text: 'PRO', color: 'var(--blue)', bg: 'var(--blue-soft)' } : undefined,
+      onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
     },
   ];
 
@@ -342,6 +347,7 @@ export function Navbar({
         </div>
 
         <button
+          className="app-button app-icon-button"
           type="button"
           onClick={toggleTheme}
           aria-label="Toggle theme"
@@ -350,7 +356,10 @@ export function Navbar({
             border: '1px solid var(--border)',
             color: 'var(--text-sec)',
             cursor: 'pointer',
-            padding: 6,
+            width: 36,
+            height: 36,
+            minWidth: 36,
+            padding: 0,
             borderRadius: 8,
             display: 'flex',
             alignItems: 'center',

@@ -141,6 +141,7 @@ interface ExamContextValue {
       subtopic?: string;
       paperId?: string | null;
       shiftLabel?: string | null;
+      offset?: number;
     }
   ) => Promise<{
     rows: Question[];
@@ -192,6 +193,9 @@ export function ExamProvider({ children }: { children: ReactNode }) {
   const examPageStateRef = useRef<Record<string, ExamPageEntry>>({});
   const topicPrefetchInFlightRef = useRef<
     Record<string, Promise<{ rows: Question[]; totalCount: number; hasMore: boolean; nextOffset: number | null } | void> | undefined>
+  >({});
+  const examPageInFlightRef = useRef<
+    Record<string, Promise<{ rows: Question[]; totalCount: number; hasMore: boolean; nextCursor: string | null }> | undefined>
   >({});
 
   const updateExamPageState = (
@@ -762,24 +766,35 @@ export function ExamProvider({ children }: { children: ReactNode }) {
     if (opts?.cursor) params.set('cursor', opts.cursor);
     if (opts?.offset !== undefined) params.set('offset', String(opts.offset));
 
-    let token = await getApiToken();
-    let res = await fetch(`${API_BASE}/questions?${params}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (res.status === 401) {
-      try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
-      res = await fetch(`${API_BASE}/questions?${params}`, {
+    const requestKey = params.toString();
+    const inFlight = examPageInFlightRef.current[requestKey];
+    if (inFlight) return inFlight;
+
+    const requestPromise = (async () => {
+      let token = await getApiToken();
+      let res = await fetch(`${API_BASE}/questions?${params}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-    }
-    if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
-    const data: any = await res.json();
-    return {
-      rows: (data.questions || []).map(mapQuestion),
-      totalCount: data.total_count ?? data.total ?? 0,
-      hasMore: Boolean(data.has_more),
-      nextCursor: data.next_cursor ?? null,
-    };
+      if (res.status === 401) {
+        try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+        res = await fetch(`${API_BASE}/questions?${params}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      }
+      if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
+      const data: any = await res.json();
+      return {
+        rows: (data.questions || []).map(mapQuestion),
+        totalCount: data.total_count ?? data.total ?? 0,
+        hasMore: Boolean(data.has_more),
+        nextCursor: data.next_cursor ?? null,
+      };
+    })().finally(() => {
+      delete examPageInFlightRef.current[requestKey];
+    });
+
+    examPageInFlightRef.current[requestKey] = requestPromise;
+    return requestPromise;
   };
 
   // ── Topic practice page (used by PracticeView + feed prefetch) ────────────
@@ -804,13 +819,19 @@ export function ExamProvider({ children }: { children: ReactNode }) {
     });
     let token = await getApiToken();
     const ac = new AbortController();
-    const abortTimer = setTimeout(() => ac.abort(), 15000);
+    const abortTimer = setTimeout(() => ac.abort(), 45000);
     let res: Response;
     try {
       res = await fetch(`${API_BASE}/topic-questions?${params}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         signal: ac.signal,
       });
+    } catch (e: any) {
+      const message = String(e?.message || '').toLowerCase();
+      if (e?.name === 'AbortError' || message.includes('aborted')) {
+        throw new Error('The server took too long to load this topic. Please try again.');
+      }
+      throw e;
     } finally {
       clearTimeout(abortTimer);
     }

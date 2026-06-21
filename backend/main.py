@@ -248,6 +248,14 @@ _UID_MAX_REQUESTS = 200
 _uid_rate_store: dict[str, collections.deque] = {}
 _uid_rate_lock = threading.Lock()
 
+# Paid/slow AI generation gets a tighter bucket than normal browsing. This is
+# intentionally in-process for the current Render beta setup; move it to Redis
+# when multiple instances are introduced.
+_LLM_GEN_WINDOW_SECONDS = int(os.getenv("LLM_GENERATION_WINDOW_SECONDS", "3600"))
+_LLM_GEN_MAX_PER_WINDOW = int(os.getenv("LLM_GENERATION_MAX_PER_WINDOW", "40"))
+_llm_generation_store: dict[str, collections.deque] = {}
+_llm_generation_lock = threading.Lock()
+
 def _check_uid_rate_limit(uid: str) -> None:
     now = time.time()
     with _uid_rate_lock:
@@ -259,6 +267,22 @@ def _check_uid_rate_limit(uid: str) -> None:
     if count > _UID_MAX_REQUESTS:
         print(f"[SCRAPER DETECTED] uid={uid} requests={count} window={_UID_WINDOW_SECONDS}s — blocked")
         raise HTTPException(429, "Too many requests. Please slow down.")
+
+
+def _check_llm_generation_rate_limit(uid: str) -> None:
+    if not uid:
+        raise HTTPException(401, "Authentication required")
+    now = time.time()
+    with _llm_generation_lock:
+        window = _llm_generation_store.setdefault(uid, collections.deque())
+        while window and window[0] < now - _LLM_GEN_WINDOW_SECONDS:
+            window.popleft()
+        if len(window) >= _LLM_GEN_MAX_PER_WINDOW:
+            raise HTTPException(
+                429,
+                "AI explanation generation limit reached. Try again later.",
+            )
+        window.append(now)
 _RL_WINDOW_S = 60
 _RL_MAX_PUBLIC = 120   # req/min for unauthenticated public endpoints
 _RL_MAX_AUTH   = 300   # req/min for authenticated users
@@ -3060,6 +3084,44 @@ async def get_explanation(question_id: str, _current_user: dict = Depends(get_cu
                 answer_status="multiple",
                 needs_review=False,
             )
+
+        # Serve cached explanations directly. This keeps normal review fast and
+        # avoids entering the LLM thread pool unless generation is truly needed.
+        try:
+            er = supabase.table("explanations").select("question_id, explanation, source").eq("question_id", question_id).limit(1).execute()
+            expl_data = (er.data or [None])[0]
+        except Exception:
+            expl_data = None
+        if expl_data:
+            existing_text = str(expl_data.get("explanation") or "").strip()
+            existing_source = str(expl_data.get("source") or "")
+            answer_now_verified = not bool(question_row.data.get("needs_review"))
+            stale_unverified = answer_now_verified and "unverified-answer" in existing_source
+            stale_contradiction = bool(
+                question_row.data.get("correct_answer")
+                and _explanation_contradicts_answer(existing_text, str(question_row.data.get("correct_answer") or ""))
+            )
+            if existing_text and not stale_unverified and not stale_contradiction:
+                source_value = existing_source
+                if question_row.data.get("needs_review") and source_value and "unverified-answer" not in source_value:
+                    source_value = f"{source_value}-unverified-answer"
+                return {
+                    "question_id": question_id,
+                    "explanation": existing_text,
+                    "source": source_value,
+                    "verified_answer": question_row.data.get("correct_answer"),
+                    "verified_answers": correct_answers,
+                    "answer_status": answer_status or None,
+                    "needs_review": bool(question_row.data.get("needs_review")),
+                }
+            if stale_unverified or stale_contradiction:
+                try:
+                    supabase.table("explanations").delete().eq("question_id", question_id).execute()
+                    supabase.table("questions").update({"explanation_status": "missing"}).eq("id", question_id).execute()
+                except Exception:
+                    pass
+
+        _check_llm_generation_rate_limit(str(_current_user.get("uid") or ""))
         result = None
         try:
             from pipeline import generate_single_explanation
@@ -5987,31 +6049,68 @@ def admin_rename_exam(
     old_name: str = Query(..., description="Current exam_name"),
     new_name: str = Query(..., description="New exam_name"),
     exam_year: int = Query(..., description="Exam year"),
+    new_year: Optional[int] = Query(None, description="New exam year"),
 ):
-    """Rename an exam — updates exam_name on all matching questions."""
+    """Rename an exam — updates exam_name/exam_year on matching questions, papers, and jobs."""
     new_name = new_name.strip()
     if not new_name:
         raise HTTPException(400, "new_name cannot be empty")
+    target_year = int(new_year or exam_year)
+    if target_year < 1900 or target_year > 2100:
+        raise HTTPException(400, "new_year must be a valid exam year")
     try:
         resolved_old_name = _resolve_admin_exam_name(old_name, exam_year)
+        if resolved_old_name == new_name and int(exam_year) == target_year:
+            return {
+                "status": "unchanged",
+                "updated": 0,
+                "old_name": resolved_old_name,
+                "old_year": exam_year,
+                "new_name": new_name,
+                "new_year": target_year,
+            }
+        old_question_papers = (
+            supabase.table("questions")
+            .select("paper_id")
+            .eq("exam_name", resolved_old_name)
+            .eq("exam_year", exam_year)
+            .not_.is_("paper_id", "null")
+            .execute()
+        )
+        linked_paper_ids = sorted({
+            str(row.get("paper_id"))
+            for row in (old_question_papers.data or [])
+            if row.get("paper_id")
+        })
         r = (
             supabase.table("questions")
-            .update({"exam_name": new_name})
+            .update({"exam_name": new_name, "exam_year": target_year})
             .eq("exam_name", resolved_old_name)
             .eq("exam_year", exam_year)
             .execute()
         )
-        supabase.table("papers").update({
+        paper_patch = {
             "exam_name": new_name,
+            "exam_year": target_year,
             "display_name": new_name,
-            "paper_key": f"{new_name.lower()}::{exam_year}",
+            "paper_key": f"{new_name.lower()}::{target_year}",
+        }
+        if linked_paper_ids:
+            supabase.table("papers").update(paper_patch).in_("id", linked_paper_ids).execute()
+        else:
+            supabase.table("papers").update(paper_patch).eq("exam_name", resolved_old_name).eq("exam_year", exam_year).execute()
+        supabase.table("jobs").update({
+            "exam_name": new_name,
+            "exam_year": target_year,
         }).eq("exam_name", resolved_old_name).eq("exam_year", exam_year).execute()
         _invalidate_meta_cache()
         return {
             "status": "renamed",
             "updated": len(r.data or []),
             "old_name": resolved_old_name,
+            "old_year": exam_year,
             "new_name": new_name,
+            "new_year": target_year,
         }
     except Exception as e:
         print(f"[ERROR] Rename error: {e}")
@@ -6027,6 +6126,15 @@ def admin_publish_paper(
     try:
         target_exam_name = _resolve_admin_exam_name(exam_name, exam_year)
         paper_id = resolve_paper_id(exam_name=target_exam_name, exam_year=exam_year, sb=supabase)
+        if not paper_id:
+            recovered_paper = ensure_paper_for_existing_exam(target_exam_name, exam_year, sb=supabase)
+            paper_id = recovered_paper.get("id") if recovered_paper else None
+            if paper_id:
+                try:
+                    supabase.table("questions").update({"paper_id": paper_id}).eq("exam_name", target_exam_name).eq("exam_year", exam_year).execute()
+                    supabase.table("jobs").update({"paper_id": paper_id}).eq("exam_name", target_exam_name).eq("exam_year", exam_year).execute()
+                except Exception as link_exc:
+                    print(f"WARN publish-paper could not relink recovered paper_id={paper_id}: {link_exc}")
         if not paper_id:
             raise HTTPException(404, "Could not find a paper for this exam.")
 
