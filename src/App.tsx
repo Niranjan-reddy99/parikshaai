@@ -157,6 +157,8 @@ const PUBLIC_LANDING_PATHS = new Set([
   "/legal",
 ]);
 
+const ONBOARDING_VERSION = "v2";
+
 
 export default function App() {
   return (
@@ -289,6 +291,7 @@ function AppContent() {
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
     localStorage.getItem('pariksha_force_premium') === '1';
   const isPremium = realIsPremium || localPremiumOverride;
+  const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
@@ -405,17 +408,9 @@ function AppContent() {
 
     const localStats = getStats(user.uid);
     setUserStats(localStats);
-    const key = `pyq_onboarded_${user.uid}`;
+    const key = `pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`;
     if (!localStorage.getItem(key)) {
-      // Auto-dismiss for existing users who have prior activity (old users who
-      // never saw the working onboarding modal due to the button being broken)
-      const hasActivity = localStats.totalAnswered > 0 ||
-        !!localStorage.getItem(`pyq_bookmarks_${user.uid}`);
-      if (hasActivity) {
-        localStorage.setItem(key, "1");
-      } else {
-        setShowOnboarding(true);
-      }
+      setShowOnboarding(true);
     }
 
     let cancelled = false;
@@ -447,15 +442,6 @@ function AppContent() {
             const merged = { ...localStats, ...serverStats };
             setUserStats(merged);
             try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch {}
-          }
-        }
-        // If server confirms prior activity, mark onboarded and dismiss any
-        // lingering modal (handles users whose local stats were cleared).
-        if (!cancelled && serverStats.totalAnswered > 0) {
-          const onboardKey = `pyq_onboarded_${user.uid}`;
-          if (!localStorage.getItem(onboardKey)) {
-            try { localStorage.setItem(onboardKey, "1"); } catch { /* ignore */ }
-            setShowOnboarding(false);
           }
         }
       } catch {
@@ -634,10 +620,10 @@ function AppContent() {
   }, [view, examSession]);
 
   useEffect(() => {
-    if (view === "feed" && subscriptionLoaded && !isPremium) {
+    if (view === "feed" && subscriptionLoaded && !hasPremiumAccess) {
       setView("premium");
     }
-  }, [view, subscriptionLoaded, isPremium]);
+  }, [view, subscriptionLoaded, hasPremiumAccess]);
 
   // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
   useEffect(() => {
@@ -1661,7 +1647,7 @@ function AppContent() {
   };
 
   const openFeed = (subject = "") => {
-    if (!isPremium) {
+    if (!hasPremiumAccess) {
       setView("premium");
       return;
     }
@@ -2033,7 +2019,7 @@ function AppContent() {
             onComplete={() => {
               try {
                 if (user?.uid) {
-                  localStorage.setItem(`pyq_onboarded_${user.uid}`, "1");
+                  localStorage.setItem(`pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`, "1");
                   const promptKey = `pyq_premium_prompted_${user.uid}`;
                   if (!realIsPremium && !localStorage.getItem(promptKey)) {
                     localStorage.setItem(promptKey, "1");
@@ -2248,7 +2234,7 @@ function AppContent() {
                     />
                   </Suspense>
                 )}
-                {view === "feed" && isPremium && (
+                {view === "feed" && hasPremiumAccess && (
                   <Suspense
                     fallback={
                       <ViewLoadingFallback label="Loading PYQ intelligence..." />
