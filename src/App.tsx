@@ -145,6 +145,18 @@ import {
   type ReportData,
 } from "./types/index";
 
+const PUBLIC_LANDING_PATHS = new Set([
+  "/",
+  "/pricing",
+  "/exams",
+  "/upsc-pyq",
+  "/appsc-pyq",
+  "/tspsc-pyq",
+  "/police-si-pyq",
+  "/contact",
+  "/legal",
+]);
+
 
 export default function App() {
   return (
@@ -484,7 +496,7 @@ function AppContent() {
   // When user logs in, this effect re-runs (user is in deps) and transitions to /home.
   useEffect(() => {
     if (!user && view === "home") {
-      if (window.location.pathname !== "/") {
+      if (!PUBLIC_LANDING_PATHS.has(window.location.pathname)) {
         window.history.replaceState({ view }, "", "/");
       }
       return;
@@ -507,7 +519,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium",
+      "premium", "legal",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -543,7 +555,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium",
+      "premium", "legal",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -1909,6 +1921,26 @@ function AppContent() {
           style={{ width: 32, height: 32, color: "#2563eb" }}
           className="animate-spin"
         />
+      </div>
+    );
+
+  if (!user && window.location.pathname === "/legal")
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "var(--c-bg)",
+          padding: "28px 16px",
+        }}
+      >
+        <Suspense fallback={<ViewLoadingFallback label="Loading legal..." />}>
+          <LegalView
+            setView={() => {
+              window.history.pushState({}, "", "/");
+              window.location.reload();
+            }}
+          />
+        </Suspense>
       </div>
     );
 

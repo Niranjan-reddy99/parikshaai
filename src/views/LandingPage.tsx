@@ -1,12 +1,13 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, type CSSProperties } from 'react';
 import { motion, useInView, AnimatePresence } from 'motion/react';
 import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
-  Award, Shield, GraduationCap, Building2,
+  Award, Shield, GraduationCap, Target, FileCheck2, History,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { LANDING_PRICING_FEATURES, PREMIUM_PLANS } from '../lib/pricing';
+import { getCommissionEmblemSrc } from '../lib/displayMeta';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -61,25 +62,16 @@ const COMMISSIONS = [
     icon: <ShieldCheck size={18} />,
     exams: ['Police SI Mains', 'SI Prelims'],
   },
-  {
-    key: 'SSC',
-    label: 'SSC',
-    full: 'Staff Selection Commission',
-    color: '#06b6d4',
-    bg: 'rgba(6,182,212,0.12)',
-    icon: <Building2 size={18} />,
-    exams: ['CGL Tier 1', 'CGL Tier 2 GS'],
-  },
 ];
 
 const FEATURES = [
-  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official Exam Papers Only', desc: 'Every question is sourced directly from published official exam papers. Covers UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB, and more. Zero filler — ever.' },
+  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official Exam Papers Only', desc: 'Every question is sourced directly from published official exam papers. Covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB, and more as we add verified papers. Zero filler — ever.' },
   { icon: <Brain size={22} />, color: '#8b5cf6', title: 'Pattern Intelligence & AI', desc: 'Every question has detailed AI explanations and is tagged with its question frame, trap type, and cognitive skill needed to solve it.' },
   { icon: <BarChart3 size={22} />, color: '#14b8a6', title: 'Performance & Trend Tracking', desc: 'Track your weakness by topic and subtopic automatically. Simulates real past papers under timed mock test conditions.' },
 ];
 
 const STEPS = [
-  { num: '01', icon: '🎯', title: 'Pick your exam', desc: 'Choose from UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB and more. New papers added regularly — your bank grows automatically.' },
+  { num: '01', icon: '🎯', title: 'Pick your exam', desc: 'Choose from UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. New verified papers are added regularly — your bank grows automatically.' },
   { num: '02', icon: '📚', title: 'Practice real PYQs', desc: 'Work through actual past questions organised by subject and topic. Each shows the exact year and paper it appeared in.' },
   { num: '03', icon: '📊', title: 'Fix weak areas', desc: 'Your dashboard shows which patterns you struggle with and which topics need attention — updated after every session.' },
 ];
@@ -88,16 +80,199 @@ const STEPS = [
 const MARQUEE_ITEMS = [
   'UPSC Prelims GS', 'UPSC CAPF', 'UPSC CDS', 'APPSC Group I',
   'APPSC Group II', 'TSPSC Group I', 'TSPSC Group II',
-  'AP Police SI Mains', 'TS Police SI Mains', 'SSC CGL',
+  'AP Police SI Mains', 'TS Police SI Mains', 'SSC CGL coming soon',
   'APPSC Forest SO', 'APPSC AEE', 'TSPSC AEE', 'TSPSC DAO',
   'APPSC EO Grade 3', 'UPSC NDA GS', 'AP High Court',
 ];
 
 const FAQ_ITEMS = [
-  { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB and more. We add new commissions and papers as they\'re released — your subscription includes everything, current and future.' },
+  { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. We add new commissions and papers only after verified question papers are ready — your subscription includes everything live and future.' },
   { q: 'Are these real official questions or AI-generated?', a: 'Every question is sourced directly from published official exam papers. We never generate or simulate questions. AI is only used for explanations and pattern tagging — the questions themselves are 100% official.' },
   { q: 'What is "Pattern Intelligence" and why does it matter?', a: 'Each question is tagged with three layers: the question frame (e.g. statement-based, assertion-reason), the examiner\'s trap (e.g. absolute wording, negation), and the cognitive skill you need to solve it. This tells you HOW to approach a question type — not just whether your answer was right or wrong.' },
   { q: 'Will new papers be added during my subscription?', a: 'Yes. Every new official paper we add is immediately available to all subscribers at no extra charge. There are no per-exam fees ever.' },
+];
+
+const PROOF_POINTS = [
+  {
+    icon: <FileCheck2 size={18} />,
+    label: 'Official-question bank',
+    title: 'No made-up practice questions',
+    desc: 'Every practice session starts from real papers, not generic MCQs created to fill a dashboard.',
+  },
+  {
+    icon: <Clock size={18} />,
+    label: 'Exam-mode workflow',
+    title: 'Attempt like the real paper',
+    desc: 'Timed attempts, saved sessions, score breakdowns, and mistake review after submission.',
+  },
+  {
+    icon: <Target size={18} />,
+    label: 'Weak-area clarity',
+    title: 'Know what to fix next',
+    desc: 'Subject and topic performance turns a mock into a revision plan instead of just a score.',
+  },
+  {
+    icon: <History size={18} />,
+    label: 'Attempt history',
+    title: 'Revisit past mistakes',
+    desc: 'Completed sessions stay available so you can analyse wrong answers before the next mock.',
+  },
+];
+
+type PublicLandingPath =
+  | '/'
+  | '/pricing'
+  | '/exams'
+  | '/upsc-pyq'
+  | '/appsc-pyq'
+  | '/tspsc-pyq'
+  | '/police-si-pyq'
+  | '/contact';
+
+type PublicPageConfig = {
+  path: PublicLandingPath;
+  title: string;
+  metaTitle: string;
+  description: string;
+  eyebrow: string;
+  ctaLabel: string;
+  secondaryHref: string;
+  secondaryLabel: string;
+  panelTitle: string;
+  panelCopy: string;
+  points: string[];
+};
+
+const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
+  '/': {
+    path: '/',
+    title: 'Stop guessing what to practise. Attempt real PYQ papers and learn from every mistake.',
+    metaTitle: 'ParikshaGPT | Practice UPSC, APPSC & TSPSC PYQs with AI Explanations',
+    description: 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, and explanation-led mistake review.',
+    eyebrow: 'Free paper for every commission · Premium unlocks the full bank',
+    ctaLabel: 'Start free trial',
+    secondaryHref: '/pricing',
+    secondaryLabel: 'View pricing',
+    panelTitle: 'Built for serious PYQ revision',
+    panelCopy: 'Use real papers to understand exam patterns, traps, and weak areas instead of practising random questions.',
+    points: ['Official previous year papers', 'Timed exam mode', 'Mistake review with explanations'],
+  },
+  '/pricing': {
+    path: '/pricing',
+    title: 'Simple pricing for full PYQ access across live commissions.',
+    metaTitle: 'ParikshaGPT Pricing | Premium PYQ Practice Plans',
+    description: 'Start with one free paper per commission. Upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.',
+    eyebrow: 'Transparent plans · No per-paper charges',
+    ctaLabel: 'Unlock premium',
+    secondaryHref: '/exams',
+    secondaryLabel: 'See exams',
+    panelTitle: 'What premium unlocks',
+    panelCopy: 'Premium is designed for aspirants who want complete paper access, saved attempts, and structured revision across commissions.',
+    points: ['All live verified papers', 'Practice and exam mode access', '100 bookmarks on free plan, more with premium'],
+  },
+  '/exams': {
+    path: '/exams',
+    title: 'Practice verified papers from UPSC, APPSC, TSPSC and police boards.',
+    metaTitle: 'ParikshaGPT Exams | UPSC, APPSC, TSPSC & Police PYQ Practice',
+    description: 'Browse the live ParikshaGPT exam bank across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. SSC and more commissions are added after verification.',
+    eyebrow: 'Verified exam coverage · More papers added carefully',
+    ctaLabel: 'Explore free papers',
+    secondaryHref: '/pricing',
+    secondaryLabel: 'View plans',
+    panelTitle: 'Exam coverage that stays honest',
+    panelCopy: 'Only papers with verified questions and answer keys are promoted as live. Upcoming exams stay clearly marked until the bank is ready.',
+    points: ['UPSC Prelims, CDS, CAPF and NDA GS', 'APPSC and TSPSC Group papers', 'APSLPRB and TSLPRB SI papers'],
+  },
+  '/upsc-pyq': {
+    path: '/upsc-pyq',
+    title: 'Practice UPSC previous year questions with explanations and pattern tags.',
+    metaTitle: 'UPSC PYQ Practice | ParikshaGPT',
+    description: 'Attempt official UPSC PYQs in practice or timed exam mode, then review mistakes with explanations, topics, traps and question-frame intelligence.',
+    eyebrow: 'UPSC PYQ practice · Official questions only',
+    ctaLabel: 'Start UPSC practice',
+    secondaryHref: '/pricing',
+    secondaryLabel: 'Unlock all papers',
+    panelTitle: 'UPSC revision, built around actual papers',
+    panelCopy: 'Use past papers to identify repeating frames, statement traps, and topics that repeatedly cost marks.',
+    points: ['Prelims GS practice', 'Timed mock attempts', 'Mistake review and topic accuracy'],
+  },
+  '/appsc-pyq': {
+    path: '/appsc-pyq',
+    title: 'Prepare for APPSC with official previous year question papers.',
+    metaTitle: 'APPSC PYQ Practice | ParikshaGPT',
+    description: 'Practice verified APPSC papers with explanations, topic breakdowns, timed mocks and saved attempt history.',
+    eyebrow: 'APPSC practice · Group papers and state exams',
+    ctaLabel: 'Start APPSC practice',
+    secondaryHref: '/exams',
+    secondaryLabel: 'See all exams',
+    panelTitle: 'APPSC preparation with a clear revision loop',
+    panelCopy: 'Move from paper attempts to subject-level clarity, so every mock tells you what to study next.',
+    points: ['Group I and Group II coverage', 'AEE General Studies practice', 'Subject and topic performance'],
+  },
+  '/tspsc-pyq': {
+    path: '/tspsc-pyq',
+    title: 'Practice TSPSC previous year questions with clear mistake review.',
+    metaTitle: 'TSPSC PYQ Practice | ParikshaGPT',
+    description: 'Use verified TSPSC papers for practice, exam simulation, explanations and weak-area tracking.',
+    eyebrow: 'TSPSC practice · Verified question banks',
+    ctaLabel: 'Start TSPSC practice',
+    secondaryHref: '/exams',
+    secondaryLabel: 'See all exams',
+    panelTitle: 'TSPSC practice without dashboard noise',
+    panelCopy: 'Focus on real questions, saved attempts, and the subjects that need attention before the next mock.',
+    points: ['Group I and Group II papers', 'DAO and AEE practice', 'Attempt history for revision'],
+  },
+  '/police-si-pyq': {
+    path: '/police-si-pyq',
+    title: 'Practice AP and Telangana Police SI papers with timed mocks.',
+    metaTitle: 'Police SI PYQ Practice | ParikshaGPT',
+    description: 'Practice APSLPRB and TSLPRB SI previous year questions with explanations, exam mode and score review.',
+    eyebrow: 'Police SI PYQs · APSLPRB and TSLPRB',
+    ctaLabel: 'Start SI practice',
+    secondaryHref: '/pricing',
+    secondaryLabel: 'View premium',
+    panelTitle: 'Police exam practice with real paper discipline',
+    panelCopy: 'Use timed attempts and mistake review to prepare from official board papers instead of generic quizzes.',
+    points: ['AP Police SI papers', 'Telangana Police SI papers', 'Practice and exam mode workflows'],
+  },
+  '/contact': {
+    path: '/contact',
+    title: 'Need help with ParikshaGPT? We are easy to reach.',
+    metaTitle: 'Contact ParikshaGPT | Support for Aspirants',
+    description: 'Contact ParikshaGPT support for account, payment, exam coverage or question-bank issues.',
+    eyebrow: 'Support · Questions, billing and paper coverage',
+    ctaLabel: 'Sign in for support',
+    secondaryHref: 'mailto:support@parikshagpt.in',
+    secondaryLabel: 'Email support',
+    panelTitle: 'Contact ParikshaGPT',
+    panelCopy: 'For payment, login, paper coverage or question-bank issues, write to support@parikshagpt.in with your registered email address.',
+    points: ['Payment and subscription support', 'Question-bank issue reporting', 'Exam coverage requests'],
+  },
+};
+
+const TESTIMONIALS = [
+  {
+    name: 'APPSC Group I aspirant',
+    exam: 'State PSC preparation',
+    text: 'The useful part is not just the explanation. It shows the exact paper and topic, so I can revise my weak areas instead of doing random practice.',
+  },
+  {
+    name: 'UPSC Prelims aspirant',
+    exam: 'PYQ revision',
+    text: 'Exam mode made PYQs feel closer to the actual test. After submitting, I could immediately see where I lost marks and review those questions.',
+  },
+  {
+    name: 'TSPSC aspirant',
+    exam: 'Group exams',
+    text: 'I wanted one place for official papers across commissions. The free paper helped me test it first, then premium made sense.',
+  },
+];
+
+const PRODUCT_FLOW = [
+  { label: 'Choose', title: 'Pick commission and paper', desc: 'Start from UPSC, APPSC, TSPSC or police exam papers.' },
+  { label: 'Attempt', title: 'Practice or exam mode', desc: 'Use topic practice for revision or timed mode for real-paper simulation.' },
+  { label: 'Review', title: 'See score and mistakes', desc: 'Every wrong and skipped question becomes part of your revision loop.' },
+  { label: 'Improve', title: 'Return to weak topics', desc: 'Use subject and topic breakdowns to decide what to study next.' },
 ];
 
 // ── SVG Components ──────────────────────────────────────────────────────────
@@ -315,6 +490,11 @@ function FaqList() {
 export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageProps) {
   const totalQuestions = catalogSummary?.total_questions ?? 8940;
   const commissionMap = catalogSummary?.commission_map ?? {};
+  const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
+    const path = window.location.pathname as PublicLandingPath;
+    return PUBLIC_PAGE_CONFIG[path] ? path : '/';
+  });
+  const pageConfig = PUBLIC_PAGE_CONFIG[publicPath];
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try { return (localStorage.getItem('lp-theme') as 'light' | 'dark') || 'light'; } catch { return 'light'; }
@@ -330,6 +510,21 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
   const pricingRef = useRef<HTMLDivElement>(null);
   const pricingInView = useInView(pricingRef, { once: true, margin: '-60px' });
 
+  useEffect(() => {
+    const syncPath = () => {
+      const path = window.location.pathname as PublicLandingPath;
+      setPublicPath(PUBLIC_PAGE_CONFIG[path] ? path : '/');
+    };
+    window.addEventListener('popstate', syncPath);
+    return () => window.removeEventListener('popstate', syncPath);
+  }, []);
+
+  useEffect(() => {
+    document.title = pageConfig.metaTitle;
+    const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (description) description.content = pageConfig.description;
+  }, [pageConfig]);
+
   return (
     <div className="lp2-shell" data-theme={theme}>
 
@@ -341,9 +536,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
             <span className="lp2-brand-name">Pariksha<span className="lp2-brand-dot">GPT</span></span>
           </a>
           <nav className="lp2-nav">
-            <a href="#features" className="lp2-nav-link">Features</a>
-            <a href="#how" className="lp2-nav-link">How it works</a>
-            <a href="#pricing" className="lp2-nav-link">Pricing</a>
+            <a href="/#proof" className="lp2-nav-link">Why it works</a>
+            <a href="/#features" className="lp2-nav-link">Features</a>
+            <a href="/exams" className="lp2-nav-link">Exams</a>
+            <a href="/pricing" className="lp2-nav-link">Pricing</a>
           </nav>
           <div className="lp2-header-actions">
             <button className="lp2-btn-icon-sm" onClick={toggleTheme} aria-label="Toggle theme">
@@ -369,19 +565,21 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
           >
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
-              India's only multi-commission PYQ intelligence platform
+              {pageConfig.eyebrow}
             </div>
 
             <h1 className="lp2-h1">
-              Practice UPSC &amp; State PSC PYQs —{' '}
-              <span className="lp2-h1-accent">analysed, explained</span>
-              {' '}and tracked.
+              {pageConfig.title.includes('PYQ papers') ? (
+                <>
+                  Stop guessing what to practise.{' '}
+                  <span className="lp2-h1-accent">Attempt real PYQ papers</span>
+                  {' '}and learn from every mistake.
+                </>
+              ) : pageConfig.title}
             </h1>
 
             <p className="lp2-hero-p">
-              {totalQuestions.toLocaleString()}+ real questions from official exam papers.
-              AI explanations on every question. Covers UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB
-              — with more exams added as they're released.
+              {pageConfig.description}
             </p>
 
             <div className="lp2-hero-actions">
@@ -391,13 +589,13 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
               >
-                Start free trial <ArrowRight size={16} />
+                {pageConfig.ctaLabel} <ArrowRight size={16} />
               </motion.button>
-              <a href="#pricing" className="lp2-btn-ghost">View pricing</a>
+              <a href={pageConfig.secondaryHref} className="lp2-btn-ghost">{pageConfig.secondaryLabel}</a>
             </div>
 
             <div className="lp2-trust-row">
-              {['No credit card required', 'Official papers only', 'Cancel anytime'].map(t => (
+              {['Official papers only', 'One free paper per commission', 'Attempts saved for review'].map(t => (
                 <div key={t} className="lp2-trust-item">
                   <CheckCircle2 size={12} color="#14b8a6" />
                   {t}
@@ -437,6 +635,41 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
         </div>
       </section>
 
+      {publicPath !== '/' && (
+        <section className="lp2-section lp2-public-page">
+          <div className="lp2-section-inner">
+            <div className="lp2-public-page-panel">
+              <div>
+                <div className="lp2-eyebrow">ParikshaGPT guide</div>
+                <h2 className="lp2-h2 lp2-h2-left">{pageConfig.panelTitle}</h2>
+                <p className="lp2-public-page-copy">{pageConfig.panelCopy}</p>
+              </div>
+              <div className="lp2-public-page-list">
+                {pageConfig.points.map((point) => (
+                  <div key={point} className="lp2-public-page-point">
+                    <CheckCircle2 size={16} />
+                    <span>{point}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="lp2-announcement-band">
+        <div className="lp2-announcement-inner">
+          <div>
+            <span className="lp2-announcement-label">Now live</span>
+            <strong>Premium access for full PYQ banks</strong>
+            <span>Free users can explore one paper per commission before upgrading.</span>
+          </div>
+          <button type="button" onClick={onUpgrade}>
+            See premium plans <ArrowRight size={14} />
+          </button>
+        </div>
+      </section>
+
       {/* ── Stats bar ── */}
       <div className="lp2-stats-bar">
         {[
@@ -466,40 +699,108 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
         </div>
       </div>
 
-      {/* ── Testimonials ── */}
-      <section className="lp2-section" id="testimonials">
+      {/* ── Product proof ── */}
+      <section className="lp2-section" id="proof">
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
-            <div className="lp2-eyebrow">Aspirant Success</div>
-            <h2 className="lp2-h2">Trusted by serious candidates</h2>
-            <p className="lp2-section-p">Hear from aspirants who transformed their preparation strategy with Pattern Intelligence.</p>
+            <div className="lp2-eyebrow">Why aspirants use it</div>
+            <h2 className="lp2-h2">A mock test should tell you what to do next.</h2>
+            <p className="lp2-section-p">ParikshaGPT is built around the full attempt loop: choose a real paper, submit, review mistakes, and return to weak topics.</p>
           </div>
-          <div className="lp2-testimonials-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
-            {[
-              { name: 'Kiran R.', exam: 'UPSC Prelims', text: 'The AI explanations are incredible. Instead of just knowing an answer is wrong, I now understand the exact trap the examiner set. My accuracy improved by 20% in two weeks.' },
-              { name: 'Srinivas M.', exam: 'APPSC Group 1', text: 'Finding official APPSC PYQs organized by topic was impossible before ParikshaGPT. The fact that I can track my weak areas down to the sub-topic is a game changer.' },
-              { name: 'Anjali D.', exam: 'TSPSC Group 2', text: 'I love the timed mock tests. Simulating the real exam mix from past papers built my confidence more than any random test series could.' }
-            ].map((t, i) => (
-              <motion.div key={i} className="lp2-testimonial-card"
-                initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.5, delay: i * 0.1 }}
-                style={{ background: 'var(--lp-card-bg)', border: '1px solid var(--lp-border-card)', borderRadius: 16, padding: 24 }}
+          <div className="lp2-proof-grid">
+            {PROOF_POINTS.map((point, i) => (
+              <motion.div
+                key={point.title}
+                className="lp2-proof-card"
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-40px' }}
+                transition={{ duration: 0.4, delay: i * 0.06 }}
               >
-                <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
-                  {[1,2,3,4,5].map(star => <Sparkles key={star} size={16} color="#f59e0b" fill="#f59e0b" />)}
-                </div>
-                <p style={{ fontSize: 14.5, color: 'var(--lp-text-2)', lineHeight: 1.6, marginBottom: 20 }}>"{t.text}"</p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--lp-bg-alt)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: 'var(--lp-text-1)' }}>
-                    {t.name.charAt(0)}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--lp-text-1)' }}>{t.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--lp-text-3)' }}>Preparing for {t.exam}</div>
-                  </div>
-                </div>
+                <div className="lp2-proof-icon">{point.icon}</div>
+                <div className="lp2-proof-label">{point.label}</div>
+                <h3>{point.title}</h3>
+                <p>{point.desc}</p>
               </motion.div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Product walkthrough ── */}
+      <section className="lp2-section lp2-section-alt" id="product">
+        <div className="lp2-section-inner">
+          <div className="lp2-product-grid">
+            <div className="lp2-product-copy">
+              <div className="lp2-eyebrow">Product walkthrough</div>
+              <h2 className="lp2-h2 lp2-h2-left">From paper attempt to revision plan in one flow.</h2>
+              <p className="lp2-section-p lp2-section-p-left">
+                Most test apps stop at a score. ParikshaGPT keeps the useful parts connected:
+                real PYQs, timed attempts, explanations, attempt history, and weak-topic practice.
+              </p>
+              <div className="lp2-product-flow">
+                {PRODUCT_FLOW.map((item, index) => (
+                  <div key={item.label} className="lp2-product-flow-row">
+                    <span>{index + 1}</span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>{item.desc}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <motion.div
+              className="lp2-product-preview"
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.55 }}
+            >
+              <div className="lp2-product-window">
+                <div className="lp2-product-topbar">
+                  <span />
+                  <span />
+                  <span />
+                  <strong>UPSC Prelims 2024 · Exam Mode</strong>
+                </div>
+                <div className="lp2-product-content">
+                  <div className="lp2-product-score">
+                    <div>
+                      <small>Latest attempt</small>
+                      <strong>92 / 150</strong>
+                      <span>61% accuracy · 1h 48m</span>
+                    </div>
+                    <div className="lp2-product-score-ring">61%</div>
+                  </div>
+                  <div className="lp2-product-bars">
+                    {[
+                      ['Polity', 78, '#14b8a6'],
+                      ['Environment', 64, '#3b82f6'],
+                      ['Ancient History', 38, '#f59e0b'],
+                      ['Geography', 44, '#ef4444'],
+                    ].map(([label, value, color]) => (
+                      <div key={label as string} className="lp2-product-bar-row">
+                        <div>
+                          <span>{label}</span>
+                          <small>{value}%</small>
+                        </div>
+                        <i><b style={{ width: `${value}%`, background: color as string }} /></i>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="lp2-product-review-card">
+                    <div>
+                      <small>Focus here next</small>
+                      <strong>Ancient History · Art & Culture</strong>
+                      <span>12 wrong questions from your last 3 attempts.</span>
+                    </div>
+                    <button type="button" onClick={onLogin}>Practice weak topic</button>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -602,7 +903,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
       </section>
 
       {/* ── Commission coverage ── */}
-      <section className="lp2-section">
+      <section className="lp2-section" id="commissions">
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">Coverage</div>
@@ -613,6 +914,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
             {COMMISSIONS.map((c, i) => {
               const rawCount = Object.entries(commissionMap).find(([k]) => k.toUpperCase().startsWith(c.key))?.[1];
               const count = typeof rawCount === 'number' ? rawCount : 0;
+              const emblemSrc = getCommissionEmblemSrc(c.key);
               return (
                 <motion.div
                   key={c.key}
@@ -621,12 +923,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: '-40px' }}
                   transition={{ duration: 0.4, delay: i * 0.07 }}
-                  style={{ '--c-color': c.color } as React.CSSProperties}
+                  style={{ '--c-color': c.color } as CSSProperties}
                 >
                   <div className="lp2-commission-accent" style={{ background: c.color }} />
                   <div className="lp2-comm-card-header">
-                    <div className="lp2-comm-icon-wrap" style={{ background: c.bg, color: c.color }}>
-                      {c.icon}
+                    <div className={`lp2-comm-icon-wrap${emblemSrc ? ' lp2-comm-emblem-wrap' : ''}`} style={{ background: emblemSrc ? '#fff' : c.bg, color: c.color }}>
+                      {emblemSrc ? (
+                        <img src={emblemSrc} alt={`${c.label} emblem`} loading="lazy" />
+                      ) : c.icon}
                     </div>
                     {count > 0 && (
                       <div className="lp2-commission-count">
@@ -652,7 +956,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, delay: COMMISSIONS.length * 0.07 }}
-              style={{ '--c-color': '#94a3b8' } as React.CSSProperties}
+              style={{ '--c-color': '#94a3b8' } as CSSProperties}
             >
               <div className="lp2-commission-accent" style={{ background: '#94a3b8' }} />
               <div className="lp2-comm-card-header">
@@ -664,13 +968,13 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
                 </div>
               </div>
               <h3 className="lp2-commission-abbr" style={{ color: 'var(--lp-text-2)' }}>And More...</h3>
-              <p className="lp2-commission-full">More commissions and exam papers being added continuously to your subscription.</p>
+              <p className="lp2-commission-full">More commissions and exam papers are added after their question banks are verified.</p>
               <div className="lp2-comm-exams-list">
                 <span className="lp2-comm-exam-tag" style={{ color: '#94a3b8', background: 'rgba(148,163,184,0.06)', borderColor: 'rgba(148,163,184,0.15)' }}>
-                  State PSCs
+                  SSC CGL
                 </span>
                 <span className="lp2-comm-exam-tag" style={{ color: '#94a3b8', background: 'rgba(148,163,184,0.06)', borderColor: 'rgba(148,163,184,0.15)' }}>
-                  Police Exams
+                  More PSCs
                 </span>
               </div>
             </motion.div>
@@ -709,6 +1013,39 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
                 <div className="lp2-step-num">{s.num}</div>
                 <h3 className="lp2-step-title">{s.title}</h3>
                 <p className="lp2-step-desc">{s.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Testimonials ── */}
+      <section className="lp2-section">
+        <div className="lp2-section-inner">
+          <div className="lp2-section-head">
+            <div className="lp2-eyebrow">What aspirants notice</div>
+            <h2 className="lp2-h2">Less dashboard noise. More exam clarity.</h2>
+            <p className="lp2-section-p">The product is designed for revision decisions, not vanity analytics.</p>
+          </div>
+          <div className="lp2-testimonials-grid">
+            {TESTIMONIALS.map((t, i) => (
+              <motion.div
+                key={t.name}
+                className="lp2-testimonial-card"
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-40px' }}
+                transition={{ duration: 0.45, delay: i * 0.08 }}
+              >
+                <div className="lp2-testimonial-mark">“</div>
+                <p>{t.text}</p>
+                <div className="lp2-testimonial-person">
+                  <div>{t.name.charAt(0)}</div>
+                  <span>
+                    <strong>{t.name}</strong>
+                    <small>{t.exam}</small>
+                  </span>
+                </div>
               </motion.div>
             ))}
           </div>
@@ -770,6 +1107,19 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
           <p className="lp2-pricing-note">
             Free trial available — no payment needed to explore. Questions answered before payment are saved.
           </p>
+
+          <div className="lp2-plan-compare">
+            <div>
+              <span>Free plan</span>
+              <strong>Explore before paying</strong>
+              <p>One free paper per commission, practice and exam mode for that paper, and up to 100 bookmarks.</p>
+            </div>
+            <div>
+              <span>Premium plan</span>
+              <strong>Full preparation access</strong>
+              <p>All papers across all commissions, full practice and exam mode, PYQ feed, saved attempts, and mistake analysis.</p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -847,23 +1197,23 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageP
             <div className="lp2-footer-columns">
               <div className="lp2-footer-col">
                 <h3>Product</h3>
-                <a href="#features">Features</a>
-                <a href="#how">How it works</a>
-                <a href="#pricing">Pricing</a>
+                <a href="/#features">Features</a>
+                <a href="/#how">How it works</a>
+                <a href="/pricing">Pricing</a>
                 <button type="button" onClick={onLogin}>Sign in</button>
               </div>
               <div className="lp2-footer-col">
                 <h3>Exams</h3>
-                <a href="#commissions">UPSC</a>
-                <a href="#commissions">APPSC</a>
-                <a href="#commissions">TSPSC</a>
-                <a href="#commissions">SSC</a>
+                <a href="/upsc-pyq">UPSC</a>
+                <a href="/appsc-pyq">APPSC</a>
+                <a href="/tspsc-pyq">TSPSC</a>
+                <a href="/police-si-pyq">Police SI</a>
               </div>
               <div className="lp2-footer-col">
                 <h3>Company</h3>
-                <a href="#faq">FAQ</a>
-                <a href="mailto:support@parikshagpt.in">Contact</a>
-                <a href="#pricing">Premium</a>
+                <a href="/#faq">FAQ</a>
+                <a href="/contact">Contact</a>
+                <a href="/pricing">Premium</a>
               </div>
               <div className="lp2-footer-col">
                 <h3>Legal</h3>

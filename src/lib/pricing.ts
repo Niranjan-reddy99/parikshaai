@@ -22,7 +22,7 @@ export const PREMIUM_PLANS: Record<
 };
 
 export const PREMIUM_FEATURES = [
-  'All previous year papers across every commission',
+  'All live previous year papers across available commissions',
   'Practice Mode and Exam Mode for every paper',
   'Saved attempt history and mistake analysis across all papers',
   'Advanced progress insights and weak-area drilldowns',
@@ -32,7 +32,7 @@ export const PREMIUM_FEATURES = [
 
 export const LANDING_PRICING_FEATURES = [
   '8,940+ questions from official papers and growing',
-  'All current commissions: UPSC, APPSC, TSPSC, SSC, APSLPRB, TSLPRB',
+  'Live commissions: UPSC, APPSC, TSPSC, APSLPRB, TSLPRB',
   'Practice Mode and Exam Mode across every premium paper',
   'AI explanation on every question',
   'Pattern intelligence tags for traps, skill, and question frame',

@@ -9,6 +9,7 @@ import {
   type BrowseCategoryTab,
 } from './browseConfig';
 import { type CommissionMap } from '../../types';
+import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
 
 interface BrowseExamPickerProps {
   categoryTab: BrowseCategoryTab;
@@ -33,15 +34,8 @@ function CommissionCard({
   const questionCount = getCommissionQuestionCount(commissionMap, commission);
   const paperCount = getCommissionPaperCount(commissionMap, commission);
   const accentColor = COMMISSION_COLORS[commission] || '#475569';
-  const shortMark =
-    commission.length <= 5
-      ? commission
-      : info.name
-          .split(' ')
-          .map((part) => part[0])
-          .join('')
-          .slice(0, 4)
-          .toUpperCase();
+  const mark = getCommissionMark(commission);
+  const emblemSrc = getCommissionEmblemSrc(commission);
   const questionLabel = questionCount.toLocaleString();
   const examLabel = `${paperCount} ${paperCount === 1 ? 'exam' : 'exams'}`;
 
@@ -91,21 +85,31 @@ function CommissionCard({
             >
               <div
                 style={{
-                  minWidth: 34,
+                  width: 34,
                   height: 34,
-                  padding: '0 8px',
+                  padding: emblemSrc ? 3 : '0 4px',
                   borderRadius: 999,
-                  background: `${accentColor}22`,
+                  background: emblemSrc ? '#fff' : `${accentColor}22`,
                   color: accentColor,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: shortMark.length > 3 ? 14 : 16,
+                  fontSize: mark.length > 5 ? 7.5 : mark.length > 4 ? 8.5 : 10,
+                  lineHeight: 1,
+                  textAlign: 'center',
+                  letterSpacing: '0.02em',
                   fontWeight: 900,
-                  letterSpacing: '-0.04em',
+                  boxShadow: emblemSrc ? 'inset 0 0 0 1px rgba(15,23,42,0.08)' : 'none',
                 }}
               >
-                {shortMark}
+                {emblemSrc ? (
+                  <img
+                    src={emblemSrc}
+                    alt={`${commission} emblem`}
+                    loading="lazy"
+                    style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                  />
+                ) : mark}
               </div>
             </div>
 

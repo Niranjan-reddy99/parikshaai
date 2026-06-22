@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { type FeedExamSummary, type FeedSubjectSummary, type View } from '../types/index';
 import { CARD_GRADIENTS, COMMISSION_COLORS } from './browse/browseConfig';
+import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
 interface FeedViewProps {
   subjects: FeedSubjectSummary[];
@@ -150,7 +151,7 @@ function SubjectGroup({
   onPrefetch?: (item: TopicItem) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const { bg, text, dot } = getSubjectStyle(subject);
+  const { bg, text } = getSubjectStyle(subject);
   const totalQs = topics.reduce((sum, t) => sum + t.count, 0);
   const highRepCount = topics.filter(t => t.yearCount >= 5).length;
 
@@ -172,7 +173,7 @@ function SubjectGroup({
           width: 32, height: 32, borderRadius: 9, flexShrink: 0,
           background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: dot, display: 'block' }} />
+          <span style={{ fontSize: 18, lineHeight: 1 }}>{getSubjectEmoji(subject)}</span>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', lineHeight: 1 }}>{subject}</div>
@@ -277,6 +278,7 @@ function SubjectPills({ subjects, selected, onChange }: {
               transition: 'all 0.14s',
             }}
           >
+            {s !== 'All' && <span style={{ marginRight: 6 }}>{getSubjectEmoji(s)}</span>}
             {s}
           </button>
         );
@@ -299,6 +301,8 @@ function CommissionCard({ commission, examCount, topicCount, onPick }: {
   const category = meta?.category ?? 'Exam';
   const gradient = CARD_GRADIENTS[commission] || 'linear-gradient(135deg, #374151, #6b7280)';
   const accentColor = COMMISSION_COLORS[commission] || '#475569';
+  const mark = getCommissionMark(commission);
+  const emblemSrc = getCommissionEmblemSrc(commission);
 
   return (
     <div
@@ -317,17 +321,45 @@ function CommissionCard({ commission, examCount, topicCount, onPick }: {
       }}
     >
       <div style={{ padding: '20px 20px 16px' }}>
-        <div style={{
-          display: 'inline-block',
-          background: 'rgba(255,255,255,0.18)',
-          color: 'rgba(255,255,255,0.9)',
-          fontSize: 10, fontWeight: 700,
-          padding: '3px 9px', borderRadius: 99,
-          marginBottom: 14,
-          letterSpacing: '0.06em',
-          textTransform: 'uppercase',
-        }}>
-          {category}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+          <div style={{
+            display: 'inline-block',
+            background: 'rgba(255,255,255,0.18)',
+            color: 'rgba(255,255,255,0.9)',
+            fontSize: 10, fontWeight: 700,
+            padding: '3px 9px', borderRadius: 99,
+            letterSpacing: '0.06em',
+            textTransform: 'uppercase',
+          }}>
+            {category}
+          </div>
+          <div style={{
+            width: 42,
+            height: 42,
+            borderRadius: 14,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: emblemSrc ? '#fff' : 'rgba(255,255,255,0.18)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            padding: emblemSrc ? 4 : '0 5px',
+            textAlign: 'center',
+            color: '#fff',
+            fontSize: mark.length > 5 ? 8 : mark.length > 4 ? 9 : 11,
+            lineHeight: 1,
+            letterSpacing: '0.03em',
+            fontWeight: 900,
+            flexShrink: 0,
+          }}>
+            {emblemSrc ? (
+              <img
+                src={emblemSrc}
+                alt={`${commission} emblem`}
+                loading="lazy"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
+            ) : mark}
+          </div>
         </div>
         <div style={{
           fontSize: 22, fontWeight: 800,

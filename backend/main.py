@@ -37,12 +37,15 @@ import time
 import tempfile
 import threading
 import re
+import html
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
 load_dotenv()
+
+import httpx
 
 from google import genai as _genai_main
 from google.genai import types as _gtypes
@@ -4234,10 +4237,110 @@ _RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 _RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
 _PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 49900, "yearly": 89900}  # ₹499, ₹899
 _PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
+_PLAN_LABELS: dict[str, str] = {"half_yearly": "6 Months", "yearly": "1 Year"}
+_PLAN_PRICES: dict[str, str] = {"half_yearly": "₹499", "yearly": "₹899"}
+_RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+_EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@parikshagpt.in")
+_EMAIL_REPLY_TO = os.getenv("EMAIL_REPLY_TO", "support@parikshagpt.in")
+_APP_PUBLIC_URL = os.getenv("APP_PUBLIC_URL", "https://parikshagpt.in")
 
 
 def _razorpay_client() -> "_razorpay.Client":
     return _razorpay.Client(auth=(_RAZORPAY_KEY_ID, _RAZORPAY_KEY_SECRET))
+
+
+def _format_date_for_email(value: str) -> str:
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt.strftime("%d %b %Y")
+    except Exception:
+        return value
+
+
+def _send_premium_activation_email(
+    *,
+    to_email: str | None,
+    user_name: str | None,
+    plan: str,
+    expires_at: str,
+    payment_id: str,
+) -> bool:
+    """Send a non-critical Premium activation email via Resend.
+
+    Payment activation must never fail because email sending failed, so callers
+    should only log the boolean result.
+    """
+    if not _RESEND_API_KEY:
+        return False
+    email = (to_email or "").strip()
+    if not email or "@" not in email:
+        return False
+
+    plan_label = _PLAN_LABELS.get(plan, plan)
+    price = _PLAN_PRICES.get(plan, "")
+    display_name = (user_name or "Aspirant").strip() or "Aspirant"
+    safe_name = html.escape(display_name)
+    safe_plan = html.escape(plan_label)
+    safe_price = html.escape(price)
+    safe_expiry = html.escape(_format_date_for_email(expires_at))
+    safe_payment_id = html.escape(payment_id)
+    app_url = html.escape(_APP_PUBLIC_URL.rstrip("/") or "https://parikshagpt.in")
+
+    subject = "Welcome to ParikshaGPT Premium"
+    text = (
+        f"Hi {display_name},\n\n"
+        "Your ParikshaGPT Premium access is active.\n\n"
+        f"Plan: {plan_label}\n"
+        f"Amount: {price}\n"
+        f"Valid till: {_format_date_for_email(expires_at)}\n"
+        f"Payment ID: {payment_id}\n\n"
+        f"Open ParikshaGPT: {_APP_PUBLIC_URL.rstrip('/')}\n\n"
+        f"Need help? Reply to {_EMAIL_REPLY_TO}.\n"
+    )
+    html_body = f"""
+    <div style="margin:0;padding:0;background:#f8fafc;font-family:Inter,Arial,sans-serif;color:#0f172a;">
+      <div style="max-width:560px;margin:0 auto;padding:32px 18px;">
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;padding:28px;box-shadow:0 18px 45px rgba(15,23,42,0.08);">
+          <div style="font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0f9f8c;margin-bottom:12px;">ParikshaGPT Premium</div>
+          <h1 style="font-size:24px;line-height:1.25;margin:0 0 10px;color:#0f172a;">Premium is active</h1>
+          <p style="font-size:15px;line-height:1.7;margin:0 0 22px;color:#475569;">Hi {safe_name}, thank you for upgrading. Your full PYQ workspace is now unlocked.</p>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:22px;">
+            <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:10px;"><span style="color:#64748b;">Plan</span><strong>{safe_plan}</strong></div>
+            <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:10px;"><span style="color:#64748b;">Amount</span><strong>{safe_price}</strong></div>
+            <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:10px;"><span style="color:#64748b;">Valid till</span><strong>{safe_expiry}</strong></div>
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;"><span style="display:block;color:#64748b;font-size:12px;margin-bottom:4px;">Payment ID</span><code style="font-size:12px;color:#334155;word-break:break-all;">{safe_payment_id}</code></div>
+          </div>
+          <a href="{app_url}" style="display:inline-block;background:linear-gradient(135deg,#2563eb,#0f9f8c);color:#ffffff;text-decoration:none;font-weight:800;border-radius:12px;padding:12px 18px;">Open ParikshaGPT</a>
+          <p style="font-size:13px;line-height:1.6;color:#64748b;margin:22px 0 0;">Need help? Reply to this email or write to <a href="mailto:{html.escape(_EMAIL_REPLY_TO)}" style="color:#2563eb;">{html.escape(_EMAIL_REPLY_TO)}</a>.</p>
+        </div>
+      </div>
+    </div>
+    """
+
+    try:
+        response = httpx.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {_RESEND_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": f"ParikshaGPT <{_EMAIL_FROM}>",
+                "to": [email],
+                "reply_to": _EMAIL_REPLY_TO,
+                "subject": subject,
+                "html": html_body,
+                "text": text,
+            },
+            timeout=8,
+        )
+        if response.status_code >= 300:
+            print(f"WARN Resend email failed status={response.status_code} body={response.text[:300]}")
+            return False
+        return True
+    except Exception as exc:
+        print(f"WARN Resend email exception: {exc}")
+        return False
 
 
 class _CreateOrderBody(BaseModel):
@@ -4332,7 +4435,14 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
         print(f"WARN payments update: {exc}")
 
     _subscription_cache.pop(uid, None)
-    return {"status": "success", "plan": plan, "expires_at": expires_at}
+    email_sent = _send_premium_activation_email(
+        to_email=user.get("email"),
+        user_name=user.get("name") or user.get("display_name"),
+        plan=plan,
+        expires_at=expires_at,
+        payment_id=body.payment_id,
+    )
+    return {"status": "success", "plan": plan, "expires_at": expires_at, "email_sent": email_sent}
 
 
 @app.post("/payment/webhook")

@@ -1,95 +1,128 @@
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2, Layers3, ShieldCheck, Sparkles, Target } from 'lucide-react';
 
 interface OnboardingModalProps {
   userName: string;
   onComplete: () => void;
 }
 
+const slides = [
+  {
+    tone: 'violet',
+    icon: Sparkles,
+    eyebrow: 'ParikshaGPT',
+    title: 'Practice smarter, progress faster.',
+    subtitle: 'Master real exam papers with focused practice, saved attempts, and clear next steps.',
+    features: [],
+    button: 'Next',
+  },
+  {
+    tone: 'teal',
+    icon: Layers3,
+    eyebrow: 'Practice hub',
+    title: 'Everything you need in one place.',
+    subtitle: 'Move from official PYQs to topic drills without losing your preparation flow.',
+    features: [
+      { icon: BookOpenCheck, title: 'Official PYQs', desc: 'Practice paper-wise or topic-wise.' },
+      { icon: Brain, title: 'Explanations ready', desc: 'Review concepts without hunting elsewhere.' },
+      { icon: Target, title: 'Exam mode', desc: 'Timed tests with attempt history.' },
+    ],
+    button: 'Next',
+  },
+  {
+    tone: 'amber',
+    icon: ShieldCheck,
+    eyebrow: 'Progress tracking',
+    title: 'Know exactly where you stand.',
+    subtitle: 'See your weak areas, repeat mistakes, and what to practice next.',
+    features: [
+      { icon: CheckCircle2, title: 'Saved attempts', desc: 'Reopen old mocks and analyze mistakes.' },
+      { icon: BarChart3, title: 'Subject clarity', desc: 'Track strengths and weak topics.' },
+      { icon: Target, title: 'Daily focus', desc: 'A simple target for today’s practice.' },
+    ],
+    button: 'Start practice',
+  },
+];
+
 export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) {
+  const [step, setStep] = useState(0);
   const firstName = (userName ?? 'Aspirant').split(' ')[0];
+  const slide = slides[step];
+  const Icon = slide.icon;
+  const isLast = step === slides.length - 1;
+
+  const handlePrimary = () => {
+    if (isLast) {
+      onComplete();
+      return;
+    }
+    setStep((current) => current + 1);
+  };
 
   return createPortal(
-    <div
-      className="app-modal-backdrop"
-      style={{
-        position: 'fixed', inset: 0, zIndex: 9000,
-        background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(6px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 20,
-      }}
-    >
-      <div
-        className="onboarding-modal app-modal-panel"
-        style={{
-          width: '100%', maxWidth: 440,
-          background: 'var(--bg)',
-          borderRadius: 20, padding: '32px 28px 24px',
-          boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
-          border: '1px solid var(--border)',
-        }}
-      >
-        {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: 20 }}>
-          <div style={{
-            width: 52, height: 52, borderRadius: 14,
-            background: 'var(--blue-soft)', border: '1.5px solid rgba(37,99,235,0.25)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 16px',
-          }}>
-            <svg viewBox="0 0 14 14" fill="none" width="24" height="24">
-              <path d="M7 1L12.5 4.25V10.75L7 14L1.5 10.75V4.25L7 1Z" stroke="#2dd4bf" strokeWidth="1.2" strokeLinejoin="round"/>
-              <path d="M7 4L9.6 5.5V8.5L7 10L4.4 8.5V5.5L7 4Z" fill="#2dd4bf" opacity=".5"/>
-            </svg>
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>
-            Welcome, {firstName}!
-          </div>
-          <div style={{ fontSize: 13.5, color: 'var(--text-sec)', lineHeight: 1.55 }}>
-            ParikshaGPT helps you master PYQs with AI-powered insights.
-          </div>
-        </div>
-
-        {/* Features */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 24 }}>
-          {[
-            ['PYQ', 'Real PYQ Papers', 'UPSC, APPSC & TSPSC question banks'],
-            ['AI', 'AI Explanations', 'Gemini-powered, generated on demand'],
-            ['INS', 'Analytics & Streaks', 'Track accuracy and weak areas'],
-          ].map(([icon, title, desc]) => (
-            <div key={title} style={{
-              display: 'flex', alignItems: 'center', gap: 12,
-              padding: '9px 12px', background: 'var(--bg-alt)',
-              border: '1px solid var(--border)', borderRadius: 10,
-            }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: 8,
-                background: 'var(--blue-soft)', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', fontSize: 10, fontWeight: 900, color: 'var(--blue)', flexShrink: 0,
-              }}>{icon}</div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{title}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 1 }}>{desc}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* CTA */}
-        <button
-          className="app-button app-button-primary"
-          type="button"
-          onClick={onComplete}
-          style={{
-            display: 'block', width: '100%', padding: '13px 0',
-            background: '#2563eb', border: 'none', borderRadius: 10,
-            fontSize: 15, fontWeight: 700, color: '#fff',
-            cursor: 'pointer',
-          }}
-        >
-          Let's go →
+    <div className="onboarding-backdrop" role="dialog" aria-modal="true" aria-label="Welcome to ParikshaGPT">
+      <div className="onboarding-shell">
+        <button className="onboarding-skip" type="button" onClick={onComplete}>
+          Skip
         </button>
+
+        <div className={`onboarding-visual onboarding-visual-${slide.tone}`}>
+          <div className="onboarding-logo-orb">
+            <Icon size={42} strokeWidth={2.5} />
+          </div>
+        </div>
+
+        <div className="onboarding-content">
+          <div className="onboarding-eyebrow">
+            Hi {firstName}, welcome to {slide.eyebrow}
+          </div>
+          <h2>{slide.title}</h2>
+          <p>{slide.subtitle}</p>
+
+          {slide.features.length > 0 && (
+            <div className="onboarding-feature-stack">
+              {slide.features.map((feature) => {
+                const FeatureIcon = feature.icon;
+                return (
+                  <div className="onboarding-feature-card" key={feature.title}>
+                    <div className="onboarding-feature-icon">
+                      <FeatureIcon size={21} strokeWidth={2.4} />
+                    </div>
+                    <div>
+                      <strong>{feature.title}</strong>
+                      <span>{feature.desc}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {slide.features.length === 0 && (
+            <div className="onboarding-readiness-path" aria-hidden="true">
+              <span>Beginner</span>
+              <ArrowRight size={17} />
+              <span>Developing</span>
+              <ArrowRight size={17} />
+              <span>Exam ready</span>
+            </div>
+          )}
+        </div>
+
+        <div className="onboarding-footer">
+          <div className="onboarding-dots" aria-label={`Step ${step + 1} of ${slides.length}`}>
+            {slides.map((_, index) => (
+              <span className={index === step ? 'active' : ''} key={index} />
+            ))}
+          </div>
+          <button className="onboarding-primary" type="button" onClick={handlePrimary}>
+            {slide.button}
+            <ArrowRight size={20} strokeWidth={2.6} />
+          </button>
+        </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
+import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
   commissionMap: CommissionMap;
@@ -19,19 +20,19 @@ interface HomeViewProps {
 
 const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
 
-const COMMISSION_META: Record<string, { gradient: string; abbr: string; label: string }> = {
-  UPSC:    { gradient: 'linear-gradient(135deg,#1e3a8a,#2563eb)', abbr: 'U',  label: 'Civil Services' },
-  APPSC:   { gradient: 'linear-gradient(135deg,#064e3b,#059669)', abbr: 'A',  label: 'Andhra Pradesh' },
-  TSPSC:   { gradient: 'linear-gradient(135deg,#4c1d95,#7c3aed)', abbr: 'T',  label: 'Telangana' },
-  TSLPRB:  { gradient: 'linear-gradient(135deg,#1e4d3b,#0891b2)', abbr: 'TL', label: 'TS Police' },
-  APSLPRB: { gradient: 'linear-gradient(135deg,#0f4c81,#0369a1)', abbr: 'AL', label: 'AP Police' },
-  APHC:    { gradient: 'linear-gradient(135deg,#1a237e,#3949ab)', abbr: 'AH', label: 'AP High Court' },
-  TSHC:    { gradient: 'linear-gradient(135deg,#4a148c,#7b1fa2)', abbr: 'TH', label: 'TS High Court' },
-  SSC:     { gradient: 'linear-gradient(135deg,#92400e,#d97706)', abbr: 'S',  label: 'Staff Selection' },
-  IBPS:    { gradient: 'linear-gradient(135deg,#1e3a5f,#3b82f6)', abbr: 'IB', label: 'Banking' },
-  RRB:     { gradient: 'linear-gradient(135deg,#7f1d1d,#dc2626)', abbr: 'R',  label: 'Railways' },
-  AP:      { gradient: 'linear-gradient(135deg,#134e4a,#14b8a6)', abbr: 'AP', label: 'AP Govt' },
-  TS:      { gradient: 'linear-gradient(135deg,#4a044e,#a21caf)', abbr: 'TS', label: 'TS Govt' },
+const COMMISSION_META: Record<string, { gradient: string; label: string }> = {
+  UPSC:    { gradient: 'linear-gradient(135deg,#1e3a8a,#2563eb)', label: 'Civil Services' },
+  APPSC:   { gradient: 'linear-gradient(135deg,#064e3b,#059669)', label: 'Andhra Pradesh' },
+  TSPSC:   { gradient: 'linear-gradient(135deg,#4c1d95,#7c3aed)', label: 'Telangana' },
+  TSLPRB:  { gradient: 'linear-gradient(135deg,#1e4d3b,#0891b2)', label: 'TS Police' },
+  APSLPRB: { gradient: 'linear-gradient(135deg,#0f4c81,#0369a1)', label: 'AP Police' },
+  APHC:    { gradient: 'linear-gradient(135deg,#1a237e,#3949ab)', label: 'AP High Court' },
+  TSHC:    { gradient: 'linear-gradient(135deg,#4a148c,#7b1fa2)', label: 'TS High Court' },
+  SSC:     { gradient: 'linear-gradient(135deg,#92400e,#d97706)', label: 'Staff Selection' },
+  IBPS:    { gradient: 'linear-gradient(135deg,#1e3a5f,#3b82f6)', label: 'Banking' },
+  RRB:     { gradient: 'linear-gradient(135deg,#7f1d1d,#dc2626)', label: 'Railways' },
+  AP:      { gradient: 'linear-gradient(135deg,#134e4a,#14b8a6)', label: 'AP Govt' },
+  TS:      { gradient: 'linear-gradient(135deg,#4a044e,#a21caf)', label: 'TS Govt' },
 };
 
 const CANONICAL_SUBJECTS = [
@@ -123,7 +124,7 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
           >
             {commissions.map(c => (
               <option key={c} value={c}>
-                {c} ({COMMISSION_META[c]?.label || c})
+                {getCommissionMark(c)} - {c} ({COMMISSION_META[c]?.label || c})
               </option>
             ))}
           </select>
@@ -414,10 +415,10 @@ export function HomeView({
                       width: 32, height: 32, borderRadius: 10,
                       background: subj.softBg,
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 14, fontWeight: 900, color: subj.color,
+                      fontSize: 18, fontWeight: 900, color: subj.color,
                       fontVariantNumeric: 'tabular-nums',
                     }}>
-                      {subj.num}
+                      {getSubjectEmoji(subj.name)}
                     </div>
                     <ChevronRight size={14} color="var(--text-tert)" />
                   </div>
@@ -460,6 +461,8 @@ export function HomeView({
           <div className="home-commission-grid">
             {commissionStats.map(({ commission, totalQs, allYears, papers, meta }) => {
               const hov = hoveredCommission === commission;
+              const emblemSrc = getCommissionEmblemSrc(commission);
+              const mark = getCommissionMark(commission);
               return (
                 <div
                   className="home-commission-card"
@@ -480,11 +483,25 @@ export function HomeView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
                       <div style={{
                         width: 30, height: 30, borderRadius: 8, flexShrink: 0,
-                        background: meta?.gradient || '#475569',
+                        background: emblemSrc ? '#fff' : (meta?.gradient || '#475569'),
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 10.5, fontWeight: 800, color: '#fff',
+                        padding: emblemSrc ? 3 : '0 5px',
+                        textAlign: 'center',
+                        fontSize: mark.length > 5 ? 7.5 : 9.5,
+                        lineHeight: 1,
+                        letterSpacing: '0.02em',
+                        fontWeight: 900,
+                        color: '#fff',
+                        boxShadow: emblemSrc ? 'inset 0 0 0 1px rgba(15,23,42,0.08)' : 'none',
                       }}>
-                        {meta?.abbr || commission.slice(0, 2)}
+                        {emblemSrc ? (
+                          <img
+                            src={emblemSrc}
+                            alt={`${commission} emblem`}
+                            loading="lazy"
+                            style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                          />
+                        ) : mark}
                       </div>
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{commission}</div>
