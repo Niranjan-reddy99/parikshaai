@@ -1787,6 +1787,7 @@ function AppContent() {
 
   const isLocked = (examName: string, year: number, commission?: string): boolean => {
     if (isPremium) return false;
+    if (user && !subscriptionLoaded) return false;
     if (!year) return false; // topic practice uses year=0, never locked
 
     const freePaper = commission ? freePapersByCommission[commission] : null;
@@ -1912,7 +1913,7 @@ function AppContent() {
 
   // ── Auth screens ────────────────────────────────────────────────────────────
 
-  if (authLoading || (user && !subscriptionLoaded))
+  if (authLoading)
     return <AppBootFallback />;
 
   if (!user && window.location.pathname === "/legal")
@@ -1980,7 +1981,7 @@ function AppContent() {
       label: "Bank",
       icon: "bank" as const,
       active: view === "browse",
-      onClick: () => setShowComingSoon(true),
+      onClick: () => openQuestionBankHome(),
     },
     {
       id: "feed",

@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fetchTimeout = setTimeout(() => controller.abort(), 8000);
     try {
       const token = await Promise.race([
-        firebaseUser.getIdToken(true),
+        firebaseUser.getIdToken(false),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('token timeout')), 8000)
         ),
@@ -103,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       setAuthLoading(false);
       if (u) {
+        setSubscriptionLoaded(false);
         void fetchSubscription(u);
       } else {
         setIsPremium(false);
