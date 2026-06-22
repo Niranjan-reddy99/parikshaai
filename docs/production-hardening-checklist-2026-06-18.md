@@ -27,7 +27,8 @@
    - Leave `CORS_ORIGIN_REGEX` empty unless there is a controlled preview-domain policy.
 
 4. Update uptime checks:
-   - Use `/livez` for Render/cron wakeups.
+   - Use `/meta/warm` for cron wakeups that should keep the public question-bank metadata warm.
+   - Use `/livez` for lightweight Render health checks.
    - Use `/readyz` for deployment readiness checks that should fail when Supabase is down.
 
 5. Rotate any local credentials that were ever shared:

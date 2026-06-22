@@ -2709,6 +2709,10 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 
 @app.get("/livez")
 def livez():
+    try:
+        _schedule_public_meta_warm("livez")
+    except Exception:
+        pass
     return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
 
@@ -2724,6 +2728,28 @@ def readyz():
 @app.get("/health")
 def health():
     return livez()
+
+
+@app.get("/meta/warm")
+def warm_public_meta(response: Response):
+    """Warm the public catalog/feed/question metadata snapshot for cron jobs."""
+    try:
+        snapshot = _get_public_meta_snapshot()
+        response.headers["Cache-Control"] = "no-store"
+        questions = snapshot.get("questions_meta", {}).get("questions", [])
+        catalog = snapshot.get("catalog", {})
+        feed = snapshot.get("feed", {})
+        return {
+            "status": "warm",
+            "questions": len(questions),
+            "catalog_exams": len(catalog.get("commission_map", {}) or {}),
+            "feed_subjects": len(feed.get("subjects", []) or []),
+            "snapshot_ts": snapshot.get("ts"),
+            "time": datetime.now(timezone.utc).isoformat(),
+        }
+    except Exception as exc:
+        print(f"[ERROR] Public metadata warm failed: {exc}")
+        raise HTTPException(503, "metadata warm failed")
 
 
 # ══════════════════════════════════════════════════════════════════════ #
