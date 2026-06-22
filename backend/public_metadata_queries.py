@@ -143,6 +143,11 @@ def collect_public_exam_rows(
     subject_col = "canonical_subject" if has_canonical_subject else "subject"
     topic_col = "canonical_topic_family" if has_canonical_topic else "topic"
     subtopic_col = "canonical_subtopic_family" if has_canonical_subtopic else "subtopic"
+    # For a scoped paper/exam fetch, avoid pushing taxonomy filters to the DB.
+    # Older rows can have stale canonical_* columns while the public sanitizer
+    # normalizes the visible subject/topic correctly. Filtering after sanitizing
+    # keeps "Subject Breakdown" and subject practice/exam fetches consistent.
+    push_taxonomy_filters = not (normalized_exam_name and exam_year)
 
     if (
         (not include_all)
@@ -167,11 +172,11 @@ def collect_public_exam_rows(
     while True:
         query = apply_public_question_filter(supabase.table("questions").select(select_clause), supported_cols)
 
-        if subject and has_canonical_subject:
+        if subject and has_canonical_subject and push_taxonomy_filters:
             query = query.eq(subject_col, subject)
-        if topic and has_canonical_topic:
+        if topic and has_canonical_topic and push_taxonomy_filters:
             query = query.eq(topic_col, topic)
-        if subtopic and has_canonical_subtopic:
+        if subtopic and has_canonical_subtopic and push_taxonomy_filters:
             query = query.eq(subtopic_col, subtopic)
         if normalized_exam_name:
             query = query.eq("exam_name", normalized_exam_name)
@@ -289,6 +294,7 @@ def stream_public_exam_page(
     subject_col = "canonical_subject" if has_canonical_subject else "subject"
     topic_col = "canonical_topic_family" if has_canonical_topic else "topic"
     subtopic_col = "canonical_subtopic_family" if has_canonical_subtopic else "subtopic"
+    push_taxonomy_filters = not (normalized_exam_name and exam_year)
 
     if (
         (not include_all)
@@ -322,6 +328,9 @@ def stream_public_exam_page(
         normalized_exam_name
         and exam_year
         and not search
+        and not subject
+        and not topic
+        and not subtopic
         # publishable_paper_ids check: fast path only when we can push the paper
         # filter directly to the DB (i.e. list is small enough to send as .in_())
         and (publishable_paper_ids is None or len(publishable_paper_ids) <= 200)
@@ -337,11 +346,11 @@ def stream_public_exam_page(
             q = q.eq("paper_id", paper_id)
         if shift_label:
             q = q.eq("shift_label", shift_label)
-        if subject and has_canonical_subject:
+        if subject and has_canonical_subject and push_taxonomy_filters:
             q = q.eq(subject_col, subject)
-        if topic and has_canonical_topic:
+        if topic and has_canonical_topic and push_taxonomy_filters:
             q = q.eq(topic_col, topic)
-        if subtopic and has_canonical_subtopic:
+        if subtopic and has_canonical_subtopic and push_taxonomy_filters:
             q = q.eq(subtopic_col, subtopic)
         if difficulty:
             q = q.eq("difficulty", difficulty)
@@ -416,11 +425,11 @@ def stream_public_exam_page(
             supported_cols,
         )
 
-        if subject and has_canonical_subject:
+        if subject and has_canonical_subject and push_taxonomy_filters:
             query = query.eq(subject_col, subject)
-        if topic and has_canonical_topic:
+        if topic and has_canonical_topic and push_taxonomy_filters:
             query = query.eq(topic_col, topic)
-        if subtopic and has_canonical_subtopic:
+        if subtopic and has_canonical_subtopic and push_taxonomy_filters:
             query = query.eq(subtopic_col, subtopic)
         if normalized_exam_name:
             query = query.eq("exam_name", normalized_exam_name)

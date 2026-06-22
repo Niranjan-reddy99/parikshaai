@@ -2910,19 +2910,38 @@ async def get_feed_summary(response: Response):
 
 @app.get("/meta/exam-outline")
 async def get_exam_outline(
+    response: Response,
     exam_name: str = Query(...),
     exam_year: int = Query(...),
     paper_id: Optional[str] = Query(None),
     shift_label: Optional[str] = Query(None),
 ):
     try:
+        normalized_exam_name = normalize_exam_name(exam_name)
+        if not shift_label:
+            try:
+                snapshot = _get_public_meta_snapshot()
+                meta_rows = snapshot.get("questions_meta", {}).get("questions", [])
+                rows = [
+                    row for row in meta_rows
+                    if normalize_exam_name(str(row.get("exam_name") or "")) == normalized_exam_name
+                    and int(row.get("exam_year") or 0) == int(exam_year)
+                    and (not paper_id or str(row.get("paper_id") or "") == str(paper_id))
+                ]
+                if rows:
+                    response.headers["Cache-Control"] = _meta_cache_control_header()
+                    return build_exam_outline(rows, normalized_exam_name, exam_year)
+            except Exception as cache_error:
+                print(f"[outline] metadata cache fallback failed: {cache_error}")
+
         rows = _collect_public_exam_rows(
-            exam_name=exam_name,
+            exam_name=normalized_exam_name,
             exam_year=exam_year,
             paper_id=paper_id,
             shift_label=shift_label,
         )
-        return build_exam_outline(rows, normalize_exam_name(exam_name), exam_year)
+        response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+        return build_exam_outline(rows, normalized_exam_name, exam_year)
     except Exception as e:
         print(f"[ERROR] Exam outline error: {e}")
         raise HTTPException(500, "Exam outline error")

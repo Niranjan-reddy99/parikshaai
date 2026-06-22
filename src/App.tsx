@@ -192,10 +192,30 @@ function ViewLoadingFallback({
     >
       <StableLoadingPanel
         title={label}
-        subtitle="Preparing the screen without shifting the page around."
+        subtitle="Preparing your workspace."
         rows={5}
         minHeight={360}
       />
+    </div>
+  );
+}
+
+function AppBootFallback() {
+  return (
+    <div className="app-boot-screen" aria-live="polite" aria-busy="true">
+      <div className="app-boot-card">
+        <div className="app-boot-mark" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+        <div>
+          <div className="app-boot-title">Pariksha<span>GPT</span></div>
+          <div className="app-boot-subtitle">Preparing your exam workspace</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1893,22 +1913,7 @@ function AppContent() {
   // ── Auth screens ────────────────────────────────────────────────────────────
 
   if (authLoading || (user && !subscriptionLoaded))
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "var(--c-bg)",
-        }}
-      >
-        <Loader2
-          style={{ width: 32, height: 32, color: "#2563eb" }}
-          className="animate-spin"
-        />
-      </div>
-    );
+    return <AppBootFallback />;
 
   if (!user && window.location.pathname === "/legal")
     return (
@@ -1933,7 +1938,7 @@ function AppContent() {
   if (!user)
     return (
       <>
-        <Suspense fallback={<ViewLoadingFallback label="Loading ParikshaGPT..." />}>
+        <Suspense fallback={<AppBootFallback />}>
           <LandingPage
             onLogin={handleLogin}
             onUpgrade={() => { sessionStorage.setItem('pendingUpgrade', '1'); handleLogin(); }}

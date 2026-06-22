@@ -3,7 +3,6 @@ import { useAuth } from './AuthContext';
 import { useCatalog } from './CatalogContext';
 import { API_BASE } from '../lib/api';
 import { auth } from '../firebase';
-import { normalizeSubject } from '../lib/utils';
 import {
   getCachedExamManifest,
   getCachedExamOutline,
@@ -274,7 +273,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       explanation: q.explanation ?? '',
       source: q.source ?? fallbackSource,
       flag_count: q.flag_count ?? undefined,
-      subject: normalizeSubject(q.subject ?? ''),
+      subject: String(q.subject ?? '').trim() || 'General Knowledge',
       topic: q.topic ?? '',
       subtopic: q.subtopic ?? '',
       difficulty: q.difficulty ?? 'Medium',

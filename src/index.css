@@ -272,6 +272,87 @@ button:disabled {
   color: var(--red);
 }
 
+.app-boot-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(20, 184, 166, 0.08), transparent 34%),
+    var(--c-bg, var(--bg));
+}
+
+.app-boot-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+}
+
+.app-boot-mark {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  background: var(--brand-ink);
+  overflow: hidden;
+}
+
+.app-boot-mark::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 2px solid var(--brand-teal);
+  border-radius: 8px;
+  transform: rotate(45deg);
+  opacity: 0.9;
+}
+
+.app-boot-mark span {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #8df4cf;
+  box-shadow: 0 0 0 3px rgba(141, 244, 207, 0.12);
+  animation: bootPulse 1.3s ease-in-out infinite;
+}
+
+.app-boot-mark span:nth-child(1) { left: 10px; top: 12px; animation-delay: 0s; }
+.app-boot-mark span:nth-child(2) { right: 11px; top: 9px; animation-delay: 0.12s; }
+.app-boot-mark span:nth-child(3) { right: 9px; bottom: 12px; animation-delay: 0.24s; }
+.app-boot-mark span:nth-child(4) { left: 12px; bottom: 9px; animation-delay: 0.36s; }
+.app-boot-mark span:nth-child(5) { left: 19px; top: 19px; animation-delay: 0.48s; }
+
+.app-boot-title {
+  font-size: 18px;
+  font-weight: 850;
+  line-height: 1.1;
+  color: var(--text);
+  letter-spacing: 0;
+}
+
+.app-boot-title span {
+  color: var(--brand-teal);
+}
+
+.app-boot-subtitle {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-sec);
+}
+
+@keyframes bootPulse {
+  0%, 100% { opacity: 0.48; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
 /* My Progress redesign */
 .progress-redesign-page {
   display: flex;

@@ -20,7 +20,7 @@ export function normalizeSubject(raw: string): string {
   if (s.includes('environment') || s.includes('ecology') || s.includes('biodiversity') || s.includes('climate') || s.includes('forest') || s.includes('wildlife')) return 'Environment';
   if (s.includes('geography') || s.includes('geograph')) return 'Geography';
   if (s.includes('economy') || s.includes('economic') || s.includes('finance') || s.includes('budget') || s.includes('banking') || s.includes('market')) return 'Economy';
-  if (s.includes('science') || s.includes('tech') || s.includes('space') || s.includes('defence') || s.includes('biology') || s.includes('physics') || s.includes('chemistry') || s.includes('computer')) return 'Science & Tech';
+  if (s.includes('science') || s.includes('tech') || s.includes('space') || s.includes('defence') || s.includes('biology') || s.includes('physics') || s.includes('chemistry') || s.includes('computer')) return 'Science & Technology';
   if (s.includes('current') || s.includes('recent') || s.includes('news')) return 'Current Affairs';
   if (s.includes('english') || s.includes('language') || s.includes('grammar') || s.includes('verbal') || s.includes('comprehension')) return 'English';
   if (s.includes('reasoning') || s.includes('aptitude') || s.includes('quantitative') || s.includes('math') || s.includes('logical') || s.includes('numerical')) return 'Reasoning & Aptitude';
