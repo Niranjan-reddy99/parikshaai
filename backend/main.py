@@ -3419,8 +3419,9 @@ async def get_practice_questions(
                 if _infer_commission_from_exam_name(free_name) == requested_commission:
                     free_practice_key = (free_name, free_year)
                     break
-            if free_practice_key is None:
-                return {"questions": [], "count": 0}
+            # If the papers table has no publishable entry for this commission yet,
+            # fall through with free_practice_key=None so the commission-prefix query
+            # below still runs — the user should get some questions rather than none.
 
         supported_cols = _question_supported_columns()
         publishable_paper_ids = None if (_public_include_all_questions() or _practice_ready_mode(supported_cols)) else latest_live_paper_ids(sb=supabase)
@@ -3441,10 +3442,13 @@ async def get_practice_questions(
             q = q.eq(topic_col, topic)
         if difficulty:
             q = q.eq("difficulty", difficulty)
-        if free_practice_key:
-            q = q.ilike("exam_name", free_practice_key[0]).eq("exam_year", free_practice_key[1])
-        elif commission:
+        if commission:
+            # Always filter by commission prefix. For non-premium users, free_practice_key
+            # is set to further restrict to only the free paper in the Python loop below.
             q = q.ilike("exam_name", f"{commission}%")
+            if free_practice_key:
+                # Also restrict by year to reduce the result set when we know the free paper year.
+                q = q.eq("exam_year", free_practice_key[1])
 
         q = q.limit(max(count * 10, 200))
         result = q.execute()
@@ -3455,6 +3459,7 @@ async def get_practice_questions(
             sanitized = _sanitize_public_question_row(row)
             if sanitized is not None:
                 if free_practice_key:
+                    # Only allow questions from the designated free paper.
                     row_key = (
                         normalize_exam_name(str(sanitized.get("exam_name") or "")).lower(),
                         int(sanitized.get("exam_year") or 0),
