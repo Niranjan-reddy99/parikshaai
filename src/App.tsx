@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { API_BASE } from "./lib/api";
-import { addDoc, collection } from "firebase/firestore";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -23,7 +22,7 @@ import {
   X,
   Menu,
 } from "lucide-react";
-import { auth, db } from "./firebase";
+import { auth, getDb } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
@@ -794,7 +793,11 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      await addDoc(collection(db, "exam_sessions"), cleanFirestorePayload({
+      const [{ addDoc, collection }, firestoreDb] = await Promise.all([
+        import("firebase/firestore"),
+        getDb(),
+      ]);
+      await addDoc(collection(firestoreDb, "exam_sessions"), cleanFirestorePayload({
         userId: auth.currentUser.uid,
         ...sessionPayload,
         submittedAt: new Date().toISOString(),

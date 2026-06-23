@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
 import { useAuth } from '../../contexts/AuthContext';
-import { db } from '../../firebase';
+import { getDb } from '../../firebase';
 import { type ExamSession, type Question, type View } from '../../types';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 
 interface ExamAttemptSummary {
   id: string;
@@ -108,6 +107,10 @@ export function ExamDetailAttemptHistory({
 
   const loadAttemptsFromClientFirestore = async () => {
     if (!user) return [];
+    const [{ collection, getDocs, query, where }, db] = await Promise.all([
+      import('firebase/firestore'),
+      getDb(),
+    ]);
     const snap = await getDocs(query(collection(db, 'exam_sessions'), where('userId', '==', user.uid)));
     const rows = snap.docs
       .map((item) => normalizeStoredSession(item.id, item.data()))
@@ -151,6 +154,10 @@ export function ExamDetailAttemptHistory({
   const handleAnalyze = async (sessionId: string) => {
     setLoadingSessionId(sessionId);
     try {
+      const [{ doc, getDoc }, db] = await Promise.all([
+        import('firebase/firestore'),
+        getDb(),
+      ]);
       const snap = await getDoc(doc(db, 'exam_sessions', sessionId));
       if (!snap.exists()) throw new Error('Failed to load session details (404: Not found)');
       if (!user || snap.data()?.userId !== user.uid) throw new Error('Failed to load session details (403: Forbidden)');
