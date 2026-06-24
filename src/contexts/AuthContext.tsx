@@ -103,9 +103,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       setAuthLoading(false);
       if (u) {
+        localStorage.setItem('hasLoggedInUser', '1');
         setSubscriptionLoaded(false);
         void fetchSubscription(u);
       } else {
+        localStorage.removeItem('hasLoggedInUser');
         setIsPremium(false);
         setSubscriptionLoaded(true);
       }

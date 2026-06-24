@@ -1922,8 +1922,11 @@ function AppContent() {
   // For public paths (landing page, pricing, etc.) — show LandingPage immediately
   // without waiting for Firebase auth to resolve. This eliminates the 2-8 second
   // boot screen on first visit while Firebase initializes in the background.
+  // We check 'hasLoggedInUser' in localStorage to avoid showing the landing page
+  // for a split second to users who are already logged in.
   const isPublicPath = PUBLIC_LANDING_PATHS.has(window.location.pathname);
-  if (authLoading && isPublicPath)
+  const likelyLoggedIn = localStorage.getItem('hasLoggedInUser') === '1';
+  if (authLoading && isPublicPath && !likelyLoggedIn)
     return (
       <>
         <Suspense fallback={<AppBootFallback />}>
