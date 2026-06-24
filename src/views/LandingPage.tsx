@@ -14,6 +14,9 @@ interface LandingPageProps {
   onUpgrade: () => void;
   catalogSummary: CatalogSummary | null;
   feedSummary: FeedSummary | null;
+  /** When true, Firebase auth is still resolving. The page renders immediately
+   * with sign-in buttons disabled until auth is confirmed. */
+  authLoading?: boolean;
 }
 
 const COMMISSIONS = [
@@ -487,7 +490,7 @@ function FaqList() {
 
 // ── Main component ──────────────────────────────────────────────────────────
 
-export function LandingPage({ onLogin, onUpgrade, catalogSummary }: LandingPageProps) {
+export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false }: LandingPageProps) {
   const totalQuestions = catalogSummary?.total_questions ?? 8940;
   const commissionMap = catalogSummary?.commission_map ?? {};
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {

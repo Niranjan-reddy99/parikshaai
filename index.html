@@ -4,6 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
+    <!-- Force unregister stale service workers on localhost -->
+    <script>
+      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(regs) {
+            regs.forEach(function(reg) {
+              reg.unregister().then(function() {
+                console.log('Programmatically unregistered dev service worker');
+              });
+            });
+          });
+        }
+        if ('caches' in window) {
+          caches.keys().then(function(keys) {
+            keys.forEach(function(key) {
+              caches.delete(key);
+            });
+          });
+        }
+      }
+    </script>
+
     <!-- ── Primary SEO ── -->
     <title>ParikshaGPT | Practice UPSC, APPSC & TSPSC Previous Year Questions with AI Explanations</title>
     <meta name="description" content="Practice official UPSC, APPSC, TSPSC, APSLPRB and TSLPRB previous year questions with AI explanations, timed mocks, attempt history, and Pattern Intelligence. Free trial — no card needed." />

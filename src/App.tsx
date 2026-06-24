@@ -1916,6 +1916,36 @@ function AppContent() {
 
   // ── Auth screens ────────────────────────────────────────────────────────────
 
+  // For public paths (landing page, pricing, etc.) — show LandingPage immediately
+  // without waiting for Firebase auth to resolve. This eliminates the 2-8 second
+  // boot screen on first visit while Firebase initializes in the background.
+  const isPublicPath = PUBLIC_LANDING_PATHS.has(window.location.pathname);
+  if (authLoading && isPublicPath)
+    return (
+      <>
+        <Suspense fallback={<AppBootFallback />}>
+          <LandingPage
+            onLogin={handleLogin}
+            onUpgrade={() => { sessionStorage.setItem('pendingUpgrade', '1'); handleLogin(); }}
+            catalogSummary={catalogSummary}
+            feedSummary={feedSummary}
+            authLoading={true}
+          />
+        </Suspense>
+        <AnimatePresence>
+          {showAuthModal && (
+            <AuthModal
+              onClose={() => setShowAuthModal(false)}
+              onGoogleSignIn={handleGoogleSignIn}
+              onEmailSignIn={handleEmailSignIn}
+              onEmailSignUp={handleEmailSignUp}
+              onForgotPassword={handleForgotPassword}
+            />
+          )}
+        </AnimatePresence>
+      </>
+    );
+
   if (authLoading)
     return <AppBootFallback />;
 

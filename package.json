@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 4000",
-    "dev:student": "vite --host 127.0.0.1 --port 4000",
+    "dev": "vite --host 127.0.0.1 --port 4005",
+    "dev:student": "vite --host 127.0.0.1 --port 4005",
     "dev:admin": "vite --config frontend/vite.config.ts --host 127.0.0.1 --port 4001",
     "server": "node --import tsx server.ts",
     "start": "NODE_ENV=production node --import tsx server.ts",

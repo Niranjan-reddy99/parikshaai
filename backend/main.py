@@ -191,7 +191,7 @@ async def _pre_warm_firebase_keys():
 _cors_origins = (
     os.getenv(
         "CORS_ORIGINS",
-        "http://localhost:5173,http://localhost:4000,http://127.0.0.1:4000,http://localhost:4001,http://127.0.0.1:4001,http://localhost:4002,http://127.0.0.1:4002,http://localhost:4003,http://127.0.0.1:4003",
+        "http://localhost:5173,http://localhost:4000,http://127.0.0.1:4000,http://localhost:4001,http://127.0.0.1:4001,http://localhost:4002,http://127.0.0.1:4002,http://localhost:4003,http://127.0.0.1:4003,http://localhost:4004,http://127.0.0.1:4004,http://localhost:4005,http://127.0.0.1:4005",
     )
     .split(",")
 )
@@ -403,6 +403,11 @@ _exam_qs_cache: dict[tuple[str, int, bool], tuple[float, list[dict]]] = {}
 _EXAM_QS_CACHE_TTL_ADMIN  = 300   # 5 min
 _EXAM_QS_CACHE_TTL_PUBLIC = 600   # 10 min
 
+# Exam paper manifest cache — keyed by (exam_name, exam_year).
+# Caches the final JSON response of /meta/exam-papers; TTL 5 min.
+_exam_paper_manifest_cache: dict[tuple[str, int], tuple[float, dict]] = {}
+_EXAM_PAPER_MANIFEST_CACHE_TTL = 300  # 5 min
+
 _stats_cache: dict | None = None
 _stats_cache_ts: float = 0.0
 _STATS_CACHE_TTL = 300  # 5 minutes
@@ -478,7 +483,7 @@ def _get_publishable_paper_ids() -> set[str]:
 
 
 def _invalidate_meta_cache() -> None:
-    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts
+    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
     with _meta_snapshot_lock:
         _meta_cache = None
         _meta_cache_ts = 0.0
@@ -495,6 +500,7 @@ def _invalidate_meta_cache() -> None:
         _publishable_paper_ids_cache = None
         _publishable_paper_ids_cache_ts = 0.0
         _exam_qs_cache = {}
+        _exam_paper_manifest_cache = {}
         _practice_ready_present_cache = None
         _practice_ready_present_cache_ts = 0.0
         _stats_cache = None
@@ -1075,6 +1081,11 @@ def _stream_public_exam_page(
 
 
 def _build_exam_paper_manifest(exam_name: str, exam_year: int) -> dict:
+    cache_key = (exam_name, exam_year)
+    cached = _exam_paper_manifest_cache.get(cache_key)
+    if cached and (time.time() - cached[0]) < _EXAM_PAPER_MANIFEST_CACHE_TTL:
+        return cached[1]
+
     manifest = build_exam_paper_manifest(
         exam_name=exam_name,
         exam_year=exam_year,
@@ -1094,9 +1105,9 @@ def _build_exam_paper_manifest(exam_name: str, exam_year: int) -> dict:
         ),
         current_public_ids,
     )
-    if len(filtered_rows) == manifest.get("total_count", 0):
-        return manifest
-    return build_exam_paper_manifest_from_rows(filtered_rows, exam_name, exam_year)
+    result = manifest if len(filtered_rows) == manifest.get("total_count", 0) else build_exam_paper_manifest_from_rows(filtered_rows, exam_name, exam_year)
+    _exam_paper_manifest_cache[cache_key] = (time.time(), result)
+    return result
 
 
 def _collect_public_question_meta_rows() -> list[dict]:

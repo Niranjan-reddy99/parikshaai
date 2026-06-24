@@ -15,9 +15,17 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Optional
 
+import time as _time
+
 PUBLIC_PAPER_STATUSES = {"publishable", "publishable_with_hidden_rows"}
 _REUPLOAD_STRUCTURAL_THRESHOLD_MIN = 3
 _REUPLOAD_STRUCTURAL_THRESHOLD_PCT = 0.05
+
+# ── public_paper_rows cache ────────────────────────────────────────────────
+# Keyed by (exam_name_normalized_or_None, exam_year_or_None).
+# Avoids a Supabase round-trip on every /meta/exam-papers request; TTL 5 min.
+_PUBLIC_PAPER_ROWS_CACHE: dict[tuple, tuple[float, list]] = {}
+_PUBLIC_PAPER_ROWS_TTL = 300  # seconds
 
 
 def _get_supabase():
@@ -579,19 +587,29 @@ def public_paper_rows(
     exam_year: Optional[int] = None,
     sb=None,
 ) -> list[dict[str, Any]]:
+    # Normalise cache key — None values kept as-is so wildcard queries cache separately.
+    norm_name = normalize_exam_name(exam_name) if exam_name else None
+    cache_key = (norm_name, exam_year)
+    now = _time.time()
+    cached = _PUBLIC_PAPER_ROWS_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _PUBLIC_PAPER_ROWS_TTL:
+        return cached[1]
+
     sb = sb or _get_supabase()
     q = sb.table("papers").select("id, exam_name, exam_year, publish_status, lifecycle_status")
-    if exam_name:
-        q = q.eq("exam_name", normalize_exam_name(exam_name))
+    if norm_name:
+        q = q.eq("exam_name", norm_name)
     if exam_year is not None:
         q = q.eq("exam_year", int(exam_year))
     res = q.execute()
     rows = res.data or []
-    return [
+    result = [
         row for row in rows
         if row.get("publish_status") in PUBLIC_PAPER_STATUSES
         and row.get("lifecycle_status") not in {"replaced", "archived"}
     ]
+    _PUBLIC_PAPER_ROWS_CACHE[cache_key] = (now, result)
+    return result
 
 
 def public_paper_ids(

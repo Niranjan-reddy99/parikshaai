@@ -90,7 +90,18 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      include: ['recharts', 'lucide-react', 'motion/react', 'firebase/app', 'firebase/auth'],
+      include: [
+        'react',
+        'react-dom',
+        'clsx',
+        'tailwind-merge',
+        'recharts',
+        'lucide-react',
+        'motion/react',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore'
+      ],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
