@@ -200,6 +200,22 @@ _cors_origin_regex = os.getenv(
     r"^(http://localhost:\d+|http://127\.0\.0\.1:\d+)$",
 ).strip() or None
 
+
+def _add_cors_headers(request: Request, response: Response) -> Response:
+    origin = request.headers.get("origin")
+    if origin:
+        import re
+        is_allowed = origin in _cors_origins or (
+            _cors_origin_regex and re.match(_cors_origin_regex, origin)
+        )
+        if is_allowed:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Admin-Key"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -224,7 +240,7 @@ class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(_SecurityHeadersMiddleware)
 
-_MAX_REQUEST_BYTES = int(os.getenv("MAX_REQUEST_MB", "12")) * 1024 * 1024
+_MAX_REQUEST_BYTES = int(os.getenv("MAX_REQUEST_MB", "100")) * 1024 * 1024
 
 
 class _RequestSizeLimitMiddleware(BaseHTTPMiddleware):
@@ -233,9 +249,11 @@ class _RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         if content_length:
             try:
                 if int(content_length) > _MAX_REQUEST_BYTES:
-                    return JSONResponse({"detail": "Request body too large"}, status_code=413)
+                    response = JSONResponse({"detail": "Request body too large"}, status_code=413)
+                    return _add_cors_headers(request, response)
             except ValueError:
-                return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+                response = JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+                return _add_cors_headers(request, response)
         return await call_next(request)
 
 
@@ -351,7 +369,8 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
         while dq and now - dq[0] > _RL_WINDOW_S:
             dq.popleft()
         if len(dq) >= limit:
-            return JSONResponse({"detail": "Rate limit exceeded. Try again in a minute."}, status_code=429)
+            response = JSONResponse({"detail": "Rate limit exceeded. Try again in a minute."}, status_code=429)
+            return _add_cors_headers(request, response)
         dq.append(now)
         return await call_next(request)
 
