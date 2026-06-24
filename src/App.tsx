@@ -477,17 +477,6 @@ function AppContent() {
   }, [user?.uid]);
 
   // ── Navigation ──────────────────────────────────────────────────────────────
-  const [view, setView] = useState<View>("home");
-  const [feedInitialSubject, setFeedInitialSubject] = useState('All');
-  const [selectedCommission, setSelectedCommission] = useState("");
-  const [selectedExamType, setSelectedExamType] = useState("");
-  useEffect(() => {
-    setMobileNavOpen(false);
-  }, [view]);
-
-  // ── History Router ───────────────────────────────────────────────────────────
-  const prevViewRef = useRef<View>(view);
-
   const buildViewPath = (
     v: View, comm: string, examName: string, year: number, examType: string
   ): string => {
@@ -498,6 +487,35 @@ function AppContent() {
       return `/exam-detail/${encodeURIComponent(comm)}/${encodeURIComponent(examName)}/${year}/${encodeURIComponent(examType)}`;
     return `/${v}`;
   };
+
+  const [view, setRawView] = useState<View>("home");
+  const setView = (v: View | ((prev: View) => View)) => {
+    const target = typeof v === 'function' ? v(view) : v;
+    if (view === "mock" && examSession && !examSession.isFinished && target !== "mock") {
+      const confirmLeave = window.confirm(
+        "Are you sure you want to leave the exam? Your progress will not be saved."
+      );
+      if (!confirmLeave) {
+        // Revert browser URL if it was changed by POPSTATE
+        const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
+        if (window.location.pathname !== currentPath) {
+          window.history.pushState({ view }, "", currentPath);
+        }
+        return;
+      }
+    }
+    setRawView(target);
+  };
+
+  const [feedInitialSubject, setFeedInitialSubject] = useState('All');
+  const [selectedCommission, setSelectedCommission] = useState("");
+  const [selectedExamType, setSelectedExamType] = useState("");
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [view]);
+
+  // ── History Router ───────────────────────────────────────────────────────────
+  const prevViewRef = useRef<View>(view);
 
   // Sync URL on view / param changes.
   // While unauthenticated on "home", keep URL as "/" (the clean landing page URL).

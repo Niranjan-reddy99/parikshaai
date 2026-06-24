@@ -20,32 +20,34 @@ export function MockQuestionPalette({
   return (
     <div className="glass-panel" style={{ borderRadius: 18, padding: '22px 18px' }}>
       <div style={{ fontSize: 12, fontWeight: 700, color: C.textSec, marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Navigator</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5, marginBottom: 14 }}>
-        {Array.from({ length: loadedCount }).map((_, index) => {
-          const isCurrent = currentIndex === index;
-          const isAnswered = !!answers[index];
+      <div style={{ maxHeight: '280px', overflowY: 'auto', paddingRight: 4, marginBottom: 14 }} className="app-scrollbar">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
+          {Array.from({ length: loadedCount }).map((_, index) => {
+            const isCurrent = currentIndex === index;
+            const isAnswered = !!answers[index];
 
-          return (
-            <button
-              key={index}
-              onClick={() => onGoTo(index)}
-              style={{
-                aspectRatio: '1',
-                borderRadius: 8,
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: 'pointer',
-                border: isCurrent ? `2px solid ${C.blue}` : '1px solid transparent',
-                transition: 'all 0.1s',
-                background: isCurrent ? C.blueDim : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
-                color: isCurrent ? C.blue : isAnswered ? '#34D399' : C.textTert,
-                fontFamily: "var(--font-mono)",
-              }}
-            >
-              {index + 1}
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={index}
+                onClick={() => onGoTo(index)}
+                style={{
+                  aspectRatio: '1',
+                  borderRadius: 8,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: isCurrent ? `2px solid ${C.blue}` : '1px solid transparent',
+                  transition: 'all 0.1s',
+                  background: isCurrent ? C.blueDim : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
+                  color: isCurrent ? C.blue : isAnswered ? '#34D399' : C.textTert,
+                  fontFamily: "var(--font-mono)",
+                }}
+              >
+                {index + 1}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>

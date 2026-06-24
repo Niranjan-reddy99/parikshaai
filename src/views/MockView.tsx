@@ -103,6 +103,21 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
   const mobileStripRef = useRef<HTMLDivElement>(null);
   const mobileActiveBtnRef = useRef<HTMLButtonElement>(null);
 
+  // Warning on refresh or closing tab
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (examSession && !examSession.isFinished) {
+        e.preventDefault();
+        e.returnValue = "Are you sure you want to leave? Your exam progress will be lost.";
+        return e.returnValue;
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [examSession]);
+
   const currentQuestion = examSession.questions[examSession.currentIndex];
   const answered = getMockAnsweredCount(examSession.answers);
   const loaded = examSession.questions.length;
