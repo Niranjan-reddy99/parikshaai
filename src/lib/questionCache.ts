@@ -8,7 +8,7 @@ import {
 // Keyed by the same buildQuestionSetKey string used by App.tsx examCache.
 // TTL: 2 hours — questions almost never change during a user session.
 
-const VERSION = 'qsv3';
+const VERSION = 'qsv4'; // bumped to bust old cache with broken image URLs (trailing ?)
 const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const OUTLINE_VERSION = 'eov2';
 const OUTLINE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
