@@ -6230,6 +6230,8 @@ def admin_upload_question_image(question_id: str, payload: ImageUpload):
         raise HTTPException(500, f"Storage upload failed after 3 attempts: {last_err}")
 
     image_url = supabase.storage.from_("question-images").get_public_url(file_name)
+    # Strip trailing '?' that some Supabase SDK versions append (causes broken img src)
+    image_url = image_url.rstrip("?")
     print(f"[admin-image] uploaded → {image_url}")
 
     for attempt in range(3):
