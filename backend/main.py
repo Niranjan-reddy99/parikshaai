@@ -1086,6 +1086,33 @@ def _build_exam_paper_manifest(exam_name: str, exam_year: int) -> dict:
     if cached and (time.time() - cached[0]) < _EXAM_PAPER_MANIFEST_CACHE_TTL:
         return cached[1]
 
+    # Try cache snapshot first (extremely fast)
+    try:
+        snapshot = _get_public_meta_snapshot()
+        meta_rows = snapshot.get("questions_meta", {}).get("questions", [])
+        normalized_exam_name = normalize_exam_name(exam_name)
+        rows = [
+            row for row in meta_rows
+            if normalize_exam_name(str(row.get("exam_name") or "")) == normalized_exam_name
+            and int(row.get("exam_year") or 0) == int(exam_year)
+        ]
+        if rows:
+            current_public_ids = public_paper_ids(
+                exam_name=normalized_exam_name,
+                exam_year=exam_year,
+                sb=supabase,
+            )
+            filtered_rows = prefer_current_public_manifest_rows(
+                rows,
+                current_public_ids,
+            )
+            result = build_exam_paper_manifest_from_rows(filtered_rows, normalized_exam_name, exam_year)
+            _exam_paper_manifest_cache[cache_key] = (time.time(), result)
+            return result
+    except Exception as cache_error:
+        print(f"[manifest] cache fallback failed: {cache_error}")
+
+    # Fallback to direct DB collection
     manifest = build_exam_paper_manifest(
         exam_name=exam_name,
         exam_year=exam_year,
@@ -1559,6 +1586,20 @@ def _canonical_student_question_count(exam_name: str, exam_year: int) -> int:
     structurally-hidden placeholder rows.
     """
     try:
+        try:
+            snapshot = _get_public_meta_snapshot()
+            meta_rows = snapshot.get("questions_meta", {}).get("questions", [])
+            normalized_exam_name = normalize_exam_name(exam_name)
+            count = sum(
+                1 for row in meta_rows
+                if normalize_exam_name(str(row.get("exam_name") or "")) == normalized_exam_name
+                and int(row.get("exam_year") or 0) == int(exam_year)
+            )
+            if count > 0:
+                return count
+        except Exception as cache_error:
+            print(f"[question count] cache fallback failed: {cache_error}")
+
         return len(_collect_public_exam_rows(exam_name=exam_name, exam_year=exam_year))
     except Exception:
         return 0
@@ -2955,21 +2996,21 @@ async def get_exam_outline(
 ):
     try:
         normalized_exam_name = normalize_exam_name(exam_name)
-        if not shift_label:
-            try:
-                snapshot = _get_public_meta_snapshot()
-                meta_rows = snapshot.get("questions_meta", {}).get("questions", [])
-                rows = [
-                    row for row in meta_rows
-                    if normalize_exam_name(str(row.get("exam_name") or "")) == normalized_exam_name
-                    and int(row.get("exam_year") or 0) == int(exam_year)
-                    and (not paper_id or str(row.get("paper_id") or "") == str(paper_id))
-                ]
-                if rows:
-                    response.headers["Cache-Control"] = _meta_cache_control_header()
-                    return build_exam_outline(rows, normalized_exam_name, exam_year)
-            except Exception as cache_error:
-                print(f"[outline] metadata cache fallback failed: {cache_error}")
+        try:
+            snapshot = _get_public_meta_snapshot()
+            meta_rows = snapshot.get("questions_meta", {}).get("questions", [])
+            rows = [
+                row for row in meta_rows
+                if normalize_exam_name(str(row.get("exam_name") or "")) == normalized_exam_name
+                and int(row.get("exam_year") or 0) == int(exam_year)
+                and (not paper_id or str(row.get("paper_id") or "") == str(paper_id))
+                and (not shift_label or str(row.get("shift_label") or "").strip().lower() == str(shift_label).strip().lower())
+            ]
+            if rows:
+                response.headers["Cache-Control"] = _meta_cache_control_header()
+                return build_exam_outline(rows, normalized_exam_name, exam_year)
+        except Exception as cache_error:
+            print(f"[outline] metadata cache fallback failed: {cache_error}")
 
         rows = _collect_public_exam_rows(
             exam_name=normalized_exam_name,

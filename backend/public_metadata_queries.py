@@ -59,6 +59,8 @@ def collect_public_question_meta_rows(
                 "subtopic": row.get("canonical_subtopic_family") or row.get("subtopic"),
                 "difficulty": row.get("difficulty"),
                 "paper_id": row.get("paper_id"),
+                "shift_label": row.get("shift_label"),
+                "question_number": row.get("question_number"),
             })
 
         if len(batch) < 1000:

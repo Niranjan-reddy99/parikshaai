@@ -324,7 +324,7 @@ class PublicMetadataQueryTests(unittest.TestCase):
             topic=None,
             subtopic=None,
             difficulty=None,
-            search=None,
+            search="Question",
             limit=1,
             offset=1,
             normalize_exam_name=_normalize_exam_name,
