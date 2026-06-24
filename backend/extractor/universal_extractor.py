@@ -597,7 +597,7 @@ def _strip_fences(raw: Any) -> str:
 _ROMAN_ORDER = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8}
 
 
-def _recover_inline_match_payload(question_text: str) -> tuple[str, list[str], list[str]] | None:
+def _recover_inline_match_payload(question_text: str, force: bool = False) -> tuple[str, list[str], list[str]] | None:
     """Recover List I / List II columns from flattened match-the-following text.
 
     Handles:
@@ -605,8 +605,16 @@ def _recover_inline_match_payload(question_text: str) -> tuple[str, list[str], l
     - UPSC Column I/II style: Roman numerals (I./II./III.) left, a./b./c. or 1./2./3. right
     - Inline same-line "A. Item   1. Desc" format
     """
-    if not question_text or "__MATCH__:" in question_text or not _MATCH_PROMPT_RE.search(question_text):
+    if not question_text or "__MATCH__:" in question_text:
         return None
+
+    if not force:
+        has_match_indicator = (
+            _MATCH_PROMPT_RE.search(question_text)
+            or re.search(r'list\s*[iI1]\b|word\b|book\b|writer\b|meaning\b', question_text, re.IGNORECASE)
+        )
+        if not has_match_indicator:
+            return None
 
     left: list[tuple[str, str]] = []
     right: list[tuple[str, str]] = []
@@ -747,7 +755,7 @@ def _raw_page_looks_low_quality(questions: list[dict]) -> bool:
             or bool(_MATCH_PROMPT_RE.search(q_text))
         )
         if is_match_like:
-            inline_match = _recover_inline_match_payload(q_text)
+            inline_match = _recover_inline_match_payload(q_text, force=(q_type == "match"))
             has_structured_match = (
                 isinstance(match_col1, list)
                 and isinstance(match_col2, list)
@@ -1218,7 +1226,7 @@ def _normalise_question(
             match_col2 = raw.get("match_col2") or []
             if not match_col1 or not match_col2:
                 # Try to recover from text first
-                recovered = _recover_inline_match_payload(question_text)
+                recovered = _recover_inline_match_payload(question_text, force=True)
                 if recovered:
                     intro, r_col1, r_col2 = recovered
                     question_text = intro
