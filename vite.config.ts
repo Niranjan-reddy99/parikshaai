@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  const disablePwa = env.VITE_DISABLE_PWA === 'true';
+  const disablePwa = true; // Force disable PWA to prevent cached routing lockups in production
   return {
     plugins: [
       react(),
