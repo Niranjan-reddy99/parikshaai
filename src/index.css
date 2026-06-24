@@ -274,84 +274,124 @@ button:disabled {
 
 .app-boot-screen {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 50% 20%, rgba(20, 184, 166, 0.08), transparent 34%),
-    var(--c-bg, var(--bg));
-}
-
-.app-boot-card {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
-}
-
-.app-boot-mark {
-  position: relative;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  border-radius: 14px;
-  background: var(--brand-ink);
+  justify-content: center;
+  padding: 24px;
+  background: #090d16; /* Premium dark background */
+  background-image: 
+    radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.15), transparent 45%),
+    radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.1), transparent 60%);
+  color: #ffffff;
+  font-family: var(--font-sans);
   overflow: hidden;
 }
 
-.app-boot-mark::before {
-  content: "";
-  position: absolute;
-  inset: 10px;
-  border: 2px solid var(--brand-teal);
-  border-radius: 8px;
-  transform: rotate(45deg);
-  opacity: 0.9;
+.app-boot-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+  animation: bootFadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.app-boot-mark span {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: #8df4cf;
-  box-shadow: 0 0 0 3px rgba(141, 244, 207, 0.12);
-  animation: bootPulse 1.3s ease-in-out infinite;
+.app-boot-logo-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
 }
 
-.app-boot-mark span:nth-child(1) { left: 10px; top: 12px; animation-delay: 0s; }
-.app-boot-mark span:nth-child(2) { right: 11px; top: 9px; animation-delay: 0.12s; }
-.app-boot-mark span:nth-child(3) { right: 9px; bottom: 12px; animation-delay: 0.24s; }
-.app-boot-mark span:nth-child(4) { left: 12px; bottom: 9px; animation-delay: 0.36s; }
-.app-boot-mark span:nth-child(5) { left: 19px; top: 19px; animation-delay: 0.48s; }
+.app-boot-logo {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  z-index: 2;
+  filter: drop-shadow(0 8px 16px rgba(20, 184, 166, 0.25));
+  animation: bootLogoPulse 2.2s ease-in-out infinite;
+}
+
+.app-boot-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(20, 184, 166, 0.12);
+  border-top-color: #14b8a6; /* brand teal */
+  border-radius: 50%;
+  animation: bootSpin 1.2s linear infinite;
+  z-index: 1;
+}
 
 .app-boot-title {
-  font-size: 18px;
-  font-weight: 850;
-  line-height: 1.1;
-  color: var(--text);
-  letter-spacing: 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  margin: 0;
 }
 
 .app-boot-title span {
-  color: var(--brand-teal);
+  color: #14b8a6; /* Brand teal */
+  text-shadow: 0 0 12px rgba(20, 184, 166, 0.4);
+}
+
+.app-boot-progress-bar {
+  width: 140px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
+  overflow: hidden;
+  position: relative;
+  margin-top: 4px;
+}
+
+.app-boot-progress-line {
+  position: absolute;
+  height: 100%;
+  width: 50%;
+  background: linear-gradient(90deg, #14b8a6, #2563eb);
+  border-radius: 99px;
+  animation: bootProgress 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .app-boot-subtitle {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-sec);
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.45);
+  letter-spacing: 0.02em;
+  margin: 0;
+  animation: bootTextBreathe 2s ease-in-out infinite;
 }
 
-@keyframes bootPulse {
-  0%, 100% { opacity: 0.48; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.12); }
+@keyframes bootFadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
+
+@keyframes bootLogoPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 8px 16px rgba(20, 184, 166, 0.25)); }
+  50% { transform: scale(1.04); filter: drop-shadow(0 12px 24px rgba(20, 184, 166, 0.45)); }
+}
+
+@keyframes bootSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bootProgress {
+  0% { left: -50%; }
+  100% { left: 100%; }
+}
+
+@keyframes bootTextBreathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.8; }
+}
+
 
 /* My Progress redesign */
 .progress-redesign-page {

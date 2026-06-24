@@ -202,18 +202,18 @@ function ViewLoadingFallback({
 function AppBootFallback() {
   return (
     <div className="app-boot-screen" aria-live="polite" aria-busy="true">
-      <div className="app-boot-card">
-        <div className="app-boot-mark" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
+      <div className="app-boot-content">
+        <div className="app-boot-logo-wrapper">
+          <img src="/pwa-192x192.png" alt="ParikshaGPT" className="app-boot-logo" />
+          <div className="app-boot-ring" />
         </div>
-        <div>
-          <div className="app-boot-title">Pariksha<span>GPT</span></div>
-          <div className="app-boot-subtitle">Preparing your exam workspace</div>
+        <div className="app-boot-title">
+          Pariksha<span>GPT</span>
         </div>
+        <div className="app-boot-progress-bar" aria-hidden="true">
+          <div className="app-boot-progress-line" />
+        </div>
+        <div className="app-boot-subtitle">Preparing your exam workspace...</div>
       </div>
     </div>
   );
