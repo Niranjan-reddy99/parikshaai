@@ -1534,15 +1534,19 @@ _MATCH_PROMPT_RE = re.compile(
     r'\b(?:match\s+the\s+following|match\s+list\s+i\s+with\s+list\s+ii|list\s*i\b.*\blist\s*ii\b)\b',
     re.IGNORECASE,
 )
-_MATCH_LEFT_RE = re.compile(r'^\s*([A-D])\.\s*(.+?)\s*$', re.IGNORECASE)
-_MATCH_RIGHT_RE = re.compile(r'^\s*((?:\d+|[IVXLCDM]+))\.\s*(.+?)\s*$', re.IGNORECASE)
+_MATCH_LEFT_RE = re.compile(
+    r'^\s*(?:([A-Da-d])|([Ii]{1,4}[Vv]?[Ii]*))\s*[-.:\)]\s*(.+?)\s*$'
+)
+_MATCH_RIGHT_RE = re.compile(
+    r'^\s*(?:([1-9])|([a-d])|([ivxlIVXL]{1,4}))\s*[-.:\)]\s*(.+?)\s*$'
+)
 _MATCH_INLINE_BOTH_RE = re.compile(
-    r'^\s*([A-D])\.\s*(.+?)\s{2,}((?:\d+|[IVXLCDM]+))\.\s*(.+?)\s*$',
-    re.IGNORECASE,
+    r'^\s*([A-Da-d]|[Ii]{1,4}[Vv]?[Ii]*)\s*[-.:\)]\s*(.+?)\s{2,}'
+    r'([1-9]|[a-d]|[ivxlIVXL]{1,4})\s*[-.:\)]\s*(.+?)\s*$'
 )
 _MATCH_END_RE = re.compile(
     r'^\s*(?:choose|select)\s+the\s+correct'
-    r'|^\s*[A-D]\s*[-:]\s*[IVX\d]'
+    r'|^\s*[A-Da-d]\s*[-:]\s*[IVX\divx]'
     r'|^\s*\([1-4]\)\s*[A-D]-',
     re.IGNORECASE,
 )
@@ -1904,12 +1908,15 @@ def _recover_inline_match_payload(question_text: str) -> tuple[str, list[str], l
         intro_lines.append(line)
 
     def _right_sort_value(label: str) -> int:
-        if label.isdigit():
-            return int(label)
+        label_clean = label.strip().upper()
+        if label_clean.isdigit():
+            return int(label_clean)
+        if len(label_clean) == 1 and 'A' <= label_clean <= 'Z':
+            return ord(label_clean) - ord('A') + 1
         roman_map = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
         total = 0
         prev = 0
-        for ch in reversed(label.upper()):
+        for ch in reversed(label_clean):
             value = roman_map.get(ch, 0)
             total += -value if value < prev else value
             prev = value

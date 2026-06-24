@@ -100,6 +100,8 @@ def try_text_recovery(row: dict, dry_run: bool) -> bool:
             "question_text": new_text,
             "question_type": "Match",
             "needs_review": False,
+            "has_image": False,
+            "image_url": None,
         }).eq("id", row["id"]).execute()
 
     return True

@@ -349,21 +349,22 @@ _MATCH_PROMPT_RE = re.compile(
 )
 # Left column: A./B./C./D. OR Roman I./II./III./IV. OR 1./2./3./4.
 _MATCH_LEFT_RE = re.compile(
-    r'^\s*(?:([A-D])|([Ii]{1,4}[Vv]?[Ii]*))[\.\)]\s*(.+?)\s*$'
+    r'^\s*(?:([A-Da-d])|([Ii]{1,4}[Vv]?[Ii]*))\s*[-.:\)]\s*(.+?)\s*$'
 )
 # Right column: 1./2./3./4. OR a./b./c./d. OR i./ii./iii./iv. (lower roman)
 _MATCH_RIGHT_RE = re.compile(
-    r'^\s*(?:([1-9])|([a-d])|([ivxlIVXL]{1,4}))[\.\)]\s*(.+?)\s*$'
+    r'^\s*(?:([1-9])|([a-d])|([ivxlIVXL]{1,4}))\s*[-.:\)]\s*(.+?)\s*$'
 )
 _MATCH_INLINE_BOTH_RE = re.compile(
-    r'^\s*([A-D])\.\s*(.+?)\s{2,}([1-9])\.\s*(.+?)\s*$'
+    r'^\s*([A-Da-d]|[Ii]{1,4}[Vv]?[Ii]*)\s*[-.:\)]\s*(.+?)\s{2,}'
+    r'([1-9]|[a-d]|[ivxlIVXL]{1,4})\s*[-.:\)]\s*(.+?)\s*$'
 )
 _MATCH_END_RE = re.compile(
     r'^\s*(?:choose|select)\s+the\s+correct'
     # Option lines with answer codes: "A) I-2, II-3..." or "A. 1-a, 2-b..."
     # Must contain a dash+number/letter combo (answer-code pattern) to distinguish
     # from left-column items like "A. 42nd Amendment Act"
-    r'|^\s*[A-D]\s*[\)\.]\s*[A-D1-9I][-–]\d'
+    r'|^\s*[A-Da-d]\s*[\)\.-:]\s*[A-D1-9Iivx][-–]\d'
     r'|^\s*\([1-4]\)\s*[A-D]-',
     re.IGNORECASE,
 )
@@ -1215,6 +1216,15 @@ def _normalise_question(
         if q_type_raw == "match":
             match_col1 = raw.get("match_col1") or []
             match_col2 = raw.get("match_col2") or []
+            if not match_col1 or not match_col2:
+                # Try to recover from text first
+                recovered = _recover_inline_match_payload(question_text)
+                if recovered:
+                    intro, r_col1, r_col2 = recovered
+                    question_text = intro
+                    match_col1 = r_col1
+                    match_col2 = r_col2
+
             if not match_col1 or not match_col2:
                 # Truly incomplete — flag for review
                 raw["needs_review"] = True
