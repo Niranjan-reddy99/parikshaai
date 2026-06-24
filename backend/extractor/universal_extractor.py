@@ -597,6 +597,72 @@ def _strip_fences(raw: Any) -> str:
 _ROMAN_ORDER = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8}
 
 
+def _partition_match_items(items: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
+    n = len(items)
+    if n < 4:
+        return None
+
+    def get_label_type(label: str) -> str:
+        l = label.strip()
+        if l.isdigit():
+            return "DIGIT"
+        l_upper = l.upper()
+        if l_upper in {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"}:
+            return "ROMAN_UPPER"
+        if l.lower() in {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"}:
+            return "ROMAN_LOWER"
+        if len(l) == 1 and l.isupper():
+            return "ALPHA_UPPER"
+        if len(l) == 1 and l.islower():
+            return "ALPHA_LOWER"
+        return "UNKNOWN"
+
+    types = [get_label_type(lbl) for lbl, _ in items]
+
+    best_idx = -1
+    best_score = -1
+
+    for idx in range(2, n - 1):
+        left_types = set(types[:idx])
+        right_types = set(types[idx:])
+        
+        type_disjoint = len(left_types.intersection(right_types)) == 0
+        
+        lbl_prev = items[idx - 1][0].upper()
+        lbl_curr = items[idx][0].upper()
+        
+        is_reset = False
+        if lbl_prev.isdigit() and lbl_curr.isdigit():
+            is_reset = int(lbl_curr) < int(lbl_prev)
+        elif len(lbl_prev) == 1 and lbl_prev.isalpha() and len(lbl_curr) == 1 and lbl_curr.isalpha():
+            is_reset = ord(lbl_curr) < ord(lbl_prev)
+        elif lbl_prev in {"I","II","III","IV","V"} and lbl_curr in {"I","II","III","IV","V"}:
+            roman_val = {"I":1, "II":2, "III":3, "IV":4, "V":5}
+            is_reset = roman_val.get(lbl_curr, 0) < roman_val.get(lbl_prev, 0)
+
+        score = 0
+        if type_disjoint:
+            score += 10
+        if is_reset:
+            score += 10
+            
+        balance = -abs(idx - (n / 2))
+        score += balance
+
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+
+    if best_idx != -1 and best_score >= 5:
+        return items[:best_idx], items[best_idx:]
+        
+    if n % 2 == 0:
+        mid = n // 2
+        return items[:mid], items[mid:]
+        
+    return None
+
+
 def _recover_inline_match_payload(question_text: str, force: bool = False) -> tuple[str, list[str], list[str]] | None:
     """Recover List I / List II columns from flattened match-the-following text.
 
@@ -619,6 +685,7 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
     left: list[tuple[str, str]] = []
     right: list[tuple[str, str]] = []
     intro_lines: list[str] = []
+    single_items = []
 
     # Detect Column I / Column II section headers so we can assign sides correctly.
     # Some papers print "Column I\nA. ...\nB. ...\nColumn II\n1. ...\n2. ..."
@@ -646,33 +713,53 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
             right.append((both.group(3), both.group(4).strip()))
             continue
 
-        # Left column: A-D letter OR Roman numeral I/II/III/IV
+        if current_side == "left":
+            left_m = _MATCH_LEFT_RE.match(line)
+            if left_m:
+                lbl = left_m.group(1) or left_m.group(2) or ""
+                left.append((lbl, left_m.group(3).strip()))
+                continue
+        elif current_side == "right":
+            right_m = _MATCH_RIGHT_RE.match(line)
+            if right_m:
+                lbl = right_m.group(1) or right_m.group(2) or right_m.group(3) or ""
+                right.append((lbl, right_m.group(4).strip()))
+                continue
+
         left_m = _MATCH_LEFT_RE.match(line)
-        if left_m:
-            letter_key = left_m.group(1) or left_m.group(2) or ""
-            text = left_m.group(3).strip()
-            if current_side != "right" and text:
-                left.append((letter_key.upper(), text))
-                if current_side is None:
-                    current_side = "left"
-                continue
-
-        # Right column: 1-9 digit OR a-d letter OR lower roman i/ii/iii
         right_m = _MATCH_RIGHT_RE.match(line)
-        if right_m:
-            digit_key = right_m.group(1) or right_m.group(2) or right_m.group(3) or ""
-            text = right_m.group(4).strip()
-            if current_side != "left" and text:
-                right.append((digit_key.lower(), text))
-                if current_side is None:
-                    current_side = "right"
-                continue
-            elif current_side == "left" and text:
-                # We're in explicit left-section but hit a number pattern — it's a right item
-                right.append((digit_key.lower(), text))
-                continue
+        
+        if left_m or right_m:
+            if left_m:
+                lbl = left_m.group(1) or left_m.group(2) or ""
+                txt = left_m.group(3).strip()
+            else:
+                lbl = right_m.group(1) or right_m.group(2) or right_m.group(3) or ""
+                txt = right_m.group(4).strip()
+            
+            # Check for inline right-side item split (single or multiple spaces)
+            inline_m = re.match(
+                r'^(.*?)\s+((?:\d+|[ivxlIVXL]+))\s*[-.:\)]\s*(.+?)$',
+                txt
+            )
+            if inline_m:
+                left.append((lbl, inline_m.group(1).strip()))
+                right.append((inline_m.group(2), inline_m.group(3).strip()))
+            else:
+                single_items.append((lbl, txt))
+        else:
+            if single_items:
+                last_lbl, last_txt = single_items[-1]
+                single_items[-1] = (last_lbl, last_txt + " " + line.strip())
+            else:
+                intro_lines.append(line)
 
-        intro_lines.append(line)
+    if single_items:
+        partitioned = _partition_match_items(single_items)
+        if partitioned:
+            left_part, right_part = partitioned
+            left.extend(left_part)
+            right.extend(right_part)
 
     # Sort: letters A-D, Roman by order, numbers naturally
     def _left_key(item: tuple[str, str]) -> int:
@@ -707,6 +794,7 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
     if not intro:
         intro = "Match the following:"
     return intro, left_sorted, right_sorted
+
 
 
 def _raw_page_looks_low_quality(questions: list[dict]) -> bool:
