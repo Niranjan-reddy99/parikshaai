@@ -429,6 +429,9 @@ function AppContent() {
     setUserStats(localStats);
     const key = `pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`;
     if (!localStorage.getItem(key)) {
+      // Mark as seen immediately — so closing the browser mid-onboarding
+      // doesn't cause it to show again on the next login.
+      try { localStorage.setItem(key, "1"); } catch { /* quota */ }
       setShowOnboarding(true);
     }
 
