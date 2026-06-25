@@ -303,8 +303,7 @@ function AppContent() {
     user, authLoading, isPremium: realIsPremium, subscriptionLoaded,
     showPremiumModal, setShowPremiumModal,
     showAuthModal, setShowAuthModal,
-    handleLogin, handleGoogleSignIn, handleEmailSignIn,
-    handleEmailSignUp, handleForgotPassword, handleLogout,
+    handleLogin, handleGoogleSignIn, handleLogout,
     getApiToken,
   } = useAuth();
 
@@ -1963,9 +1962,6 @@ function AppContent() {
             <AuthModal
               onClose={() => setShowAuthModal(false)}
               onGoogleSignIn={handleGoogleSignIn}
-              onEmailSignIn={handleEmailSignIn}
-              onEmailSignUp={handleEmailSignUp}
-              onForgotPassword={handleForgotPassword}
             />
           )}
         </AnimatePresence>
@@ -2011,9 +2007,6 @@ function AppContent() {
             <AuthModal
               onClose={() => setShowAuthModal(false)}
               onGoogleSignIn={handleGoogleSignIn}
-              onEmailSignIn={handleEmailSignIn}
-              onEmailSignUp={handleEmailSignUp}
-              onForgotPassword={handleForgotPassword}
             />
           )}
         </AnimatePresence>

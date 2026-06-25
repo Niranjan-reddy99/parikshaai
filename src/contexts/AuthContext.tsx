@@ -4,11 +4,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  updateProfile,
   type User,
 } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -25,9 +20,6 @@ interface AuthContextValue {
   setShowAuthModal: (v: boolean) => void;
   handleLogin: () => void;
   handleGoogleSignIn: () => Promise<void>;
-  handleEmailSignIn: (email: string, password: string) => Promise<void>;
-  handleEmailSignUp: (name: string, email: string, password: string) => Promise<void>;
-  handleForgotPassword: (email: string) => Promise<void>;
   handleLogout: () => Promise<void>;
   getApiToken: () => Promise<string | null>;
   refreshSubscription: () => Promise<void>;
@@ -48,13 +40,6 @@ const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000; // refresh if <5 min left
 function _clearTokenCache() {
   _tokenCache.token = null;
   _tokenCache.expiresAt = 0;
-}
-
-function verificationActionSettings() {
-  return {
-    url: window.location.origin,
-    handleCodeInApp: false,
-  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -123,32 +108,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowAuthModal(false);
   };
 
-  const handleEmailSignIn = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    await cred.user.reload();
-    if (!cred.user.emailVerified) {
-      await sendEmailVerification(cred.user, verificationActionSettings());
-      await signOut(auth);
-      _clearTokenCache();
-      throw Object.assign(new Error('Email address is not verified.'), {
-        code: 'auth/email-not-verified',
-      });
-    }
-    setShowAuthModal(false);
-  };
-
-  const handleEmailSignUp = async (name: string, email: string, password: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: name });
-    await sendEmailVerification(cred.user, verificationActionSettings());
-    await signOut(auth);
-    _clearTokenCache();
-  };
-
-  const handleForgotPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
-  };
-
   const handleLogout = async () => {
     try { await signOut(auth); } catch {}
     _clearTokenCache();
@@ -196,9 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setShowAuthModal,
       handleLogin,
       handleGoogleSignIn,
-      handleEmailSignIn,
-      handleEmailSignUp,
-      handleForgotPassword,
       handleLogout,
       getApiToken,
       refreshSubscription,
