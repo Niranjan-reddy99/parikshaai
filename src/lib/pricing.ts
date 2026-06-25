@@ -1,22 +1,46 @@
 export type PremiumPlanKey = 'half_yearly' | 'yearly';
 
+export const PREMIUM_OFFER = {
+  label: 'First 100 aspirants launch offer',
+  shortLabel: 'First 100 aspirants',
+  discount: '50% off',
+  note: 'Limited launch pricing for early ParikshaGPT users.',
+};
+
 export const PREMIUM_PLANS: Record<
   PremiumPlanKey,
-  { label: string; price: string; subtext: string; paise: number; badge?: string; cta: string }
+  {
+    label: string;
+    originalPrice: string;
+    price: string;
+    subtext: string;
+    paise: number;
+    badge?: string;
+    discountLabel: string;
+    savings: string;
+    cta: string;
+  }
 > = {
   half_yearly: {
     label: '6 Months',
+    originalPrice: '₹999',
     price: '₹499',
     subtext: 'for 6 months',
     paise: 49900,
+    badge: 'Launch offer',
+    discountLabel: '50% off',
+    savings: 'Save ₹500',
     cta: 'Get 6-month access',
   },
   yearly: {
-    label: '1 Year',
+    label: '12 Months',
+    originalPrice: '₹1,799',
     price: '₹899',
-    subtext: 'for 1 year · best value',
+    subtext: 'for 12 months · best value',
     paise: 89900,
     badge: 'Best value',
+    discountLabel: '50% off',
+    savings: 'Save ₹900',
     cta: 'Get 1-year access',
   },
 };

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
-import { PREMIUM_FEATURES, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
 
 interface PremiumGateModalProps {
   freePaperLabel: string;
@@ -193,6 +193,27 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
 
         {!successDetails && (
           <>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              marginBottom: 12,
+              padding: '10px 12px',
+              border: '1px solid rgba(20, 184, 166, 0.24)',
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(37, 99, 235, 0.08))',
+            }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text)' }}>{PREMIUM_OFFER.label}</span>
+              <strong style={{
+                flexShrink: 0,
+                fontSize: 11,
+                color: '#0f766e',
+                background: 'rgba(20, 184, 166, 0.16)',
+                borderRadius: 999,
+                padding: '4px 8px',
+              }}>{PREMIUM_OFFER.discount}</strong>
+            </div>
             {/* Plan picker */}
             <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
               {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
@@ -212,20 +233,21 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
                   <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                     {p.label}
                   </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
+                    {p.originalPrice}
+                  </div>
                   <div style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
                     {p.price}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
-                    {p.subtext}
+                    {p.subtext} · {p.savings}
                   </div>
-                  {p.badge && (
-                    <div style={{
-                      marginTop: 5, fontSize: 10, fontWeight: 700, color: '#16a34a',
-                      background: 'var(--green-soft)', borderRadius: 4, padding: '2px 6px', display: 'inline-block',
-                    }}>
-                      {p.badge.toUpperCase()}
-                    </div>
-                  )}
+                  <div style={{
+                    marginTop: 5, fontSize: 10, fontWeight: 800, color: '#16a34a',
+                    background: 'var(--green-soft)', borderRadius: 999, padding: '3px 7px', display: 'inline-block',
+                  }}>
+                    {(p.badge || p.discountLabel).toUpperCase()} · {p.discountLabel.toUpperCase()}
+                  </div>
                 </button>
               ))}
             </div>

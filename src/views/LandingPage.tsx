@@ -6,7 +6,7 @@ import {
   Award, Shield, GraduationCap, Target, FileCheck2, History,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
-import { LANDING_PRICING_FEATURES, PREMIUM_PLANS } from '../lib/pricing';
+import { LANDING_PRICING_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 
 interface LandingPageProps {
@@ -80,14 +80,6 @@ const STEPS = [
 ];
 
 
-const MARQUEE_ITEMS = [
-  'UPSC Prelims GS', 'UPSC CAPF', 'UPSC CDS', 'APPSC Group I',
-  'APPSC Group II', 'TSPSC Group I', 'TSPSC Group II',
-  'AP Police SI Mains', 'TS Police SI Mains', 'SSC CGL coming soon',
-  'APPSC Forest SO', 'APPSC AEE', 'TSPSC AEE', 'TSPSC DAO',
-  'APPSC EO Grade 3', 'UPSC NDA GS', 'AP High Court',
-];
-
 const FAQ_ITEMS = [
   { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. We add new commissions and papers only after verified question papers are ready — your subscription includes everything live and future.' },
   { q: 'Are these real official questions or AI-generated?', a: 'Every question is sourced directly from published official exam papers. We never generate or simulate questions. AI is only used for explanations and pattern tagging — the questions themselves are 100% official.' },
@@ -154,7 +146,7 @@ const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     description: 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, and explanation-led mistake review.',
     eyebrow: 'Free paper for every commission · Premium unlocks the full bank',
     ctaLabel: 'Start free trial',
-    secondaryHref: '/pricing',
+    secondaryHref: '/#pricing',
     secondaryLabel: 'View pricing',
     panelTitle: 'Built for serious PYQ revision',
     panelCopy: 'Use real papers to understand exam patterns, traps, and weak areas instead of practising random questions.',
@@ -162,12 +154,12 @@ const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   },
   '/pricing': {
     path: '/pricing',
-    title: 'Simple pricing for full PYQ access across live commissions.',
+    title: 'Launch pricing for complete PYQ access across live commissions.',
     metaTitle: 'ParikshaGPT Pricing | Premium PYQ Practice Plans',
-    description: 'Start with one free paper per commission. Upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.',
-    eyebrow: 'Transparent plans · No per-paper charges',
+    description: 'First 100 aspirants get 50% off Premium. Start with one free paper per commission, then upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.',
+    eyebrow: 'First 100 aspirants · 50% off',
     ctaLabel: 'Unlock premium',
-    secondaryHref: '/exams',
+    secondaryHref: '/#commissions',
     secondaryLabel: 'See exams',
     panelTitle: 'What premium unlocks',
     panelCopy: 'Premium is designed for aspirants who want complete paper access, saved attempts, and structured revision across commissions.',
@@ -180,7 +172,7 @@ const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     description: 'Browse the live ParikshaGPT exam bank across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. SSC and more commissions are added after verification.',
     eyebrow: 'Verified exam coverage · More papers added carefully',
     ctaLabel: 'Explore free papers',
-    secondaryHref: '/pricing',
+    secondaryHref: '/#pricing',
     secondaryLabel: 'View plans',
     panelTitle: 'Exam coverage that stays honest',
     panelCopy: 'Only papers with verified questions and answer keys are promoted as live. Upcoming exams stay clearly marked until the bank is ready.',
@@ -278,6 +270,51 @@ const PRODUCT_FLOW = [
   { label: 'Improve', title: 'Return to weak topics', desc: 'Use subject and topic breakdowns to decide what to study next.' },
 ];
 
+const OUTCOME_CARDS = [
+  {
+    icon: <BookOpenCheck size={18} />,
+    title: 'Practise from verified papers',
+    desc: 'No generated filler. Every session starts from real exam questions with year, paper, subject and topic context.',
+  },
+  {
+    icon: <Clock size={18} />,
+    title: 'Simulate the actual attempt',
+    desc: 'Use exam mode when you need pressure, timing, saved responses and a clean score review after submission.',
+  },
+  {
+    icon: <TrendingUp size={18} />,
+    title: 'Know exactly what to revise',
+    desc: 'Mistakes become a revision map across subjects, topics, traps and previous attempts.',
+  },
+];
+
+function formatQuestionCount(value: number) {
+  if (value >= 1000) return `${Math.floor(value / 100) * 100}+`;
+  if (value >= 100) return `${Math.floor(value / 10) * 10}+`;
+  return `${value}+`;
+}
+
+function getCatalogStats(catalogSummary: CatalogSummary | null) {
+  const commissionMap = catalogSummary?.commission_map ?? {};
+  const commissionCount = Object.keys(commissionMap).length || 5;
+  const years = new Set<number>();
+
+  Object.values(commissionMap).forEach((examMap) => {
+    Object.values(examMap).forEach((examInfo) => {
+      (examInfo.years || []).forEach((year) => {
+        if (Number.isFinite(year)) years.add(year);
+      });
+    });
+  });
+
+  return {
+    totalQuestions: catalogSummary?.total_questions ?? 8940,
+    commissionCount,
+    yearCount: years.size || 15,
+    commissionMap,
+  };
+}
+
 // ── SVG Components ──────────────────────────────────────────────────────────
 
 function LogoMark() {
@@ -327,97 +364,59 @@ function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
   return <span ref={ref}>{count.toLocaleString()}{suffix}</span>;
 }
 
-// ── Interactive hero demo question ─────────────────────────────────────────
-
-function HeroDemoCard({ onLogin, totalQuestions }: { onLogin: () => void; totalQuestions: number }) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const correct = 'C';
-  const revealed = selected !== null;
-
-  const opts = [
-    { key: 'A', text: '1 only' },
-    { key: 'B', text: '2 only' },
-    { key: 'C', text: 'Both 1 and 2' },
-    { key: 'D', text: 'Neither 1 nor 2' },
-  ];
-
+function HeroProductVisual({ onLogin, totalQuestions }: { onLogin: () => void; totalQuestions: number }) {
   return (
-    <div className="lp2-demo-card">
-      {/* Header */}
-      <div className="lp2-demo-header">
-        <span className="lp2-demo-badge lp2-demo-badge-blue">UPSC Prelims 2023</span>
-        <span className="lp2-demo-badge lp2-demo-badge-purple">History · Q.14</span>
-        {!revealed && <span className="lp2-demo-live-pill"><span className="lp2-live-dot" />Try it</span>}
+    <div className="lp2-product-hero-card">
+      <div className="lp2-product-hero-topbar">
+        <div className="lp2-product-hero-dots"><span /><span /><span /></div>
+        <strong>ParikshaGPT · Exam Workspace</strong>
+        <span className="lp2-product-hero-live">Live</span>
       </div>
+      <div className="lp2-product-hero-body">
+        <aside className="lp2-product-hero-sidebar">
+          {[
+            ['Question bank', `${formatQuestionCount(totalQuestions)} PYQs`],
+            ['Exam mode', 'Timed papers'],
+            ['Mistake review', 'Saved attempts'],
+          ].map(([label, value], index) => (
+            <div key={label} className={index === 0 ? 'is-active' : ''}>
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </aside>
 
-      {/* Question */}
-      <p className="lp2-demo-q">
-        Consider the following statements regarding the Regulating Act of 1773:
-      </p>
-      <div className="lp2-demo-stmts">
-        <div className="lp2-demo-stmt"><span>1.</span> It was the first step taken by British Parliament to control the East India Company.</div>
-        <div className="lp2-demo-stmt"><span>2.</span> It established a Supreme Court at Calcutta.</div>
-      </div>
-      <p className="lp2-demo-stem">Which of the statements given above is/are correct?</p>
+        <main className="lp2-product-hero-main">
+          <div className="lp2-product-hero-paper">
+            <span>UPSC Prelims 2023 · History · Q14</span>
+            <strong>Which statements about the Regulating Act of 1773 are correct?</strong>
+            <div className="lp2-product-hero-options">
+              {['1 only', '2 only', 'Both 1 and 2', 'Neither 1 nor 2'].map((option, index) => (
+                <div key={option} className={index === 2 ? 'is-correct' : ''}>
+                  <small>{['A', 'B', 'C', 'D'][index]}</small>
+                  <span>{option}</span>
+                  {index === 2 && <CheckCircle2 size={14} />}
+                </div>
+              ))}
+            </div>
+          </div>
 
-      {/* Options */}
-      <div className="lp2-demo-opts">
-        {opts.map(o => {
-          const isCorrect = o.key === correct;
-          const isSelected = selected === o.key;
-          let cls = 'lp2-demo-opt';
-          if (revealed) cls += isCorrect ? ' lp2-demo-opt-correct' : isSelected ? ' lp2-demo-opt-wrong' : ' lp2-demo-opt-dim';
-          return (
-            <button key={o.key} className={cls} onClick={() => !revealed && setSelected(o.key)}>
-              <span className="lp2-demo-key">{o.key}</span>
-              <span className="lp2-demo-opt-text">{o.text}</span>
-              {revealed && isCorrect && <CheckCircle2 size={14} className="lp2-demo-result-icon" />}
-              {revealed && isSelected && !isCorrect && <XCircle size={14} className="lp2-demo-result-icon lp2-demo-result-wrong" />}
-            </button>
-          );
-        })}
-      </div>
+          <div className="lp2-product-hero-insight">
+            <div>
+              <span>After submission</span>
+              <strong>Know what to revise next</strong>
+              <p>Pattern: statement-based · Trap: is/are · Skill: elimination</p>
+            </div>
+            <button type="button" onClick={onLogin}>Try a free paper</button>
+          </div>
+        </main>
 
-      {/* Explanation reveal */}
-      <AnimatePresence>
-        {revealed && (
-          <motion.div
-            key="exp"
-            initial={{ opacity: 0, y: 8, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            className="lp2-demo-exp"
-          >
-            <Sparkles size={13} className="lp2-demo-exp-icon" />
-            <span>Both are correct. The Regulating Act 1773 was the first parliamentary intervention into Company affairs and established India's first Supreme Court at Calcutta.</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Pattern tags */}
-      {revealed && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} className="lp2-demo-tags">
-          <span className="lp2-mock-ptag lp2-mock-ptag-teal">statement-based</span>
-          <span className="lp2-mock-ptag lp2-mock-ptag-amber">elimination</span>
-          <span className="lp2-mock-ptag lp2-mock-ptag-blue">is/are trap</span>
-        </motion.div>
-      )}
-
-      {/* Footer */}
-      <div className="lp2-demo-footer">
-        {!revealed
-          ? <span className="lp2-demo-hint-text">← Select an option to see the answer & explanation</span>
-          : (
-            <motion.button
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="lp2-demo-unlock-btn"
-              onClick={onLogin}
-            >
-              Practice {totalQuestions.toLocaleString()}+ questions like this <ArrowRight size={14} />
-            </motion.button>
-          )
-        }
+        <aside className="lp2-product-hero-score">
+          <div className="lp2-product-hero-ring">72%</div>
+          <span>Exam readiness</span>
+          <strong>Weak spots</strong>
+          <p>Ancient History, Geography mapping, Science basics</p>
+        </aside>
       </div>
     </div>
   );
@@ -491,13 +490,14 @@ function FaqList() {
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false }: LandingPageProps) {
-  const totalQuestions = catalogSummary?.total_questions ?? 8940;
-  const commissionMap = catalogSummary?.commission_map ?? {};
+  const { totalQuestions, commissionCount, yearCount, commissionMap } = getCatalogStats(catalogSummary);
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
     const path = window.location.pathname as PublicLandingPath;
     return PUBLIC_PAGE_CONFIG[path] ? path : '/';
   });
   const pageConfig = PUBLIC_PAGE_CONFIG[publicPath];
+  const isLandingSectionPath = publicPath === '/pricing' || publicPath === '/exams';
+  const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try { return (localStorage.getItem('lp-theme') as 'light' | 'dark') || 'light'; } catch { return 'light'; }
@@ -528,6 +528,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
     if (description) description.content = pageConfig.description;
   }, [pageConfig]);
 
+  useEffect(() => {
+    if (!isLandingSectionPath) return;
+    const targetId = publicPath === '/pricing' ? 'pricing' : 'commissions';
+    window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ block: 'start' });
+    });
+  }, [isLandingSectionPath, publicPath]);
+
   return (
     <div className="lp2-shell" data-theme={theme}>
 
@@ -541,8 +549,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           <nav className="lp2-nav">
             <a href="/#proof" className="lp2-nav-link">Why it works</a>
             <a href="/#features" className="lp2-nav-link">Features</a>
-            <a href="/exams" className="lp2-nav-link">Exams</a>
-            <a href="/pricing" className="lp2-nav-link">Pricing</a>
+            <a href="/#commissions" className="lp2-nav-link">Exams</a>
+            <a href="/#pricing" className="lp2-nav-link">Pricing</a>
           </nav>
           <div className="lp2-header-actions">
             <button className="lp2-btn-icon-sm" onClick={toggleTheme} aria-label="Toggle theme">
@@ -568,21 +576,22 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           >
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
-              {pageConfig.eyebrow}
+              {publicPath === '/' || isLandingSectionPath ? 'Official PYQ practice · AI mistake review' : heroConfig.eyebrow}
             </div>
 
             <h1 className="lp2-h1">
-              {pageConfig.title.includes('PYQ papers') ? (
+              {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Stop guessing what to practise.{' '}
-                  <span className="lp2-h1-accent">Attempt real PYQ papers</span>
-                  {' '}and learn from every mistake.
+                  Practice real exam papers.{' '}
+                  <span className="lp2-h1-accent">Know exactly what to revise next.</span>
                 </>
-              ) : pageConfig.title}
+              ) : heroConfig.title}
             </h1>
 
             <p className="lp2-hero-p">
-              {pageConfig.description}
+              {publicPath === '/' || isLandingSectionPath
+                ? 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, AI explanations and weak-area insights.'
+                : heroConfig.description}
             </p>
 
             <div className="lp2-hero-actions">
@@ -592,13 +601,13 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
               >
-                {pageConfig.ctaLabel} <ArrowRight size={16} />
+                {publicPath === '/' || isLandingSectionPath ? 'Start with a free paper' : heroConfig.ctaLabel} <ArrowRight size={16} />
               </motion.button>
-              <a href={pageConfig.secondaryHref} className="lp2-btn-ghost">{pageConfig.secondaryLabel}</a>
+              <a href={heroConfig.secondaryHref} className="lp2-btn-ghost">{heroConfig.secondaryLabel}</a>
             </div>
 
             <div className="lp2-trust-row">
-              {['Official papers only', 'One free paper per commission', 'Attempts saved for review'].map(t => (
+              {['Official papers only', 'Timed exam mode', 'Mistakes become revision targets'].map(t => (
                 <div key={t} className="lp2-trust-item">
                   <CheckCircle2 size={12} color="#14b8a6" />
                   {t}
@@ -609,17 +618,17 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             {/* Mini stat row under trust badges */}
             <div className="lp2-hero-stats-mini">
               <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">{Math.floor(totalQuestions / 1000)}k+</span>
+                <span className="lp2-hero-stat-mini-num">{formatQuestionCount(totalQuestions)}</span>
                 <span className="lp2-hero-stat-mini-label">Official PYQs</span>
               </div>
               <div className="lp2-hero-stat-sep" />
               <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">6+</span>
+                <span className="lp2-hero-stat-mini-num">{commissionCount}+</span>
                 <span className="lp2-hero-stat-mini-label">Commissions</span>
               </div>
               <div className="lp2-hero-stat-sep" />
               <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">15+</span>
+                <span className="lp2-hero-stat-mini-num">{yearCount}+</span>
                 <span className="lp2-hero-stat-mini-label">Years of papers</span>
               </div>
             </div>
@@ -633,12 +642,12 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroDemoCard onLogin={onLogin} totalQuestions={totalQuestions} />
+            <HeroProductVisual onLogin={onLogin} totalQuestions={totalQuestions} />
           </motion.div>
         </div>
       </section>
 
-      {publicPath !== '/' && (
+      {publicPath !== '/' && !isLandingSectionPath && (
         <section className="lp2-section lp2-public-page">
           <div className="lp2-section-inner">
             <div className="lp2-public-page-panel">
@@ -663,9 +672,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       <section className="lp2-announcement-band">
         <div className="lp2-announcement-inner">
           <div>
-            <span className="lp2-announcement-label">Now live</span>
-            <strong>Premium access for full PYQ banks</strong>
-            <span>Free users can explore one paper per commission before upgrading.</span>
+            <span className="lp2-announcement-label">{PREMIUM_OFFER.discount}</span>
+            <strong>{PREMIUM_OFFER.label}</strong>
+            <span>6 months at {PREMIUM_PLANS.half_yearly.price} and 12 months at {PREMIUM_PLANS.yearly.price} while early seats are available.</span>
           </div>
           <button type="button" onClick={onUpgrade}>
             See premium plans <ArrowRight size={14} />
@@ -673,34 +682,49 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
-      {/* ── Stats bar ── */}
-      <div className="lp2-stats-bar">
-        {[
-          { to: Math.floor(totalQuestions / 100) * 100, suffix: '+', label: 'Official PYQs' },
-          { to: 6, suffix: '+',  label: 'Commissions & growing' },
-          { to: 15, suffix: '+', label: 'Years of papers' },
-          { to: 22, suffix: '',  label: 'Pattern types tagged' },
-        ].map((s, i) => (
-          <div key={i} className="lp2-stat">
-            <div className="lp2-stat-num"><CountUp to={s.to} suffix={s.suffix} /></div>
-            <div className="lp2-stat-label">{s.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Marquee ── */}
-      <div className="lp2-marquee-wrap">
-        <div className="lp2-marquee-clip">
-          <div className="lp2-marquee-track">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, i) => (
-              <span key={i} className="lp2-marquee-item">
-                <span className="lp2-marquee-dot" />
-                {item}
-              </span>
+      <section className="lp2-outcome-section">
+        <div className="lp2-section-inner">
+          <div className="lp2-stats-card-row">
+            {[
+              { to: Math.floor(totalQuestions / 100) * 100, suffix: '+', label: 'Official PYQs' },
+              { to: commissionCount, suffix: '+',  label: 'Live commissions' },
+              { to: yearCount, suffix: '+', label: 'Years of papers' },
+              { to: 22, suffix: '',  label: 'Pattern types tagged' },
+            ].map((s, i) => (
+              <div key={i} className="lp2-stat-card">
+                <div className="lp2-stat-num"><CountUp to={s.to} suffix={s.suffix} /></div>
+                <div className="lp2-stat-label">{s.label}</div>
+              </div>
             ))}
           </div>
+          <div className="lp2-outcome-panel">
+            <div className="lp2-outcome-copy">
+              <div className="lp2-eyebrow">What ParikshaGPT does</div>
+              <h2 className="lp2-h2 lp2-h2-left">Turns past papers into a daily preparation system.</h2>
+              <p className="lp2-section-p lp2-section-p-left">
+                Aspirants do not need more random questions. They need a focused loop that starts with official papers,
+                shows why marks were lost, and tells them what to fix before the next attempt.
+              </p>
+            </div>
+            <div className="lp2-outcome-cards">
+              {OUTCOME_CARDS.map((card, index) => (
+                <motion.div
+                  key={card.title}
+                  className="lp2-outcome-card"
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, margin: '-40px' }}
+                  transition={{ duration: 0.42, delay: index * 0.07 }}
+                >
+                  <div>{card.icon}</div>
+                  <strong>{card.title}</strong>
+                  <p>{card.desc}</p>
+                </motion.div>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* ── Product proof ── */}
       <section className="lp2-section" id="proof">
@@ -1059,20 +1083,31 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       <section className="lp2-section" id="pricing" ref={pricingRef}>
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
-            <div className="lp2-eyebrow">Pricing</div>
-            <h2 className="lp2-h2">One flat price. Every PYQ. All commissions.</h2>
-            <p className="lp2-section-p">No per-exam fees. No subject restrictions. Fixed-duration access.</p>
+            <div className="lp2-eyebrow">Launch Offer</div>
+            <h2 className="lp2-h2">First 100 aspirants get 50% off Premium.</h2>
+            <p className="lp2-section-p">Unlock every verified PYQ paper, practice mode, exam mode, saved attempts, and mistake analysis with early-user pricing.</p>
+          </div>
+
+          <div className="lp2-pricing-offer-bar">
+            <span>{PREMIUM_OFFER.label}</span>
+            <strong>{PREMIUM_OFFER.discount}</strong>
+            <p>{PREMIUM_OFFER.note} No per-paper charges.</p>
           </div>
 
           <div className="lp2-pricing-grid">
             <motion.div className="lp2-pricing-card"
               initial={{ opacity: 0, y: 28 }} animate={pricingInView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.5, delay: 0.1 }}>
+              <div className="lp2-plan-offer-row">
+                <span>{PREMIUM_PLANS.half_yearly.badge}</span>
+                <strong>{PREMIUM_PLANS.half_yearly.discountLabel}</strong>
+              </div>
               <div className="lp2-plan-label">{PREMIUM_PLANS.half_yearly.label}</div>
+              <div className="lp2-plan-original">{PREMIUM_PLANS.half_yearly.originalPrice}</div>
               <div className="lp2-plan-price">
                 <span className="lp2-plan-amount">{PREMIUM_PLANS.half_yearly.price}</span>
               </div>
-              <div className="lp2-plan-per">{PREMIUM_PLANS.half_yearly.subtext} · all commissions included</div>
+              <div className="lp2-plan-per">{PREMIUM_PLANS.half_yearly.subtext} · {PREMIUM_PLANS.half_yearly.savings} · all commissions included</div>
               <button className="lp2-plan-cta lp2-plan-cta-ghost" onClick={onUpgrade}>{PREMIUM_PLANS.half_yearly.cta}</button>
               <div className="lp2-plan-divider" />
               <ul className="lp2-plan-features">
@@ -1087,12 +1122,13 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <motion.div className="lp2-pricing-card lp2-pricing-card-featured"
               initial={{ opacity: 0, y: 28 }} animate={pricingInView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.5, delay: 0.2 }}>
-              <div className="lp2-plan-best-badge">{PREMIUM_PLANS.yearly.badge}</div>
+              <div className="lp2-plan-best-badge">{PREMIUM_PLANS.yearly.badge} · {PREMIUM_PLANS.yearly.discountLabel}</div>
               <div className="lp2-plan-label lp2-plan-label-white">{PREMIUM_PLANS.yearly.label}</div>
+              <div className="lp2-plan-original">{PREMIUM_PLANS.yearly.originalPrice}</div>
               <div className="lp2-plan-price">
                 <span className="lp2-plan-amount">{PREMIUM_PLANS.yearly.price}</span>
               </div>
-              <div className="lp2-plan-per">{PREMIUM_PLANS.yearly.subtext}</div>
+              <div className="lp2-plan-per">{PREMIUM_PLANS.yearly.subtext} · {PREMIUM_PLANS.yearly.savings}</div>
               <button className="lp2-plan-cta lp2-plan-cta-primary" onClick={onUpgrade}>
                 {PREMIUM_PLANS.yearly.cta} <ArrowRight size={15} />
               </button>
@@ -1108,7 +1144,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
 
           <p className="lp2-pricing-note">
-            Free trial available — no payment needed to explore. Questions answered before payment are saved.
+            Free plan stays available with one paper per commission and up to 100 bookmarks. Launch pricing applies while early seats are available.
           </p>
 
           <div className="lp2-plan-compare">
@@ -1202,7 +1238,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 <h3>Product</h3>
                 <a href="/#features">Features</a>
                 <a href="/#how">How it works</a>
-                <a href="/pricing">Pricing</a>
+                <a href="/#pricing">Pricing</a>
                 <button type="button" onClick={onLogin}>Sign in</button>
               </div>
               <div className="lp2-footer-col">

@@ -1,5 +1,5 @@
 import { Check, Crown, CreditCard, Lock, Sparkles, X } from 'lucide-react';
-import { PREMIUM_FEATURES, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
 
 interface PremiumViewProps {
   isPremium: boolean;
@@ -43,7 +43,7 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
         <div>
           <div className="premium-eyebrow">
             <Crown size={14} />
-            Premium
+            {isPremium ? 'Premium' : PREMIUM_OFFER.shortLabel}
           </div>
           <h1>{isPremium ? 'Your Premium plan is active' : 'Unlock the full PYQ workspace'}</h1>
           <p>
@@ -54,7 +54,7 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
         <div className="premium-status-card">
           <span>{isPremium ? 'Current plan' : 'Recommended'}</span>
           <strong>{isPremium ? 'Premium' : `${PREMIUM_PLANS.yearly.label} Premium`}</strong>
-          <p>{isPremium ? 'All student features are unlocked.' : 'Best value for serious exam preparation.'}</p>
+          <p>{isPremium ? 'All student features are unlocked.' : `${PREMIUM_OFFER.discount} launch pricing for early aspirants.`}</p>
         </div>
       </section>
 
@@ -79,12 +79,22 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
         <section className="premium-plan-card is-featured">
           <div className="premium-plan-head">
             <span>Premium</span>
+            {!isPremium && (
+              <div className="premium-offer-strip">
+                <strong>{PREMIUM_OFFER.discount}</strong>
+                <span>{PREMIUM_OFFER.label}</span>
+              </div>
+            )}
             <div className="premium-price-options">
               {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, plan]) => (
                 <div key={key}>
-                  {plan.badge && <em>{plan.badge}</em>}
+                  <div className="premium-price-badges">
+                    {plan.badge && <em>{plan.badge}</em>}
+                    <em>{plan.discountLabel}</em>
+                  </div>
+                  <span className="premium-price-original">{plan.originalPrice}</span>
                   <strong>{plan.price}</strong>
-                  <p>{plan.subtext}</p>
+                  <p>{plan.subtext} · {plan.savings}</p>
                 </div>
               ))}
             </div>
