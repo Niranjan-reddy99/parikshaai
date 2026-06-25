@@ -1,5 +1,5 @@
+import { useMemo } from 'react';
 import { Search, X } from 'lucide-react';
-import { QuestionCardSkeleton } from '../../components/skeletons/QuestionCardSkeleton';
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { type Question } from '../../types';
 
@@ -38,7 +38,17 @@ export function BrowseQuestionList({
   setSelectedQuestion,
   loadMoreQuestions,
 }: BrowseQuestionListProps) {
-  const subjects = [...new Set(examYearQs.map((question) => question.subject))].sort();
+  const subjects = useMemo(
+    () => [...new Set(examYearQs.map((question) => question.subject))].sort(),
+    [examYearQs]
+  );
+  const subjectCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    examYearQs.forEach((question) => {
+      counts.set(question.subject, (counts.get(question.subject) || 0) + 1);
+    });
+    return counts;
+  }, [examYearQs]);
   const hasActiveFilters = filterTopic !== 'All' || filterSubtopic !== 'All';
 
   return (
@@ -142,7 +152,7 @@ export function BrowseQuestionList({
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
             {['All', ...subjects].map((subjectName) => {
               const questionCount =
-                subjectName === 'All' ? examYearQs.length : examYearQs.filter((question) => question.subject === subjectName).length;
+                subjectName === 'All' ? examYearQs.length : subjectCounts.get(subjectName) || 0;
               const isActive = filterSubject === subjectName;
 
               return (
@@ -199,14 +209,8 @@ export function BrowseQuestionList({
       ) : (
         filteredQs.map((question, index) => (
           <div
-            key={question.id}
+            key={`${question.id || 'question'}-${question.question_number ?? index}-${index}`}
             className="browse-question-card"
-            onMouseEnter={(event) => {
-              event.currentTarget.style.borderColor = '#93c5fd';
-            }}
-            onMouseLeave={(event) => {
-              event.currentTarget.style.borderColor = C.border;
-            }}
           >
             <div className="browse-question-content" onClick={() => setSelectedQuestion(question)} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
               <div className="browse-question-metahead" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
@@ -310,7 +314,32 @@ export function BrowseQuestionList({
         ))
       )}
 
-      {loadingMore && <QuestionCardSkeleton />}
+      {loadingMore && (
+        <div
+          className="browse-load-more-status"
+          aria-live="polite"
+          style={{
+            minHeight: 56,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            marginTop: 6,
+            padding: '12px 16px',
+            background: C.surface,
+            border: `1px solid ${C.border}`,
+            borderRadius: 10,
+            color: C.textSec,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          <span className="app-loader-mark app-loader-mark-sm" aria-hidden="true">
+            <span />
+          </span>
+          Loading next questions
+        </div>
+      )}
 
       {loadError && (
         <div

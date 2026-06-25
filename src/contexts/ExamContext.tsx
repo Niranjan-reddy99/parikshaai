@@ -30,6 +30,27 @@ export type ExamPageEntry = {
   error: string | null;
 };
 
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = 40000,
+  timeoutMessage = 'Request timed out. Please try again.'
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (e: any) {
+    const message = String(e?.message || '').toLowerCase();
+    if (e?.name === 'AbortError' || message.includes('aborted')) {
+      throw new Error(timeoutMessage);
+    }
+    throw e;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 // ── Context type ──────────────────────────────────────────────────────────────
 
 interface ExamContextValue {
@@ -429,7 +450,12 @@ export function ExamProvider({ children }: { children: ReactNode }) {
             });
             if (selector?.paperId) params.set('paper_id', selector.paperId);
             if (selector?.shiftLabel) params.set('shift_label', selector.shiftLabel);
-            const res = await fetch(`${API_BASE}/meta/exam-outline?${params}`);
+            const res = await fetchWithTimeout(
+              `${API_BASE}/meta/exam-outline?${params}`,
+              {},
+              15000,
+              'The exam outline took too long to refresh.'
+            );
             if (!res.ok) return;
             const fresh: ExamOutline = await res.json();
             setExamOutlineCache((prev) => ({ ...prev, [key]: fresh }));
@@ -449,7 +475,12 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       });
       if (selector?.paperId) params.set('paper_id', selector.paperId);
       if (selector?.shiftLabel) params.set('shift_label', selector.shiftLabel);
-      const res = await fetch(`${API_BASE}/meta/exam-outline?${params}`);
+      const res = await fetchWithTimeout(
+        `${API_BASE}/meta/exam-outline?${params}`,
+        {},
+        15000,
+        'The exam outline took too long to load.'
+      );
       if (!res.ok) throw new Error(`Failed to load exam outline (${res.status})`);
       const data: ExamOutline = await res.json();
       setExamOutlineCache((prev) => ({ ...prev, [key]: data }));
@@ -563,14 +594,24 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       if (nextCursor) params.set('cursor', nextCursor);
 
       let token = await getApiToken();
-      let res = await fetch(`${API_BASE}/questions?${params}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      let res = await fetchWithTimeout(
+        `${API_BASE}/questions?${params}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        },
+        40000,
+        'The server took too long to load questions. Please try again.'
+      );
       if (res.status === 401) {
         try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
-        res = await fetch(`${API_BASE}/questions?${params}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        res = await fetchWithTimeout(
+          `${API_BASE}/questions?${params}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          },
+          40000,
+          'The server took too long to load questions. Please try again.'
+        );
       }
       if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
       const data: any = await res.json();
@@ -771,14 +812,24 @@ export function ExamProvider({ children }: { children: ReactNode }) {
 
     const requestPromise = (async () => {
       let token = await getApiToken();
-      let res = await fetch(`${API_BASE}/questions?${params}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      let res = await fetchWithTimeout(
+        `${API_BASE}/questions?${params}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        },
+        40000,
+        'The server took too long to load questions. Please try again.'
+      );
       if (res.status === 401) {
         try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
-        res = await fetch(`${API_BASE}/questions?${params}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        res = await fetchWithTimeout(
+          `${API_BASE}/questions?${params}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          },
+          40000,
+          'The server took too long to load questions. Please try again.'
+        );
       }
       if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
       const data: any = await res.json();

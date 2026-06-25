@@ -225,6 +225,31 @@ function cleanFirestorePayload<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
+  let timer: number | null = null;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== null) window.clearTimeout(timer);
+  }) as Promise<T>;
+}
+
+async function optionalWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T | null> {
+  try {
+    return await withTimeout(promise, timeoutMs, "Optional request timed out");
+  } catch {
+    return null;
+  }
+}
+
 function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
   const icons: Record<string, React.ReactNode> = {
     explore: (
@@ -988,13 +1013,31 @@ function AppContent() {
     setPracticeBackView(backViewSnapshot);
     setView("practice");
 
+    let slowTimer: number | null = null;
     try {
-      const firstPage = await requestExamPage(examName, year, {
-        pageSize: 20,
-        ...filters,
-        ...selector,
-      });
-      const outline = await outlinePromise;
+      slowTimer = window.setTimeout(() => {
+        if (topicPracticeRequestRef.current === requestId) {
+          setPracticeInitMessage("Still loading questions from the server...");
+        }
+      }, 1800);
+
+      const firstPage = await withTimeout(
+        requestExamPage(examName, year, {
+          pageSize: 20,
+          ...filters,
+          ...selector,
+        }),
+        40000,
+        "The server took too long to load this practice set. Please try again."
+      );
+      if (topicPracticeRequestRef.current !== requestId) return;
+      if (slowTimer !== null) {
+        window.clearTimeout(slowTimer);
+        slowTimer = null;
+      }
+
+      const outline = await optionalWithTimeout(outlinePromise, 8000);
+      if (topicPracticeRequestRef.current !== requestId) return;
       primePracticeSession(
         firstPage.rows,
         {
@@ -1005,9 +1048,12 @@ function AppContent() {
         outline?.total_count || null
       );
     } catch (e: any) {
+      if (topicPracticeRequestRef.current !== requestId) return;
       setPracticeInitLoading(false);
       setGlobalError(e?.message || "Failed to load questions");
       setView(backViewSnapshot);
+    } finally {
+      if (slowTimer !== null) window.clearTimeout(slowTimer);
     }
   };
 
@@ -1292,6 +1338,29 @@ function AppContent() {
   useEffect(() => {
     practiceQueueRef.current = practiceQueue;
   }, [practiceQueue]);
+
+  useEffect(() => {
+    if (view !== "practice" || !practiceInitLoading || practiceQueue.length > 0) return;
+    const timer = window.setTimeout(() => {
+      if (practiceQueueRef.current.length > 0) return;
+      setPracticeInitLoading(false);
+      setPracticeInitMessage("");
+      setGlobalError("Practice loading took too long. Please choose the paper again and retry.");
+      const fallbackView =
+        practiceBackView !== "practice" && practiceBackView !== "mock"
+          ? practiceBackView
+          : "browse";
+      setView(fallbackView);
+    }, 45000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    view,
+    practiceInitLoading,
+    practiceQueue.length,
+    practiceBackView,
+    setGlobalError,
+  ]);
 
   const handleAnswerSelect = async (key: string) => {
     if (!currentPracticeQ?.id || practiceAnswered || practiceAnswerLoading)
