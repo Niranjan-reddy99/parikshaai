@@ -279,11 +279,11 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: #090d16; /* Premium dark background */
-  background-image: 
-    radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.15), transparent 45%),
-    radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.1), transparent 60%);
-  color: #ffffff;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(20, 184, 166, 0.13), transparent 38%),
+    radial-gradient(circle at 42% 58%, rgba(37, 99, 235, 0.10), transparent 45%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-alt) 100%);
+  color: var(--text);
   font-family: var(--font-sans);
   overflow: hidden;
 }
@@ -293,14 +293,15 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 20px;
+  gap: 16px;
   animation: bootFadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  width: min(100%, 320px);
 }
 
 .app-boot-logo-wrapper {
   position: relative;
-  width: 80px;
-  height: 80px;
+  width: 88px;
+  height: 88px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -308,46 +309,35 @@ button:disabled {
 }
 
 .app-boot-logo {
-  width: 60px;
-  height: 60px;
+  width: 54px;
+  height: 54px;
   object-fit: contain;
-  z-index: 2;
+  z-index: 3;
   filter: drop-shadow(0 8px 16px rgba(20, 184, 166, 0.25));
-  animation: bootLogoPulse 2.2s ease-in-out infinite;
-}
-
-.app-boot-ring {
-  position: absolute;
-  inset: 0;
-  border: 2px solid rgba(20, 184, 166, 0.12);
-  border-top-color: #14b8a6; /* brand teal */
-  border-radius: 50%;
-  animation: bootSpin 1.2s linear infinite;
-  z-index: 1;
+  animation: bootLogoPulse 2.4s ease-in-out infinite;
 }
 
 .app-boot-title {
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: 0.03em;
-  color: #ffffff;
+  letter-spacing: 0;
+  color: var(--text);
   margin: 0;
 }
 
 .app-boot-title span {
-  color: #14b8a6; /* Brand teal */
-  text-shadow: 0 0 12px rgba(20, 184, 166, 0.4);
+  color: #14b8a6;
 }
 
 .app-boot-progress-bar {
-  width: 140px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.08);
+  width: 168px;
+  height: 3px;
+  background: var(--border);
   border-radius: 99px;
   overflow: hidden;
   position: relative;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .app-boot-progress-line {
@@ -361,11 +351,63 @@ button:disabled {
 
 .app-boot-subtitle {
   font-size: 13px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.45);
-  letter-spacing: 0.02em;
+  font-weight: 650;
+  color: var(--text-sec);
+  letter-spacing: 0;
   margin: 0;
   animation: bootTextBreathe 2s ease-in-out infinite;
+}
+
+.app-loader-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at center, var(--bg) 42%, transparent 44%),
+    conic-gradient(from 0deg, #14b8a6, #2563eb, rgba(20, 184, 166, 0.18), #14b8a6);
+  box-shadow:
+    0 0 0 1px rgba(20, 184, 166, 0.12),
+    0 16px 38px rgba(20, 184, 166, 0.16);
+  animation: bootSpin 1.05s linear infinite;
+}
+
+.app-loader-mark::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: inherit;
+  background: var(--bg);
+}
+
+.app-loader-mark span {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #14b8a6;
+  box-shadow: 0 0 20px rgba(20, 184, 166, 0.72);
+}
+
+.app-loader-mark-lg {
+  position: absolute;
+  inset: 0;
+}
+
+.app-loader-mark-sm {
+  width: 34px;
+  height: 34px;
+}
+
+.app-loader-mark-sm::before {
+  inset: 6px;
+}
+
+.app-loader-mark-sm span {
+  width: 5px;
+  height: 5px;
 }
 
 @keyframes bootFadeIn {
@@ -374,8 +416,8 @@ button:disabled {
 }
 
 @keyframes bootLogoPulse {
-  0%, 100% { transform: scale(1); filter: drop-shadow(0 8px 16px rgba(20, 184, 166, 0.25)); }
-  50% { transform: scale(1.04); filter: drop-shadow(0 12px 24px rgba(20, 184, 166, 0.45)); }
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 8px 16px rgba(20, 184, 166, 0.18)); }
+  50% { transform: scale(1.03); filter: drop-shadow(0 12px 24px rgba(20, 184, 166, 0.34)); }
 }
 
 @keyframes bootSpin {
@@ -388,8 +430,8 @@ button:disabled {
 }
 
 @keyframes bootTextBreathe {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.8; }
+  0%, 100% { opacity: 0.58; }
+  50% { opacity: 0.92; }
 }
 
 

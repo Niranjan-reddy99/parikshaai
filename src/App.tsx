@@ -205,7 +205,9 @@ function AppBootFallback() {
       <div className="app-boot-content">
         <div className="app-boot-logo-wrapper">
           <img src="/pwa-192x192.png" alt="ParikshaGPT" className="app-boot-logo" />
-          <div className="app-boot-ring" />
+          <div className="app-loader-mark app-loader-mark-lg" aria-hidden="true">
+            <span />
+          </div>
         </div>
         <div className="app-boot-title">
           Pariksha<span>GPT</span>

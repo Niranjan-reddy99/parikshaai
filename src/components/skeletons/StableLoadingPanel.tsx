@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react';
 import { C } from '../../lib/tokens';
 import { SkeletonPulse } from './SkeletonPulse';
 
@@ -29,20 +28,8 @@ export function StableLoadingPanel({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 11,
-            background: C.accentDim,
-            color: C.accent,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <Loader2 style={{ width: 17, height: 17, animation: 'spin 1s linear infinite' }} />
+        <div className="app-loader-mark app-loader-mark-sm" aria-hidden="true">
+          <span />
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{title}</div>
