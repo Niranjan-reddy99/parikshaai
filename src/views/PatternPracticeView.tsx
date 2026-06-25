@@ -49,6 +49,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
   const [patterns, setPatterns] = useState<string[]>([]);
   const [selectedPattern, setSelectedPattern] = useState<string>('All Patterns');
   const [loadingQs, setLoadingQs] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [quizStarted, setQuizStarted] = useState(false);
   const [index, setIndex] = useState(0);
   const [answered, setAnswered] = useState(false);
@@ -97,8 +98,10 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
   const startQuiz = useCallback(async (book: PatternBook) => {
     setSelectedBook(book);
     setLoadingQs(true);
+    setLoadError('');
     try {
       const r = await fetch(`${API_BASE}/pattern-books/${book.id}/questions`);
+      if (!r.ok) throw new Error(`Pattern questions failed with ${r.status}`);
       const data: PatternQuestion[] = await r.json();
       setAllQuestions(data);
       
@@ -110,10 +113,11 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
       setSelectedPattern('All Patterns');
       setFilteredQuestions(data);
       setQuizStarted(true);
-    } catch (e) {
-      console.error("Failed to load pattern questions");
+    } catch {
+      setLoadError('Could not load pattern questions. Please check the backend and try again.');
+    } finally {
+      setLoadingQs(false);
     }
-    setLoadingQs(false);
   }, []);
 
   const handleSelect = (key: string) => {
@@ -500,6 +504,13 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
         </div>
       </div>
 
+      {loadError && (
+        <div className="glass-panel" style={{ borderRadius: 14, padding: '14px 16px', marginBottom: 16, border: '1px solid rgba(248,113,113,0.28)', background: 'rgba(248,113,113,0.08)' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#f87171', marginBottom: 4 }}>Pattern questions unavailable</div>
+          <div style={{ fontSize: 12, color: C.textSec }}>{loadError}</div>
+        </div>
+      )}
+
       {loadingBooks ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.textSec, fontSize: 13 }}>
           <Loader2 style={{ width: 16, height: 16, animation: 'spin 1s linear infinite' }} /> Loading chapters...
@@ -513,8 +524,10 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
           {books.map(book => (
             <motion.div key={book.id} whileHover={{ y: -2 }} className="glass-panel"
-              style={{ borderRadius: 16, padding: '24px 24px', cursor: 'pointer', transition: 'border-color 0.15s' }}
-              onClick={() => startQuiz(book)}>
+              style={{ borderRadius: 16, padding: '24px 24px', cursor: loadingQs ? 'wait' : 'pointer', transition: 'border-color 0.15s', opacity: loadingQs && selectedBook?.id !== book.id ? 0.58 : 1 }}
+              onClick={() => {
+                if (!loadingQs) startQuiz(book);
+              }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
                 <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(251,191,36,0.12)',
                   border: '1px solid rgba(251,191,36,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -533,7 +546,13 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                 <span style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: C.textTert }}>
                   {book.question_count} questions
                 </span>
-                <span style={{ fontSize: 12, color: C.accent, fontWeight: 600 }}>Start →</span>
+                {loadingQs && selectedBook?.id === book.id ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.accent, fontWeight: 600 }}>
+                    <Loader2 style={{ width: 13, height: 13, animation: 'spin 1s linear infinite' }} /> Loading
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 12, color: C.accent, fontWeight: 600 }}>Start →</span>
+                )}
               </div>
             </motion.div>
           ))}

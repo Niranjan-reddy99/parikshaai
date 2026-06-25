@@ -6301,3 +6301,170 @@ body {
     width: 100%;
   }
 }
+
+/* ── Leaderboard mobile polish ─────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .leaderboard-shell {
+    overflow-x: hidden;
+  }
+
+  .leaderboard-shell h1 {
+    font-size: 24px !important;
+    letter-spacing: 0 !important;
+  }
+
+  .leaderboard-layout {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+
+  .leaderboard-sidebar {
+    order: -1;
+    position: static !important;
+  }
+
+  .leaderboard-sidebar > div:first-child {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 14px;
+    text-align: left !important;
+    padding: 18px !important;
+  }
+
+  .leaderboard-sidebar > div:first-child > div:nth-child(1) {
+    grid-column: 1 / -1;
+    margin-bottom: 10px !important;
+  }
+
+  .leaderboard-sidebar > div:first-child > div:nth-child(2) {
+    margin: 0 !important;
+  }
+
+  .leaderboard-sidebar > div:first-child > div:nth-child(3),
+  .leaderboard-sidebar > div:first-child > div:nth-child(4) {
+    text-align: left;
+  }
+
+  .leaderboard-rank-grid {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    margin-top: 14px;
+  }
+
+  .leaderboard-toolbar {
+    margin-left: 0 !important;
+    width: 100%;
+    justify-content: space-between !important;
+  }
+
+  .leaderboard-toolbar select {
+    flex: 1;
+    min-height: 40px;
+  }
+
+  .leaderboard-toolbar button {
+    width: 40px !important;
+    height: 40px !important;
+    flex: 0 0 40px;
+  }
+
+  .leaderboard-podium {
+    display: none !important;
+  }
+
+  .leaderboard-table-wrap {
+    border: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+
+  .leaderboard-table-head {
+    display: none !important;
+  }
+
+  .leaderboard-table-row {
+    width: 100% !important;
+    min-width: 0 !important;
+    display: grid !important;
+    grid-template-columns: 38px minmax(0, 1fr) auto !important;
+    grid-template-areas:
+      "rank person person"
+      "rank score acc" !important;
+    gap: 8px 10px !important;
+    align-items: center !important;
+    padding: 14px !important;
+    margin-bottom: 10px;
+    border: 1px solid var(--border) !important;
+    border-radius: 14px !important;
+    background: var(--bg) !important;
+    box-shadow: 0 12px 28px -30px rgba(15, 23, 42, 0.28);
+  }
+
+  .leaderboard-table-row[style*="blue-soft"] {
+    background: var(--blue-soft) !important;
+  }
+
+  .leaderboard-rank-cell {
+    grid-area: rank;
+    align-self: start;
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .leaderboard-person-cell {
+    grid-area: person;
+    min-width: 0;
+  }
+
+  .leaderboard-person-cell > div:last-child {
+    min-width: 0;
+  }
+
+  .leaderboard-person-cell > div:last-child > div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leaderboard-score-cell,
+  .leaderboard-accuracy-cell {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 5px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-alt);
+    font-size: 12.5px !important;
+    line-height: 1;
+  }
+
+  .leaderboard-score-cell {
+    grid-area: score;
+  }
+
+  .leaderboard-score-cell::before {
+    content: "Score";
+    margin-right: 6px;
+    color: var(--text-tert);
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .leaderboard-accuracy-cell {
+    grid-area: acc;
+    justify-self: end;
+  }
+
+  .leaderboard-accuracy-cell::before {
+    content: "Acc";
+    margin-right: 6px;
+    color: var(--text-tert);
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+}

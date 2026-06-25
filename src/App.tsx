@@ -850,8 +850,8 @@ function AppContent() {
         submittedAt: new Date().toISOString(),
         storageFallback: "client-firestore",
       }));
-    } catch (err) {
-      console.error("Client Firestore exam-session save failed:", err);
+    } catch {
+      // Saving attempt history should never interrupt the completed exam flow.
     }
   };
 

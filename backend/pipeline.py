@@ -1696,6 +1696,39 @@ def _apply_image_fallback_hint(question: dict) -> None:
         question["question_text"] = text + "\n\n" + hint
 
 
+def _match_question_is_text_complete(question: dict) -> bool:
+    """Return True when a match question can be rendered fully as text.
+
+    Symmetric match-the-following questions do not need an image if both
+    columns and all answer-code options are already captured. Keep image
+    fallback for asymmetric/broken match rows where the visual table matters.
+    """
+    text = str(question.get("question_text") or "").strip()
+    options = [
+        str(question.get(k) or "").strip()
+        for k in ("option_a", "option_b", "option_c", "option_d")
+    ]
+    if not text or not all(options):
+        return False
+
+    if "__MATCH__:" in text:
+        try:
+            payload = _extract_match_payload(text)
+            col1 = [str(x).strip() for x in (payload.get("col1") or []) if str(x).strip()]
+            col2 = [str(x).strip() for x in (payload.get("col2") or []) if str(x).strip()]
+        except Exception:
+            return False
+        return len(col1) >= 2 and len(col2) >= 2 and len(col1) == len(col2)
+
+    all_code_opts = all(_MATCH_CODE_OPT_RE.match(o) for o in options)
+    has_text_structure = bool(re.search(
+        r'\b(?:column|list\s+i|list\s+ii|a\.|b\.|c\.|d\.|1\.|2\.|3\.|4\.)',
+        text,
+        re.IGNORECASE,
+    ))
+    return all_code_opts and has_text_structure
+
+
 def _needs_image_fallback(question: dict) -> bool:
     qtype = str(question.get("question_type") or "").strip().lower()
     text = str(question.get("question_text") or "").strip().lower()
@@ -1705,13 +1738,18 @@ def _needs_image_fallback(question: dict) -> bool:
     ).lower()
     if question.get("has_image"):
         return True
-    if qtype in {"match", "diagram", "table"}:
+    is_match_like = (
+        qtype == "match"
+        or "match the following" in combined
+        or "__match__:" in combined
+        or "list - i" in combined
+        or "list - ii" in combined
+    )
+    if is_match_like:
+        return not _match_question_is_text_complete(question)
+    if qtype in {"diagram", "table"}:
         return True
     hard_markers = (
-        "match the following",
-        "__match__:",
-        "list - i",
-        "list - ii",
         "following table",
         "the table below",
         "diagram",

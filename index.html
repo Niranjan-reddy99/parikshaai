@@ -10,7 +10,6 @@
         navigator.serviceWorker.getRegistrations().then(function(regs) {
           regs.forEach(function(reg) {
             reg.unregister().then(function() {
-              console.log('Programmatically unregistered stale service worker');
             });
           });
         });

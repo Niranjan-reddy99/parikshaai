@@ -18,7 +18,6 @@ export function AuthModal({ onClose, onGoogleSignIn }: AuthModalProps) {
     try {
       await onGoogleSignIn();
     } catch (e: any) {
-      console.error('[Auth] Google sign-in failed:', e?.code, e?.message);
       const message = friendlyError(e?.code);
       if (!message) {
         setStatus('idle');

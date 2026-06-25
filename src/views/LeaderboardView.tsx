@@ -342,14 +342,14 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                   onMouseEnter={ev => { if (!e.isMe) ev.currentTarget.style.background = 'var(--bg-alt)'; }}
                   onMouseLeave={ev => { if (!e.isMe) ev.currentTarget.style.background = 'transparent'; }}
                 >
-                  <div style={{
+                  <div className="leaderboard-rank-cell" style={{
                     width: 30, height: 30, borderRadius: 8,
                     background: badge.bg, color: badge.color,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: rank <= 3 ? 16 : 12.5, fontWeight: 700,
                   }}>{badge.text}</div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                     <div style={{
                       width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
                       background: e.isMe ? 'linear-gradient(135deg,#6366f1,#2563eb)' : e.color,
@@ -365,10 +365,10 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
+                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
                     {e.xp.toLocaleString()}
                   </div>
-                  <div style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
+                  <div className="leaderboard-accuracy-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
                     {e.acc > 0 ? `${e.acc}%` : '—'}
                   </div>
                 </div>

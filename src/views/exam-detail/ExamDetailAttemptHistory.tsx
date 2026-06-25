@@ -139,7 +139,6 @@ export function ExamDetailAttemptHistory({
       try {
         setAttempts(await loadAttemptsFromClientFirestore());
       } catch {
-        console.error(err);
         setError(attemptHistoryErrorMessage(err));
       }
     } finally {
