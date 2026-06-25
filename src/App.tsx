@@ -1881,15 +1881,16 @@ function AppContent() {
 
   const isLocked = (examName: string, year: number, commission?: string): boolean => {
     if (isPremium) return false;
-    if (user && !subscriptionLoaded) return true; // default to locked while subscription is loading to prevent flash of unlocked state
     if (!year) return false; // topic practice uses year=0, never locked
 
     const freePaper = commission ? freePapersByCommission[commission] : null;
     if (!freePaper) return true;
-    return !(
+    const isFreePaper =
       normalizePaperKey(freePaper.examName) === normalizePaperKey(examName) &&
-      freePaper.year === year
-    );
+      freePaper.year === year;
+    if (isFreePaper) return false;
+    if (user && !subscriptionLoaded) return true; // Keep premium papers locked until subscription status is known.
+    return true;
   };
 
   useEffect(() => {

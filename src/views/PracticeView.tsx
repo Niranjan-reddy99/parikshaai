@@ -1,6 +1,5 @@
 import React, { useRef, useEffect } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { QuestionCardSkeleton } from '../components/skeletons/QuestionCardSkeleton';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
@@ -201,6 +200,7 @@ export function PracticeView({
           practiceExplanationLoading={practiceExplanationLoading}
           bookmarkedIds={bookmarkedIds}
           hasMoreQuestions={hasMoreQuestions}
+          loadingMoreQuestions={loadingMoreQuestions}
           onToggleBookmark={onToggleBookmark}
           onFlagQuestion={onFlagQuestion}
           handleAnswerSelect={handleAnswerSelect}
@@ -214,12 +214,6 @@ export function PracticeView({
           practiceSubject={practiceSubject}
           practiceTopic={practiceTopic}
         />
-
-      {loadingMoreQuestions && (
-        <div style={{ marginTop: 14 }}>
-          <QuestionCardSkeleton />
-        </div>
-      )}
       {loadMoreError && (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.warn}40`, background: C.warnDim, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ fontSize: 12, color: C.textSec }}>Could not load the next question batch.</div>

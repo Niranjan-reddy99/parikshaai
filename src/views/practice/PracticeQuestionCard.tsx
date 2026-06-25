@@ -30,6 +30,7 @@ interface PracticeQuestionCardProps {
   practiceExplanationLoading: boolean;
   bookmarkedIds: Set<string>;
   hasMoreQuestions: boolean;
+  loadingMoreQuestions: boolean;
   onToggleBookmark: (question: Question) => void;
   onFlagQuestion: (question: Question) => void;
   handleAnswerSelect: (key: string) => void;
@@ -54,6 +55,7 @@ export function PracticeQuestionCard({
   practiceExplanationLoading,
   bookmarkedIds,
   hasMoreQuestions,
+  loadingMoreQuestions,
   onToggleBookmark,
   onFlagQuestion,
   handleAnswerSelect,
@@ -435,9 +437,33 @@ export function PracticeQuestionCard({
             ) : hasMoreQuestions ? (
               <button
                 onClick={retryLoadMore}
-                style={{ padding: '9px 20px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 700, color: C.text, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'inherit' }}
+                disabled={loadingMoreQuestions}
+                style={{
+                  minWidth: 142,
+                  padding: '9px 20px',
+                  background: C.surface,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 6,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: C.text,
+                  cursor: loadingMoreQuestions ? 'wait' : 'pointer',
+                  opacity: loadingMoreQuestions ? 0.72 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  fontFamily: 'inherit',
+                }}
               >
-                Load Next 20 →
+                {loadingMoreQuestions ? (
+                  <>
+                    <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} />
+                    Loading
+                  </>
+                ) : (
+                  'Load Next 20 →'
+                )}
               </button>
             ) : (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

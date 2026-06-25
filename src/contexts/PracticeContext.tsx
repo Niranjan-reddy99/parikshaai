@@ -535,9 +535,11 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
 
       if (selectedYear) {
         if (!selectedExamName) return;
+        const loadedCount = practiceQueueRef.current.length;
         const page = await requestExamPage(selectedExamName, selectedYear, {
           pageSize: 20,
           cursor: practiceNextCursor,
+          offset: practiceNextCursor ? undefined : loadedCount,
           subject: practiceSubject,
           topic: practiceTopic,
           paperId: practicePaperId,
@@ -577,7 +579,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
           ...new Array(freshCount).fill(null),
         ]);
       }
-      setPracticeHasMore(nextHasMore);
+      setPracticeHasMore(freshCount > 0 ? nextHasMore : false);
       setPracticeNextCursor(nextCursor);
       setPracticeLoadProgress((prev) => ({
         loaded: prev.loaded + freshCount,
