@@ -535,25 +535,50 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
 
       if (selectedYear) {
         if (!selectedExamName) return;
-        const loadedCount = practiceQueueRef.current.length;
-        const page = await requestExamPage(selectedExamName, selectedYear, {
-          pageSize: 20,
-          cursor: practiceNextCursor,
-          offset: practiceNextCursor ? undefined : loadedCount,
-          subject: practiceSubject,
-          topic: practiceTopic,
-          paperId: practicePaperId,
-          shiftLabel: practiceShiftLabel,
-        });
-        const hasNums = page.rows.some((x) => x.question_number);
-        sortedBatch = hasNums
-          ? [...page.rows].sort(
-              (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
-            )
-          : [...page.rows];
-        nextHasMore = page.hasMore;
-        nextCursor = page.nextCursor;
-        totalCount = page.totalCount;
+        const seen = new Set(practiceQueueRef.current.map((item) => item.id));
+        let offset = practiceNextCursor
+          ? Number(practiceNextCursor)
+          : practiceQueueRef.current.length;
+        let guard = 0;
+
+        while (guard < 8) {
+          const previousOffset = offset;
+          const page = await requestExamPage(selectedExamName, selectedYear, {
+            pageSize: 20,
+            offset,
+            subject: practiceSubject,
+            topic: practiceTopic,
+            paperId: practicePaperId,
+            shiftLabel: practiceShiftLabel,
+          });
+          const hasNums = page.rows.some((x) => x.question_number);
+          const pageRows = hasNums
+            ? [...page.rows].sort(
+                (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
+              )
+            : [...page.rows];
+          const freshRows = pageRows.filter((item) => !seen.has(item.id));
+
+          sortedBatch = [...sortedBatch, ...freshRows];
+          freshRows.forEach((item) => seen.add(item.id));
+          nextHasMore = page.hasMore;
+          nextCursor = page.nextCursor;
+          totalCount = page.totalCount;
+
+          if (freshRows.length > 0 || !page.hasMore) break;
+          const nextOffset = Number(page.nextCursor);
+          if (!Number.isFinite(nextOffset) || nextOffset <= previousOffset) {
+            nextHasMore = false;
+            nextCursor = null;
+            break;
+          }
+          offset = nextOffset;
+          guard += 1;
+        }
+        if (sortedBatch.length === 0 && guard >= 8) {
+          nextHasMore = false;
+          nextCursor = null;
+        }
       } else {
         if (practiceSubject === 'All' || practiceTopic === 'All') return;
         const page = await requestTopicPracticePage(practiceSubject, practiceTopic, {
@@ -579,7 +604,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
           ...new Array(freshCount).fill(null),
         ]);
       }
-      setPracticeHasMore(freshCount > 0 ? nextHasMore : false);
+      setPracticeHasMore(nextHasMore);
       setPracticeNextCursor(nextCursor);
       setPracticeLoadProgress((prev) => ({
         loaded: prev.loaded + freshCount,

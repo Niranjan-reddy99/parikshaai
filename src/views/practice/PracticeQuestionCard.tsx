@@ -267,12 +267,45 @@ export function PracticeQuestionCard({
               Skip <ChevronRight style={{ width: 14, height: 14 }} />
             </button>
           ) : (
-            <button
-              onClick={() => setView('exam-detail')}
-              style={{ padding: '8px 16px', background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: 'pointer', fontFamily: 'inherit' }}
-            >
-              Done
-            </button>
+            hasMoreQuestions ? (
+              <button
+                onClick={retryLoadMore}
+                disabled={loadingMoreQuestions}
+                style={{
+                  minWidth: 142,
+                  padding: '8px 16px',
+                  background: C.surface,
+                  border: `1px solid ${C.border}`,
+                  borderRadius: 6,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: C.text,
+                  cursor: loadingMoreQuestions ? 'wait' : 'pointer',
+                  opacity: loadingMoreQuestions ? 0.72 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  fontFamily: 'inherit',
+                }}
+              >
+                {loadingMoreQuestions ? (
+                  <>
+                    <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} />
+                    Loading
+                  </>
+                ) : (
+                  'Load Next 20 →'
+                )}
+              </button>
+            ) : (
+              <button
+                onClick={() => setView('exam-detail')}
+                style={{ padding: '8px 16px', background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                Done
+              </button>
+            )
           )}
         </div>
       )}
