@@ -4193,7 +4193,14 @@ def _get_subscription(firebase_uid: str) -> dict:
         r = supabase.table("user_subscriptions").select("*").eq("firebase_uid", firebase_uid).limit(1).execute()
         is_forced = os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
         if not r.data:
-            return {"plan": "free" if not is_forced else "pro", "status": "active", "is_premium": is_forced, "plan_expires_at": None}
+            plan = "free" if not is_forced else "pro"
+            return {
+                "plan": plan,
+                "plan_label": _subscription_plan_label(plan),
+                "status": "active",
+                "is_premium": is_forced,
+                "plan_expires_at": None,
+            }
         sub = r.data[0]
         plan   = str(sub.get("plan") or "free").lower()
         status = str(sub.get("status") or "active").lower()
@@ -4215,11 +4222,24 @@ def _get_subscription(firebase_uid: str) -> dict:
         if is_forced:
             is_premium = True
             plan = "pro"
-        return {"plan": plan, "status": status, "is_premium": is_premium, "plan_expires_at": expires_at}
+        return {
+            "plan": plan,
+            "plan_label": _subscription_plan_label(plan),
+            "status": status,
+            "is_premium": is_premium,
+            "plan_expires_at": expires_at,
+        }
     except Exception as e:
         print(f"WARN _get_subscription({firebase_uid}): {e}")
         is_forced = os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
-        return {"plan": "free" if not is_forced else "pro", "status": "active", "is_premium": is_forced, "plan_expires_at": None}
+        plan = "free" if not is_forced else "pro"
+        return {
+            "plan": plan,
+            "plan_label": _subscription_plan_label(plan),
+            "status": "active",
+            "is_premium": is_forced,
+            "plan_expires_at": None,
+        }
 
 
 def _get_subscription_cached(firebase_uid: str) -> dict:
@@ -4304,7 +4324,12 @@ def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | Non
 
 @app.get("/user/subscription")
 def get_user_subscription(user: dict = Depends(get_current_user)):
-    return _get_subscription(user["uid"])
+    sub = _get_subscription(user["uid"])
+    return {
+        **sub,
+        "firebase_uid": user.get("uid"),
+        "email": user.get("email"),
+    }
 
 
 class _GrantPremiumBody(BaseModel):
@@ -4360,6 +4385,7 @@ _PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 49900, "yearly": 89900}  # 
 _PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
 _PLAN_LABELS: dict[str, str] = {"half_yearly": "6 Months", "yearly": "1 Year"}
 _PLAN_PRICES: dict[str, str] = {"half_yearly": "₹499", "yearly": "₹899"}
+_LEGACY_PREMIUM_PLANS = {"pro", "basic", "elite"}
 _RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 _EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@parikshagpt.in")
 _EMAIL_REPLY_TO = os.getenv("EMAIL_REPLY_TO", "support@parikshagpt.in")
@@ -4368,6 +4394,93 @@ _APP_PUBLIC_URL = os.getenv("APP_PUBLIC_URL", "https://parikshagpt.in")
 
 def _razorpay_client() -> "_razorpay.Client":
     return _razorpay.Client(auth=(_RAZORPAY_KEY_ID, _RAZORPAY_KEY_SECRET))
+
+
+def _normalize_payment_plan(plan: str | None) -> str:
+    value = str(plan or "").strip().lower()
+    if value in {"6_months", "six_months", "halfyearly", "half-yearly"}:
+        value = "half_yearly"
+    if value not in _PLAN_DAYS:
+        raise HTTPException(400, f"Invalid plan '{value}'. Must be 'half_yearly' or 'yearly'.")
+    return value
+
+
+def _subscription_plan_label(plan: str | None) -> str:
+    value = str(plan or "free").strip().lower()
+    if value in _PLAN_LABELS:
+        return f"{_PLAN_LABELS[value]} Premium"
+    if value in _LEGACY_PREMIUM_PLANS:
+        return "Premium"
+    return "Free"
+
+
+def _activate_premium_subscription(firebase_uid: str, plan: str) -> str:
+    uid = str(firebase_uid or "").strip()
+    if not uid:
+        raise HTTPException(400, "Missing firebase_uid for premium activation.")
+    normalized_plan = _normalize_payment_plan(plan)
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=_PLAN_DAYS[normalized_plan])).isoformat()
+    try:
+        supabase.table("user_subscriptions").upsert({
+            "firebase_uid": uid,
+            "plan": normalized_plan,
+            "status": "active",
+            "plan_expires_at": expires_at,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, on_conflict="firebase_uid").execute()
+    except Exception as exc:
+        raise HTTPException(500, f"Subscription update failed: {exc}")
+    _subscription_cache.pop(uid, None)
+    return expires_at
+
+
+def _get_payment_order_context(order_id: str) -> dict:
+    """Return server-trusted payment context for an order.
+
+    Prefer our Supabase audit row. If that insert failed, fall back to Razorpay
+    order notes that were written by create_payment_order.
+    """
+    order_id = str(order_id or "").strip()
+    if not order_id:
+        raise HTTPException(400, "Missing Razorpay order id.")
+
+    try:
+        rows = (
+            supabase.table("payments")
+            .select("firebase_uid, plan, amount_paise, status")
+            .eq("razorpay_order_id", order_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if rows:
+            row = rows[0]
+            return {
+                "firebase_uid": str(row.get("firebase_uid") or ""),
+                "plan": _normalize_payment_plan(str(row.get("plan") or "")),
+                "amount_paise": int(row.get("amount_paise") or 0),
+                "status": str(row.get("status") or ""),
+            }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"WARN payment context DB lookup failed: {exc}")
+
+    try:
+        order = _razorpay_client().order.fetch(order_id)
+        notes = order.get("notes") or {}
+        plan = _normalize_payment_plan(str(notes.get("plan") or ""))
+        return {
+            "firebase_uid": str(notes.get("firebase_uid") or ""),
+            "plan": plan,
+            "amount_paise": int(order.get("amount") or 0),
+            "status": str(order.get("status") or ""),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"Could not verify payment order: {exc}")
 
 
 def _format_date_for_email(value: str) -> str:
@@ -4470,9 +4583,7 @@ class _CreateOrderBody(BaseModel):
 
 @app.post("/payment/create-order")
 def create_payment_order(body: _CreateOrderBody, user: dict = Depends(get_current_user)):
-    plan = body.plan.lower()
-    if plan not in _PLAN_AMOUNT_PAISE:
-        raise HTTPException(400, f"Invalid plan '{plan}'. Must be 'half_yearly' or 'yearly'.")
+    plan = _normalize_payment_plan(body.plan)
     if not _RAZORPAY_KEY_ID or not _RAZORPAY_KEY_SECRET:
         raise HTTPException(503, "Payment gateway not configured.")
 
@@ -4518,6 +4629,8 @@ class _VerifyPaymentBody(BaseModel):
 
 @app.post("/payment/verify")
 def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_user)):
+    if not _RAZORPAY_KEY_SECRET:
+        raise HTTPException(503, "Payment gateway not configured.")
     # Verify HMAC-SHA256 signature
     expected = _hmac.new(
         key=_RAZORPAY_KEY_SECRET.encode("utf-8"),
@@ -4527,23 +4640,17 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
     if not secrets.compare_digest(expected, body.signature):
         raise HTTPException(400, "Payment signature verification failed.")
 
-    plan = body.plan.lower()
-    if plan not in _PLAN_DAYS:
-        raise HTTPException(400, f"Invalid plan '{plan}'. Must be 'half_yearly' or 'yearly'.")
-    days = _PLAN_DAYS[plan]
     uid = user["uid"]
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
-    try:
-        supabase.table("user_subscriptions").upsert({
-            "firebase_uid": uid,
-            "plan": plan,
-            "status": "active",
-            "plan_expires_at": expires_at,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }, on_conflict="firebase_uid").execute()
-    except Exception as exc:
-        raise HTTPException(500, f"Subscription update failed: {exc}")
+    order_context = _get_payment_order_context(body.order_id)
+    order_uid = str(order_context.get("firebase_uid") or "")
+    if order_uid and order_uid != uid:
+        raise HTTPException(403, "Payment order does not belong to this user.")
+    plan = str(order_context["plan"])
+    expected_amount = _PLAN_AMOUNT_PAISE[plan]
+    order_amount = int(order_context.get("amount_paise") or 0)
+    if order_amount and order_amount != expected_amount:
+        raise HTTPException(400, "Payment amount does not match the selected plan.")
+    expires_at = _activate_premium_subscription(uid, plan)
 
     try:
         supabase.table("payments").update({
@@ -4589,6 +4696,39 @@ async def razorpay_webhook(request: Request):
         raise HTTPException(400, "Invalid JSON body.")
 
     event = data.get("event", "")
+
+    if event == "payment.captured":
+        try:
+            payment = data["payload"]["payment"]["entity"]
+            order_id = payment.get("order_id")
+            payment_id = payment.get("id")
+            if not order_id:
+                raise ValueError("payment.captured missing order_id")
+
+            order_context = _get_payment_order_context(order_id)
+            uid = str(order_context.get("firebase_uid") or "")
+            normalized_plan = str(order_context["plan"])
+            expected_amount = _PLAN_AMOUNT_PAISE[normalized_plan]
+            order_amount = int(order_context.get("amount_paise") or 0)
+            payment_amount = int(payment.get("amount") or 0)
+            if (order_amount and order_amount != expected_amount) or payment_amount != expected_amount:
+                raise ValueError("payment.captured amount does not match plan")
+            _activate_premium_subscription(uid, normalized_plan)
+
+            try:
+                update_payload = {
+                    "razorpay_payment_id": payment_id,
+                    "status": "paid",
+                    "verified_at": datetime.now(timezone.utc).isoformat(),
+                }
+                supabase.table("payments").update(update_payload).eq("razorpay_order_id", order_id).execute()
+            except Exception as exc:
+                print(f"WARN webhook payments update: {exc}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            print(f"WARN webhook payment.captured: {exc}")
+            raise HTTPException(500, "Could not activate captured payment.")
 
     if event == "payment.failed":
         try:

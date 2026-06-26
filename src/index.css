@@ -1417,6 +1417,9 @@ button:disabled {
 
 .progress-chart-wrap {
   height: 260px;
+  min-height: 220px;
+  min-width: 0;
+  width: 100%;
 }
 
 .progress-focus-card {

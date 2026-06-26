@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS payments (
   razorpay_payment_id  TEXT,
   razorpay_signature   TEXT,
   amount_paise         INTEGER NOT NULL,
-  plan                 TEXT NOT NULL CHECK (plan IN ('monthly', 'yearly')),
+  plan                 TEXT NOT NULL CHECK (plan IN ('half_yearly', 'yearly')),
   status               TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed')),
   created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   verified_at          TIMESTAMPTZ

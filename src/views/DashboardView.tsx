@@ -412,7 +412,7 @@ export function DashboardView({
               />
               {recentAccuracyTrend.length >= 2 ? (
                 <div className="progress-chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
                     <LineChart data={recentAccuracyTrend} margin={{ top: 8, right: 8, bottom: 0, left: -24 }}>
                       <CartesianGrid stroke="var(--border)" vertical={false} />
                       <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-tert)' }} tickLine={false} axisLine={false} />

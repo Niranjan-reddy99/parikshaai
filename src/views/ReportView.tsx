@@ -98,7 +98,7 @@ export function ReportView({
             <Card className="p-8">
               <h3 className="text-lg font-bold mb-6" style={{ color: C.text }}>Difficulty Breakdown</h3>
               <div className="h-52">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
                   <BarChart data={[{ n: 'Easy', v: reportData.difficultyAnalysis?.easy }, { n: 'Medium', v: reportData.difficultyAnalysis?.medium }, { n: 'Hard', v: reportData.difficultyAnalysis?.hard }]}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis dataKey="n" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontWeight: 700, fontSize: 12 }} />

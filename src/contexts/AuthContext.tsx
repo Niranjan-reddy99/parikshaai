@@ -37,9 +37,50 @@ const _tokenCache = {
 const _TOKEN_TTL_MS = 55 * 60 * 1000; // 55 min (5 min safety margin)
 const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000; // refresh if <5 min left
 
+const _PREMIUM_HINT_KEY = 'pariksha_premium_hint_v1';
+
 function _clearTokenCache() {
   _tokenCache.token = null;
   _tokenCache.expiresAt = 0;
+}
+
+function _readPremiumHint(uid: string): boolean {
+  try {
+    const raw = localStorage.getItem(_PREMIUM_HINT_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { uid?: string; expiresAt?: number };
+    return parsed.uid === uid && Number(parsed.expiresAt || 0) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function _writePremiumHint(uid: string, planExpiresAt?: string | null) {
+  try {
+    const parsedExpiry = planExpiresAt ? new Date(planExpiresAt).getTime() : 0;
+    const fallbackExpiry = Date.now() + 24 * 60 * 60 * 1000;
+    localStorage.setItem(_PREMIUM_HINT_KEY, JSON.stringify({
+      uid,
+      expiresAt: Number.isFinite(parsedExpiry) && parsedExpiry > Date.now() ? parsedExpiry : fallbackExpiry,
+    }));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function _clearPremiumHint(uid?: string) {
+  try {
+    if (!uid) {
+      localStorage.removeItem(_PREMIUM_HINT_KEY);
+      return;
+    }
+    const raw = localStorage.getItem(_PREMIUM_HINT_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { uid?: string };
+    if (parsed.uid === uid) localStorage.removeItem(_PREMIUM_HINT_KEY);
+  } catch {
+    localStorage.removeItem(_PREMIUM_HINT_KEY);
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -53,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchSubscription = async (
     firebaseUser: { uid: string; getIdToken: (forceRefresh?: boolean) => Promise<string> },
   ) => {
+    const hasPremiumHint = _readPremiumHint(firebaseUser.uid);
+    if (hasPremiumHint) setIsPremium(true);
     const controller = new AbortController();
     const fetchTimeout = setTimeout(() => controller.abort(), 8000);
     try {
@@ -68,12 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (res.ok) {
         const data = await res.json();
-        setIsPremium(data.is_premium === true);
+        const premium = data.is_premium === true;
+        setIsPremium(premium);
+        if (premium) {
+          _writePremiumHint(firebaseUser.uid, data.plan_expires_at);
+        } else {
+          _clearPremiumHint(firebaseUser.uid);
+        }
       } else {
-        setIsPremium(false);
+        setIsPremium(hasPremiumHint);
       }
     } catch {
-      setIsPremium(false);
+      setIsPremium(hasPremiumHint);
     } finally {
       clearTimeout(fetchTimeout);
       setSubscriptionLoaded(true);

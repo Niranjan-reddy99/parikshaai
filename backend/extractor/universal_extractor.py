@@ -597,6 +597,44 @@ def _strip_fences(raw: Any) -> str:
 _ROMAN_ORDER = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8}
 
 
+def _partition_alternating_match_items(items: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
+    """Partition flattened rows printed as A/I/B/II/C/III instead of two blocks."""
+    if len(items) < 4:
+        return None
+
+    def is_left_label(label: str) -> bool:
+        label = label.strip()
+        return len(label) == 1 and label.isalpha() and label.upper() not in {"I", "V", "X"}
+
+    def is_right_label(label: str) -> bool:
+        label = label.strip().lower()
+        return label.isdigit() or label in _ROMAN_ORDER
+
+    left: list[tuple[str, str]] = []
+    right: list[tuple[str, str]] = []
+    idx = 0
+
+    while idx < len(items):
+        label, text = items[idx]
+        if is_left_label(label) and idx + 1 < len(items) and is_right_label(items[idx + 1][0]):
+            left.append((label, text))
+            right.append(items[idx + 1])
+            idx += 2
+            continue
+
+        # Official tables sometimes include one extra right-side option as a distractor.
+        if left and is_right_label(label):
+            right.append((label, text))
+            idx += 1
+            continue
+
+        return None
+
+    if len(left) >= 2 and len(right) >= len(left):
+        return left, right
+    return None
+
+
 def _partition_match_items(items: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]] | None:
     n = len(items)
     if n < 4:
@@ -755,7 +793,7 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
                 intro_lines.append(line)
 
     if single_items:
-        partitioned = _partition_match_items(single_items)
+        partitioned = _partition_alternating_match_items(single_items) or _partition_match_items(single_items)
         if partitioned:
             left_part, right_part = partitioned
             left.extend(left_part)
