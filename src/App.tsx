@@ -241,17 +241,6 @@ function withTimeout<T>(
   }) as Promise<T>;
 }
 
-async function optionalWithTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-): Promise<T | null> {
-  try {
-    return await withTimeout(promise, timeoutMs, "Optional request timed out");
-  } catch {
-    return null;
-  }
-}
-
 function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
   const icons: Record<string, React.ReactNode> = {
     explore: (
@@ -1016,13 +1005,17 @@ function AppContent() {
           /* keep cached practice start silently */
         });
 
-      void outlinePromise.then((outline) => {
-        if (topicPracticeRequestRef.current !== requestId || !outline) return;
-        setPracticeLoadProgress((prev) => ({
-          loaded: prev.loaded,
-          total: outline.total_count || prev.total,
-        }));
-      });
+      void outlinePromise
+        .then((outline) => {
+          if (topicPracticeRequestRef.current !== requestId || !outline) return;
+          setPracticeLoadProgress((prev) => ({
+            loaded: prev.loaded,
+            total: outline.total_count || prev.total,
+          }));
+        })
+        .catch(() => {
+          /* outline is non-blocking; questions are already available */
+        });
       return;
     }
 
@@ -1057,7 +1050,6 @@ function AppContent() {
         slowTimer = null;
       }
 
-      const outline = await optionalWithTimeout(outlinePromise, 8000);
       if (topicPracticeRequestRef.current !== requestId) return;
       primePracticeSession(
         firstPage.rows,
@@ -1066,8 +1058,19 @@ function AppContent() {
           nextCursor: firstPage.nextCursor,
           totalCount: firstPage.totalCount,
         },
-        outline?.total_count || null
+        null
       );
+      void outlinePromise
+        .then((outline) => {
+          if (topicPracticeRequestRef.current !== requestId || !outline) return;
+          setPracticeLoadProgress((prev) => ({
+            loaded: prev.loaded,
+            total: outline.total_count || prev.total,
+          }));
+        })
+        .catch(() => {
+          /* outline is non-blocking; questions are already available */
+        });
     } catch (e: any) {
       if (topicPracticeRequestRef.current !== requestId) return;
       setPracticeInitLoading(false);
@@ -1574,9 +1577,7 @@ function AppContent() {
     const { commission, examType } = parseExamName(examName);
     setSelectedCommission(commission);
     setSelectedExamType(examType);
-    const outline = await outlinePromise;
     const totalCount =
-      outline?.total_count ||
       firstPage.totalCount ||
       initialBatch.length;
     const duration = totalCount * 72;
@@ -1597,6 +1598,9 @@ function AppContent() {
     });
     setExamTimer(duration);
     setView("mock");
+    void outlinePromise.catch(() => {
+      /* outline is non-blocking; exam already has total count from first page */
+    });
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(initialBatch, {
       sessionId,
