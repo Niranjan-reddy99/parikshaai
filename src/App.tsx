@@ -21,6 +21,8 @@ import {
   RotateCcw,
   X,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { auth, getDb } from "./firebase";
 
@@ -298,6 +300,13 @@ function AppContent() {
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopSidebarHidden, setDesktopSidebarHidden] = useState(() => {
+    try {
+      return localStorage.getItem("app-sidebar-hidden") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [showComingSoon, setShowComingSoon] = useState(false);
 
   // ── Theme State ──────────────────────────────────────────────────────────────
@@ -321,6 +330,18 @@ function AppContent() {
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
+  };
+
+  const toggleDesktopSidebar = () => {
+    setDesktopSidebarHidden(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem("app-sidebar-hidden", String(next));
+      } catch {
+        // ignore storage failures
+      }
+      return next;
+    });
   };
 
   // ── Auth (from context) ──────────────────────────────────────────────────────
@@ -2127,10 +2148,17 @@ function AppContent() {
       onClick: () => setView("bookmarks"),
     },
   ];
+  const examFocusMode = view === "mock";
+  const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
+  const showDesktopSidebarToggle = !isMobileLayout && !examFocusMode;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode;
 
   return (
     <ToastProvider>
-      <div className="app-shell" style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}>
+      <div
+        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}`}
+        style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
+      >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
         {editQuestion && (
           <EditQuestionModal
@@ -2161,7 +2189,7 @@ function AppContent() {
         )}
 
         {/* ── Mobile Top Bar ─────────────────────────────────────────────────── */}
-        {isMobileLayout && (
+        {showMobileAppChrome && (
         <div className="app-topbar">
           <div
             style={{
@@ -2268,7 +2296,7 @@ function AppContent() {
         )}
         {/* ── End Top Bar ─────────────────────────────────────────────────────── */}
 
-        {isMobileLayout && mobileNavOpen && (
+        {showMobileAppChrome && mobileNavOpen && (
           <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)}>
             <div className="nav-drawer-surface" onClick={(event) => event.stopPropagation()}>
               <Navbar
@@ -2308,6 +2336,23 @@ function AppContent() {
 
         {/* ── Body: sidebar + content ─────────────────────────────────────────── */}
         <div className="app-frame" style={{ flex: 1, overflow: "hidden" }}>
+          {showDesktopSidebarToggle && (
+            <button
+              type="button"
+              className="desktop-sidebar-toggle"
+              onClick={toggleDesktopSidebar}
+              aria-label={desktopSidebarHidden ? "Show sidebar" : "Hide sidebar"}
+              title={desktopSidebarHidden ? "Show sidebar" : "Hide sidebar"}
+            >
+              {desktopSidebarHidden ? (
+                <PanelLeftOpen style={{ width: 17, height: 17 }} />
+              ) : (
+                <PanelLeftClose style={{ width: 17, height: 17 }} />
+              )}
+            </button>
+          )}
+
+          {showDesktopSidebar && (
           <div className="nav-sidebar">
             <Navbar
               user={user}
@@ -2336,6 +2381,7 @@ function AppContent() {
               isPremium={realIsPremium}
             />
           </div>
+          )}
 
           {/* Content column */}
           <div className="app-content-scroll">
@@ -2736,7 +2782,7 @@ function AppContent() {
         </div>
         {/* end body grid */}
 
-        {isMobileLayout && (
+        {showMobileAppChrome && (
           <div className="mobile-bottom-nav">
             <div className="mobile-bottom-nav-grid">
               {mobilePrimaryNav.map((item) => (

@@ -4,6 +4,7 @@ import { MockQuestionPalette } from './mock/MockQuestionPalette';
 import { MockQuestionPanel } from './mock/MockQuestionPanel';
 import { MockTopBar } from './mock/MockTopBar';
 import { getMockAnsweredCount, getMockTimerState, getMockTotalCount } from './mock/mockUtils';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 
 interface MockViewProps {
   examSession: ExamSession;
@@ -100,6 +101,13 @@ function SubmitConfirmModal({
 
 export function MockView({ examSession, setExamSession, examTimer, finishExam, loadMoreQuestions, loadingMoreQuestions }: MockViewProps) {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [showNavigator, setShowNavigator] = useState(() => {
+    try {
+      return localStorage.getItem('mock-navigator-hidden') !== 'true';
+    } catch {
+      return true;
+    }
+  });
   const mobileStripRef = useRef<HTMLDivElement>(null);
   const mobileActiveBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -129,6 +137,18 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
 
   const goTo = (i: number) =>
     setExamSession({ ...examSession, currentIndex: i });
+
+  const toggleNavigator = () => {
+    setShowNavigator(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('mock-navigator-hidden', String(!next));
+      } catch {
+        // ignore storage failures
+      }
+      return next;
+    });
+  };
 
   // Keep active question centred in mobile horizontal strip
   useEffect(() => {
@@ -160,7 +180,25 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
         onSubmit={() => setShowSubmitConfirm(true)}
       />
 
+      <div className="mock-navigator-control">
+        <button
+          type="button"
+          className="mock-navigator-toggle"
+          onClick={toggleNavigator}
+          aria-pressed={showNavigator}
+          aria-label={showNavigator ? 'Hide question navigator' : 'Show question navigator'}
+        >
+          {showNavigator ? (
+            <PanelRightClose style={{ width: 15, height: 15 }} />
+          ) : (
+            <PanelRightOpen style={{ width: 15, height: 15 }} />
+          )}
+          <span>{showNavigator ? 'Hide navigator' : 'Show navigator'}</span>
+        </button>
+      </div>
+
       {/* Mobile-only horizontal question number strip */}
+      {showNavigator && (
       <div className="practice-mobile-strip" ref={mobileStripRef}>
         {Array.from({ length: loaded }).map((_, index) => {
           const isCurrent = examSession.currentIndex === index;
@@ -184,8 +222,9 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
           );
         })}
       </div>
+      )}
 
-      <div className="mock-layout">
+      <div className={`mock-layout${showNavigator ? '' : ' mock-layout-navigator-hidden'}`}>
         <div className="mock-main-column">
           <MockQuestionPanel
             question={currentQuestion}
@@ -201,6 +240,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
           />
         </div>
 
+        {showNavigator && (
         <div className="mock-sidebar-card">
           <MockQuestionPalette
             loadedCount={examSession.questions.length}
@@ -211,6 +251,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             onGoTo={goTo}
           />
         </div>
+        )}
       </div>
     </div>
   );
