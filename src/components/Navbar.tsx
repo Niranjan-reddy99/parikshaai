@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, LogOut, MessageSquare, X } from 'lucide-react';
+import { Download, LogOut, MessageSquare, PanelLeftClose, X } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
@@ -32,6 +32,7 @@ interface NavbarProps {
   theme?: 'light' | 'dark';
   toggleTheme?: () => void;
   isPremium?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 function NavIcon({ name }: { name: string }) {
@@ -153,6 +154,7 @@ export function Navbar({
   theme = 'light',
   toggleTheme = () => {},
   isPremium = false,
+  onToggleSidebar,
 }: NavbarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
@@ -346,38 +348,67 @@ export function Navbar({
           </div>
         </div>
 
-        <button
-          className="app-button app-icon-button"
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-          style={{
-            background: 'var(--bg-alt)',
-            border: '1px solid var(--border)',
-            color: 'var(--text-sec)',
-            cursor: 'pointer',
-            width: 36,
-            height: 36,
-            minWidth: 36,
-            padding: 0,
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          {theme === 'light' ? (
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            </svg>
-          ) : (
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-            </svg>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            className="app-button app-icon-button"
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle theme"
+            title="Toggle theme"
+            style={{
+              background: 'var(--bg-alt)',
+              border: '1px solid var(--border)',
+              color: 'var(--text-sec)',
+              cursor: 'pointer',
+              width: 34,
+              height: 34,
+              minWidth: 34,
+              padding: 0,
+              borderRadius: 8,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            {theme === 'light' ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+            )}
+          </button>
+          {!isDrawer && onToggleSidebar && (
+            <button
+              className="app-button app-icon-button"
+              type="button"
+              onClick={onToggleSidebar}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              style={{
+                background: 'transparent',
+                border: '1px solid transparent',
+                color: 'var(--text-tert)',
+                cursor: 'pointer',
+                width: 34,
+                height: 34,
+                minWidth: 34,
+                padding: 0,
+                borderRadius: 8,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <PanelLeftClose style={{ width: 15, height: 15 }} />
+            </button>
           )}
-        </button>
+        </div>
       </div>
 
       {/* Navigation */}

@@ -1922,7 +1922,10 @@ body {
   height: 100%;
 }
 
-.app-shell-sidebar-hidden .app-frame,
+.app-shell-sidebar-hidden .app-frame {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
 .app-shell-exam-focus .app-frame {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1945,34 +1948,60 @@ body {
   min-height: 0;
 }
 
-.desktop-sidebar-toggle {
-  position: fixed;
-  top: 16px;
-  left: 258px;
-  z-index: 45;
+.nav-sidebar-rail {
+  min-height: 0;
+  height: 100%;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 8px;
+}
+
+.nav-rail-button,
+.nav-rail-brand {
   width: 38px;
   height: 38px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  background: var(--surface);
   color: var(--text-sec);
-  box-shadow: 0 14px 30px -22px rgba(15, 23, 42, 0.38);
-  backdrop-filter: blur(16px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: left 180ms ease, transform 150ms ease, background 150ms ease, color 150ms ease;
+  box-shadow: 0 12px 26px -24px rgba(15, 23, 42, 0.48);
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease, color 150ms ease;
 }
 
-.desktop-sidebar-toggle:hover {
+.nav-rail-button:hover,
+.nav-rail-brand:hover {
   transform: translateY(-1px);
-  background: var(--bg);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   color: var(--text);
 }
 
-.app-shell-sidebar-hidden .desktop-sidebar-toggle {
-  left: 16px;
+.nav-rail-button:focus-visible,
+.nav-rail-brand:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  outline-offset: 2px;
+}
+
+.nav-rail-brand {
+  margin-top: 2px;
+  padding: 4px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.nav-rail-brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: block;
 }
 
 .nav-drawer-surface {
@@ -5046,12 +5075,6 @@ body {
   background: var(--bg);
   color: var(--text);
   border-color: color-mix(in srgb, var(--text-tert) 38%, var(--border));
-}
-
-@media (min-width: 1024px) {
-  .app-shell-sidebar-hidden:not(.app-shell-exam-focus) .app-content-inner {
-    padding-left: 72px;
-  }
 }
 
 .exam-detail-shell {

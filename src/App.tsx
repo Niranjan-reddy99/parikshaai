@@ -21,7 +21,6 @@ import {
   RotateCcw,
   X,
   Menu,
-  PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
 import { auth, getDb } from "./firebase";
@@ -2154,7 +2153,7 @@ function AppContent() {
   ];
   const examFocusMode = view === "mock";
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
-  const showDesktopSidebarToggle = !isMobileLayout && !examFocusMode;
+  const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
   const showMobileAppChrome = isMobileLayout && !examFocusMode;
 
   return (
@@ -2340,20 +2339,27 @@ function AppContent() {
 
         {/* ── Body: sidebar + content ─────────────────────────────────────────── */}
         <div className="app-frame" style={{ flex: 1, overflow: "hidden" }}>
-          {showDesktopSidebarToggle && (
-            <button
-              type="button"
-              className="desktop-sidebar-toggle"
-              onClick={toggleDesktopSidebar}
-              aria-label={desktopSidebarHidden ? "Show sidebar" : "Hide sidebar"}
-              title={desktopSidebarHidden ? "Show sidebar" : "Hide sidebar"}
-            >
-              {desktopSidebarHidden ? (
+          {showCollapsedSidebarRail && (
+            <aside className="nav-sidebar-rail" aria-label="Collapsed navigation">
+              <button
+                type="button"
+                className="nav-rail-button"
+                onClick={toggleDesktopSidebar}
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+              >
                 <PanelLeftOpen style={{ width: 17, height: 17 }} />
-              ) : (
-                <PanelLeftClose style={{ width: 17, height: 17 }} />
-              )}
-            </button>
+              </button>
+              <button
+                type="button"
+                className="nav-rail-brand"
+                onClick={() => setView("home")}
+                aria-label="Go home"
+                title="Home"
+              >
+                <img src="/pwa-192x192.png" alt="" width="28" height="28" aria-hidden="true" />
+              </button>
+            </aside>
           )}
 
           {showDesktopSidebar && (
@@ -2383,6 +2389,7 @@ function AppContent() {
               theme={theme}
               toggleTheme={toggleTheme}
               isPremium={realIsPremium}
+              onToggleSidebar={toggleDesktopSidebar}
             />
           </div>
           )}
