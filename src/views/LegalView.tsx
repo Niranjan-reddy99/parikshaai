@@ -159,15 +159,11 @@ function TermsOfService() {
         <P>{COMPANY}'s total liability for any claim arising from use of the service shall not exceed the amount you paid in the 3 months preceding the claim. We are not liable for indirect, consequential, or incidental damages.</P>
       </Section>
 
-      <Section title="10. Governing Law">
-        <P>These terms are governed by the laws of India. Any disputes shall be subject to the exclusive jurisdiction of courts in Hyderabad, Telangana.</P>
-      </Section>
-
-      <Section title="11. Changes to Terms">
+      <Section title="10. Changes to Terms">
         <P>We may update these terms. Continued use after notice of changes constitutes acceptance. We will always post the effective date at the top of this page.</P>
       </Section>
 
-      <Section title="12. Contact">
+      <Section title="11. Contact">
         <P>For any questions about these terms, contact us at: <strong>{CONTACT_EMAIL}</strong></P>
       </Section>
     </>
@@ -192,14 +188,9 @@ export function LegalView({ setView, initialTab = 'privacy' }: LegalViewProps) {
         >
           <ArrowLeft style={{ width: 14, height: 14 }} />
         </button>
-        <div>
-          <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.3px' }}>
-            Legal
-          </h1>
-          <p style={{ fontSize: 12, color: 'var(--text-tert)', margin: '2px 0 0' }}>
-            Last updated: {LAST_UPDATED}
-          </p>
-        </div>
+        <p style={{ fontSize: 12, color: 'var(--text-tert)', margin: 0 }}>
+          Last updated: {LAST_UPDATED}
+        </p>
       </div>
 
       {/* Tabs */}

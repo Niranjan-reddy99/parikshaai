@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { type FeedExamSummary, type FeedSubjectSummary, type View } from '../types/index';
 import { CARD_GRADIENTS, COMMISSION_COLORS } from './browse/browseConfig';
-import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
+import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji, getTopicEmoji } from '../lib/displayMeta';
 
 interface FeedViewProps {
   subjects: FeedSubjectSummary[];
@@ -109,7 +109,8 @@ function TopicRow({
   item, onClick, onHover,
 }: { item: TopicItem; onClick: () => void; onHover?: () => void }) {
   const [hov, setHov] = useState(false);
-  const { dot } = getSubjectStyle(item.subject);
+  const { bg, text } = getSubjectStyle(item.subject);
+  const topicEmoji = getTopicEmoji(item.topic, item.subject);
   return (
     <div
       onClick={onClick}
@@ -123,7 +124,24 @@ function TopicRow({
         transition: 'background 0.12s',
       }}
     >
-      <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot, flexShrink: 0, opacity: 0.7 }} />
+      <span
+        aria-hidden="true"
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          background: bg,
+          color: text,
+          flexShrink: 0,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 15,
+          lineHeight: 1,
+        }}
+      >
+        {topicEmoji}
+      </span>
       <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--text)', lineHeight: 1.35 }}>
         {item.topic}
       </span>
@@ -219,7 +237,8 @@ function TopicCard({
   item, onClick, onHover,
 }: { item: TopicItem; onClick: () => void; onHover?: () => void }) {
   const [hov, setHov] = useState(false);
-  const { bg, text, dot } = getSubjectStyle(item.subject);
+  const { bg, text } = getSubjectStyle(item.subject);
+  const topicEmoji = getTopicEmoji(item.topic, item.subject);
   return (
     <div
       onClick={onClick}
@@ -234,7 +253,7 @@ function TopicCard({
       }}
     >
       <div style={{ width: 34, height: 34, borderRadius: 8, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg }}>
-        <span style={{ width: 10, height: 10, borderRadius: '50%', background: dot, display: 'block' }} />
+        <span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>{topicEmoji}</span>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)', marginBottom: 5, lineHeight: 1.3 }}>
