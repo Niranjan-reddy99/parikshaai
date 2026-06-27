@@ -813,7 +813,7 @@ def _topic_first_page_questions(
         sanitized = _sanitize_public_question_row(row)
         if sanitized is None:
             continue
-        if sanitized.get("subject") != subject or sanitized.get("topic") != topic:
+        if not _row_matches_topic_request(row, sanitized, subject, topic):
             continue
         seen_keys.add(row_key)
         questions.append(sanitized)
@@ -839,6 +839,19 @@ def _topic_first_page_questions(
             f"query_ms={query_ms:.1f} sanitize_ms={sanitize_ms:.1f} total_ms={total_ms:.1f}"
         )
     return response
+
+
+def _row_matches_topic_request(row: dict, sanitized: dict, subject: str, topic: str) -> bool:
+    requested_subject = subject.strip()
+    requested_topic = topic.strip()
+    if sanitized.get("subject") == requested_subject and sanitized.get("topic") == requested_topic:
+        return True
+
+    # The public sanitizer may remap a broad canonical bucket into a narrower
+    # display topic. Topic practice must still honor the user's selected bucket.
+    raw_subject = str(row.get("canonical_subject") or row.get("subject") or "").strip()
+    raw_topic = str(row.get("canonical_topic_family") or row.get("topic") or "").strip()
+    return raw_subject == requested_subject and raw_topic == requested_topic
 
 
 def _topic_bucket_questions(
@@ -919,8 +932,9 @@ def _topic_bucket_questions(
             sanitized = _sanitize_public_question_row(row)
             if sanitized is None:
                 continue
-            # Guard: canonical taxonomy may remap edge cases; final values must match
-            if sanitized.get("subject") != subject or sanitized.get("topic") != topic:
+            # Guard: sanitizer may remap display labels; keep rows that matched
+            # the requested canonical bucket before sanitization.
+            if not _row_matches_topic_request(row, sanitized, subject, topic):
                 continue
             seen_keys.add(row_key)
             all_data.append(sanitized)
