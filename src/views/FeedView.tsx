@@ -276,19 +276,17 @@ function SubjectPills({ subjects, selected, onChange }: {
   subjects: string[]; selected: string; onChange: (s: string) => void;
 }) {
   return (
-    <div style={{
-      display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2, marginBottom: 18,
-      scrollbarWidth: 'none', msOverflowStyle: 'none',
-    }}>
+    <div className="feed-subject-pills">
       {['All', ...subjects].map(s => {
         const active = s === selected;
         const { text, dot } = getSubjectStyle(s);
         return (
           <button
+            className="feed-subject-pill"
             key={s}
             onClick={() => onChange(s)}
             style={{
-              padding: '5px 14px', fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0,
+              padding: '5px 14px', fontSize: 12,
               fontWeight: active ? 600 : 400,
               color: active ? (s === 'All' ? '#fff' : text) : 'var(--text-sec)',
               background: active ? (s === 'All' ? '#1e293b' : dot + '22') : 'transparent',

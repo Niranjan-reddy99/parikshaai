@@ -85,6 +85,38 @@
   --nav-signout-bg: rgba(255, 255, 255, 0.88);
 }
 
+.feed-subject-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-bottom: 2px;
+  margin-bottom: 18px;
+}
+
+.feed-subject-pill {
+  white-space: normal;
+  flex: 0 1 auto;
+  min-height: 32px;
+  max-width: 100%;
+  line-height: 1.2;
+}
+
+@media (max-width: 640px) {
+  .feed-subject-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .feed-subject-pill {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 10px !important;
+    text-align: center;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

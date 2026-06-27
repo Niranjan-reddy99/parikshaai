@@ -59,19 +59,18 @@ function PrivacyPolicy() {
       </Section>
 
       <Section title="3. Data Storage & Security">
-        <P>Your data is stored on Supabase (PostgreSQL) and Firebase servers, both of which implement industry-standard encryption at rest and in transit (TLS 1.2+). Authentication tokens are verified server-side on every request.</P>
+        <P>Your data is stored with trusted cloud infrastructure providers that implement industry-standard encryption at rest and in transit. Authentication tokens are verified server-side on protected requests.</P>
         <P>We retain your account data for as long as your account is active. You may request deletion at any time by emailing {CONTACT_EMAIL}.</P>
       </Section>
 
       <Section title="4. Third-Party Services">
-        <P>We use the following third-party services, each with their own privacy policies:</P>
+        <P>We use trusted third-party service providers, each with their own privacy policies, for:</P>
         <UL items={[
-          'Google Firebase Authentication — sign-in and identity management',
-          'Supabase — database and backend infrastructure',
-          'Razorpay — payment processing (PCI-DSS compliant)',
-          'Google Gemini API — AI-generated explanations (question text may be sent to Google for processing)',
-          'Vercel — frontend hosting',
-          'Render — backend hosting',
+          'Sign-in and identity management',
+          'Database, hosting, and backend infrastructure',
+          'Payment processing through a PCI-DSS compliant payment gateway',
+          'AI-generated learning assistance, where question text may be processed to generate explanations',
+          'Analytics, reliability, and security monitoring',
         ]} />
       </Section>
 
