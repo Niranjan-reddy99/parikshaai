@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ParikshaGPT</string>
+    <string name="title_activity_main">ParikshaGPT</string>
+    <string name="package_name">in.parikshagpt.app</string>
+    <string name="custom_url_scheme">in.parikshagpt.app</string>
+</resources>

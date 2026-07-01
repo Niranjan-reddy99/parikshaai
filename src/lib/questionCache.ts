@@ -8,9 +8,9 @@ import {
 // Keyed by the same buildQuestionSetKey string used by App.tsx examCache.
 // TTL: 2 hours — questions almost never change during a user session.
 
-const VERSION = 'qsv4'; // bumped to bust old cache with broken image URLs (trailing ?)
+const VERSION = 'qsv5'; // bust question pages cached before taxonomy repair
 const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
-const OUTLINE_VERSION = 'eov2';
+const OUTLINE_VERSION = 'eov3';
 const OUTLINE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const MANIFEST_VERSION = 'epv1';
 const MANIFEST_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -156,7 +156,7 @@ export function invalidateCachedExam(examName: string, year: number): void {
 // Keyed by subject + topic. TTL: 30 minutes.
 // Stores the first page of a topic practice session so repeat opens are instant.
 
-const TOPIC_VERSION = 'tqv4';
+const TOPIC_VERSION = 'tqv5';
 const TOPIC_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 export interface CachedTopicPage {

@@ -38,6 +38,15 @@ backend/backend_logs.txt
 backend/*.db
 .vercel
 
+# Android local signing and IDE state
+android/.gradle/
+android/local.properties
+android/app/google-services.json
+android/app/*.jks
+android/app/*.keystore
+*.aab
+*.apk
+
 # Temporary scratch and project summary files
 backend/scratch*
 backend/test_db.py

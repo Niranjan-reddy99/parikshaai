@@ -154,19 +154,10 @@ def ensure_paper_for_upload(
         raise RuntimeError("Failed to create paper record")
     paper = created.data[0]
 
-    if supersede_latest and latest and latest.get("id"):
-        try:
-            (
-                sb.table("papers")
-                .update({
-                    "lifecycle_status": "replaced",
-                    "replacement_paper_id": paper["id"],
-                })
-                .eq("id", latest["id"])
-                .execute()
-            )
-        except Exception:
-            pass
+    # Do not retire the current live paper at upload creation time. Extraction
+    # can still fail or produce a partial replacement. The previous paper is
+    # retired by refresh_paper_publish_state only after the replacement has at
+    # least as many rows and is itself publishable.
     return paper
 
 
@@ -528,10 +519,19 @@ def refresh_paper_publish_state(
 
         total = len(rows)
         try:
-            p_res = sb.table("papers").select("lifecycle_status").eq("id", paper_id).limit(1).execute()
-            current_lifecycle = p_res.data[0].get("lifecycle_status") if p_res.data else None
+            p_res = (
+                sb.table("papers")
+                .select("lifecycle_status, supersedes_paper_id")
+                .eq("id", paper_id)
+                .limit(1)
+                .execute()
+            )
+            paper_meta = p_res.data[0] if p_res.data else {}
+            current_lifecycle = paper_meta.get("lifecycle_status")
+            supersedes_paper_id = paper_meta.get("supersedes_paper_id")
         except Exception:
             current_lifecycle = None
+            supersedes_paper_id = None
 
         if has_quality_fields:
             visible = sum(1 for row in rows if _row_is_publicly_visible(row))
@@ -563,6 +563,29 @@ def refresh_paper_publish_state(
                 lifecycle_status = "ingested" if total else "processing"
             publish_status = "publishable" if visible > 0 else "blocked"
 
+        replacement_complete = False
+        if supersedes_paper_id and publish_status in PUBLIC_PAPER_STATUSES:
+            try:
+                previous_res = (
+                    sb.table("papers")
+                    .select("question_count, visible_question_count")
+                    .eq("id", supersedes_paper_id)
+                    .limit(1)
+                    .execute()
+                )
+                previous = previous_res.data[0] if previous_res.data else {}
+                previous_count = max(
+                    int(previous.get("question_count") or 0),
+                    int(previous.get("visible_question_count") or 0),
+                )
+                replacement_complete = previous_count == 0 or total >= previous_count
+                if not replacement_complete:
+                    publish_status = "reupload_needed"
+            except Exception:
+                # Fail closed: a replacement is not allowed to retire the live
+                # paper when its completeness cannot be established.
+                publish_status = "reupload_needed"
+
         (
             sb.table("papers")
             .update({
@@ -576,6 +599,25 @@ def refresh_paper_publish_state(
             .eq("id", paper_id)
             .execute()
         )
+
+        if supersedes_paper_id and replacement_complete:
+            # Retire both the old paper and its rows only after the replacement
+            # has passed the completeness/publication gate above.
+            (
+                sb.table("questions")
+                .update({"is_active": False})
+                .eq("paper_id", supersedes_paper_id)
+                .execute()
+            )
+            (
+                sb.table("papers")
+                .update({
+                    "lifecycle_status": "replaced",
+                    "replacement_paper_id": paper_id,
+                })
+                .eq("id", supersedes_paper_id)
+                .execute()
+            )
     except Exception:
         # Phase 1 metadata sync must never break ingestion.
         pass

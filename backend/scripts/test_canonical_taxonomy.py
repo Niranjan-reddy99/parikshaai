@@ -103,6 +103,42 @@ class CanonicalTaxonomyTests(unittest.TestCase):
         self.assertEqual(result["canonical_subject"], "Economy")
         self.assertEqual(result["canonical_topic_family"], "Industries & Industrial Policy")
 
+    def test_ap_history_alias_becomes_first_class_topic(self):
+        result = derive_canonical_taxonomy("General Knowledge", "AP History", "Satavahanas")
+        self.assertEqual(result["canonical_subject"], "History")
+        self.assertEqual(result["canonical_topic_family"], "Andhra Pradesh History")
+        self.assertEqual(result["canonical_subtopic_family"], "Satavahanas")
+
+    def test_ap_culture_is_not_flattened_to_generic_art_and_culture(self):
+        result = derive_canonical_taxonomy("History", "Andhra Pradesh Culture", "Kuchipudi")
+        self.assertEqual(result["canonical_subject"], "History")
+        self.assertEqual(result["canonical_topic_family"], "Andhra Pradesh Culture")
+
+    def test_ap_geography_is_preserved(self):
+        result = derive_canonical_taxonomy("Geography", "Andhra Pradesh Geography", "Rivers")
+        self.assertEqual(result["canonical_topic_family"], "Andhra Pradesh Geography")
+
+    def test_ap_economy_is_preserved(self):
+        result = derive_canonical_taxonomy("Economy", "Andhra Pradesh Economy", "State Budget")
+        self.assertEqual(result["canonical_topic_family"], "Andhra Pradesh Economy")
+
+    def test_telangana_economy_survives_generic_budget_rule(self):
+        result = derive_canonical_taxonomy("Economy", "Telangana Economy", "State Budget")
+        self.assertEqual(result["canonical_subject"], "Economy")
+        self.assertEqual(result["canonical_topic_family"], "Telangana Economy")
+        self.assertEqual(result["canonical_subtopic_family"], "State Budget")
+
+    def test_telangana_geography_survives_generic_river_rule(self):
+        result = derive_canonical_taxonomy("Geography", "Telangana Geography", "Rivers")
+        self.assertEqual(result["canonical_topic_family"], "Telangana Geography")
+
+    def test_state_polity_topic_corrects_wrong_subject(self):
+        result = derive_canonical_taxonomy(
+            "General Knowledge", "Andhra Pradesh Polity", "State Legislature"
+        )
+        self.assertEqual(result["canonical_subject"], "Polity")
+        self.assertEqual(result["canonical_topic_family"], "Andhra Pradesh Polity & Governance")
+
 
 if __name__ == "__main__":
     unittest.main()

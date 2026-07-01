@@ -57,10 +57,15 @@ ANSWER_MODEL = _normalize_model_name(os.getenv("AI_MODEL_ANSWER", EXPLANATION_MO
 
 @lru_cache(maxsize=1)
 def get_genai_client() -> genai.Client:
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     use_vertex = _use_vertex_ai()
-    if api_key and not use_vertex:
-        return genai.Client(api_key=api_key)
+    if not use_vertex:
+        raise RuntimeError(
+            "Vertex AI is required. Set GOOGLE_GENAI_USE_VERTEXAI=true, "
+            "GOOGLE_CLOUD_PROJECT, and ADC/service-account credentials. "
+            "Google AI Studio API-key fallback is disabled."
+        )
+    if not os.getenv("GOOGLE_CLOUD_PROJECT"):
+        raise RuntimeError("GOOGLE_CLOUD_PROJECT is required for Vertex AI")
     configure_google_adc_from_env()
     return genai.Client(
         vertexai=True,

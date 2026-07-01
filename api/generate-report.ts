@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import { getVertexGenAI } from './_lib/genai';
 import { verifyToken } from './_lib/auth';
 
 interface Question {
@@ -77,7 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { questions, examName, year } = req.body as { questions: Question[]; examName: string; year: number };
     if (!questions?.length) return res.status(400).json({ error: 'No questions provided.' });
 
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
+    const ai = getVertexGenAI();
     const localAnalytics = computeLocalAnalytics(questions);
 
     const aiResponse = await ai.models.generateContent({

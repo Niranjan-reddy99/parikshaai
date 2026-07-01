@@ -319,7 +319,7 @@ function getCatalogStats(catalogSummary: CatalogSummary | null) {
 
 function LogoMark() {
   return (
-    <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden />
+    <img src="/pwa-192x192.png?v=original-logo" alt="" width="30" height="30" aria-hidden />
   );
 }
 
@@ -561,6 +561,28 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
       </header>
+
+      <button
+        type="button"
+        className="lp2-offer-ticker"
+        onClick={onUpgrade}
+        aria-label="Get 50 percent off — limited to the first 100 users"
+      >
+        <span className="lp2-offer-track">
+          <span className="lp2-offer-sequence">
+            <span className="lp2-offer-label">🎉 Limited offer</span>
+            <span><strong>50% off</strong> for the first 100 users</span>
+            <span className="lp2-offer-dot">•</span>
+            <span className="lp2-offer-cta">Claim your offer →</span>
+          </span>
+          <span className="lp2-offer-sequence" aria-hidden="true">
+            <span className="lp2-offer-label">🎉 Limited offer</span>
+            <span><strong>50% off</strong> for the first 100 users</span>
+            <span className="lp2-offer-dot">•</span>
+            <span className="lp2-offer-cta">Claim your offer →</span>
+          </span>
+        </span>
+      </button>
 
       {/* ── Hero ── */}
       <section className="lp2-hero">

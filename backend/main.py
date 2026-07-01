@@ -59,13 +59,16 @@ _UPLOAD_PDF_DIR.mkdir(parents=True, exist_ok=True)
 
 @lru_cache(maxsize=1)
 def _get_main_genai_client():
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     use_vertex_value = (os.getenv("GOOGLE_GENAI_USE_VERTEXAI") or "").strip().lower()
     force_vertex = use_vertex_value in {"1", "true", "yes"}
     force_api_key = use_vertex_value in {"0", "false", "no"}
     use_vertex = force_vertex or (bool(os.getenv("GOOGLE_CLOUD_PROJECT")) and not force_api_key)
-    if api_key and not use_vertex:
-        return _genai_main.Client(api_key=api_key)
+    if not use_vertex:
+        raise RuntimeError(
+            "Vertex AI is required; Google AI Studio API-key fallback is disabled"
+        )
+    if not os.getenv("GOOGLE_CLOUD_PROJECT"):
+        raise RuntimeError("GOOGLE_CLOUD_PROJECT is required for Vertex AI")
     raw_credentials = (
         os.getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON")
         or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
@@ -195,6 +198,11 @@ _cors_origins = (
     )
     .split(",")
 )
+# Capacitor serves bundled Android assets from https://localhost. Keep this
+# origin available even when production CORS_ORIGINS is supplied by Render.
+for _native_origin in ("https://localhost", "capacitor://localhost"):
+    if _native_origin not in _cors_origins:
+        _cors_origins.append(_native_origin)
 _cors_origin_regex = os.getenv(
     "CORS_ORIGIN_REGEX",
     r"^(http://localhost:\d+|http://127\.0\.0\.1:\d+)$",
@@ -276,6 +284,17 @@ _LLM_GEN_WINDOW_SECONDS = int(os.getenv("LLM_GENERATION_WINDOW_SECONDS", "3600")
 _LLM_GEN_MAX_PER_WINDOW = int(os.getenv("LLM_GENERATION_MAX_PER_WINDOW", "40"))
 _llm_generation_store: dict[str, collections.deque] = {}
 _llm_generation_lock = threading.Lock()
+
+
+def _allow_lazy_explanation_generation() -> bool:
+    """Whether student requests may create a new paid AI explanation.
+
+    Disabled by default so normal browsing can only read explanations already
+    persisted in Supabase. Admin-controlled generation remains available.
+    """
+    return (os.getenv("ALLOW_LAZY_EXPLANATION_GENERATION") or "false").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
 
 def _check_uid_rate_limit(uid: str) -> None:
     now = time.time()
@@ -821,6 +840,22 @@ def _topic_first_page_questions(
             break
     sanitize_ms = (time.perf_counter() - sanitize_start) * 1000
 
+    # Metadata derives the visible subject from the full taxonomy. If an older
+    # row has a stale stored canonical_subject, the fast two-column query can be
+    # empty even though the selected topic visibly has questions. Fall back to
+    # the topic-wide scanner, which sanitizes and verifies the subject in Python.
+    if not questions:
+        fallback = _topic_bucket_questions(
+            subject=subject,
+            topic=topic,
+            admin_mode=False,
+            limit=limit,
+            offset=0,
+        )
+        fallback["cache"] = "first-page-taxonomy-fallback"
+        _topic_first_page_cache[cache_key] = (now, fallback)
+        return fallback
+
     has_more = len(result.data or []) >= fetch_limit or len(questions) >= limit
     response = {
         "questions": questions[:limit],
@@ -910,8 +945,10 @@ def _topic_bucket_questions(
                 q = q.eq("is_active", True)
         else:
             q = _apply_public_question_filter(q, supported_cols)
-        # DB-level filter — avoids full table scan; only fetch rows matching this topic
-        q = q.eq(subject_col, subject.strip()).eq(topic_col, topic.strip())
+        # Scan the selected topic and validate its derived subject after
+        # sanitization. This includes legacy rows whose stored canonical_subject
+        # disagrees with the corrected public taxonomy.
+        q = q.eq(topic_col, topic.strip())
         if "updated_at" in supported_cols:
             q = q.order("updated_at", desc=True)
         q = q.order("created_at", desc=True).range(scan_offset, scan_offset + 999)
@@ -3254,6 +3291,16 @@ async def get_explanation(question_id: str, _current_user: dict = Depends(get_cu
                 except Exception:
                     pass
 
+        if not _allow_lazy_explanation_generation():
+            return _explanation_unavailable_payload(
+                question_id,
+                source="not-generated",
+                verified_answer=question_row.data.get("correct_answer"),
+                verified_answers=correct_answers,
+                answer_status=answer_status or None,
+                needs_review=bool(question_row.data.get("needs_review")),
+            )
+
         _check_llm_generation_rate_limit(str(_current_user.get("uid") or ""))
         result = None
         try:
@@ -5391,12 +5438,11 @@ def admin_upload_pdf(
             "exam_year": exam_year
         })
 
-    # If force_replace is on, archive old questions for this exam+year
-    if force_replace:
-        print(f"  📦 Archiving old questions for {exam_name} {exam_year} (Force Replace)...")
-        supabase.table("questions").update({"is_active": False}).eq("exam_name", exam_name).eq("exam_year", exam_year).execute()
-        # Also clean up old jobs for this specific name/year to avoid UI confusion
-        supabase.table("jobs").update({"status": "failed"}).eq("exam_name", exam_name).eq("exam_year", exam_year).execute()
+    # A force-replace upload is staged alongside the current live paper. Do not
+    # archive the current questions before extraction succeeds: a partial or
+    # failed replacement must never remove already-published questions. The
+    # previous paper is retired atomically by refresh_paper_publish_state once
+    # the replacement is complete and publishable.
 
     # Gap-repair uploads must bypass stale extraction caches; otherwise we can
     # silently replay the same bad 143-question result without touching the
@@ -6703,6 +6749,7 @@ def admin_retag(
     try:
         from pipeline import retag_exam
         result = retag_exam(exam_name, exam_year)
+        _invalidate_meta_cache()
         return result
     except Exception as e:
         print(f"[ERROR] Retag error: {e}")
@@ -6712,13 +6759,14 @@ def admin_retag(
 @app.post("/admin/retag-all", dependencies=[Depends(verify_admin)])
 def admin_retag_all():
     """
-    Re-tag every active exam+year in the DB with the v7 canonical topic taxonomy.
+    Re-tag every active exam+year in the DB with the current canonical topic taxonomy.
     First run costs AI tokens; subsequent runs hit the tag cache (free).
     Run this after normalize-taxonomy to fix topic fragmentation.
     """
     try:
         from pipeline import retag_all_exams
         result = retag_all_exams()
+        _invalidate_meta_cache()
         return result
     except Exception as e:
         print(f"[ERROR] Retag-all error: {e}")

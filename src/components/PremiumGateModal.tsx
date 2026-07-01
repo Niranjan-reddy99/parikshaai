@@ -163,8 +163,8 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         </button>
 
         {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 22 }}>
-          <div style={{
+        <div className="premium-modal-header" style={{ textAlign: 'center', marginBottom: 22 }}>
+          <div className="premium-modal-hero-icon" style={{
             width: 56, height: 56, borderRadius: '50%',
             background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -193,7 +193,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
 
         {!successDetails && (
           <>
-            <div style={{
+            <div className="premium-modal-offer" style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -230,19 +230,19 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
                     textAlign: 'center', transition: 'all 0.15s', fontFamily: 'inherit',
                   }}
                 >
-                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  <div className="premium-plan-label" style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                     {p.label}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
+                  <div className="premium-plan-original" style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
                     {p.originalPrice}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
+                  <div className="premium-plan-price" style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
                     {p.price}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
+                  <div className="premium-plan-subtext" style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
                     {p.subtext} · {p.savings}
                   </div>
-                  <div style={{
+                  <div className="premium-plan-badge" style={{
                     marginTop: 5, fontSize: 10, fontWeight: 800, color: '#16a34a',
                     background: 'var(--green-soft)', borderRadius: 999, padding: '3px 7px', display: 'inline-block',
                   }}>
@@ -253,15 +253,16 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
             </div>
 
             {/* Feature list */}
-            <div style={{ marginBottom: 18 }}>
+            <div className="premium-modal-features" style={{ marginBottom: 18 }}>
               {PREMIUM_FEATURES.map((text) => (
-                <div key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
+                <div className="premium-modal-feature" key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
                   <span style={{ flexShrink: 0, marginTop: 1, color: '#16a34a', display: 'flex' }}>
                     <CheckIcon />
                   </span>
                   <span style={{ fontSize: 13, color: 'var(--text-sec)', lineHeight: 1.5 }}>{text}</span>
                 </div>
               ))}
+              <div className="premium-modal-more-features">Plus all Premium benefits</div>
             </div>
           </>
         )}
@@ -278,6 +279,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         )}
 
         {/* CTA */}
+        <div className="premium-modal-actions">
         {successDetails ? (
           <>
             <div style={{
@@ -378,6 +380,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-tert)', margin: '8px 0 0' }}>
           Secured by Razorpay · No auto-renewal · Fixed-duration access
         </p>
+        </div>
       </div>
     </div>
   );

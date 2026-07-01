@@ -5,8 +5,8 @@ import { type CatalogSummary, type FeedSummary } from '../types/index';
 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
 
-export const CATALOG_CACHE_KEY = "catalog_summary_v15_public";
-export const FEED_CACHE_KEY    = "feed_summary_v15_public";
+export const CATALOG_CACHE_KEY = "catalog_summary_v16_taxonomy";
+export const FEED_CACHE_KEY    = "feed_summary_v16_taxonomy";
 const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
 
 export function readFreshMetaCache<T>(key: string): T | null {

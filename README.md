@@ -11,13 +11,11 @@ AI-powered exam preparation for UPSC, TSPSC, APPSC, and other Indian PSC exams. 
 ```
 Browser (React 19 + TypeScript + Vite + Tailwind)
     │
-    ├── /api/* ──► Vercel Serverless Functions (AI report, chat)
-    │               uses Gemini 2.0 Flash
-    │
     └── API_BASE ──► FastAPI Backend (Render.com)
                      backend/main.py
                          │
                          ├── Supabase PostgreSQL  ← questions, papers, jobs
+                         ├── Vertex AI            ← extraction, tagging, explanations
                          └── Firebase Auth        ← user identity, JWT verification
 ```
 
@@ -102,19 +100,19 @@ uvicorn main:app --reload --port 8000
 
 | Service | Platform | URL |
 |---|---|---|
-| Student frontend | Vercel | parikshagpt.in |
+| Student frontend | Render static site | parikshagpt.in |
 | FastAPI backend | Render.com | api.parikshagpt.in |
 | Admin frontend | Localhost only | 127.0.0.1:4001 |
 
-### Vercel Environment Variables
+### Render frontend environment variables
 | Variable | Purpose |
 |---|---|
 | `VITE_API_URL` | FastAPI backend URL |
 | `VITE_FIREBASE_PROJECT_ID` | Firebase project |
-| `FIREBASE_PROJECT_ID` | Used by serverless functions |
-| `GEMINI_API_KEY` | Gemini API (report/chat features) |
 
-### Render Environment Variables
+The static frontend must not receive service-account JSON or Gemini/Vertex credentials.
+
+### Render backend environment variables
 | Variable | Purpose |
 |---|---|
 | `SUPABASE_URL` | Supabase project URL |
@@ -123,6 +121,9 @@ uvicorn main:app --reload --port 8000
 | `ADMIN_API_KEY` | Protects all `/admin/*` endpoints |
 | `GOOGLE_CLOUD_PROJECT` | GCP project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | GCP region (us-central1) |
+| `GOOGLE_GENAI_USE_VERTEXAI` | Must be `true`; AI Studio fallback is disabled |
+| `ALLOW_LAZY_EXPLANATION_GENERATION` | Keep `false` to serve cached explanations only and prevent user-triggered AI charges |
+| `GOOGLE_APPLICATION_CREDENTIALS_JSON` | Vertex AI service-account JSON |
 | `PUBLIC_INCLUDE_ALL_QUESTIONS` | `1` = serve all questions |
 | `DISABLE_EXAM_GATING` | `true` = disable paywall |
 

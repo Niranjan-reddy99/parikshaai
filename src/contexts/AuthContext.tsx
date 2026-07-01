@@ -1,11 +1,14 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import {
   signInWithPopup,
+  signInWithCredential,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
   type User,
 } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth } from '../firebase';
 import { API_BASE } from '../lib/api';
 
@@ -153,11 +156,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleGoogleSignIn = async () => {
     const provider = new GoogleAuthProvider();
-    await signInWithPopup(auth, provider);
+    if (Capacitor.isNativePlatform()) {
+      let nativeResult;
+      try {
+        nativeResult = await FirebaseAuthentication.signInWithGoogle();
+      } catch (nativeError) {
+        const message = String(
+          nativeError instanceof Error ? nativeError.message : nativeError,
+        ).toLowerCase();
+        if (!message.includes('no credentials available')) throw nativeError;
+        // Some emulators and older Google Play Services builds cannot surface
+        // accounts through Credential Manager. Fall back to Google's native
+        // account picker instead of opening an external browser.
+        nativeResult = await FirebaseAuthentication.signInWithGoogle({
+          useCredentialManager: false,
+        });
+      }
+      const idToken = nativeResult.credential?.idToken;
+      if (!idToken) {
+        throw new Error('Native Google sign-in did not return an ID token.');
+      }
+      const credential = GoogleAuthProvider.credential(
+        idToken,
+        nativeResult.credential?.accessToken || undefined,
+      );
+      await signInWithCredential(auth, credential);
+    } else {
+      await signInWithPopup(auth, provider);
+    }
     setShowAuthModal(false);
   };
 
   const handleLogout = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try { await FirebaseAuthentication.signOut(); } catch {}
+    }
     try { await signOut(auth); } catch {}
     _clearTokenCache();
     setUser(null);

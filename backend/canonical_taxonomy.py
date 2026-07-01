@@ -48,6 +48,22 @@ _ALWAYS_CURRENT_AFFAIRS = frozenset({
     "domestic affairs", "summits & conferences",
 })
 
+# First-class product buckets. These must survive generic rules below: a
+# Telangana budget is still Telangana Economy, with State Budget as a child.
+_STATE_TOPIC_SUBJECTS: dict[str, tuple[str, str]] = {
+    "andhra pradesh history": ("History", "Andhra Pradesh History"),
+    "andhra pradesh culture": ("History", "Andhra Pradesh Culture"),
+    "andhra pradesh geography": ("Geography", "Andhra Pradesh Geography"),
+    "andhra pradesh economy": ("Economy", "Andhra Pradesh Economy"),
+    "andhra pradesh polity & governance": ("Polity", "Andhra Pradesh Polity & Governance"),
+    "telangana history": ("History", "Telangana History"),
+    "telangana culture": ("History", "Telangana Culture"),
+    "telangana movement": ("History", "Telangana Movement"),
+    "telangana geography": ("Geography", "Telangana Geography"),
+    "telangana economy": ("Economy", "Telangana Economy"),
+    "telangana polity & governance": ("Polity", "Telangana Polity & Governance"),
+}
+
 # Technical subject topic anchors — topics that unambiguously belong to a specific engineering/professional subject
 _ALWAYS_ELECTRICAL = frozenset({
     "circuit theory & network analysis", "electrical machines", "power systems",
@@ -241,6 +257,21 @@ def normalize_loose_label(value: Any) -> str:
     normalized = re.sub(r"\btelangana culture and history\b", "Telangana History", normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\bhistory of telangana\b", "Telangana History", normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\btelangana specific\b", "Telangana Specific", normalized, flags=re.IGNORECASE)
+    state_aliases = {
+        r"^ap history$": "Andhra Pradesh History",
+        r"^andhra history$": "Andhra Pradesh History",
+        r"^ap culture$": "Andhra Pradesh Culture",
+        r"^andhra culture$": "Andhra Pradesh Culture",
+        r"^ap geography$": "Andhra Pradesh Geography",
+        r"^andhra geography$": "Andhra Pradesh Geography",
+        r"^ap economy$": "Andhra Pradesh Economy",
+        r"^andhra economy$": "Andhra Pradesh Economy",
+        r"^ap polity$": "Andhra Pradesh Polity & Governance",
+        r"^andhra pradesh polity$": "Andhra Pradesh Polity & Governance",
+        r"^telangana polity$": "Telangana Polity & Governance",
+    }
+    for pattern, replacement in state_aliases.items():
+        normalized = re.sub(pattern, replacement, normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\bcurrent affairs and events\b", "Current Affairs", normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\bscheduled castes and tribes\b", "Scheduled Castes & Scheduled Tribes", normalized, flags=re.IGNORECASE)
     normalized = re.sub(r"\bscheduled castes and scheduled tribes\b", "Scheduled Castes & Scheduled Tribes", normalized, flags=re.IGNORECASE)
@@ -260,6 +291,9 @@ def canonical_subject_family(subject: Any, topic: Any, subtopic: Any) -> str:
 
     # Topic-based subject overrides — topic name unambiguously signals the right subject
     topic_lc = clean_topic.lower()
+    state_topic = _STATE_TOPIC_SUBJECTS.get(topic_lc)
+    if state_topic:
+        return state_topic[0]
     if topic_lc in _ALWAYS_CURRENT_AFFAIRS and clean_subject not in {"Current Affairs"}:
         return "Current Affairs"
     if topic_lc in _ALWAYS_LOGICAL_REASONING:
@@ -359,6 +393,14 @@ def canonical_topic_family(subject: Any, topic: Any, subtopic: Any) -> str:
         return _TOPIC_NAME_FIXES[clean_topic.lower()]
 
     combined = f"{clean_subject} {clean_topic} {clean_subtopic}"
+
+    # Preserve state identity before generic budget/river/industry/culture rules.
+    state_topic = _STATE_TOPIC_SUBJECTS.get(clean_topic.lower())
+    if state_topic:
+        return state_topic[1]
+    subtopic_state_topic = _STATE_TOPIC_SUBJECTS.get(clean_subtopic.lower())
+    if subtopic_state_topic and subtopic_state_topic[0] == clean_subject:
+        return subtopic_state_topic[1]
 
     if _INDUSTRY_PATTERN.search(clean_subtopic) and not _INDUS_HISTORY_PATTERN.search(clean_subtopic):
         return "Industries & Industrial Policy"

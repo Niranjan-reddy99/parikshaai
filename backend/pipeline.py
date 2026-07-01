@@ -141,7 +141,7 @@ CACHE_DIR.mkdir(exist_ok=True)
 # ── Batch size: 30 question TEXTS (not 5 raw pages) ────────────────────────
 # Sending only question text = ~50 tokens/question vs ~500 tokens/raw page
 TAG_BATCH_SIZE = 20
-TAG_PROMPT_VERSION = "v9"  # bust stale tagging cache
+TAG_PROMPT_VERSION = "v12-match-content"  # preserve List I/List II content for tagging
 
 
 # ── Lazy Supabase ───────────────────────────────────────────────────────────
@@ -1889,25 +1889,30 @@ TAXONOMY_TOPICS: dict[str, list[str]] = {
     "History": [
         "Ancient History", "Medieval History", "Modern History",
         "Indian National Movement", "Art & Culture", "World History",
-        "Post-Independence India",
+        "Post-Independence India", "Andhra Pradesh History",
+        "Andhra Pradesh Culture", "Telangana History", "Telangana Culture",
+        "Telangana Movement",
     ],
     "Geography": [
         "Physical Geography", "Indian Geography", "World Geography",
         "Climate & Monsoon", "Rivers & Water Bodies", "Natural Resources",
         "Agriculture & Soils", "Population & Urbanization", "Mapping",
+        "Andhra Pradesh Geography", "Telangana Geography",
     ],
     "Polity": [
         "Constitutional Framework", "Fundamental Rights & DPSP",
         "Parliament & Legislation", "President & Executive", "Judiciary",
         "Local Government", "Elections & Political Parties",
         "Emergency Provisions", "Constitutional Bodies & Commissions",
-        "Legal System & Criminal Laws",
+        "Legal System & Criminal Laws", "Andhra Pradesh Polity & Governance",
+        "Telangana Polity & Governance",
     ],
     "Economy": [
         "National Income & GDP", "Banking & Finance", "Fiscal Policy",
         "Monetary Policy", "Agriculture & Food Economy", "Trade & Commerce",
         "Planning & Development", "Poverty & Unemployment",
         "Infrastructure & Industry", "International Economics",
+        "Andhra Pradesh Economy", "Telangana Economy",
     ],
     "Environment & Ecology": [
         "Ecosystems & Biodiversity", "Climate Change", "Environmental Laws & Policies",
@@ -2081,6 +2086,22 @@ GS exam rules:
 - Do NOT use vague labels: "General", "Basics", "Mixed", "Miscellaneous" (unless unavoidable under General Knowledge)
 - If subtopic cannot be a stable, reusable bucket → return null for subtopic and make topic strong
 
+State PSC rules (high priority):
+- Preserve the state dimension when a question is specifically about Andhra Pradesh or Telangana. Do not collapse it into a generic India-wide topic.
+- Andhra Pradesh history/dynasties/movements → History → "Andhra Pradesh History"
+- Andhra Pradesh art/literature/festivals/architecture/culture → History → "Andhra Pradesh Culture"
+- Andhra Pradesh physical/human/economic geography, rivers, districts or resources → Geography → "Andhra Pradesh Geography"
+- Andhra Pradesh state economy, budget, industries, agriculture or development → Economy → "Andhra Pradesh Economy"
+- Andhra Pradesh government, administration, institutions or state legislation → Polity → "Andhra Pradesh Polity & Governance"
+- Telangana history/dynasties → History → "Telangana History"
+- Telangana art/literature/festivals/architecture/culture → History → "Telangana Culture"
+- Telangana statehood/agitation/formation → History → "Telangana Movement"
+- Telangana physical/human/economic geography, rivers, districts or resources → Geography → "Telangana Geography"
+- Telangana state economy, budget, industries, agriculture or development → Economy → "Telangana Economy"
+- Telangana government, administration, institutions or state legislation → Polity → "Telangana Polity & Governance"
+- Give state-topic questions a reusable child subtopic such as "Satavahanas", "Kakatiyas", "State Budget", "Irrigation", "Rivers", or "Folk Arts". Never use "State Specific".
+- A state commission exam does not make every question state-specific. Use a state topic only when its content is actually about that state.
+
 Exam: {exam_name}
 
 Questions:
@@ -2088,13 +2109,22 @@ Questions:
 
 
 def _clean_for_tagging(text: Any) -> str:
-    """Strip match JSON payload and truncate question text for tagging."""
+    """Build compact tagging text, preserving semantic List I/List II content."""
     if not text or not isinstance(text, str):
         return ""
-    idx = text.find('\n\n__MATCH__:')
-    if idx != -1:
-        text = text[:idx]
-    return text[:320].strip()
+    if "__MATCH__:" in text:
+        stem, payload_text = text.split("__MATCH__:", 1)
+        try:
+            payload = json.loads(payload_text.strip())
+            col1 = [str(item).strip() for item in payload.get("col1", []) if str(item).strip()]
+            col2 = [str(item).strip() for item in payload.get("col2", []) if str(item).strip()]
+            text = (
+                f"{stem.strip()} List I: {'; '.join(col1)}. "
+                f"List II: {'; '.join(col2)}."
+            )
+        except (TypeError, ValueError, json.JSONDecodeError):
+            text = f"{stem.strip()} {payload_text[:500]}"
+    return text[:800].strip()
 
 
 def _tagging_context(q: dict, idx: int) -> str:
@@ -2115,7 +2145,7 @@ def _batch_cache_key(questions: list[dict], exam_name: str) -> str:
     # Include TAG_PROMPT_VERSION so taxonomy/prompt changes bust stale caches
     combined = TAG_PROMPT_VERSION + "||" + exam_name + "||" + "||".join(
         (
-            _clean_for_tagging(q["question_text"])[:60]
+            _clean_for_tagging(q["question_text"])[:180]
             + "||"
             + str(q.get("option_a") or "")[:24]
             + "||"
@@ -2188,14 +2218,17 @@ def _call_tagger(questions: list[dict], exam_name: str, tracker: "CostTracker | 
                 return []
 
             tags = json.loads(raw)
-            if isinstance(tags, list):
+            ordered_tags, validation_error = _validate_and_order_tags(tags, len(questions))
+            if ordered_tags is not None:
                 if tracker:
                     try:
                         _m = resp.usage_metadata
                         tracker.record("Tagging", _m.prompt_token_count or 0, _m.candidates_token_count or 0)
                     except Exception:
                         pass
-                return tags
+                return ordered_tags
+            print(f"    ⚠️  Invalid tag batch on attempt {attempt+1}: {validation_error}")
+            time.sleep(2)
         except json.JSONDecodeError:
             print(f"    ⚠️  JSON parse error on attempt {attempt+1}, retrying...")
             time.sleep(2)
@@ -2204,8 +2237,13 @@ def _call_tagger(questions: list[dict], exam_name: str, tracker: "CostTracker | 
                 wait = 60 * (attempt + 1)
                 print(f"    ⏳ Rate limited. Waiting {wait}s...")
                 time.sleep(wait)
-            elif "504" in str(e) or "timeout" in str(e).lower():
-                print(f"    ⏳ Timeout. Waiting 15s...")
+            elif (
+                "504" in str(e)
+                or "timeout" in str(e).lower()
+                or "connection reset" in str(e).lower()
+                or "temporarily unavailable" in str(e).lower()
+            ):
+                print(f"    ⏳ Transient API error. Waiting 15s...")
                 time.sleep(15)
             else:
                 print(f"    ❌ API error: {e}")
@@ -2215,6 +2253,40 @@ def _call_tagger(questions: list[dict], exam_name: str, tracker: "CostTracker | 
     print(f"    ❌ Tagging failed for batch of {len(questions)} — storing as Unclassified")
     return [{"id": i+1, "subject": "Unclassified", "topic": "Unclassified", "difficulty": "Medium"}
             for i in range(len(questions))]
+
+
+def _validate_and_order_tags(tags: Any, expected: int) -> tuple[list[dict] | None, str]:
+    """Reject shifted/partial AI batches and return rows in question-ID order."""
+    if not isinstance(tags, list):
+        return None, "response is not a JSON array"
+    if len(tags) != expected:
+        return None, f"expected {expected} tags, received {len(tags)}"
+
+    by_id: dict[int, dict] = {}
+    for item in tags:
+        if not isinstance(item, dict):
+            return None, "tag item is not an object"
+        try:
+            item_id = int(str(item.get("id") or "").strip())
+        except (TypeError, ValueError):
+            return None, f"invalid tag id {item.get('id')!r}"
+        if item_id < 1 or item_id > expected or item_id in by_id:
+            return None, f"duplicate or out-of-range tag id {item_id}"
+
+        subject = str(item.get("subject") or "").strip()
+        topic = str(item.get("topic") or "").strip()
+        if subject not in TAXONOMY_TOPICS:
+            return None, f"non-canonical subject {subject!r} for id {item_id}"
+        if topic not in TAXONOMY_TOPICS[subject]:
+            return None, f"non-canonical topic {topic!r} for subject {subject!r}"
+        if str(item.get("difficulty") or "").strip() not in {"Easy", "Medium", "Hard"}:
+            return None, f"invalid difficulty for id {item_id}"
+        by_id[item_id] = item
+
+    missing = [item_id for item_id in range(1, expected + 1) if item_id not in by_id]
+    if missing:
+        return None, f"missing tag ids {missing}"
+    return [by_id[item_id] for item_id in range(1, expected + 1)], ""
 
 
 # Keyword → canonical topic overrides per subject.
@@ -2637,7 +2709,7 @@ def _ai_fill_missing_answers(questions: list[dict]) -> list[dict]:
             'Output ONLY a JSON array: [{"q": 1, "ans": "B"}, ...]. Never output null.\n\n'
             + "\n\n".join(parts)
         )
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 resp = _CLIENT.models.generate_content(
                     model=BEST_MODEL,
@@ -2760,9 +2832,15 @@ def store_questions(
         for q in batch:
             q_num = q.get("question_number")
             if q_num is not None:
-                # Anchor identity to exam+Q# — re-uploads always upsert the same row
-                # regardless of minor text variation between extraction runs.
-                hash_input = f"{exam_name.strip().lower()}|{int(exam_year)}|q{q_num}"
+                # Anchor identity to paper+Q#. Replacement uploads must stage a
+                # complete independent row set; using only exam+Q# caused a
+                # partial replacement to overwrite/archive the current live
+                # paper one question at a time.
+                paper_scope = resolved_paper_id or "legacy"
+                hash_input = (
+                    f"{exam_name.strip().lower()}|{int(exam_year)}|"
+                    f"paper:{paper_scope}|q{q_num}"
+                )
             else:
                 # Fallback: content-based hash for questions without a number
                 hash_input = (
@@ -3085,10 +3163,13 @@ def retag_exam(exam_name: str, exam_year: int) -> dict:
     exam_name = exam_name.strip()
 
     print(f"\n🏷️  Retagging {exam_name} ({exam_year})...")
-    qs_res = sb.table("questions").select(
-        "id, question_text, option_a, option_b, option_c, option_d, question_type, subject"
-    ).eq("exam_name", exam_name).eq("exam_year", exam_year).eq("is_active", True).execute()
+    # Fetch each current row once. The quality merge below needs the full row;
+    # fetching it again per question doubled database traffic during large retags.
+    qs_res = sb.table("questions").select("*").eq(
+        "exam_name", exam_name
+    ).eq("exam_year", exam_year).eq("is_active", True).execute()
     all_qs = qs_res.data or []
+    all_qs.sort(key=lambda row: (row.get("question_number") or 0, str(row.get("id") or "")))
 
     if not all_qs:
         print("  ❌ No questions found.")
@@ -3109,37 +3190,62 @@ def retag_exam(exam_name: str, exam_year: int) -> dict:
         "id_db": q["id"],
     } for q in all_qs]
     tagged = tag_questions(tag_input, exam_name, tracker=tracker)
+    unclassified_ids = [
+        q["id_db"] for q in tagged
+        if str(q.get("subject") or "").strip().lower() == "unclassified"
+    ]
+    if unclassified_ids:
+        raise RuntimeError(
+            f"Refusing to publish {len(unclassified_ids)} fallback Unclassified tag(s); rerun the paper"
+        )
 
-    # Update DB in batches of 50
+    # Build quality-aware patches locally, then write concurrently with bounded
+    # retries. Each update is still atomic and scoped to one existing question.
     updated = 0
     failed_ids: list[str] = []
-    for i in range(0, len(tagged), 50):
-        batch = tagged[i:i+50]
-        for q in batch:
+    supported_cols = _question_supported_columns(sb)
+    current_by_id = {row["id"]: row for row in all_qs}
+    pending_updates: list[tuple[str, dict]] = []
+    for q in tagged:
+        current = current_by_id.get(q["id_db"], {"id": q["id_db"], "is_active": True})
+        subj = q.get("subject") or "General Knowledge"
+        raw_topic = q.get("topic") or "General"
+        patch = {
+            "subject": subj,
+            "topic": _normalize_topic(subj, raw_topic),
+            "subtopic": q.get("subtopic"),
+            "difficulty": q.get("difficulty") or "Medium",
+        }
+        patch = _merge_canonical_taxonomy(patch, supported_cols)
+        merged = merge_quality_fields(
+            current,
+            patch,
+            explanation_present=current.get("explanation_status") == "generated",
+            explanation_contradiction=current.get("explanation_status") == "contradiction",
+        )
+        payload = _quality_update_payload(patch, merged, supported_cols)
+        pending_updates.append((q["id_db"], payload))
+
+    def _write_tag_update(item: tuple[str, dict]) -> tuple[str, bool, str]:
+        question_id, payload = item
+        last_error = ""
+        for attempt in range(3):
             try:
-                current_res = sb.table("questions").select("*").eq("id", q["id_db"]).single().execute()
-                current = current_res.data or {"id": q["id_db"], "is_active": True}
-                subj = q.get("subject") or "General Knowledge"
-                raw_topic = q.get("topic") or "General"
-                patch = {
-                    "subject": subj,
-                    "topic": _normalize_topic(subj, raw_topic),
-                    "subtopic": q.get("subtopic"),
-                    "difficulty": q.get("difficulty") or "Medium",
-                }
-                patch = _merge_canonical_taxonomy(patch, _question_supported_columns(sb))
-                merged = merge_quality_fields(
-                    current,
-                    patch,
-                    explanation_present=current.get("explanation_status") == "generated",
-                    explanation_contradiction=current.get("explanation_status") == "contradiction",
-                )
-                payload = _quality_update_payload(patch, merged, _question_supported_columns(sb))
-                sb.table("questions").update(payload).eq("id", q["id_db"]).execute()
-                updated += 1
+                sb.table("questions").update(payload).eq("id", question_id).execute()
+                return question_id, True, ""
             except Exception as e:
-                print(f"    ⚠️  Failed to update {q['id_db']}: {e}")
-                failed_ids.append(q["id_db"])
+                last_error = str(e)
+                if attempt < 4:
+                    time.sleep(0.5 * (attempt + 1))
+        return question_id, False, last_error
+
+    with _cf.ThreadPoolExecutor(max_workers=3, thread_name_prefix="retag-writer") as executor:
+        for question_id, ok, error in executor.map(_write_tag_update, pending_updates):
+            if ok:
+                updated += 1
+            else:
+                print(f"    ⚠️  Failed to update {question_id}: {error}")
+                failed_ids.append(question_id)
 
     tracker.print_summary()
     tracker.save_log(f"{exam_name} (retag)", exam_year, len(all_qs))
