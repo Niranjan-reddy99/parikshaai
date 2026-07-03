@@ -748,6 +748,54 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      {/* ── Product demo video ── */}
+      <section className="lp2-section lp2-demo-section" id="demo">
+        <div className="lp2-section-inner">
+          <div className="lp2-demo-layout">
+            <div className="lp2-demo-copy">
+              <div className="lp2-eyebrow">See it in action</div>
+              <h2 className="lp2-h2 lp2-h2-left">A quick look inside ParikshaGPT.</h2>
+              <p className="lp2-section-p lp2-section-p-left">
+                Watch how official previous-year papers become focused practice, clear explanations,
+                and a practical next step for revision.
+              </p>
+              <div className="lp2-demo-points" aria-label="What the demo covers">
+                <span><CheckCircle2 size={16} /> Choose an official paper</span>
+                <span><CheckCircle2 size={16} /> Practise and review answers</span>
+                <span><CheckCircle2 size={16} /> Find what to revise next</span>
+              </div>
+              <button type="button" className="lp2-btn-primary lp2-demo-cta" onClick={onLogin}>
+                Try one paper free <ArrowRight size={17} />
+              </button>
+            </div>
+
+            <motion.div
+              className="lp2-demo-video-shell"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.5 }}
+            >
+              <div className="lp2-demo-video-topbar" aria-hidden="true">
+                <span className="lp2-demo-video-dots"><i /><i /><i /></span>
+                <span>ParikshaGPT walkthrough</span>
+                <span className="lp2-demo-video-status">Product demo</span>
+              </div>
+              <div className="lp2-demo-video-frame">
+                <iframe
+                  src="https://www.youtube.com/embed/6ze4l16_3hA?rel=0"
+                  title="ParikshaGPT product walkthrough"
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
       {/* ── Product proof ── */}
       <section className="lp2-section" id="proof">
         <div className="lp2-section-inner">
