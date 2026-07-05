@@ -3811,52 +3811,54 @@ def _fallback_leaderboard_name(uid: str) -> str:
     return f"Aspirant {suffix}"
 
 
+_user_name_cache: dict[str, tuple[float, str]] = {}
+_USER_NAME_CACHE_TTL = 3600  # 1 hour
+_user_name_cache_lock = threading.Lock()
+
 def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
     from firebase_admin import auth as firebase_auth
 
-    unique_ids = [uid for uid in user_ids if uid]
+    unique_ids = list(set(uid for uid in user_ids if uid))
     if not unique_ids:
         return {}
-    names: dict[str, str] = {}
-    # Batch lookup — one Firebase call for all users instead of one per user
-    try:
-        identifiers = [firebase_auth.UidIdentifier(uid) for uid in unique_ids]
-        result = firebase_auth.get_users(identifiers)
-        for record in result.users:
-            names[record.uid] = (
-                str(record.display_name or "").strip()
-                or str(record.email or "").split("@")[0].strip()
-                or _fallback_leaderboard_name(record.uid)
-            )
-    except Exception:
-        pass
-    # Fill in any that failed or weren't returned
-    for uid in unique_ids:
-        if uid not in names:
-            names[uid] = _fallback_leaderboard_name(uid)
-    return names
 
+    now = time.time()
+    resolved_names: dict[str, str] = {}
+    missing_ids: list[str] = []
 
-def _format_leaderboard_entry(
-    agg: dict,
-    names_by_uid: dict[str, str],
-    current_uid: str,
-) -> dict:
-    attempted = int(agg.get("attempted") or 0)
-    correct = int(agg.get("correct") or 0)
-    accuracy = round((correct / attempted) * 100) if attempted > 0 else 0
-    return {
-        "rank": int(agg.get("rank") or 0),
-        "name": names_by_uid.get(agg["user_id"], _fallback_leaderboard_name(agg["user_id"])),
-        "exam": agg.get("top_exam") or "No attempts yet",
-        "commission": agg.get("top_commission") or "GENERAL",
-        "score": int(agg.get("score") or 0),
-        "accuracy": accuracy,
-        "streak": int(agg.get("streak") or 0),
-        "attempts": attempted,
-        "correct": correct,
-        "is_me": agg["user_id"] == current_uid,
-    }
+    # 1. Retrieve from memory cache
+    with _user_name_cache_lock:
+        for uid in unique_ids:
+            cached = _user_name_cache.get(uid)
+            if cached and (now - cached[0]) < _USER_NAME_CACHE_TTL:
+                resolved_names[uid] = cached[1]
+            else:
+                missing_ids.append(uid)
+
+    # 2. Query Firebase for any missing IDs
+    if missing_ids:
+        names_from_firebase: dict[str, str] = {}
+        try:
+            identifiers = [firebase_auth.UidIdentifier(uid) for uid in missing_ids]
+            result = firebase_auth.get_users(identifiers)
+            for record in result.users:
+                name_val = (
+                    str(record.display_name or "").strip()
+                    or str(record.email or "").split("@")[0].strip()
+                    or _fallback_leaderboard_name(record.uid)
+                )
+                names_from_firebase[record.uid] = name_val
+        except Exception:
+            pass
+
+        # Save to memory cache
+        with _user_name_cache_lock:
+            for uid in missing_ids:
+                name_val = names_from_firebase.get(uid) or _fallback_leaderboard_name(uid)
+                _user_name_cache[uid] = (now, name_val)
+                resolved_names[uid] = name_val
+
+    return resolved_names
 
 
 @app.get("/leaderboard")
@@ -3866,124 +3868,60 @@ def get_leaderboard(
     limit: int = Query(default=50, ge=1, le=200),
     user: dict = Depends(get_current_user),
 ):
-    """Return a commission-scoped leaderboard derived from real user attempts."""
+    """Return a commission-scoped leaderboard derived from pre-aggregated stats."""
     current_uid = str(user.get("uid") or "").strip()
     if not current_uid:
         raise HTTPException(401, "Invalid user")
 
     selected_commissions = _parse_leaderboard_scope(commissions)
-    start_dt = _leaderboard_start_dt(time_filter)
+    
+    # Map time_filter to database period_start date
+    try:
+        now_dt = datetime.now(timezone.utc)
+        if time_filter == "all-time":
+            period_start = "1970-01-01"
+        elif time_filter == "monthly":
+            period_start = now_dt.date().replace(day=1).isoformat()
+        elif time_filter == "weekly":
+            period_start = (now_dt.date() - timedelta(days=now_dt.date().weekday())).isoformat()
+        else:
+            raise HTTPException(400, "Invalid time_filter. Use all-time, monthly, or weekly.")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(400, f"Error calculating period: {e}")
 
-    # Cache the expensive DB scan (same data for all users viewing same scope).
-    # Per-user parts (my_rank, my_entry) are derived from the cached list cheaply.
-    cache_key = (commissions or "", time_filter)
+    cache_key = (commissions or "", time_filter, limit)
     now_ts = time.time()
     cached_lb = _leaderboard_cache.get(cache_key)
 
+    # 1. Fetch top entries and total count (from cache if valid)
     if cached_lb and (now_ts - cached_lb[0]) < _LEADERBOARD_CACHE_TTL:
-        aggregates: dict[str, dict] = cached_lb[1]["aggregates"]
-        commission_set: set[str] = cached_lb[1]["commission_set"]
-        ranked: list[dict] = cached_lb[1]["ranked"]
+        ranked_data = cached_lb[1]["ranked_data"]
+        total_aspirants = cached_lb[1]["total_aspirants"]
     else:
         try:
-            aggregates = {}
-            commission_set = set()
-            offset = 0
-            while True:
-                query = supabase.table("user_attempts").select(
-                    "firebase_uid, is_correct, exam_name, attempted_at"
-                )
-                if start_dt is not None:
-                    query = query.gte("attempted_at", start_dt.isoformat())
-                response = query.range(offset, offset + 999).execute()
-                rows = response.data or []
-                if not rows:
-                    break
-                for item in rows:
-                    uid = str(item.get("firebase_uid") or "").strip()
-                    if not uid:
-                        continue
-                    exam_name = str(item.get("exam_name") or "").strip()
-                    commission = _parse_leaderboard_commission(exam_name) if exam_name else "GENERAL"
-                    if selected_commissions and commission not in selected_commissions:
-                        continue
-                    attempted_at_raw = item.get("attempted_at")
-                    attempted_at = None
-                    if isinstance(attempted_at_raw, str) and attempted_at_raw.strip():
-                        try:
-                            attempted_at = datetime.fromisoformat(
-                                attempted_at_raw.replace("Z", "+00:00")
-                            ).astimezone(timezone.utc)
-                        except Exception:
-                            attempted_at = None
-                    attempted_at = attempted_at or datetime.now(timezone.utc)
-                    is_correct = bool(item.get("is_correct"))
-                    agg = aggregates.setdefault(uid, {
-                        "user_id": uid,
-                        "attempted": 0,
-                        "correct": 0,
-                        "score": 0,
-                        "daily_activity": {},
-                        "exam_counts": {},
-                        "commission_counts": {},
-                        "latest_attempt_at": _LEADERBOARD_EPOCH,
-                    })
-                    agg["attempted"] += 1
-                    agg["correct"] += 1 if is_correct else 0
-                    agg["score"] += 10 if is_correct else 2
-                    if exam_name:
-                        agg["exam_counts"][exam_name] = int(agg["exam_counts"].get(exam_name, 0)) + 1
-                    agg["commission_counts"][commission] = int(agg["commission_counts"].get(commission, 0)) + 1
-                    date_key = attempted_at.date().isoformat()
-                    agg["daily_activity"][date_key] = int(agg["daily_activity"].get(date_key, 0)) + 1
-                    if attempted_at > agg["latest_attempt_at"]:
-                        agg["latest_attempt_at"] = attempted_at
-                    commission_set.add(commission)
-                if len(rows) < 1000:
-                    break
-                offset += 1000
+            # Query top users using get_leaderboard_data RPC
+            lb_res = supabase.rpc("get_leaderboard_data", {
+                "p_period_start": period_start,
+                "p_commissions": selected_commissions if selected_commissions else None,
+                "p_limit": limit
+            }).execute()
+            ranked_data = lb_res.data or []
 
-            ranked = []
-            for agg in aggregates.values():
-                exam_counts = agg.get("exam_counts") or {}
-                commission_counts = agg.get("commission_counts") or {}
-                top_exam = max(
-                    exam_counts.items(),
-                    key=lambda pair: (pair[1], pair[0]),
-                    default=("No attempts yet", 0),
-                )[0]
-                top_commission = max(
-                    commission_counts.items(),
-                    key=lambda pair: (pair[1], pair[0]),
-                    default=((selected_commissions[0] if selected_commissions else "GENERAL"), 0),
-                )[0]
-                attempted = int(agg.get("attempted") or 0)
-                correct = int(agg.get("correct") or 0)
-                agg["top_exam"] = top_exam
-                agg["top_commission"] = top_commission
-                agg["accuracy"] = (correct / attempted) if attempted > 0 else 0.0
-                agg["streak"] = _compute_attempt_streak(agg.get("daily_activity") or {})
-                ranked.append(agg)
+            # Query total unique aspirants using get_leaderboard_count RPC
+            count_res = supabase.rpc("get_leaderboard_count", {
+                "p_period_start": period_start,
+                "p_commissions": selected_commissions if selected_commissions else None
+            }).execute()
+            total_aspirants = int(count_res.data or 0)
 
-            ranked.sort(
-                key=lambda agg: (
-                    -int(agg.get("score") or 0),
-                    -float(agg.get("accuracy") or 0.0),
-                    -int(agg.get("attempted") or 0),
-                    -(agg.get("latest_attempt_at") or _LEADERBOARD_EPOCH).timestamp(),
-                    str(agg.get("user_id") or ""),
-                )
-            )
-            for index, agg in enumerate(ranked, start=1):
-                agg["rank"] = index
-
-            _leaderboard_cache[cache_key] = (time.time(), {
-                "aggregates": aggregates,
-                "commission_set": commission_set,
-                "ranked": ranked,
+            _leaderboard_cache[cache_key] = (now_ts, {
+                "ranked_data": ranked_data,
+                "total_aspirants": total_aspirants
             })
         except Exception as _lb_exc:
-            print(f"WARN leaderboard DB scan failed for user={current_uid}: {_lb_exc}")
+            print(f"WARN leaderboard DB query failed: {_lb_exc}")
             fallback_commission = selected_commissions[0] if selected_commissions else "GENERAL"
             fallback_name = str(user.get("name") or user.get("displayName") or "").strip() or _fallback_leaderboard_name(current_uid)
             return {
@@ -4003,71 +3941,95 @@ def get_leaderboard(
                 "warning": "Leaderboard is temporarily using fallback mode.",
             }
 
-    # Per-user section — runs from cached data, zero DB cost
-    try:
-        aggregates.setdefault(current_uid, {
-            "user_id": current_uid, "attempted": 0, "correct": 0, "score": 0,
-            "daily_activity": {}, "exam_counts": {}, "commission_counts": {},
-            "latest_attempt_at": _LEADERBOARD_EPOCH,
-            "top_exam": "No attempts yet",
-            "top_commission": selected_commissions[0] if selected_commissions else "GENERAL",
-            "accuracy": 0.0, "streak": 0, "rank": len(ranked) + 1,
-        })
+    # 2. Get user's own entry & rank
+    my_rank = 0
+    my_agg = None
+    
+    # Check if user is already in the top fetched results
+    for agg in ranked_data:
+        if str(agg.get("firebase_uid") or "").strip() == current_uid:
+            my_rank = int(agg.get("rank") or 0)
+            my_agg = agg
+            break
+            
+    # If not in top list, query it separately
+    if my_agg is None:
+        try:
+            my_rank_res = supabase.rpc("get_user_leaderboard_rank", {
+                "p_uid": current_uid,
+                "p_period_start": period_start,
+                "p_commissions": selected_commissions if selected_commissions else None
+            }).execute()
+            if my_rank_res.data:
+                my_agg = my_rank_res.data[0]
+                my_rank = int(my_agg.get("rank") or 0)
+        except Exception as _user_rank_exc:
+            print(f"WARN failed to get user rank: {_user_rank_exc}")
 
-        my_rank = 0
-        my_agg: dict | None = None
-        for agg in ranked:
-            if agg["user_id"] == current_uid:
-                my_rank = agg["rank"]
-                my_agg = agg
-                break
+    # Build entry lists
+    visible_user_ids = [str(agg["firebase_uid"]) for agg in ranked_data if agg.get("firebase_uid")]
+    if my_agg and str(my_agg.get("firebase_uid")) not in visible_user_ids:
+        visible_user_ids.append(str(my_agg["firebase_uid"]))
 
-        top_entries = ranked[:limit]
-        visible_user_ids = [str(agg["user_id"]) for agg in top_entries]
-        if my_agg is not None and my_agg["user_id"] not in visible_user_ids:
-            visible_user_ids.append(my_agg["user_id"])
+    # Resolve user names
+    names_by_uid = _resolve_leaderboard_names(visible_user_ids)
+    current_name = str(user.get("name") or user.get("displayName") or "").strip()
+    if current_name:
+        names_by_uid[current_uid] = current_name
 
-        names_by_uid = _resolve_leaderboard_names(visible_user_ids)
-        current_name = str(user.get("name") or user.get("displayName") or "").strip()
-        if current_name:
-            names_by_uid[current_uid] = current_name
-
+    # Helper function to format entries
+    def _fmt(agg):
+        uid = str(agg.get("firebase_uid") or "").strip()
+        att = int(agg.get("attempted_count") or 0)
+        corr = int(agg.get("correct_count") or 0)
+        acc = round((corr / max(1, att)) * 100, 1)
         return {
-            "time_filter": time_filter,
-            "scope_commissions": selected_commissions,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "total_aspirants": len(ranked),
-            "exams_covered": len(commission_set) if commission_set else max(len(selected_commissions), 1),
-            "has_more": len(ranked) > limit,
-            "entries": [
-                _format_leaderboard_entry(agg, names_by_uid, current_uid)
-                for agg in top_entries
-            ],
-            "my_rank": my_rank or 1,
-            "my_entry": _format_leaderboard_entry(my_agg or ranked[0], names_by_uid, current_uid) if ranked else None,
+            "uid": uid,
+            "name": names_by_uid.get(uid, _fallback_leaderboard_name(uid)),
+            "is_me": uid == current_uid,
+            "score": int(agg.get("score") or 0),
+            "correct_count": corr,
+            "attempted_count": att,
+            "accuracy": acc,
+            "last_attempt_at": agg.get("last_attempt_at"),
+            "rank": int(agg.get("rank") or 0),
+            "streak": 0,
+            "exam": ""
         }
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"WARN leaderboard fallback for user={current_uid}: {e}")
+
+    formatted_entries = [_fmt(agg) for agg in ranked_data]
+    formatted_my_entry = _fmt(my_agg) if my_agg else None
+
+    # If the user has no stats yet, create a default blank entry
+    if not formatted_my_entry:
         fallback_commission = selected_commissions[0] if selected_commissions else "GENERAL"
-        fallback_name = str(user.get("name") or user.get("displayName") or "").strip() or _fallback_leaderboard_name(current_uid)
-        return {
-            "time_filter": time_filter,
-            "scope_commissions": selected_commissions,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "total_aspirants": 1,
-            "exams_covered": max(len(selected_commissions), 1),
-            "has_more": False,
-            "entries": [{"rank": 1, "name": fallback_name, "exam": "No attempts yet",
-                         "commission": fallback_commission, "score": 0, "accuracy": 0,
-                         "streak": 0, "attempts": 0, "correct": 0, "is_me": True}],
-            "my_rank": 1,
-            "my_entry": {"rank": 1, "name": fallback_name, "exam": "No attempts yet",
-                         "commission": fallback_commission, "score": 0, "accuracy": 0,
-                         "streak": 0, "attempts": 0, "correct": 0, "is_me": True},
-            "warning": "Leaderboard is temporarily using fallback mode.",
+        fallback_name = current_name or _fallback_leaderboard_name(current_uid)
+        formatted_my_entry = {
+            "uid": current_uid,
+            "name": fallback_name,
+            "is_me": True,
+            "score": 0,
+            "correct_count": 0,
+            "attempted_count": 0,
+            "accuracy": 0.0,
+            "last_attempt_at": None,
+            "rank": total_aspirants + 1,
+            "streak": 0,
+            "exam": ""
         }
+        my_rank = total_aspirants + 1
+
+    return {
+        "time_filter": time_filter,
+        "scope_commissions": selected_commissions,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "total_aspirants": total_aspirants,
+        "exams_covered": len(selected_commissions) if selected_commissions else 1,
+        "has_more": total_aspirants > limit,
+        "entries": formatted_entries,
+        "my_rank": my_rank,
+        "my_entry": formatted_my_entry,
+    }
 
 
 @app.post("/attempt")
@@ -4119,6 +4081,33 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
         if inserted:
             attempt_id = str(inserted[0].get("id") or "")
         persisted = True
+        
+        try:
+            # Update leaderboard stats pre-aggregation
+            commission_val = _parse_leaderboard_commission(attempt.exam_name) if attempt.exam_name else "GENERAL"
+            try:
+                dt_val = datetime.fromisoformat(attempted_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+            except Exception:
+                dt_val = datetime.now(timezone.utc)
+                
+            all_time_start = "1970-01-01"
+            monthly_start = dt_val.date().replace(day=1).isoformat()
+            weekly_start = (dt_val.date() - timedelta(days=dt_val.date().weekday())).isoformat()
+            
+            points = 10 if server_is_correct else 2
+            correct_inc = 1 if server_is_correct else 0
+            
+            for period in [all_time_start, monthly_start, weekly_start]:
+                supabase.rpc("upsert_leaderboard_stat", {
+                    "p_uid": uid,
+                    "p_commission": commission_val,
+                    "p_period_start": period,
+                    "p_points": points,
+                    "p_correct_inc": correct_inc,
+                    "p_attempted_at": dt_val.isoformat()
+                }).execute()
+        except Exception as _lb_err:
+            print(f"WARN record_attempt upsert_leaderboard_stat failed: {_lb_err}")
     except BaseException as e:
         print(f"WARN record_attempt supabase failed uid={uid}: {type(e).__name__}: {e}\n{_tb.format_exc()}")
         warning = "Attempt was not persisted to the leaderboard store."

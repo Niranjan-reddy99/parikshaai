@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
+import { Loader2 } from 'lucide-react';
 
 interface LeaderboardViewProps {
   stats: UserStats;
@@ -63,7 +64,7 @@ function formatUpdatedAt(value: string | null | undefined) {
 
 export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all-time');
-  const [entryLimit, setEntryLimit] = useState(50);
+  const [entryLimit, setEntryLimit] = useState(10);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +97,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
     : `${primaryCommission} +${enrolledCommissions.length - 1} more`;
 
   useEffect(() => {
-    setEntryLimit(50);
+    setEntryLimit(10);
   }, [timeFilter, enrolledCommissions]);
 
   useEffect(() => {
@@ -184,24 +185,26 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
       xp: entry.score,
       acc: entry.accuracy,
     }));
-    const hasMe = mapped.some((entry) => entry.isMe);
-    if (!hasMe && leaderboard.my_entry) {
-      mapped.push({
+    return mapped;
+  }, [fallbackEntries, leaderboard, myName]);
+
+  const myEntry = useMemo(() => {
+    const found = entries.find((entry) => entry.isMe);
+    if (found) return found;
+    if (leaderboard?.my_entry) {
+      return {
         ...leaderboard.my_entry,
         initials: myInitials,
         isMe: true,
         color: '#1e3a5f',
         xp: leaderboard.my_entry.score,
         acc: leaderboard.my_entry.accuracy,
-      });
+      };
     }
-    return mapped;
-  }, [fallbackEntries, leaderboard, myInitials, myName]);
+    return fallbackEntries[0];
+  }, [entries, fallbackEntries, leaderboard, myInitials]);
 
-  const myEntry = useMemo(
-    () => entries.find((entry) => entry.isMe) ?? fallbackEntries[0],
-    [entries, fallbackEntries]
-  );
+  const hasMe = useMemo(() => entries.some(e => e.isMe), [entries]);
   const myRank = leaderboard?.my_rank ?? myEntry.rank ?? 1;
   const examsCovered = leaderboard?.exams_covered ?? 1;
   const totalAspirants = leaderboard?.total_aspirants ?? entries.length;
@@ -215,6 +218,15 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   };
 
   const top3 = entries.filter(e => (e.rank || 0) <= 3).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+
+  if (loading && !leaderboard) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '120px 16px', textAlign: 'center' }}>
+        <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: '#2563eb', animation: 'spin 1s linear infinite' }} />
+        <div style={{ fontSize: 13, color: 'var(--text-sec)' }}>Loading leaderboard…</div>
+      </div>
+    );
+  }
 
   return (
     <div className="leaderboard-shell" style={{ fontFamily: "var(--font-sans)" }}>
@@ -310,7 +322,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
           {/* Table */}
           <div className="leaderboard-table-wrap" style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
             <div className="leaderboard-table-grid leaderboard-table-head" style={{
-              display: 'grid', gridTemplateColumns: '52px 1fr 90px 80px',
+              display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
               padding: '9px 16px', background: 'var(--bg-alt)',
               fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)',
               textTransform: 'uppercase', letterSpacing: '0.05em', gap: 12,
@@ -333,7 +345,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                   className="leaderboard-table-grid leaderboard-table-row"
                   key={`${rank}-${e.name}`}
                   style={{
-                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 80px',
+                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
                     padding: '11px 16px', gap: 12, alignItems: 'center',
                     borderBottom: i < entries.length - 1 ? '1px solid var(--border)' : 'none',
                     background: e.isMe ? 'var(--blue-soft)' : 'transparent',
@@ -368,24 +380,90 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                   <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
                     {e.xp.toLocaleString()}
                   </div>
-                  <div className="leaderboard-accuracy-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
-                    {e.acc > 0 ? `${e.acc}%` : '—'}
+                  <div className="leaderboard-accuracy-cell" style={{ 
+                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 
+                  }}>
+                    <span style={{ color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
+                      {e.acc > 0 ? `${e.acc}%` : '—'}
+                    </span>
+                    {e.isMe && (
+                      <span style={{
+                        padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
+                        color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
+                      }}>Your Rank</span>
+                    )}
                   </div>
                 </div>
               );
             })}
+
+            {!hasMe && leaderboard?.my_entry && (() => {
+              const myEntryMapped = {
+                ...leaderboard.my_entry,
+                initials: myInitials,
+                isMe: true,
+                color: '#1e3a5f',
+                xp: leaderboard.my_entry.score,
+                acc: leaderboard.my_entry.accuracy,
+              };
+              const rank = leaderboard.my_rank || myEntryMapped.rank || totalAspirants;
+              return (
+                <div
+                  className="leaderboard-table-grid leaderboard-table-row"
+                  style={{
+                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
+                    padding: '11px 16px', gap: 12, alignItems: 'center',
+                    background: '#f0fdf4', // soft green background
+                    borderTop: '2px solid #ccfbf1', // distinct separator border
+                    transition: 'background 0.1s',
+                  }}
+                >
+                  <div className="leaderboard-rank-cell" style={{
+                    width: 30, height: 30, borderRadius: 8,
+                    background: 'rgba(13,148,136,0.15)', color: '#0d9488',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 12.5, fontWeight: 700,
+                  }}>{rank}</div>
+
+                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <div style={{
+                      width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+                      background: 'linear-gradient(135deg,#6366f1,#2563eb)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 11.5, fontWeight: 700, color: '#fff',
+                      border: '2px solid #2563eb',
+                    }}>{myInitials}</div>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', lineHeight: 1.2 }}>
+                        You
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 2 }}>{myEntryMapped.exam || leaderboardScopeLabel}</div>
+                    </div>
+                  </div>
+
+                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
+                    {myEntryMapped.xp.toLocaleString()}
+                  </div>
+                  
+                  <div className="leaderboard-accuracy-cell" style={{ 
+                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8
+                  }}>
+                    <span style={{ color: myEntryMapped.acc >= 70 ? '#16a34a' : myEntryMapped.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
+                      {myEntryMapped.acc > 0 ? `${myEntryMapped.acc}%` : '—'}
+                    </span>
+                    <span style={{
+                      padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
+                      color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
+                    }}>Your Rank</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
-          {leaderboard?.has_more && (
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14 }}>
-              <button
-                onClick={() => setEntryLimit(v => v + 50)}
-                style={{ padding: '9px 22px', border: '1px solid var(--border)', borderRadius: 9, background: 'var(--bg)', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Show more
-              </button>
-            </div>
-          )}
+
         </div>
 
         {/* ── Right sidebar ────────────────────────────────────────────── */}
