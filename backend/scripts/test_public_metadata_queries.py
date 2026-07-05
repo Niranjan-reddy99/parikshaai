@@ -14,8 +14,9 @@ from public_metadata_queries import collect_public_exam_rows, collect_public_que
 
 
 class _FakeResult:
-    def __init__(self, data=None):
+    def __init__(self, data=None, count=None):
         self.data = data or []
+        self.count = count
 
 
 class _FakeTable:
@@ -25,8 +26,16 @@ class _FakeTable:
         self._filters: list[tuple[str, object]] = []
         self._orders: list[tuple[str, bool]] = []
         self._range = None
+        self._limit = None
+        self._count = None
+        self.db.setdefault("_query_log", [])
 
     def select(self, *args, **kwargs):
+        self._count = kwargs.get("count")
+        return self
+
+    def limit(self, value):
+        self._limit = value
         return self
 
     def eq(self, key, value):
@@ -42,6 +51,8 @@ class _FakeTable:
         return self
 
     def execute(self):
+        if self._count == "exact" and self.db.get("_fail_count"):
+            raise RuntimeError("simulated count failure")
         rows = [dict(row) for row in self.db[self.name]]
         for key, value in self._filters:
             rows = [row for row in rows if row.get(key) == value]
@@ -49,18 +60,31 @@ class _FakeTable:
         for key, desc in reversed(self._orders):
             rows.sort(key=lambda row: row.get(key) or "", reverse=desc)
 
+        total_count = len(rows) if self._count == "exact" else None
         if self._range is not None:
             start, end = self._range
             rows = rows[start:end + 1]
-        return _FakeResult(rows)
+        if self._limit is not None:
+            rows = rows[:self._limit]
+        self.db["_query_log"].append({
+            "count": self._count,
+            "limit": self._limit,
+            "range": self._range,
+            "returned": len(rows),
+        })
+        return _FakeResult(rows, count=total_count)
 
 
 class _FakeSupabase:
-    def __init__(self, questions: list[dict]):
-        self.db = {"questions": questions}
+    def __init__(self, questions: list[dict], *, fail_count=False):
+        self.db = {"questions": questions, "_fail_count": fail_count}
 
     def table(self, name):
         return _FakeTable(name, self.db)
+
+    @property
+    def query_log(self):
+        return self.db["_query_log"]
 
 
 def _normalize_exam_name(exam_name: str) -> str:
@@ -102,7 +126,84 @@ def _merge_public_duplicate_row(existing, candidate):
     return merged
 
 
+def _fast_page(supabase, limit=20, offset=0):
+    return stream_public_exam_page(
+        exam_name="Sample Exam", exam_year=2025, paper_id=None,
+        shift_label=None, subject=None, topic=None, subtopic=None,
+        difficulty=None, search=None, limit=limit, offset=offset,
+        normalize_exam_name=_normalize_exam_name,
+        public_include_all_questions=lambda: True,
+        question_supported_columns=lambda: set(),
+        practice_ready_mode=lambda supported_cols=None: False,
+        latest_live_paper_ids=lambda **kwargs: None,
+        latest_live_exam_keys=lambda **kwargs: None,
+        get_publishable_paper_ids=lambda: None,
+        question_select_clause=_question_select_clause,
+        apply_public_question_filter=_apply_public_question_filter,
+        supabase=supabase,
+        row_matches_selected_papers=_row_matches_selected_papers,
+        public_row_identity=public_row_identity,
+        sanitize_public_question_row=_sanitize_public_question_row,
+        row_matches_search=_row_matches_search,
+        merge_public_duplicate_row=_merge_public_duplicate_row,
+    )
+
+
+def _fast_questions(count):
+    return [
+        {
+            "id": f"q{number}",
+            "exam_name": "Sample Exam",
+            "exam_year": 2025,
+            "question_number": number,
+            "question": f"Question {number}",
+            "created_at": "2025-01-01T00:00:00",
+            "updated_at": "2025-01-01T00:00:00",
+        }
+        for number in range(1, count + 1)
+    ]
+
+
 class PublicMetadataQueryTests(unittest.TestCase):
+    def test_fast_path_uses_exact_count_and_fetches_only_requested_page(self):
+        supabase = _FakeSupabase(_fast_questions(150))
+        page = _fast_page(supabase)
+
+        self.assertEqual(page["total"], 150)
+        self.assertEqual(len(page["questions"]), 20)
+        self.assertTrue(page["has_more"])
+        self.assertEqual(page["next_cursor"], "20")
+        self.assertEqual(supabase.query_log[0], {
+            "count": "exact", "limit": 1, "range": None, "returned": 1,
+        })
+        self.assertEqual(supabase.query_log[1]["range"], (0, 19))
+        self.assertEqual(supabase.query_log[1]["returned"], 20)
+
+    def test_fast_path_later_final_and_empty_pages_preserve_contract(self):
+        scenarios = [
+            (150, 20, 20, 20, True, "40"),
+            (150, 20, 140, 10, False, None),
+            (0, 20, 0, 0, False, None),
+        ]
+        for total, limit, offset, length, has_more, cursor in scenarios:
+            with self.subTest(total=total, offset=offset):
+                supabase = _FakeSupabase(_fast_questions(total))
+                page = _fast_page(supabase, limit, offset)
+                self.assertEqual(page["total"], total)
+                self.assertEqual(len(page["questions"]), length)
+                self.assertEqual(page["has_more"], has_more)
+                self.assertEqual(page["next_cursor"], cursor)
+                self.assertLessEqual(supabase.query_log[0]["returned"], 1)
+
+    def test_fast_path_count_failure_returns_safe_empty_page(self):
+        supabase = _FakeSupabase(_fast_questions(150), fail_count=True)
+        page = _fast_page(supabase)
+
+        self.assertEqual(page["total"], 0)
+        self.assertEqual(page["questions"], [])
+        self.assertFalse(page["has_more"])
+        self.assertIsNone(page["next_cursor"])
+
     def test_build_feed_includes_real_per_exam_topic_coverage(self):
         feed = build_feed_from_meta([
             {

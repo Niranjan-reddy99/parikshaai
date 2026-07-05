@@ -338,8 +338,10 @@ def stream_public_exam_page(
         and (publishable_paper_ids is None or len(publishable_paper_ids) <= 200)
     )
 
-    def _build_base_query(select: str):
-        q = apply_public_question_filter(supabase.table("questions").select(select), supported_cols)
+    def _build_base_query(select: str, *, count: str | None = None):
+        table = supabase.table("questions")
+        q = table.select(select, count=count) if count else table.select(select)
+        q = apply_public_question_filter(q, supported_cols)
         if normalized_exam_name:
             q = q.eq("exam_name", normalized_exam_name)
         if exam_year:
@@ -365,10 +367,12 @@ def stream_public_exam_page(
         return q
 
     if use_fast_path:
-        # 1. Get total count with a lightweight ID-only query.
+        # 1. Ask PostgREST to count matching rows server-side. Limit the
+        # response body to one ID so calculating `total` never downloads every
+        # matching question before the requested page is fetched.
         try:
-            count_result = _build_base_query("id").execute()
-            total_count = len(count_result.data or [])
+            count_result = _build_base_query("id", count="exact").limit(1).execute()
+            total_count = int(count_result.count or 0)
         except Exception:
             total_count = 0
 
