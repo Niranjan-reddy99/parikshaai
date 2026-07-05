@@ -464,9 +464,6 @@ function AppContent() {
     setUserStats(localStats);
     const key = `pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`;
     if (!localStorage.getItem(key)) {
-      // Mark as seen immediately — so closing the browser mid-onboarding
-      // doesn't cause it to show again on the next login.
-      try { localStorage.setItem(key, "1"); } catch { /* quota */ }
       setShowOnboarding(true);
     }
 
@@ -693,12 +690,6 @@ function AppContent() {
       setView('home');
     }
   }, [view, examSession]);
-
-  useEffect(() => {
-    if (view === "feed" && subscriptionLoaded && !hasPremiumAccess) {
-      setView("premium");
-    }
-  }, [view, subscriptionLoaded, hasPremiumAccess]);
 
   // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
   useEffect(() => {
@@ -2117,21 +2108,21 @@ function AppContent() {
   const mobilePrimaryNav = [
     {
       id: "explore",
-      label: "Explore",
+      label: "Home",
       icon: "explore" as const,
       active: ["home", "commission", "exam-detail"].includes(view),
       onClick: () => setView("home"),
     },
     {
       id: "bank",
-      label: "Bank",
+      label: "Papers",
       icon: "bank" as const,
       active: view === "browse",
       onClick: () => openQuestionBankHome(),
     },
     {
       id: "feed",
-      label: "Feed",
+      label: "Practice",
       icon: "feed" as const,
       active: view === "feed" || view === "pattern-practice",
       onClick: () => openFeed(),
@@ -2160,7 +2151,7 @@ function AppContent() {
     <ToastProvider>
       <div
         className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}`}
-        style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
+        style={{ display: "flex", flexDirection: "column", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
         {editQuestion && (
@@ -2179,14 +2170,10 @@ function AppContent() {
               try {
                 if (user?.uid) {
                   localStorage.setItem(`pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`, "1");
-                  const promptKey = `pyq_premium_prompted_${user.uid}`;
-                  if (!realIsPremium && !localStorage.getItem(promptKey)) {
-                    localStorage.setItem(promptKey, "1");
-                    setShowPremiumModal(true);
-                  }
                 }
               } catch { /* ignore quota errors */ }
               setShowOnboarding(false);
+              setView("home");
             }}
           />
         )}

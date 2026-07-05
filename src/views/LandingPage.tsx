@@ -569,17 +569,31 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         aria-label="Get 50 percent off — limited to the first 100 users"
       >
         <span className="lp2-offer-track">
-          <span className="lp2-offer-sequence">
+          <span className="lp2-offer-sequence lp2-offer-desktop">
             <span className="lp2-offer-label">🎉 Limited offer</span>
             <span><strong>50% off</strong> for the first 100 users</span>
             <span className="lp2-offer-dot">•</span>
             <span className="lp2-offer-cta">Claim your offer →</span>
           </span>
-          <span className="lp2-offer-sequence" aria-hidden="true">
+          <span className="lp2-offer-sequence lp2-offer-desktop" aria-hidden="true">
             <span className="lp2-offer-label">🎉 Limited offer</span>
             <span><strong>50% off</strong> for the first 100 users</span>
             <span className="lp2-offer-dot">•</span>
             <span className="lp2-offer-cta">Claim your offer →</span>
+          </span>
+          <span className="lp2-offer-sequence lp2-offer-mobile">
+            <span>🎉 <strong>50% off</strong></span>
+            <span className="lp2-offer-dot">•</span>
+            <span>First 100 users</span>
+            <span className="lp2-offer-dot">•</span>
+            <span className="lp2-offer-cta">Claim offer →</span>
+          </span>
+          <span className="lp2-offer-sequence lp2-offer-mobile" aria-hidden="true">
+            <span>🎉 <strong>50% off</strong></span>
+            <span className="lp2-offer-dot">•</span>
+            <span>First 100 users</span>
+            <span className="lp2-offer-dot">•</span>
+            <span className="lp2-offer-cta">Claim offer →</span>
           </span>
         </span>
       </button>

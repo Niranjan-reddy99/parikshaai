@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
@@ -34,6 +35,7 @@ function formatExpiry(value: string) {
 }
 
 export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalProps) {
+  const isNativeApp = Capacitor.isNativePlatform();
   const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
   const [loading, setLoading] = useState(false);
@@ -42,6 +44,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
   const [hoverClose, setHoverClose] = useState(false);
 
   const handleUpgrade = async () => {
+    if (isNativeApp) return;
     if (!user) { handleLogin(); return; }
     setError('');
     setLoading(true);
@@ -116,6 +119,66 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
       setLoading(false);
     }
   };
+
+  if (isNativeApp) {
+    return (
+      <div
+        className="premium-modal-backdrop"
+        onClick={onClose}
+        style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(0,0,0,0.58)', backdropFilter: 'blur(8px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
+        }}
+      >
+        <section
+          className="premium-modal-panel"
+          onClick={(event) => event.stopPropagation()}
+          aria-labelledby="native-premium-title"
+          style={{
+            width: '100%', maxWidth: 420, padding: '30px 24px 24px',
+            border: '1px solid var(--border)', borderRadius: 22,
+            background: 'var(--bg)', boxShadow: '0 24px 64px rgba(0,0,0,0.28)',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{
+            width: 56, height: 56, margin: '0 auto 16px', borderRadius: 18,
+            display: 'grid', placeItems: 'center', color: '#0f9f8c',
+            background: 'rgba(20,184,166,0.12)',
+          }}>
+            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="m12 2 3.1 6.3L22 9.3l-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1L12 2Z" />
+            </svg>
+          </div>
+          <p style={{ margin: '0 0 7px', color: '#0f9f8c', fontSize: 11, fontWeight: 850, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            ParikshaGPT Premium
+          </p>
+          <h2 id="native-premium-title" style={{ margin: '0 0 10px', color: 'var(--text)', fontSize: 22 }}>
+            Continue your preparation without limits
+          </h2>
+          <p style={{ margin: '0 auto 22px', maxWidth: 330, color: 'var(--text-sec)', fontSize: 14, lineHeight: 1.65 }}>
+            To purchase premium test preparation access, visit the ParikshaGPT website from any browser.
+          </p>
+          <p style={{ margin: '0 0 22px', color: 'var(--text-tert)', fontSize: 12.5, lineHeight: 1.55 }}>
+            Already purchased? Sign in with the same Google account and your Premium access will appear automatically.
+          </p>
+          <button
+            type="button"
+            className="app-button app-button-primary"
+            onClick={onClose}
+            style={{
+              width: '100%', minHeight: 48, border: 0, borderRadius: 12,
+              background: 'linear-gradient(135deg, #0f766e, #14b8a6)',
+              color: '#fff', font: '800 14px var(--font-sans)', cursor: 'pointer',
+            }}
+          >
+            Continue with free access
+          </button>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div

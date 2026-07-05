@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Check, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
 import { type FeedExamSummary, type FeedSubjectSummary, type View } from '../types/index';
 import { CARD_GRADIENTS, COMMISSION_COLORS } from './browse/browseConfig';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji, getTopicEmoji } from '../lib/displayMeta';
@@ -459,7 +460,9 @@ function ExamRow({ exam, accentColor, onPick }: { exam: ExamEntry; accentColor: 
 export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, prefetchTopicPractice, initialSubject }: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
   const [sortMode, setSortMode] = useState<SortMode>('count');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedCommission, setSelectedCommission] = useState<string | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
@@ -479,8 +482,6 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
     return items;
   }, [subjects]);
 
-  const subjectNames = useMemo(() => subjects.map(s => s.subject), [subjects]);
-
   // Grouped by subject for accordion view
   const subjectGroups = useMemo(() => {
     const map = new Map<string, TopicItem[]>();
@@ -493,15 +494,26 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
     for (const [, arr] of map) {
       arr.sort((a, b) => b.count - a.count || b.yearCount - a.yearCount);
     }
+    const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
     const groups = Array.from(map.entries())
       .map(([subject, topics]) => ({ subject, topics, totalQs: topics.reduce((s, t) => s + t.count, 0) }))
-      .filter(g => filterSubject === 'All' || g.subject === filterSubject);
+      .filter(g => filterSubject === 'All' || g.subject === filterSubject)
+      .map(g => normalizedQuery
+        ? {
+            ...g,
+            topics: g.topics.filter(topic =>
+              g.subject.toLocaleLowerCase().includes(normalizedQuery) ||
+              topic.topic.toLocaleLowerCase().includes(normalizedQuery)
+            ),
+          }
+        : g)
+      .filter(g => !normalizedQuery || g.topics.length > 0);
     // sortMode controls the visible subject group order
     return groups.sort(sortMode === 'az'
       ? (a, b) => a.subject.localeCompare(b.subject)
       : (a, b) => b.totalQs - a.totalQs
     );
-  }, [allTopics, filterSubject, sortMode]);
+  }, [allTopics, filterSubject, searchQuery, sortMode]);
 
 
   // Build exam map from real per-exam coverage. Do not infer this from topic.latest_exam;
@@ -563,19 +575,6 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
     const set = new Set((examMap.get(selectedExam)?.topics || []).map(i => i.subject));
     return Array.from(set).sort();
   }, [examMap, selectedExam]);
-
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '6px 18px', fontSize: 13,
-    fontWeight: active ? 600 : 400,
-    color: active ? 'var(--text)' : 'var(--text-tert)',
-    background: active ? 'var(--bg)' : 'transparent',
-    border: 'none',
-    borderRadius: 7,
-    cursor: 'pointer', fontFamily: 'inherit',
-    transition: 'all 0.15s',
-    whiteSpace: 'nowrap' as const,
-    boxShadow: active ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-  });
 
   function renderByExam() {
     // Step 3: topics for selected exam
@@ -672,28 +671,33 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
 
   return (
     <div className="feed-shell" style={{ fontFamily: "var(--font-sans)" }}>
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
-          PYQ Feed
-        </h1>
-        <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: 0 }}>
-          Browse topics and patterns from previous year questions.
-        </p>
+      <div className="feed-page-heading">
+        <h1>Practice</h1>
+        <p>Choose a subject or an exam paper to begin.</p>
       </div>
 
-      <div className="feed-tabs" style={{ display: 'flex', marginBottom: 24 }}>
-        <div style={{
-          display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
-          padding: 3, gap: 2, border: '1px solid var(--border)',
-        }}>
-          <button style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
-            By Topic
-          </button>
-          <button style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
-            By Exam
-          </button>
-        </div>
+      <div className="feed-mode-switch" role="tablist" aria-label="Practice mode">
+        <button data-active={tab === 'by-topic'} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
+          Subjects
+        </button>
+        <button data-active={tab === 'by-exam'} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
+          Exam papers
+        </button>
       </div>
+
+      {tab === 'by-topic' && (
+        <label className="feed-search-box">
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search subjects and topics"
+            aria-label="Search subjects and topics"
+          />
+          {searchQuery && <button type="button" onClick={() => setSearchQuery('')}>Clear</button>}
+        </label>
+      )}
 
       {subjects.length === 0 ? (
         <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '60px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>
@@ -702,36 +706,45 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
       ) : tab === 'by-topic' ? (
         <>
           {/* Toolbar */}
-          <div className="feed-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-            <SubjectPills subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
-            <div style={{
-              display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 8,
-              padding: 2, gap: 2, border: '1px solid var(--border)', flexShrink: 0,
-            }}>
-              {(['count', 'az'] as SortMode[]).map(m => (
+          <div className="feed-toolbar feed-results-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+            <div className="feed-results-title">
+              <strong>{filterSubject === 'All' ? 'Subjects' : filterSubject}</strong>
+              <span>{subjectGroups.length} available</span>
+            </div>
+            <div className="feed-results-actions">
+              {filterSubject !== 'All' && (
+                <button type="button" className="feed-clear-filter" onClick={() => setFilterSubject('All')}>Clear filter</button>
+              )}
+              <div className="feed-sort-menu">
                 <button
-                  key={m}
-                  onClick={() => setSortMode(m)}
-                  style={{
-                    padding: '4px 11px', fontSize: 11.5,
-                    fontWeight: sortMode === m ? 600 : 400,
-                    color: sortMode === m ? 'var(--text)' : 'var(--text-tert)',
-                    background: sortMode === m ? 'var(--bg)' : 'transparent',
-                    border: 'none', borderRadius: 6,
-                    cursor: 'pointer', fontFamily: 'inherit',
-                    transition: 'all 0.14s',
-                    boxShadow: sortMode === m ? '0 1px 3px rgba(0,0,0,0.07)' : 'none',
-                  }}
+                  type="button"
+                  className="feed-sort-trigger"
+                  aria-expanded={sortMenuOpen}
+                  onClick={() => setSortMenuOpen(open => !open)}
                 >
-                  {m === 'count' ? 'Most Questions' : 'A–Z'}
+                  <SlidersHorizontal size={14} />
+                  <span>{sortMode === 'count' ? 'Most questions' : 'A–Z'}</span>
+                  <ChevronDown size={14} />
                 </button>
-              ))}
+                {sortMenuOpen && (
+                  <div className="feed-sort-popover">
+                    <button type="button" onClick={() => { setSortMode('count'); setSortMenuOpen(false); }}>
+                      <span><strong>Most questions</strong><small>Highest coverage first</small></span>
+                      {sortMode === 'count' && <Check size={15} />}
+                    </button>
+                    <button type="button" onClick={() => { setSortMode('az'); setSortMenuOpen(false); }}>
+                      <span><strong>Alphabetical</strong><small>Subjects from A to Z</small></span>
+                      {sortMode === 'az' && <Check size={15} />}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Subject accordion groups */}
           {subjectGroups.length === 0
-            ? <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-tert)', fontSize: 13 }}>No topics found.</div>
+            ? <div className="feed-empty-state">No matching subjects or topics found.</div>
             : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {subjectGroups.map((group) => (

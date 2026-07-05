@@ -548,8 +548,8 @@ def _invalidate_meta_cache() -> None:
         _free_papers_cache_ts = 0.0
     try:
         _PUBLIC_META_CACHE_FILE.unlink(missing_ok=True)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"WARN leaderboard Firebase batch lookup failed: {exc}")
     _schedule_public_meta_warm("invalidate")
 
 
@@ -3830,9 +3830,21 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
             )
     except Exception:
         pass
-    # Fill in any that failed or weren't returned
+    # Recover individually when the batch request partially fails or Firebase
+    # rejects one identifier. Without this, one batch error anonymizes every
+    # leaderboard entry as "Aspirant XXXX" even when display names exist.
     for uid in unique_ids:
-        if uid not in names:
+        if uid in names:
+            continue
+        try:
+            record = firebase_auth.get_user(uid)
+            resolved_name = (
+                str(record.display_name or "").strip()
+                or str(record.email or "").split("@")[0].strip()
+            )
+            names[uid] = resolved_name or _fallback_leaderboard_name(uid)
+        except Exception as exc:
+            print(f"WARN leaderboard Firebase user lookup failed for uid={uid[:4]}…: {exc}")
             names[uid] = _fallback_leaderboard_name(uid)
     return names
 
@@ -4022,6 +4034,12 @@ def get_leaderboard(
                 my_agg = agg
                 break
 
+        # A signed-in user with no persisted attempts is not part of `ranked`,
+        # but still needs their own honest position/card in the response.
+        if my_agg is None:
+            my_agg = aggregates[current_uid]
+            my_rank = len(ranked) + 1
+
         top_entries = ranked[:limit]
         visible_user_ids = [str(agg["user_id"]) for agg in top_entries]
         if my_agg is not None and my_agg["user_id"] not in visible_user_ids:
@@ -4043,8 +4061,8 @@ def get_leaderboard(
                 _format_leaderboard_entry(agg, names_by_uid, current_uid)
                 for agg in top_entries
             ],
-            "my_rank": my_rank or 1,
-            "my_entry": _format_leaderboard_entry(my_agg or ranked[0], names_by_uid, current_uid) if ranked else None,
+            "my_rank": my_rank,
+            "my_entry": _format_leaderboard_entry(my_agg, names_by_uid, current_uid),
         }
     except HTTPException:
         raise
