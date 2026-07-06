@@ -410,6 +410,13 @@ function AppContent() {
   // ── Onboarding ───────────────────────────────────────────────────────────────
   const [showOnboarding, setShowOnboarding] = useState(false);
 
+  const [currentAttemptId, setCurrentAttemptId] = useState("");
+  useEffect(() => {
+    if (currentPracticeQ?.id) {
+      setCurrentAttemptId(crypto.randomUUID());
+    }
+  }, [currentPracticeQ?.id]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const media = window.matchMedia("(max-width: 1023px)");
@@ -769,6 +776,7 @@ function AppContent() {
     subtopic?: string;
     pattern_tag?: string;
     mode?: string;
+    clientAttemptId?: string;
   }) => {
     const currentUser = auth.currentUser;
     if (!currentUser) return;
@@ -792,6 +800,7 @@ function AppContent() {
           subtopic: attempt.subtopic ?? null,
           pattern_tag: attempt.pattern_tag ?? null,
           mode: attempt.mode ?? "practice",
+          client_attempt_id: attempt.clientAttemptId ?? null,
         }),
       });
     } catch {
@@ -822,6 +831,7 @@ function AppContent() {
           subtopic: question.subtopic,
           pattern_tag: question.pattern_tag,
           mode: "mock",
+          clientAttemptId: `${session.examName}_${session.startTime}_${question.id}`,
         });
       })
     );
@@ -1472,6 +1482,7 @@ function AppContent() {
           subtopic: questionAtAnswerTime.subtopic,
           pattern_tag: questionAtAnswerTime.pattern_tag,
           mode: "practice",
+          clientAttemptId: currentAttemptId,
         });
       }
       if (needsExplanationFetch) {

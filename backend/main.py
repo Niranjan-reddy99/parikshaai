@@ -3722,6 +3722,7 @@ class AttemptCreate(BaseModel):
     subtopic: Optional[str] = None
     pattern_tag: Optional[str] = None
     mode: Optional[str] = "practice"
+    client_attempt_id: Optional[str] = None
 
 
 _LEADERBOARD_KNOWN_COMMISSIONS = (
@@ -3848,8 +3849,8 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
                     or _fallback_leaderboard_name(record.uid)
                 )
                 names_from_firebase[record.uid] = name_val
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"WARN firebase_auth.get_users failed: {e}")
 
         # Save to memory cache
         with _user_name_cache_lock:
@@ -4063,7 +4064,7 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
         server_is_correct = attempt.is_correct
 
     try:
-        res = supabase.table("user_attempts").insert({
+        insert_payload = {
             "firebase_uid": uid,
             "question_id": attempt.question_id,
             "selected_answer": attempt.selected_answer,
@@ -4076,41 +4077,36 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             "pattern_tag": attempt.pattern_tag,
             "mode": attempt.mode or "practice",
             "attempted_at": attempted_at,
-        }).execute()
+        }
+        if attempt.client_attempt_id:
+            insert_payload["client_attempt_id"] = attempt.client_attempt_id
+
+        res = supabase.table("user_attempts").insert(insert_payload).execute()
         inserted = res.data or []
         if inserted:
             attempt_id = str(inserted[0].get("id") or "")
         persisted = True
-        
-        try:
-            # Update leaderboard stats pre-aggregation
-            commission_val = _parse_leaderboard_commission(attempt.exam_name) if attempt.exam_name else "GENERAL"
-            try:
-                dt_val = datetime.fromisoformat(attempted_at.replace("Z", "+00:00")).astimezone(timezone.utc)
-            except Exception:
-                dt_val = datetime.now(timezone.utc)
-                
-            all_time_start = "1970-01-01"
-            monthly_start = dt_val.date().replace(day=1).isoformat()
-            weekly_start = (dt_val.date() - timedelta(days=dt_val.date().weekday())).isoformat()
-            
-            points = 10 if server_is_correct else 2
-            correct_inc = 1 if server_is_correct else 0
-            
-            for period in [all_time_start, monthly_start, weekly_start]:
-                supabase.rpc("upsert_leaderboard_stat", {
-                    "p_uid": uid,
-                    "p_commission": commission_val,
-                    "p_period_start": period,
-                    "p_points": points,
-                    "p_correct_inc": correct_inc,
-                    "p_attempted_at": dt_val.isoformat()
-                }).execute()
-        except Exception as _lb_err:
-            print(f"WARN record_attempt upsert_leaderboard_stat failed: {_lb_err}")
     except BaseException as e:
-        print(f"WARN record_attempt supabase failed uid={uid}: {type(e).__name__}: {e}\n{_tb.format_exc()}")
-        warning = "Attempt was not persisted to the leaderboard store."
+        error_msg = str(e)
+        if attempt.client_attempt_id and ("23505" in error_msg or "duplicate key" in error_msg.lower() or "conflict" in error_msg.lower()):
+            print(f"[IDEMPOTENCY] Duplicate attempt detected for user={uid}, client_attempt_id={attempt.client_attempt_id}")
+            try:
+                exist_res = supabase.table("user_attempts")\
+                    .select("id")\
+                    .eq("firebase_uid", uid)\
+                    .eq("client_attempt_id", attempt.client_attempt_id)\
+                    .execute()
+                if exist_res.data:
+                    attempt_id = str(exist_res.data[0].get("id") or "")
+                    persisted = True
+            except Exception as exist_err:
+                print(f"[IDEMPOTENCY] Failed to retrieve existing duplicate attempt: {exist_err}")
+            
+            if not persisted:
+                warning = "Duplicate attempt request detected."
+        else:
+            print(f"WARN record_attempt supabase failed uid={uid}: {type(e).__name__}: {e}\n{_tb.format_exc()}")
+            warning = "Attempt was not persisted to the leaderboard store."
 
     try:
         from firebase_admin import firestore
@@ -4818,38 +4814,9 @@ def get_user_stats(user: dict = Depends(get_current_user)):
                 "dailyActivity": d.get("daily_activity") or {},
             })
         else:
-            # Reconstruct from user_attempts if cache doesn't exist
-            all_attempts = supabase.table("user_attempts").select("is_correct, subject, attempted_at").eq("firebase_uid", uid).execute().data or []
-            if all_attempts:
-                by_subj = {}
-                daily = {}
-                xp = 0
-                last_active = ""
-                for a in all_attempts:
-                    subj = a.get("subject") or "General"
-                    if subj not in by_subj:
-                        by_subj[subj] = {"correct": 0, "incorrect": 0, "total": 0}
-                    by_subj[subj]["total"] += 1
-                    if a.get("is_correct"):
-                        by_subj[subj]["correct"] += 1
-                        xp += 10
-                    else:
-                        by_subj[subj]["incorrect"] += 1
-                        xp += 2
-                    ts = str(a.get("attempted_at") or "")
-                    if ts:
-                        d_str = ts[:10]
-                        daily[d_str] = daily.get(d_str, 0) + 1
-                        if ts > last_active:
-                            last_active = ts
-
-                stats_data.update({
-                    "bySubject": by_subj,
-                    "xp": xp,
-                    "totalAnswered": len(all_attempts),
-                    "dailyActivity": daily,
-                    "lastActiveDate": last_active[:10] if last_active else "",
-                })
+            # Stats row is absent. The database trigger will initialize it on their first attempt.
+            # Returning default empty stats payload.
+            pass
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
         pass

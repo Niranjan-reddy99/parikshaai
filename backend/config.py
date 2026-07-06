@@ -36,6 +36,21 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
 
 # ── Firebase Admin ────────────────────────────────────────
+raw_credentials = (
+    os.getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON")
+    or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+)
+if raw_credentials and not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+    import tempfile
+    from pathlib import Path
+    import stat as _stat
+    fd, _cred_path = tempfile.mkstemp(suffix=".json")
+    os.fchmod(fd, _stat.S_IRUSR | _stat.S_IWUSR)  # 0o600 — owner only
+    with os.fdopen(fd, "w", encoding="utf-8") as _f:
+        _f.write(raw_credentials)
+    credentials_path = Path(_cred_path)
+    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(credentials_path)
+
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID")
 if not FIREBASE_PROJECT_ID:
     raise RuntimeError("FIREBASE_PROJECT_ID must be set in .env")
