@@ -9,7 +9,6 @@ interface FeedViewProps {
   setView: (v: View) => void;
   startPractice?: (examName: string, year: number, subject?: string, topic?: string) => void;
   startTopicPractice?: (subject: string, topic: string) => void;
-  prefetchTopicPractice?: (subject: string, topic: string) => void;
   initialSubject?: string;
 }
 
@@ -160,13 +159,12 @@ function TopicRow({
 
 // Subject accordion group
 function SubjectGroup({
-  subject, topics, defaultOpen, onPractice, onPrefetch,
+  subject, topics, defaultOpen, onPractice,
 }: {
   subject: string;
   topics: TopicItem[];
   defaultOpen: boolean;
   onPractice: (item: TopicItem) => void;
-  onPrefetch?: (item: TopicItem) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const { bg, text } = getSubjectStyle(subject);
@@ -222,7 +220,6 @@ function SubjectGroup({
             <TopicRow
               key={`${item.topic}::${i}`}
               item={item}
-              onHover={() => onPrefetch?.(item)}
               onClick={() => onPractice(item)}
             />
           ))}
@@ -456,7 +453,7 @@ function ExamRow({ exam, accentColor, onPick }: { exam: ExamEntry; accentColor: 
 }
 
 // ─── Main component ─────────────────────────────────────────────────────────
-export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, prefetchTopicPractice, initialSubject }: FeedViewProps) {
+export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, initialSubject }: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
   const [sortMode, setSortMode] = useState<SortMode>('count');
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
@@ -744,7 +741,6 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
                       if (startTopicPractice) startTopicPractice(item.subject, item.topic);
                       else startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic);
                     }}
-                    onPrefetch={(item) => prefetchTopicPractice?.(item.subject, item.topic)}
                   />
                 ))}
               </div>

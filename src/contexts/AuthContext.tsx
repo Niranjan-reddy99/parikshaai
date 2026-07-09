@@ -41,6 +41,8 @@ const _TOKEN_TTL_MS = 55 * 60 * 1000; // 55 min (5 min safety margin)
 const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000; // refresh if <5 min left
 
 const _PREMIUM_HINT_KEY = 'pariksha_premium_hint_v1';
+const _PROFILE_SYNC_KEY = 'pariksha_profile_sync_v1';
+const _PROFILE_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
 
 function _clearTokenCache() {
   _tokenCache.token = null;
@@ -86,6 +88,27 @@ function _clearPremiumHint(uid?: string) {
   }
 }
 
+function _profileSyncStorageKey(uid: string) {
+  return `${_PROFILE_SYNC_KEY}:${uid}`;
+}
+
+function _hasRecentProfileSync(uid: string): boolean {
+  try {
+    const syncedAt = Number(localStorage.getItem(_profileSyncStorageKey(uid)) || 0);
+    return Number.isFinite(syncedAt) && Date.now() - syncedAt < _PROFILE_SYNC_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function _markProfileSynced(uid: string) {
+  try {
+    localStorage.setItem(_profileSyncStorageKey(uid), String(Date.now()));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -93,6 +116,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+
+  const syncProfile = async (firebaseUser: User) => {
+    if (!firebaseUser.uid || _hasRecentProfileSync(firebaseUser.uid)) return;
+
+    try {
+      const token = await Promise.race([
+        firebaseUser.getIdToken(false),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('token timeout')), 8000)
+        ),
+      ]);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(`${API_BASE}/me/profile-sync`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(`profile sync failed: ${response.status}`);
+        }
+        _markProfileSynced(firebaseUser.uid);
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch (err) {
+      // Profile sync should never block login. The backend logs the reason.
+      if (import.meta.env.DEV) {
+        console.warn('[auth] profile sync skipped', err);
+      }
+    }
+  };
 
   const fetchSubscription = async (
     firebaseUser: { uid: string; getIdToken: (forceRefresh?: boolean) => Promise<string> },
@@ -142,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (u) {
         localStorage.setItem('hasLoggedInUser', '1');
         setSubscriptionLoaded(false);
+        void syncProfile(u);
         void fetchSubscription(u);
       } else {
         localStorage.removeItem('hasLoggedInUser');

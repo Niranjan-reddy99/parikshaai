@@ -52,3 +52,9 @@ backend/scratch*
 backend/test_db.py
 project_summary.md
 project_summary.pdf
+
+
+backend/secrets/
+backend/backups/
+*.service-account.json
+firebase-service-account.json

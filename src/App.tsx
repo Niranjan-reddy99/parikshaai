@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
-import { API_BASE } from "./lib/api";
+import { API_BASE, apiFetch, readApiError } from "./lib/api";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -23,7 +23,7 @@ import {
   Menu,
   PanelLeftOpen,
 } from "lucide-react";
-import { auth, getDb } from "./firebase";
+import { auth } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
@@ -222,10 +222,6 @@ function AppBootFallback() {
   );
 }
 
-function cleanFirestorePayload<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
-}
-
 function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
@@ -361,7 +357,7 @@ function AppContent() {
     buildQuestionSetKey, mapQuestion, getExamPageEntry,
     loadExamPapers, resolvePaperSelector, loadExamOutline,
     fetchExamChunk, loadExamQuestions, loadMoreExamQuestions, loadAllExamQuestions,
-    requestExamPage, requestTopicPracticePage, prefetchTopicPractice,
+    requestExamPage, requestTopicPracticePage,
   } = useExam();
 
   // ── Practice (from context) ───────────────────────────────────────────────────
@@ -663,7 +659,6 @@ function AppContent() {
 
   // ── Practice ────────────────────────────────────────────────────────────────
   const topicPracticeRequestRef = useRef(0);
-  const feedTopicPrefetchedRef = useRef<Set<string>>(new Set());
 
   const [flagQuestion, setFlagQuestion] = useState<Question | null>(null);
 
@@ -730,28 +725,6 @@ function AppContent() {
   }, [view]);
 
   useEffect(() => {
-    if (view !== "feed" || !feedSummary?.subjects?.length) return;
-
-    const candidates = feedSummary.subjects
-      .flatMap((subjectBucket) =>
-        (subjectBucket.topics || []).map((topicBucket) => ({
-          subject: subjectBucket.subject,
-          topic: topicBucket.topic,
-          count: topicBucket.count || 0,
-        }))
-      )
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 8);
-
-    candidates.forEach(({ subject, topic }) => {
-      const key = `${subject}::${topic}`;
-      if (feedTopicPrefetchedRef.current.has(key)) return;
-      feedTopicPrefetchedRef.current.add(key);
-      prefetchTopicPractice(subject, topic);
-    });
-  }, [view, feedSummary]);
-
-  useEffect(() => {
     if (!examSession || examSession.isFinished || examTimer <= 0) return;
     const iv = setInterval(() => setExamTimer((p) => (p > 0 ? p - 1 : 0)), 1000);
     return () => clearInterval(iv);
@@ -809,32 +782,70 @@ function AppContent() {
   };
 
   const persistMockAttempts = async (session: ExamSession) => {
-    if (!auth.currentUser) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
 
     const entries = Object.entries(session.answers);
     if (!entries.length) return;
 
-    await Promise.allSettled(
-      entries.map(async ([index, selected]) => {
-        const question = session.questions[Number(index)];
-        if (!question?.id || !selected) return;
-        if (isDeletedQuestion(question)) return;
-        const isCorrect = isAcceptedAnswer(question, selected);
-        await saveAttempt({
-          questionId: question.id,
-          selectedAnswer: selected,
-          isCorrect,
-          timeTakenSeconds: null,
-          examName: session.examName,
-          subject: question.subject,
-          topic: question.topic,
-          subtopic: question.subtopic,
-          pattern_tag: question.pattern_tag,
+    const attempts = entries.flatMap(([index, selected]) => {
+      const question = session.questions[Number(index)];
+      if (!question?.id || !selected || isDeletedQuestion(question)) return [];
+      return [
+        {
+          question_id: question.id,
+          selected_answer: selected,
+          is_correct: isAcceptedAnswer(question, selected),
+          time_taken_seconds: null,
+          exam_name: session.examName,
+          subject: question.subject ?? null,
+          topic: question.topic ?? null,
+          subtopic: question.subtopic ?? null,
+          pattern_tag: question.pattern_tag ?? null,
           mode: "mock",
-          clientAttemptId: `${session.examName}_${session.startTime}_${question.id}`,
-        });
-      })
-    );
+          client_attempt_id: `${session.examName}_${session.startTime}_${question.id}`,
+        },
+      ];
+    });
+
+    if (!attempts.length) return;
+
+    try {
+      const token = await currentUser.getIdToken(true);
+      const response = await fetch(`${API_BASE}/attempts/batch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ attempts }),
+      });
+      if (!response.ok) {
+        throw new Error(`Batch attempts failed with ${response.status}`);
+      }
+      console.info("[attempts][supabase] batch saved", {
+        attempted_count: attempts.length,
+      });
+    } catch (error) {
+      console.warn("[attempts][supabase] batch save failed; falling back to single saves", error);
+      await Promise.allSettled(
+        attempts.map((attempt) =>
+          saveAttempt({
+            questionId: attempt.question_id,
+            selectedAnswer: attempt.selected_answer,
+            isCorrect: attempt.is_correct,
+            timeTakenSeconds: attempt.time_taken_seconds,
+            examName: attempt.exam_name ?? undefined,
+            subject: attempt.subject ?? undefined,
+            topic: attempt.topic ?? undefined,
+            subtopic: attempt.subtopic ?? undefined,
+            pattern_tag: attempt.pattern_tag ?? undefined,
+            mode: attempt.mode,
+            clientAttemptId: attempt.client_attempt_id,
+          })
+        )
+      );
+    }
   };
 
   const saveExamSession = async (session: ExamSession) => {
@@ -859,17 +870,25 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      const [{ addDoc, collection }, firestoreDb] = await Promise.all([
-        import("firebase/firestore"),
-        getDb(),
-      ]);
-      await addDoc(collection(firestoreDb, "exam_sessions"), cleanFirestorePayload({
-        userId: auth.currentUser.uid,
-        ...sessionPayload,
-        submittedAt: new Date().toISOString(),
-        storageFallback: "client-firestore",
-      }));
-    } catch {
+      const token = await auth.currentUser.getIdToken(true);
+      const response = await apiFetch(`${API_BASE}/exam-sessions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(sessionPayload),
+      });
+      if (!response.ok) {
+        throw new Error(await readApiError(response, "Failed to save exam session"));
+      }
+      const result = await response.json();
+      console.info("[exam_sessions][supabase] saved", {
+        sessionId: result.id,
+        source: response.headers.get("X-Data-Source") || result.source,
+      });
+    } catch (error) {
+      console.warn("[exam_sessions][supabase] save failed", error);
       // Saving attempt history should never interrupt the completed exam flow.
     }
   };
@@ -1678,7 +1697,11 @@ function AppContent() {
         updateExamSessionQuestion(questionId, { explanation }),
     });
     setExamSession(finalSession);
-    setView("results");
+    // Submit already passed through the app's own confirmation modal. Calling
+    // setView here would still see the previous React state where the exam is
+    // unfinished and would trigger the browser "leave exam" confirm. Move
+    // directly to results after marking the session finished.
+    setRawView("results");
   };
 
   const generateReport = async (examName: string, year: number) => {
@@ -2443,7 +2466,6 @@ function AppContent() {
                     setView={setView}
                     startPractice={startPractice}
                     startTopicPractice={startTopicPractice}
-                    prefetchTopicPractice={prefetchTopicPractice}
                     initialSubject={feedInitialSubject}
                   />
                   </Suspense>
