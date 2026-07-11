@@ -1,12 +1,13 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
-import { API_BASE } from '../lib/api';
-import { type CatalogSummary, type FeedSummary } from '../types/index';
+import { API_BASE, apiFetch } from '../lib/api';
+import { type CatalogCommissionDetail, type CatalogSummary, type CommissionMap, type FeedSummary } from '../types/index';
 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
 
-export const CATALOG_CACHE_KEY = "catalog_summary_v16_taxonomy";
+export const CATALOG_CACHE_KEY = "catalog_summary_v17_light";
 export const FEED_CACHE_KEY    = "feed_summary_v16_taxonomy";
+const COMMISSION_CATALOG_CACHE_PREFIX = "catalog_commission_v1:";
 const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
 
 export function readFreshMetaCache<T>(key: string): T | null {
@@ -28,74 +29,81 @@ export function readFreshMetaCache<T>(key: string): T | null {
 
 interface CatalogContextValue {
   catalogSummary: CatalogSummary | null;
+  commissionCatalogs: CommissionMap;
   feedSummary: FeedSummary | null;
   dataLoading: boolean;
   globalError: string | null;
+  feedLoading: boolean;
   setGlobalError: (error: string | null | ((prev: string | null) => string | null)) => void;
   fetchData: (options?: { background?: boolean }) => Promise<void>;
+  fetchFeedData: (options?: { background?: boolean }) => Promise<boolean>;
+  loadCommissionCatalog: (commission: string) => Promise<Record<string, any> | null>;
 }
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
+
+type MetaFetchResult = { ok: true } | { ok: false; kind: 'http' | 'network' };
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const catalogRequestRef = useRef<Promise<MetaFetchResult> | null>(null);
 
   const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() =>
     readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY)
   );
+  const [commissionCatalogs, setCommissionCatalogs] = useState<CommissionMap>(() => {
+    const legacyMap = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY)?.commission_map;
+    return legacyMap || {};
+  });
   const [feedSummary, setFeedSummary] = useState<FeedSummary | null>(() =>
     readFreshMetaCache<FeedSummary>(FEED_CACHE_KEY)
   );
   const [dataLoading, setDataLoading] = useState(false);
+  const [feedLoading, setFeedLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  const fetchWithTimeout = useCallback((url: string, ms = 65000): Promise<Response> => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), ms);
+    return apiFetch(url, { signal: ac.signal }).finally(() => clearTimeout(timer));
+  }, []);
 
   const fetchData = async (options?: { background?: boolean }) => {
     if (!user) return;
     const background = options?.background === true;
     const hasVisibleCatalog = Boolean(catalogSummary);
-    const hasVisibleFeed    = Boolean(feedSummary);
 
-    const fetchWithTimeout = (url: string, ms = 65000): Promise<Response> => {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), ms);
-      return fetch(url, { signal: ac.signal }).finally(() => clearTimeout(timer));
-    };
+    const fetchCatalog = async (): Promise<MetaFetchResult> => {
+      if (catalogRequestRef.current) return catalogRequestRef.current;
 
-    const fetchCatalog = async () => {
-      try {
-        const res = await fetchWithTimeout(`${API_BASE}/meta/catalog`);
-        if (!res.ok) return { ok: false as const, kind: "http" as const };
-        const data = await res.json();
-        setCatalogSummary(data);
+      const request = (async (): Promise<MetaFetchResult> => {
         try {
-          localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-        } catch {}
-        return { ok: true as const };
-      } catch {
-        return { ok: false as const, kind: "network" as const };
-      }
-    };
+          const res = await fetchWithTimeout(`${API_BASE}/meta/catalog`);
+          if (!res.ok) return { ok: false as const, kind: "http" as const };
+          const data = await res.json();
+          setCatalogSummary(data);
+          if (data?.commission_map) {
+            setCommissionCatalogs(data.commission_map);
+          }
+          try {
+            localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
+          } catch {}
+          return { ok: true as const };
+        } catch {
+          return { ok: false as const, kind: "network" as const };
+        } finally {
+          catalogRequestRef.current = null;
+        }
+      })();
 
-    const fetchFeed = async () => {
-      try {
-        const res = await fetchWithTimeout(`${API_BASE}/meta/feed`);
-        if (!res.ok) return { ok: false as const, kind: "http" as const };
-        const data = await res.json();
-        setFeedSummary(data);
-        try {
-          localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-        } catch {}
-        return { ok: true as const };
-      } catch {
-        return { ok: false as const, kind: "network" as const };
-      }
+      catalogRequestRef.current = request;
+      return request;
     };
 
     if (!background && !hasVisibleCatalog) setDataLoading(true);
 
-    const feedPromise   = fetchFeed();
     const catalogResult = await fetchCatalog();
 
     if (!background && !hasVisibleCatalog) setDataLoading(false);
@@ -109,37 +117,82 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           : `Backend returned an error from ${API_BASE}.`
       );
     }
+  };
 
-    const feedResult = await feedPromise;
-    if (feedResult.ok) {
+  const fetchFeedData = useCallback(async (options?: { background?: boolean }): Promise<boolean> => {
+    if (!user) return false;
+    const background = options?.background === true;
+    const hasVisibleFeed = Boolean(feedSummary);
+    if (!background && !hasVisibleFeed) setFeedLoading(true);
+    try {
+      const res = await fetchWithTimeout(`${API_BASE}/meta/feed`);
+      if (!res.ok) {
+        if (!background || !hasVisibleFeed) {
+          setGlobalError(`Backend returned an error from ${API_BASE}.`);
+        }
+        return false;
+      }
+      const data = await res.json();
+      setFeedSummary(data);
+      try {
+        localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
+      } catch {}
       setGlobalError((current) =>
         current === `Backend returned an error from ${API_BASE}.` ||
         current === `Cannot reach backend at ${API_BASE}.`
           ? null
           : current
       );
-      return;
+      return true;
+    } catch {
+      if (!background || !hasVisibleFeed) {
+        setGlobalError(`Cannot reach backend at ${API_BASE}.`);
+      }
+      return false;
+    } finally {
+      if (!background && !hasVisibleFeed) setFeedLoading(false);
+    }
+  }, [feedSummary, fetchWithTimeout, user]);
+
+  const loadCommissionCatalog = useCallback(async (commission: string): Promise<Record<string, any> | null> => {
+    const key = (commission || '').trim().toUpperCase();
+    if (!key) return null;
+    if (commissionCatalogs[key]) return commissionCatalogs[key];
+
+    const cacheKey = `${COMMISSION_CATALOG_CACHE_PREFIX}${key}`;
+    const cached = readFreshMetaCache<CatalogCommissionDetail>(cacheKey);
+    if (cached?.exam_map) {
+      setCommissionCatalogs((prev) => ({ ...prev, [cached.commission || key]: cached.exam_map }));
+      return cached.exam_map;
     }
 
-    if (!hasVisibleFeed && (!background || !hasVisibleCatalog)) {
-      setGlobalError(
-        feedResult.kind === "network"
-          ? `Cannot reach backend at ${API_BASE}.`
-          : `Backend returned an error from ${API_BASE}.`
-      );
+    try {
+      const res = await apiFetch(`${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`);
+      if (!res.ok) return null;
+      const data = (await res.json()) as CatalogCommissionDetail;
+      if (!data?.exam_map) return null;
+      setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
+      } catch {}
+      return data.exam_map;
+    } catch {
+      return null;
     }
-
-    if (!background && hasVisibleCatalog) setDataLoading(false);
-  };
+  }, [commissionCatalogs]);
 
   return (
     <CatalogContext.Provider value={{
       catalogSummary,
+      commissionCatalogs,
       feedSummary,
       dataLoading,
+      feedLoading,
       globalError,
       setGlobalError,
       fetchData,
+      fetchFeedData,
+      loadCommissionCatalog,
     }}>
       {children}
     </CatalogContext.Provider>

@@ -42,9 +42,29 @@ export interface Question {
   solve_hint?: string;
 }
 
+export interface CatalogCommissionSummary {
+  commission: string;
+  full_name: string;
+  questions: number;
+  years: number;
+  papers: number;
+  logo?: string | null;
+}
+
 export interface CatalogSummary {
   total_questions: number;
-  commission_map: CommissionMap;
+  commissions: CatalogCommissionSummary[];
+  /** Legacy full catalog shape. Kept optional during the /meta/catalog migration. */
+  commission_map?: CommissionMap;
+}
+
+export interface CatalogCommissionDetail {
+  commission: string;
+  full_name: string;
+  questions: number;
+  years: number;
+  papers: number;
+  exam_map: Record<string, ExamInfo>;
 }
 
 export interface FeedSubtopicSummary {

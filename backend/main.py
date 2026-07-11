@@ -420,6 +420,9 @@ _meta_cache_ts: float = 0.0
 _META_CACHE_TTL = 900  # seconds
 _catalog_cache: dict | None = None
 _catalog_cache_ts: float = 0.0
+_catalog_summary_light_cache: dict | None = None
+_catalog_summary_light_cache_ts: float = 0.0
+_CATALOG_SUMMARY_LIGHT_TTL = 300  # 5 min — paper uploads explicitly invalidate this.
 _feed_cache: dict | None = None
 _feed_cache_ts: float = 0.0
 _meta_snapshot_lock = threading.Lock()
@@ -523,12 +526,14 @@ def _get_publishable_paper_ids() -> set[str]:
 
 
 def _invalidate_meta_cache() -> None:
-    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
+    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _catalog_summary_light_cache, _catalog_summary_light_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
     with _meta_snapshot_lock:
         _meta_cache = None
         _meta_cache_ts = 0.0
         _catalog_cache = None
         _catalog_cache_ts = 0.0
+        _catalog_summary_light_cache = None
+        _catalog_summary_light_cache_ts = 0.0
         _feed_cache = None
         _feed_cache_ts = 0.0
         _admin_meta_cache = None
@@ -641,6 +646,191 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
         _hydrate_public_meta_caches(payload)
         _write_public_meta_snapshot(payload)
         return payload
+
+
+_COMMISSION_LABELS: dict[str, str] = {
+    "UPSC": "Civil Services",
+    "APPSC": "Andhra Pradesh",
+    "TSPSC": "Telangana",
+    "TSLPRB": "TS Police",
+    "APSLPRB": "AP Police",
+    "APHC": "AP High Court",
+    "TSHC": "TS High Court",
+    "SSC": "Staff Selection",
+    "IBPS": "Banking",
+    "RRB": "Railways",
+    "AP": "AP Govt",
+    "TS": "TS Govt",
+}
+
+
+_COMMISSION_LOGOS: dict[str, str] = {
+    "UPSC": "/assets/commission-emblems/upsc.png",
+    "APPSC": "/assets/commission-emblems/appsc.png",
+    "TSPSC": "/assets/commission-emblems/tspsc.jpg",
+    "TSLPRB": "/assets/commission-emblems/tslprb.png",
+    "APSLPRB": "/assets/commission-emblems/apslprb.png",
+}
+
+
+def _commission_from_exam_name(exam_name: str) -> str:
+    parts = str(exam_name or "").strip().split()
+    return parts[0].upper() if parts else "GENERAL"
+
+
+def _exam_type_from_exam_name(exam_name: str) -> str:
+    parts = str(exam_name or "").strip().split()
+    return " ".join(parts[1:]).strip() or str(exam_name or "").strip()
+
+
+def _collect_public_catalog_summary_rows() -> list[dict[str, Any]]:
+    """Collect only the tiny fields needed for Home catalog counts."""
+    supported_cols = _question_supported_columns()
+    include_all_or_practice = _public_include_all_questions() or _practice_ready_mode(supported_cols)
+    publishable_ids = None if include_all_or_practice else _get_publishable_paper_ids()
+    publishable_exam_keys = None if include_all_or_practice else latest_live_exam_keys(sb=supabase)
+
+    base_cols = [
+        "id",
+        "exam_name",
+        "exam_year",
+        "paper_id",
+        "shift_label",
+        "question_number",
+        "question_hash",
+        "created_at",
+        "practice_ready",
+        "public_visibility",
+    ]
+    select_clause = _question_select_clause(base_cols, supported_cols)
+
+    rows: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, ...]] = set()
+    offset = 0
+    while True:
+        query = _apply_public_question_filter(
+            supabase.table("questions").select(select_clause),
+            supported_cols,
+        )
+        if "updated_at" in supported_cols:
+            query = query.order("updated_at", desc=True)
+        result = query.order("created_at", desc=True).order("id", desc=False).range(offset, offset + 999).execute()
+        batch = result.data or []
+
+        for row in batch:
+            if row.get("public_visibility") == "hidden_structural":
+                continue
+            if not _row_matches_selected_papers(row, publishable_ids):
+                continue
+            if publishable_exam_keys is not None and not row.get("paper_id"):
+                exam_name = str(row.get("exam_name") or "")
+                exam_year = int(row.get("exam_year") or 0)
+                if exam_name and exam_year > 0 and (exam_name, exam_year) in publishable_exam_keys:
+                    continue
+            row_key = public_row_identity(row, scoped_by_selector=True)
+            if row_key in seen_keys:
+                continue
+            seen_keys.add(row_key)
+            rows.append(row)
+
+        if len(batch) < 1000:
+            break
+        offset += 1000
+
+    return rows
+
+
+def _build_catalog_summary_from_questions() -> dict[str, Any]:
+    """Build the Home catalog from deduped public question metadata.
+
+    This preserves the old visible counts while avoiding full nested catalog and
+    feed/topic construction for the Home page.
+    """
+    global _catalog_summary_light_cache, _catalog_summary_light_cache_ts
+    now = time.time()
+    if (
+        _catalog_summary_light_cache is not None
+        and (now - _catalog_summary_light_cache_ts) < _CATALOG_SUMMARY_LIGHT_TTL
+    ):
+        return _catalog_summary_light_cache
+
+    rows = _collect_public_catalog_summary_rows()
+    buckets: dict[str, dict[str, Any]] = {}
+
+    for row in rows:
+        exam_name = str(row.get("exam_name") or "").strip()
+        exam_year = int(row.get("exam_year") or 0)
+        if not exam_name or not exam_year:
+            continue
+
+        commission = _commission_from_exam_name(exam_name)
+        exam_type = _exam_type_from_exam_name(exam_name)
+
+        bucket = buckets.setdefault(commission, {
+            "commission": commission,
+            "full_name": _COMMISSION_LABELS.get(commission, commission),
+            "questions": 0,
+            "years_set": set(),
+            "exam_types": set(),
+            "logo": _COMMISSION_LOGOS.get(commission),
+        })
+        bucket["questions"] += 1
+        bucket["years_set"].add(exam_year)
+        bucket["exam_types"].add(exam_type)
+
+    order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+
+    def sort_key(item: dict[str, Any]) -> tuple[int, str]:
+        commission = item["commission"]
+        idx = order.index(commission) if commission in order else len(order)
+        return (idx, commission)
+
+    commissions = []
+    for bucket in sorted(buckets.values(), key=sort_key):
+        years_set = bucket.pop("years_set")
+        exam_types = bucket.pop("exam_types")
+        commissions.append({
+            **bucket,
+            "years": len(years_set),
+            "papers": len(exam_types),
+        })
+
+    result = {
+        "total_questions": sum(int(item["questions"]) for item in commissions),
+        "commissions": commissions,
+    }
+    _catalog_summary_light_cache = result
+    _catalog_summary_light_cache_ts = now
+    return result
+
+
+def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
+    requested = str(commission or "").strip().upper()
+    if not requested:
+        raise HTTPException(400, "Commission is required")
+
+    snapshot = _get_public_meta_snapshot()
+    catalog = snapshot.get("catalog") or {}
+    commission_map = catalog.get("commission_map") or {}
+    actual_key = next((key for key in commission_map.keys() if key.upper() == requested), requested)
+    exam_map = commission_map.get(actual_key) or {}
+    if not exam_map:
+        raise HTTPException(404, "Commission not found")
+
+    years = set()
+    questions = 0
+    for info in exam_map.values():
+        questions += int(info.get("count") or 0)
+        years.update(int(year) for year in (info.get("years") or []) if int(year or 0) > 0)
+
+    return {
+        "commission": actual_key,
+        "full_name": _COMMISSION_LABELS.get(actual_key, actual_key),
+        "questions": questions,
+        "years": len(years),
+        "papers": len(exam_map),
+        "exam_map": exam_map,
+    }
 
 
 def _warm_public_meta_snapshot() -> None:
@@ -3142,12 +3332,23 @@ def get_questions_meta(response: Response):
 @app.get("/meta/catalog")
 def get_catalog_summary(response: Response):
     try:
-        snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return snapshot["catalog"]
+        return _build_catalog_summary_from_questions()
     except Exception as e:
         print(f"[ERROR] Catalog summary error: {e}")
         raise HTTPException(500, "Catalog summary error")
+
+
+@app.get("/meta/catalog/commission/{commission}")
+def get_commission_catalog(commission: str, response: Response):
+    try:
+        response.headers["Cache-Control"] = _meta_cache_control_header()
+        return _build_commission_catalog_from_meta(commission)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Commission catalog error: {e}")
+        raise HTTPException(500, "Commission catalog error")
 
 
 @app.get("/meta/feed")

@@ -143,6 +143,7 @@ import {
   type WeightageItem,
   type PaginatedQuestionsResponse,
   type ReportData,
+  type CommissionMap,
 } from "./types/index";
 
 const PUBLIC_LANDING_PATHS = new Set([
@@ -344,7 +345,18 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
+  const {
+    catalogSummary,
+    commissionCatalogs,
+    feedSummary,
+    dataLoading,
+    feedLoading,
+    globalError,
+    setGlobalError,
+    fetchData,
+    fetchFeedData,
+    loadCommissionCatalog,
+  } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -686,7 +698,7 @@ function AppContent() {
 
   useEffect(() => {
     if (!user) return;
-    void fetchData({ background: Boolean(catalogSummary && feedSummary) });
+    void fetchData({ background: Boolean(catalogSummary) });
   }, [user]);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
@@ -704,8 +716,11 @@ function AppContent() {
 
   // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
   useEffect(() => {
-    if (view === "exam-detail" && catalogSummary && !dataLoading && selectedExamName) {
-      const commissionExams = (catalogSummary.commission_map || {})[selectedCommission] || {};
+    const commissionExams =
+      commissionCatalogs[selectedCommission] ||
+      catalogSummary?.commission_map?.[selectedCommission] ||
+      {};
+    if (view === "exam-detail" && Object.keys(commissionExams).length > 0 && !dataLoading && selectedExamName) {
       const exists = Object.values(commissionExams).some(
         (info: any) =>
           info.fullName === selectedExamName &&
@@ -715,14 +730,37 @@ function AppContent() {
         setView("home");
       }
     }
-  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, dataLoading]);
+  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, commissionCatalogs, dataLoading]);
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
   useEffect(() => {
-    if (user && (!catalogSummary || !feedSummary) && !dataLoading) {
+    if (user && !catalogSummary && !dataLoading) {
       void fetchData();
     }
   }, [view]);
+
+  // The full PYQ feed payload is heavy. Load it lazily only when the premium Feed page is opened.
+  useEffect(() => {
+    if (!user || view !== "feed" || !hasPremiumAccess || feedSummary || feedLoading) return;
+    void fetchFeedData();
+  }, [user, view, hasPremiumAccess, feedSummary, feedLoading, fetchFeedData]);
+
+  useEffect(() => {
+    if (!user || !selectedCommission) return;
+    if (!["commission", "exam-detail", "browse"].includes(view)) return;
+    if (commissionCatalogs[selectedCommission]) return;
+    void loadCommissionCatalog(selectedCommission);
+  }, [user, view, selectedCommission, commissionCatalogs, loadCommissionCatalog]);
+
+  useEffect(() => {
+    if (!user || view !== "browse" || !catalogSummary?.commissions?.length) return;
+    catalogSummary.commissions.forEach((item) => {
+      const commission = item.commission;
+      if (commission && !commissionCatalogs[commission]) {
+        void loadCommissionCatalog(commission);
+      }
+    });
+  }, [user, view, catalogSummary, commissionCatalogs, loadCommissionCatalog]);
 
   useEffect(() => {
     if (!examSession || examSession.isFinished || examTimer <= 0) return;
@@ -1912,9 +1950,12 @@ function AppContent() {
 
   // ── Computed ────────────────────────────────────────────────────────────────
 
-  const commissionMap = useMemo(
-    () => catalogSummary?.commission_map || {},
-    [catalogSummary]
+  const commissionMap = useMemo<CommissionMap>(
+    () => ({
+      ...(catalogSummary?.commission_map || {}),
+      ...(commissionCatalogs || {}),
+    }),
+    [catalogSummary, commissionCatalogs]
   );
 
   const freePapersByCommission = useMemo(() => {
@@ -2459,15 +2500,19 @@ function AppContent() {
                       <ViewLoadingFallback label="Loading PYQ intelligence..." />
                     }
                   >
-                  <FeedView
-                    key={feedInitialSubject}
-                    subjects={feedSummary?.subjects || []}
-                    exams={feedSummary?.exams || []}
-                    setView={setView}
-                    startPractice={startPractice}
-                    startTopicPractice={startTopicPractice}
-                    initialSubject={feedInitialSubject}
-                  />
+                    {feedLoading && !feedSummary ? (
+                      <ViewLoadingFallback label="Loading PYQ intelligence..." />
+                    ) : (
+                      <FeedView
+                        key={feedInitialSubject}
+                        subjects={feedSummary?.subjects || []}
+                        exams={feedSummary?.exams || []}
+                        setView={setView}
+                        startPractice={startPractice}
+                        startTopicPractice={startTopicPractice}
+                        initialSubject={feedInitialSubject}
+                      />
+                    )}
                   </Suspense>
                 )}
                 {view === "badges" && (
@@ -2515,6 +2560,7 @@ function AppContent() {
                 {view === "home" && (
                   <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
                     <HomeView
+                      catalogSummary={catalogSummary}
                       commissionMap={commissionMap}
                       openCommission={openCommission}
                       openExam={openExam}
