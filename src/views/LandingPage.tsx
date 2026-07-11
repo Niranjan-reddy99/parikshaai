@@ -296,22 +296,30 @@ function formatQuestionCount(value: number) {
 
 function getCatalogStats(catalogSummary: CatalogSummary | null) {
   const commissionMap = catalogSummary?.commission_map ?? {};
-  const commissionCount = Object.keys(commissionMap).length || 5;
+  const summaryCommissions = catalogSummary?.commissions ?? [];
+  const commissionCount = summaryCommissions.length || Object.keys(commissionMap).length || 5;
   const years = new Set<number>();
 
-  Object.values(commissionMap).forEach((examMap) => {
-    Object.values(examMap).forEach((examInfo) => {
-      (examInfo.years || []).forEach((year) => {
-        if (Number.isFinite(year)) years.add(year);
+  if (summaryCommissions.length) {
+    summaryCommissions.forEach((item) => {
+      for (let i = 0; i < item.years; i += 1) years.add(i);
+    });
+  } else {
+    Object.values(commissionMap).forEach((examMap) => {
+      Object.values(examMap).forEach((examInfo) => {
+        (examInfo.years || []).forEach((year) => {
+          if (Number.isFinite(year)) years.add(year);
+        });
       });
     });
-  });
+  }
 
   return {
     totalQuestions: catalogSummary?.total_questions ?? 8940,
     commissionCount,
     yearCount: years.size || 15,
     commissionMap,
+    summaryCommissions,
   };
 }
 
@@ -490,7 +498,8 @@ function FaqList() {
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false }: LandingPageProps) {
-  const { totalQuestions, commissionCount, yearCount, commissionMap } = getCatalogStats(catalogSummary);
+  const { totalQuestions, commissionCount, yearCount, commissionMap, summaryCommissions } = getCatalogStats(catalogSummary);
+  const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission.toUpperCase(), item.questions]));
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
     const path = window.location.pathname as PublicLandingPath;
     return PUBLIC_PAGE_CONFIG[path] ? path : '/';
@@ -1009,8 +1018,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
           <div className="lp2-commission-grid">
             {COMMISSIONS.map((c, i) => {
-              const rawCount = Object.entries(commissionMap).find(([k]) => k.toUpperCase().startsWith(c.key))?.[1];
-              const count = typeof rawCount === 'number' ? rawCount : 0;
+              const summaryCount = summaryByCommission.get(c.key);
+              const legacyExamMap = Object.entries(commissionMap).find(([k]) => k.toUpperCase().startsWith(c.key))?.[1];
+              const count = summaryCount ?? (legacyExamMap ? Object.values(legacyExamMap).reduce((sum, info) => sum + (info.count || 0), 0) : 0);
               const emblemSrc = getCommissionEmblemSrc(c.key);
               return (
                 <motion.div

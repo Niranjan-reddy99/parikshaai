@@ -14,8 +14,8 @@ while true; do
     kill -9 $PID 2>/dev/null    # force kill if still alive
   fi
   echo "$(date): Starting backend..."
-  # Use 2 workers so LLM explanation generation never stalls the whole server.
-  uvicorn main:app --host localhost --port 8000 --workers 2
+  # Use one worker per instance so in-memory metadata cache is shared consistently.
+  uvicorn main:app --host localhost --port 8000 --workers 1
   echo "$(date): Backend crashed, restarting in 3s..."
   sleep 3
 done

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
-import { type CommissionMap, type View } from '../types';
+import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
+  catalogSummary: CatalogSummary | null;
   commissionMap: CommissionMap;
   openCommission?: (c: string) => void;
   openExam: (examName: string, commission: string, examType: string, preferredYear?: number) => void;
@@ -44,17 +45,6 @@ const CANONICAL_SUBJECTS = [
   { num: 6, name: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  },
   { num: 7, name: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' },
 ];
-
-function subjectAccuracy(stats: UserStats, keywords: string[]) {
-  let correct = 0, total = 0;
-  for (const [key, val] of Object.entries(stats.bySubject || {})) {
-    if (keywords.some(kw => key.toLowerCase().includes(kw))) {
-      correct += val.correct;
-      total += val.total;
-    }
-  }
-  return total > 0 ? { correct, total, pct: Math.round((correct / total) * 100) } : null;
-}
 
 function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -159,7 +149,7 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
 }
 
 export function HomeView({
-  commissionMap, openCommission,
+  catalogSummary, commissionMap, openCommission,
   startPractice, startCommissionPractice, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
   stats, userDisplayName, userId,
@@ -203,24 +193,35 @@ export function HomeView({
   const hasActivityToday = todayCount > 0;
 
   // Commission list
-  const commissions = Object.keys(commissionMap).sort((a, b) => {
+  const summaryCommissions = catalogSummary?.commissions || [];
+  const commissions = (summaryCommissions.length
+    ? summaryCommissions.map((item) => item.commission)
+    : Object.keys(commissionMap)
+  ).sort((a, b) => {
     const ai = ORDERED_COMMISSIONS.indexOf(a), bi = ORDERED_COMMISSIONS.indexOf(b);
     if (ai !== -1 && bi !== -1) return ai - bi;
     if (ai !== -1) return -1; if (bi !== -1) return 1;
     return a.localeCompare(b);
   });
+  const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission, item]));
   const commissionStats = commissions.map(c => {
+    const summary = summaryByCommission.get(c);
+    if (summary) {
+      return {
+        commission: c,
+        totalQs: summary.questions,
+        yearCount: summary.years,
+        papers: summary.papers,
+        meta: COMMISSION_META[c] || { gradient: 'linear-gradient(135deg,#334155,#64748b)', label: summary.full_name },
+        label: summary.full_name,
+      };
+    }
     const exams = commissionMap[c] || {};
     const totalQs = Object.values(exams).reduce((s, e) => s + e.count, 0);
     const allYears = [...new Set(Object.values(exams).flatMap(e => e.years))].sort((a, b) => b - a);
     const papers = Object.keys(exams).length;
-    return { commission: c, totalQs, allYears, papers, meta: COMMISSION_META[c] };
+    return { commission: c, totalQs, yearCount: allYears.length, papers, meta: COMMISSION_META[c], label: COMMISSION_META[c]?.label || c };
   });
-
-  // First available exam for quick start
-  const firstCommission = commissions[0];
-  const firstExamEntries = Object.entries(commissionMap[firstCommission] || {});
-  const firstExam = firstExamEntries[0]?.[1];
 
   // Next step card content
   const nextStep = (() => {
@@ -390,7 +391,6 @@ export function HomeView({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {CANONICAL_SUBJECTS.map(subj => {
-              const acc = subjectAccuracy(stats, subj.keys);
               const hov = hoveredSubject === subj.num;
               return (
                 <div
@@ -425,17 +425,7 @@ export function HomeView({
                   <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text)', marginBottom: 4, lineHeight: 1.3 }}>
                     {subj.name}
                   </div>
-                  {acc ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>{acc.total} attempted</div>
-                      <div style={{ width: 3, height: 3, borderRadius: '50%', background: 'var(--text-tert)' }} />
-                      <div style={{ fontSize: 11, fontWeight: 700, color: acc.pct >= 65 ? '#16a34a' : acc.pct >= 45 ? '#d97706' : '#dc2626' }}>
-                        {acc.pct}%
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>Practice ready</div>
-                  )}
+                  <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>Practice ready</div>
                 </div>
               );
             })}
@@ -459,7 +449,7 @@ export function HomeView({
           </div>
 
           <div className="home-commission-grid">
-            {commissionStats.map(({ commission, totalQs, allYears, papers, meta }) => {
+            {commissionStats.map(({ commission, totalQs, yearCount, papers, meta, label }) => {
               const hov = hoveredCommission === commission;
               const emblemSrc = getCommissionEmblemSrc(commission);
               const mark = getCommissionMark(commission);
@@ -505,7 +495,7 @@ export function HomeView({
                       </div>
                       <div>
                         <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{commission}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-tert)', marginTop: 1 }}>{meta?.label || commission}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-tert)', marginTop: 1 }}>{label || meta?.label || commission}</div>
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 14 }}>
@@ -516,7 +506,7 @@ export function HomeView({
                         <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Qs</div>
                       </div>
                       <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{allYears.length}</div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{yearCount}</div>
                         <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>years</div>
                       </div>
                       <div>
