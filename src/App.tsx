@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
-import { API_BASE, apiFetch, readApiError } from "./lib/api";
+import { API_BASE } from "./lib/api";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -23,7 +23,7 @@ import {
   Menu,
   PanelLeftOpen,
 } from "lucide-react";
-import { auth } from "./firebase";
+import { auth, getDb } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
@@ -143,7 +143,6 @@ import {
   type WeightageItem,
   type PaginatedQuestionsResponse,
   type ReportData,
-  type CommissionMap,
 } from "./types/index";
 
 const PUBLIC_LANDING_PATHS = new Set([
@@ -221,6 +220,10 @@ function AppBootFallback() {
       </div>
     </div>
   );
+}
+
+function cleanFirestorePayload<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
 }
 
 function withTimeout<T>(
@@ -345,18 +348,7 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const {
-    catalogSummary,
-    commissionCatalogs,
-    feedSummary,
-    dataLoading,
-    feedLoading,
-    globalError,
-    setGlobalError,
-    fetchData,
-    fetchFeedData,
-    loadCommissionCatalog,
-  } = useCatalog();
+  const { catalogSummary, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -369,7 +361,7 @@ function AppContent() {
     buildQuestionSetKey, mapQuestion, getExamPageEntry,
     loadExamPapers, resolvePaperSelector, loadExamOutline,
     fetchExamChunk, loadExamQuestions, loadMoreExamQuestions, loadAllExamQuestions,
-    requestExamPage, requestTopicPracticePage,
+    requestExamPage, requestTopicPracticePage, prefetchTopicPractice,
   } = useExam();
 
   // ── Practice (from context) ───────────────────────────────────────────────────
@@ -496,7 +488,7 @@ function AppContent() {
           ),
         ]);
         // Push any locally-accumulated stats up to Supabase on login
-        syncStatsToApi(user.uid, localStats, token).catch(() => {});
+        syncStatsToApi(user.uid, localStats, token).catch(() => { });
         const ac = new AbortController();
         setTimeout(() => ac.abort(), 10000);
         const res = await fetch(`${API_BASE}/user/stats`, {
@@ -508,12 +500,12 @@ function AppContent() {
         if (!cancelled) {
           const serverHasMoreData = serverStats.totalAnswered > localStats.totalAnswered;
           const serverHasMoreHistory = (serverStats.recentAttempts?.length || 0) > (localStats.recentAttempts?.length || 0);
-          
+
           if (serverHasMoreData || serverHasMoreHistory) {
             // Prefer server stats only when they have more data (cross-device)
             const merged = { ...localStats, ...serverStats };
             setUserStats(merged);
-            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch {}
+            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch { }
           }
         }
       } catch {
@@ -587,7 +579,7 @@ function AppContent() {
     } else {
       window.history.replaceState({ view }, "", path);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, selectedCommission, selectedExamName, selectedYear, selectedExamType, user]);
 
   // Restore view on browser back/forward
@@ -620,7 +612,7 @@ function AppContent() {
     const handlePopState = () => restoreFromPath(window.location.pathname);
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // On mount: restore view from URL path if navigated directly to a deep link.
@@ -650,7 +642,7 @@ function AppContent() {
       setView(vName as View);
     }
     // practice/mock/results/report: not restorable — stay on default 'home'
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Navbar Dropdown ─────────────────────────────────────────────────────────
@@ -671,6 +663,7 @@ function AppContent() {
 
   // ── Practice ────────────────────────────────────────────────────────────────
   const topicPracticeRequestRef = useRef(0);
+  const feedTopicPrefetchedRef = useRef<Set<string>>(new Set());
 
   const [flagQuestion, setFlagQuestion] = useState<Question | null>(null);
 
@@ -698,7 +691,7 @@ function AppContent() {
 
   useEffect(() => {
     if (!user) return;
-    void fetchData({ background: Boolean(catalogSummary) });
+    void fetchData({ background: Boolean(catalogSummary && feedSummary) });
   }, [user]);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
@@ -716,11 +709,8 @@ function AppContent() {
 
   // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
   useEffect(() => {
-    const commissionExams =
-      commissionCatalogs[selectedCommission] ||
-      catalogSummary?.commission_map?.[selectedCommission] ||
-      {};
-    if (view === "exam-detail" && Object.keys(commissionExams).length > 0 && !dataLoading && selectedExamName) {
+    if (view === "exam-detail" && catalogSummary && !dataLoading && selectedExamName) {
+      const commissionExams = (catalogSummary.commission_map || {})[selectedCommission] || {};
       const exists = Object.values(commissionExams).some(
         (info: any) =>
           info.fullName === selectedExamName &&
@@ -730,37 +720,36 @@ function AppContent() {
         setView("home");
       }
     }
-  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, commissionCatalogs, dataLoading]);
+  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, dataLoading]);
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
   useEffect(() => {
-    if (user && !catalogSummary && !dataLoading) {
+    if (user && (!catalogSummary || !feedSummary) && !dataLoading) {
       void fetchData();
     }
   }, [view]);
 
-  // The full PYQ feed payload is heavy. Load it lazily only when the premium Feed page is opened.
   useEffect(() => {
-    if (!user || view !== "feed" || !hasPremiumAccess || feedSummary || feedLoading) return;
-    void fetchFeedData();
-  }, [user, view, hasPremiumAccess, feedSummary, feedLoading, fetchFeedData]);
+    if (view !== "feed" || !feedSummary?.subjects?.length) return;
 
-  useEffect(() => {
-    if (!user || !selectedCommission) return;
-    if (!["commission", "exam-detail", "browse"].includes(view)) return;
-    if (commissionCatalogs[selectedCommission]) return;
-    void loadCommissionCatalog(selectedCommission);
-  }, [user, view, selectedCommission, commissionCatalogs, loadCommissionCatalog]);
+    const candidates = feedSummary.subjects
+      .flatMap((subjectBucket) =>
+        (subjectBucket.topics || []).map((topicBucket) => ({
+          subject: subjectBucket.subject,
+          topic: topicBucket.topic,
+          count: topicBucket.count || 0,
+        }))
+      )
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
 
-  useEffect(() => {
-    if (!user || view !== "browse" || !catalogSummary?.commissions?.length) return;
-    catalogSummary.commissions.forEach((item) => {
-      const commission = item.commission;
-      if (commission && !commissionCatalogs[commission]) {
-        void loadCommissionCatalog(commission);
-      }
+    candidates.forEach(({ subject, topic }) => {
+      const key = `${subject}::${topic}`;
+      if (feedTopicPrefetchedRef.current.has(key)) return;
+      feedTopicPrefetchedRef.current.add(key);
+      prefetchTopicPractice(subject, topic);
     });
-  }, [user, view, catalogSummary, commissionCatalogs, loadCommissionCatalog]);
+  }, [view, feedSummary]);
 
   useEffect(() => {
     if (!examSession || examSession.isFinished || examTimer <= 0) return;
@@ -773,7 +762,7 @@ function AppContent() {
     if (examTimer === 0 && examSession && !examSession.isFinished) {
       void finishExam();
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examTimer]);
 
   const saveAttempt = async (attempt: {
@@ -820,70 +809,32 @@ function AppContent() {
   };
 
   const persistMockAttempts = async (session: ExamSession) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    if (!auth.currentUser) return;
 
     const entries = Object.entries(session.answers);
     if (!entries.length) return;
 
-    const attempts = entries.flatMap(([index, selected]) => {
-      const question = session.questions[Number(index)];
-      if (!question?.id || !selected || isDeletedQuestion(question)) return [];
-      return [
-        {
-          question_id: question.id,
-          selected_answer: selected,
-          is_correct: isAcceptedAnswer(question, selected),
-          time_taken_seconds: null,
-          exam_name: session.examName,
-          subject: question.subject ?? null,
-          topic: question.topic ?? null,
-          subtopic: question.subtopic ?? null,
-          pattern_tag: question.pattern_tag ?? null,
+    await Promise.allSettled(
+      entries.map(async ([index, selected]) => {
+        const question = session.questions[Number(index)];
+        if (!question?.id || !selected) return;
+        if (isDeletedQuestion(question)) return;
+        const isCorrect = isAcceptedAnswer(question, selected);
+        await saveAttempt({
+          questionId: question.id,
+          selectedAnswer: selected,
+          isCorrect,
+          timeTakenSeconds: null,
+          examName: session.examName,
+          subject: question.subject,
+          topic: question.topic,
+          subtopic: question.subtopic,
+          pattern_tag: question.pattern_tag,
           mode: "mock",
-          client_attempt_id: `${session.examName}_${session.startTime}_${question.id}`,
-        },
-      ];
-    });
-
-    if (!attempts.length) return;
-
-    try {
-      const token = await currentUser.getIdToken(true);
-      const response = await fetch(`${API_BASE}/attempts/batch`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ attempts }),
-      });
-      if (!response.ok) {
-        throw new Error(`Batch attempts failed with ${response.status}`);
-      }
-      console.info("[attempts][supabase] batch saved", {
-        attempted_count: attempts.length,
-      });
-    } catch (error) {
-      console.warn("[attempts][supabase] batch save failed; falling back to single saves", error);
-      await Promise.allSettled(
-        attempts.map((attempt) =>
-          saveAttempt({
-            questionId: attempt.question_id,
-            selectedAnswer: attempt.selected_answer,
-            isCorrect: attempt.is_correct,
-            timeTakenSeconds: attempt.time_taken_seconds,
-            examName: attempt.exam_name ?? undefined,
-            subject: attempt.subject ?? undefined,
-            topic: attempt.topic ?? undefined,
-            subtopic: attempt.subtopic ?? undefined,
-            pattern_tag: attempt.pattern_tag ?? undefined,
-            mode: attempt.mode,
-            clientAttemptId: attempt.client_attempt_id,
-          })
-        )
-      );
-    }
+          clientAttemptId: `${session.examName}_${session.startTime}_${question.id}`,
+        });
+      })
+    );
   };
 
   const saveExamSession = async (session: ExamSession) => {
@@ -908,25 +859,17 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      const token = await auth.currentUser.getIdToken(true);
-      const response = await apiFetch(`${API_BASE}/exam-sessions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(sessionPayload),
-      });
-      if (!response.ok) {
-        throw new Error(await readApiError(response, "Failed to save exam session"));
-      }
-      const result = await response.json();
-      console.info("[exam_sessions][supabase] saved", {
-        sessionId: result.id,
-        source: response.headers.get("X-Data-Source") || result.source,
-      });
-    } catch (error) {
-      console.warn("[exam_sessions][supabase] save failed", error);
+      const [{ addDoc, collection }, firestoreDb] = await Promise.all([
+        import("firebase/firestore"),
+        getDb(),
+      ]);
+      await addDoc(collection(firestoreDb, "exam_sessions"), cleanFirestorePayload({
+        userId: auth.currentUser.uid,
+        ...sessionPayload,
+        submittedAt: new Date().toISOString(),
+        storageFallback: "client-firestore",
+      }));
+    } catch {
       // Saving attempt history should never interrupt the completed exam flow.
     }
   };
@@ -943,8 +886,8 @@ function AppContent() {
     const hasNums = q.some((x) => x.question_number);
     const sorted = hasNums
       ? [...q].sort(
-          (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
-        )
+        (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
+      )
       : [...q];
     setPracticeQueue(sorted);
     setPracticeLoadProgress({
@@ -1002,8 +945,8 @@ function AppContent() {
       const hasNums = q.some((x) => x.question_number);
       const sorted = hasNums
         ? [...q].sort(
-            (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
-          )
+          (a, b) => (a.question_number ?? 999) - (b.question_number ?? 999)
+        )
         : [...q].sort(() => Math.random() - 0.5);
       const initialBatch = sorted.slice(0, 20);
 
@@ -1208,7 +1151,7 @@ function AppContent() {
             setPracticeLoadProgress({ loaded: freshRows.length, total: fresh.totalCount });
           }
         })
-        .catch(() => {/* silent — user already has cached data */});
+        .catch(() => {/* silent — user already has cached data */ });
       return;
     }
 
@@ -1228,10 +1171,10 @@ function AppContent() {
 
       const fetchWithTimeout = Promise.race([
         (async () =>
-          (await requestTopicPracticePage(subject, topic, {
-            pageSize: initialPageSize,
-            offset: 0,
-          })))(),
+        (await requestTopicPracticePage(subject, topic, {
+          pageSize: initialPageSize,
+          offset: 0,
+        })))(),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("Request timed out. Check your connection and try again.")), 40000)
         ),
@@ -1468,10 +1411,10 @@ function AppContent() {
       const answerMeta =
         hasKnownAnswer
           ? {
-              answer: getPrimaryAcceptedAnswer(questionAtAnswerTime),
-              answers: knownAnswers,
-              answerStatus: questionAtAnswerTime.answerStatus,
-            }
+            answer: getPrimaryAcceptedAnswer(questionAtAnswerTime),
+            answers: knownAnswers,
+            answerStatus: questionAtAnswerTime.answerStatus,
+          }
           : (await fetchQuestionAnswerMeta(questionId)) || null;
 
       if (!hasKnownAnswer && !answerMeta) {
@@ -1493,13 +1436,13 @@ function AppContent() {
           ...(isRenderable ? { explanation: cachedExplanation } : {})
         });
       }
-      
+
       const resolvedQuestion: Question = {
         ...questionAtAnswerTime,
         ...(answerMeta || {}),
         ...(isRenderable ? { explanation: cachedExplanation } : {})
       };
-      
+
       setPracticeAnswered(true);
       if (needsExplanationFetch) setPracticeExplanationLoading(true);
 
@@ -1735,11 +1678,7 @@ function AppContent() {
         updateExamSessionQuestion(questionId, { explanation }),
     });
     setExamSession(finalSession);
-    // Submit already passed through the app's own confirmation modal. Calling
-    // setView here would still see the previous React state where the exam is
-    // unfinished and would trigger the browser "leave exam" confirm. Move
-    // directly to results after marking the session finished.
-    setRawView("results");
+    setView("results");
   };
 
   const generateReport = async (examName: string, year: number) => {
@@ -1795,11 +1734,10 @@ function AppContent() {
     setChatMessages(msgs);
     setChatLoading(true);
     try {
-      const ctx = `Exam: ${reportData.examName} (${reportData.year}), ${
-        reportData.totalQuestions
-      } Qs. Subjects: ${reportData.subjectDistribution
-        ?.map((s: any) => `${s.subject}:${s.count}`)
-        .join(", ")}. Key Insights: ${reportData.keyInsights?.join("; ")}`;
+      const ctx = `Exam: ${reportData.examName} (${reportData.year}), ${reportData.totalQuestions
+        } Qs. Subjects: ${reportData.subjectDistribution
+          ?.map((s: any) => `${s.subject}:${s.count}`)
+          .join(", ")}. Key Insights: ${reportData.keyInsights?.join("; ")}`;
       const chatToken = await auth.currentUser?.getIdToken() ?? "";
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -1950,12 +1888,9 @@ function AppContent() {
 
   // ── Computed ────────────────────────────────────────────────────────────────
 
-  const commissionMap = useMemo<CommissionMap>(
-    () => ({
-      ...(catalogSummary?.commission_map || {}),
-      ...(commissionCatalogs || {}),
-    }),
-    [catalogSummary, commissionCatalogs]
+  const commissionMap = useMemo(
+    () => catalogSummary?.commission_map || {},
+    [catalogSummary]
   );
 
   const freePapersByCommission = useMemo(() => {
@@ -1967,6 +1902,14 @@ function AppContent() {
         )
         .filter((candidate) => candidate.examName && candidate.year);
       candidates.sort((a, b) => {
+        const getPriority = (name: string) => {
+          const nameLower = name.toLowerCase();
+          const isFlagship = ["prelims", "cse", "civil", "cgl", "group"].some((k) => nameLower.includes(k));
+          return isFlagship ? 0 : 1;
+        };
+        const priorityA = getPriority(a.examName);
+        const priorityB = getPriority(b.examName);
+        if (priorityA !== priorityB) return priorityA - priorityB;
         if (b.year !== a.year) return b.year - a.year;
         return a.examName.localeCompare(b.examName);
       });
@@ -2268,109 +2211,109 @@ function AppContent() {
 
         {/* ── Mobile Top Bar ─────────────────────────────────────────────────── */}
         {showMobileAppChrome && (
-        <div className="app-topbar">
-          <div
-            style={{
-              minHeight: 64,
-              display: "flex",
-              alignItems: "center",
-              gap: 18,
-              padding: "12px 16px",
-            }}
-          >
+          <div className="app-topbar">
             <div
-              onClick={() => setView("home")}
-              style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, fontSize: 14, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
+              style={{
+                minHeight: 64,
+                display: "flex",
+                alignItems: "center",
+                gap: 18,
+                padding: "12px 16px",
+              }}
             >
-              <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
-              <div>
-                <div style={{ lineHeight: 1, letterSpacing: 0 }}>
-                  Pariksha<span style={{ color: "#14b8a6" }}>GPT</span>
+              <div
+                onClick={() => setView("home")}
+                style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, fontSize: 14, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
+              >
+                <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
+                <div>
+                  <div style={{ lineHeight: 1, letterSpacing: 0 }}>
+                    Pariksha<span style={{ color: "#14b8a6" }}>GPT</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+
+                {dataLoading && (
+                  <Loader2 style={{ width: 15, height: 15, color: C.accent }} className="animate-spin" />
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 14,
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-alt)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "var(--text)",
+                    cursor: "pointer",
+                  }}
+                  aria-label="Open navigation"
+                >
+                  <Menu style={{ width: 18, height: 18 }} />
+                </button>
+
+                <div
+                  onClick={() => setView("profile")}
+                  style={{
+                    width: 34, height: 34, borderRadius: "50%",
+                    background: "linear-gradient(135deg, #0f6cbd, #3b82f6)",
+                    color: "white", display: "flex", alignItems: "center",
+                    justifyContent: "center", fontWeight: 700, fontSize: 12,
+                    overflow: "hidden", flexShrink: 0, cursor: "pointer",
+                    boxShadow: "0 10px 24px -16px rgba(15,108,189,0.6)",
+                  }}
+                >
+                  {user.photoURL
+                    ? <img src={user.photoURL} style={{ width: "100%", height: "100%", borderRadius: "50%" }} alt="" />
+                    : avatarInitials}
                 </div>
               </div>
             </div>
 
-            <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
-
-              {dataLoading && (
-                <Loader2 style={{ width: 15, height: 15, color: C.accent }} className="animate-spin" />
-              )}
-
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 14,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg-alt)",
-                  display: "inline-flex",
+            {topSearchConfig && (
+              <div className="mobile-search-row">
+                <div style={{
+                  display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--text)",
-                  cursor: "pointer",
-                }}
-                aria-label="Open navigation"
-              >
-                <Menu style={{ width: 18, height: 18 }} />
-              </button>
-
-              <div
-                onClick={() => setView("profile")}
-                style={{
-                  width: 34, height: 34, borderRadius: "50%",
-                  background: "linear-gradient(135deg, #0f6cbd, #3b82f6)",
-                  color: "white", display: "flex", alignItems: "center",
-                  justifyContent: "center", fontWeight: 700, fontSize: 12,
-                  overflow: "hidden", flexShrink: 0, cursor: "pointer",
-                  boxShadow: "0 10px 24px -16px rgba(15,108,189,0.6)",
-                }}
-              >
-                {user.photoURL
-                  ? <img src={user.photoURL} style={{ width: "100%", height: "100%", borderRadius: "50%" }} alt="" />
-                  : avatarInitials}
+                  gap: 8,
+                  padding: "0 12px",
+                  background: "var(--bg-alt)",
+                  borderRadius: 16,
+                  width: "100%",
+                  height: 44,
+                  color: "var(--text-tert)",
+                  border: "1px solid var(--border)",
+                }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={topSearchConfig.value}
+                    onChange={(event) => topSearchConfig.onChange(event.target.value)}
+                    placeholder={topSearchConfig.placeholder}
+                    style={{
+                      flex: 1,
+                      border: "none",
+                      background: "transparent",
+                      outline: "none",
+                      color: "var(--text)",
+                      fontSize: 14,
+                      fontFamily: "inherit",
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
-
-          {topSearchConfig && (
-            <div className="mobile-search-row">
-              <div style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "0 12px",
-                background: "var(--bg-alt)",
-                borderRadius: 16,
-                width: "100%",
-                height: 44,
-                color: "var(--text-tert)",
-                border: "1px solid var(--border)",
-              }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
-                  <circle cx="11" cy="11" r="7"/>
-                  <path d="m21 21-4.3-4.3"/>
-                </svg>
-                <input
-                  type="text"
-                  value={topSearchConfig.value}
-                  onChange={(event) => topSearchConfig.onChange(event.target.value)}
-                  placeholder={topSearchConfig.placeholder}
-                  style={{
-                    flex: 1,
-                    border: "none",
-                    background: "transparent",
-                    outline: "none",
-                    color: "var(--text)",
-                    fontSize: 14,
-                    fontFamily: "inherit",
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
         )}
         {/* ── End Top Bar ─────────────────────────────────────────────────────── */}
 
@@ -2438,71 +2381,68 @@ function AppContent() {
           )}
 
           {showDesktopSidebar && (
-          <div className="nav-sidebar">
-            <Navbar
-              user={user}
-              view={view}
-              commissionMap={commissionMap}
-              dataLoading={dataLoading}
-              streak={userStats.streak}
-              xp={userStats.xp}
-              examDropdownOpen={examDropdownOpen}
-              setExamDropdownOpen={setExamDropdownOpen}
-              dropdownHoveredCommission={dropdownHoveredCommission}
-              setDropdownHoveredCommission={setDropdownHoveredCommission}
-              selectedCommission={selectedCommission}
-              selectedExamType={selectedExamType}
-              selectedYear={selectedYear}
-              setView={setView}
-              openQuestionBankHome={openQuestionBankHome}
-              openCommission={openCommission}
-              openExam={openExam}
-              openPatternPractice={() => setView("pattern-practice")}
-              onOpenFeed={() => openFeed()}
-              handleLogout={handleLogout}
-              onComingSoon={() => setShowComingSoon(true)}
-              theme={theme}
-              toggleTheme={toggleTheme}
-              isPremium={realIsPremium}
-              onToggleSidebar={toggleDesktopSidebar}
-            />
-          </div>
+            <div className="nav-sidebar">
+              <Navbar
+                user={user}
+                view={view}
+                commissionMap={commissionMap}
+                dataLoading={dataLoading}
+                streak={userStats.streak}
+                xp={userStats.xp}
+                examDropdownOpen={examDropdownOpen}
+                setExamDropdownOpen={setExamDropdownOpen}
+                dropdownHoveredCommission={dropdownHoveredCommission}
+                setDropdownHoveredCommission={setDropdownHoveredCommission}
+                selectedCommission={selectedCommission}
+                selectedExamType={selectedExamType}
+                selectedYear={selectedYear}
+                setView={setView}
+                openQuestionBankHome={openQuestionBankHome}
+                openCommission={openCommission}
+                openExam={openExam}
+                openPatternPractice={() => setView("pattern-practice")}
+                onOpenFeed={() => openFeed()}
+                handleLogout={handleLogout}
+                onComingSoon={() => setShowComingSoon(true)}
+                theme={theme}
+                toggleTheme={toggleTheme}
+                isPremium={realIsPremium}
+                onToggleSidebar={toggleDesktopSidebar}
+              />
+            </div>
           )}
 
           {/* Content column */}
           <div className="app-content-scroll">
             <div className="app-content-inner">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={view}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-              >
-                {view === "dashboard" && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading progress..." />}>
-                    <DashboardView
-                      user={user}
-                      availableSubjects={availableSubjects}
-                      commissionMap={commissionMap}
-                      stats={userStats}
-                      setView={setView}
-                      openCommission={openCommission}
-                      startPractice={startPractice}
-                      onOpenFeed={openFeed}
-                    />
-                  </Suspense>
-                )}
-                {view === "feed" && hasPremiumAccess && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading PYQ intelligence..." />
-                    }
-                  >
-                    {feedLoading && !feedSummary ? (
-                      <ViewLoadingFallback label="Loading PYQ intelligence..." />
-                    ) : (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={view}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                >
+                  {view === "dashboard" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading progress..." />}>
+                      <DashboardView
+                        user={user}
+                        availableSubjects={availableSubjects}
+                        commissionMap={commissionMap}
+                        stats={userStats}
+                        setView={setView}
+                        openCommission={openCommission}
+                        startPractice={startPractice}
+                        onOpenFeed={openFeed}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "feed" && hasPremiumAccess && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading PYQ intelligence..." />
+                      }
+                    >
                       <FeedView
                         key={feedInitialSubject}
                         subjects={feedSummary?.subjects || []}
@@ -2510,361 +2450,360 @@ function AppContent() {
                         setView={setView}
                         startPractice={startPractice}
                         startTopicPractice={startTopicPractice}
+                        prefetchTopicPractice={prefetchTopicPractice}
                         initialSubject={feedInitialSubject}
                       />
-                    )}
-                  </Suspense>
-                )}
-                {view === "badges" && (
-                  <Suspense
-                    fallback={<ViewLoadingFallback label="Loading badges..." />}
-                  >
-                    <BadgesView stats={userStats} />
-                  </Suspense>
-                )}
-                {view === "leaderboard" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading leaderboard..." />
-                    }
-                  >
-                    <LeaderboardView stats={userStats} user={user} />
-                  </Suspense>
-                )}
-                {view === "referral" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading referrals..." />
-                    }
-                  >
-                    <ReferralView
-                      userId={user.uid}
-                      displayName={user.displayName}
-                      email={user.email}
-                    />
-                  </Suspense>
-                )}
-                {view === "legal" && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading..." />}>
-                    <LegalView setView={setView} />
-                  </Suspense>
-                )}
-                {view === "premium" && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
-                    <PremiumView
-                      isPremium={realIsPremium}
-                      onUpgrade={() => setShowPremiumModal(true)}
-                    />
-                  </Suspense>
-                )}
-                {view === "home" && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
-                    <HomeView
-                      catalogSummary={catalogSummary}
-                      commissionMap={commissionMap}
-                      openCommission={openCommission}
-                      openExam={openExam}
-                      startPractice={startPractice}
-                      startCommissionPractice={startCommissionPractice}
-                      setView={setView}
-                      openQuestionBankHome={openQuestionBankHome}
-                      openFeedWithSubject={openFeed}
-                      stats={userStats}
-                      userDisplayName={user?.displayName ?? null}
-                      userId={user?.uid ?? ""}
-                    />
-                  </Suspense>
-                )}
-                {view === "commission" && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading commission..." />}>
-                    <CommissionView
-                      selectedCommission={selectedCommission}
-                      commissionMap={commissionMap}
-                      searchQuery={catalogSearchQuery}
-                      setView={setView}
-                      openExam={openExam}
-                      startPractice={startPractice}
-                      startMockExam={startMockExam}
-                      setSelectedExamName={setSelectedExamName}
-                      setSelectedExamType={setSelectedExamType}
-                      setSelectedYear={setSelectedYear}
-                      isLocked={isLocked}
-                      onLockedClick={() => setView("premium")}
-                    />
-                  </Suspense>
-                )}
-                {view === "exam-detail" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading exam details..." />
-                    }
-                  >
-                    <ExamDetailView
-                      selectedCommission={selectedCommission}
-                      selectedExamType={selectedExamType}
-                      selectedExamName={selectedExamName}
-                      selectedYear={selectedYear}
-                      setSelectedYear={setSelectedYear}
-                      commissionMap={commissionMap}
-                      examPaperManifest={examPaperManifest}
-                      examPaperLoading={examPaperLoading}
-                      selectedPaperId={selectedPaperId}
-                      selectedShiftLabel={selectedShiftLabel}
-                      setSelectedPaperId={setSelectedPaperId}
-                      setSelectedShiftLabel={setSelectedShiftLabel}
-                      weightage={weightage}
-                      examQuestionCount={examQuestionCount}
-                      examLoading={examLoading}
-                      subjectBreakdownLoading={subjectBreakdownLoading}
-                      startPractice={startPractice}
-                      startMockExam={startMockExam}
-                      browseWithFilters={browseWithFilters}
-                      setView={setView}
-                      isLocked={isLocked}
-                      onLockedClick={() => setView("premium")}
-                      setExamSession={setExamSession}
-                      setExamTimer={setExamTimer}
-                    />
-                  </Suspense>
-                )}
-                {view === "practice" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading practice workspace..." />
-                    }
-                  >
-                    <PracticeView
-                      practiceQueue={practiceQueue}
-                      practiceIndex={practiceIndex}
-                      practiceAnswered={practiceAnswered}
-                      practiceSelectedOption={practiceSelectedOption}
-                      practiceAnswerLoading={practiceAnswerLoading}
-                      practiceExplanationLoading={practiceExplanationLoading}
-                      practiceInitLoading={practiceInitLoading}
-                      practiceInitMessage={practiceInitMessage}
-                      practiceLoadProgress={practiceLoadProgress}
-                      practiceSubject={practiceSubject}
-                      practiceTopic={practiceTopic}
-                      selectedExamName={selectedExamName}
-                      selectedExamType={selectedExamType}
-                      selectedYear={selectedYear}
-                      examOutline={examOutline}
-                      currentPracticeQ={currentPracticeQ}
-                      onFlagQuestion={setFlagQuestion}
-                      handleAnswerSelect={handleAnswerSelect}
-                      nextPracticeQuestion={nextPracticeQuestion}
-                      prevPracticeQuestion={prevPracticeQuestion}
-                      jumpToPracticeQuestion={jumpToPracticeQuestion}
-                      retryLoadMore={() => {
-                        void loadMorePracticeQuestions();
-                      }}
-                      hasMoreQuestions={practiceHasMore}
-                      loadingMoreQuestions={practiceBatchLoading}
-                      loadMoreError={practiceLoadMoreError}
-                      startPractice={startPractice}
-                      setView={setView}
-                      sessionAnswers={practiceSessionAnswers}
-                      backView={practiceBackView}
-                      bookmarkedIds={bookmarkIdsRef.current}
-                      onToggleBookmark={toggleBookmarkQ}
-                    />
-                  </Suspense>
-                )}
-                {view === "mock" && examSession && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading exam mode..." />}>
-                    <MockView
-                      examSession={examSession}
-                      setExamSession={setExamSession}
-                      examTimer={examTimer}
-                      finishExam={finishExam}
-                      loadMoreQuestions={() => {
-                        void loadMoreMockQuestions();
-                      }}
-                      loadingMoreQuestions={mockBatchLoading}
-                    />
-                  </Suspense>
-                )}
-                {view === "results" && examSession && (
-                  <Suspense fallback={<ViewLoadingFallback label="Loading results..." />}>
-                    <ResultsView
-                      examSession={examSession}
-                      examTimer={examTimer}
-                      startMockExam={startMockExam}
-                      setExamSession={setExamSession}
-                      loadMoreResults={loadMoreResultQuestions}
-                      setView={setView}
-                    />
-                  </Suspense>
-                )}
-                {view === "browse" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading question browser..." />
-                    }
-                  >
-                    <BrowseView
-                      examYearQs={examYearQs}
-                      filteredQs={filteredQs}
-                      examIsLocked={isLocked(selectedExamName, selectedYear, selectedCommission)}
-                      onLockedClick={() => setView("premium")}
-                      totalCount={examQuestionCount}
-                      hasMore={Boolean(
-                        examPageState[selectedExamCacheKey]?.hasMore
-                      )}
-                      loadingMore={Boolean(
-                        examPageState[selectedExamCacheKey]?.loading
-                      )}
-                      loadError={examPageState[selectedExamCacheKey]?.error || null}
-                      selectedExamName={selectedExamName}
-                      selectedExamType={selectedExamType}
-                      selectedYear={selectedYear}
-                      showPicker={browsePickerOpen}
-                      setShowPicker={setBrowsePickerOpen}
-                      catalogSearchQuery={catalogSearchQuery}
-                      filterSubject={filterSubject}
-                      filterTopic={filterTopic}
-                      filterSubtopic={filterSubtopic}
-                      searchQuery={searchQuery}
-                      setSearchQuery={setSearchQuery}
-                      setFilterSubject={setFilterSubject}
-                      setFilterTopic={setFilterTopic}
-                      setFilterSubtopic={setFilterSubtopic}
-                      setSelectedQuestion={setSelectedQuestion}
-                      setView={setView}
-                      commissionMap={commissionMap}
-                      examLoading={examLoading}
-                      onPickCommission={openCommission}
-                      loadMoreQuestions={() => {
-                        void loadMoreExamQuestions(
-                          selectedExamName,
-                          selectedYear,
-                          20,
-                          {
-                            paperId: selectedPaperId,
-                            shiftLabel: selectedShiftLabel,
-                          }
-                        );
-                      }}
-                    />
-                  </Suspense>
-                )}
-                {view === "report" && (
-                  <Suspense
-                    fallback={<ViewLoadingFallback label="Loading report..." />}
-                  >
-                    <ReportView
-                      selectedExamType={selectedExamType}
-                      selectedExamName={selectedExamName}
-                      selectedYear={selectedYear}
-                      examYearQs={examYearQs}
-                      reportData={reportData}
-                      reportLoading={reportLoading}
-                      reportError={reportError}
-                      chatMessages={chatMessages}
-                      chatInput={chatInput}
-                      setChatInput={setChatInput}
-                      chatLoading={chatLoading}
-                      generateReport={generateReport}
-                      sendChatMessage={sendChatMessage}
-                      setView={setView}
-                    />
-                  </Suspense>
-                )}
-                {view === "pattern-practice" && (
-                  <Suspense
-                    fallback={
-                      <ViewLoadingFallback label="Loading pattern practice..." />
-                    }
-                  >
-                    <PatternPracticeView
-                      setView={setView}
-                      backView="dashboard"
-                    />
-                  </Suspense>
-                )}
-                {view === "profile" && (
-                  <Suspense
-                    fallback={<ViewLoadingFallback label="Loading profile..." />}
-                  >
-                    <ProfileView
-                      user={user}
-                      stats={userStats}
-                      commissionMap={commissionMap}
-                      handleLogout={handleLogout}
-                      isPremium={isPremium}
-                      onUpgrade={() => setShowPremiumModal(true)}
-                    />
-                  </Suspense>
-                )}
-                {view === "bookmarks" && (
-                  <Suspense
-                    fallback={<ViewLoadingFallback label="Loading bookmarks..." />}
-                  >
-                    <BookmarksView
-                      bookmarkMap={bookmarkMap}
-                      onRemove={removeBookmarkQ}
-                      onClearAll={clearAllBookmarks}
-                      onPracticeAll={startBookmarksPractice}
-                    />
-                  </Suspense>
-                )}
-              </motion.div>
-            </AnimatePresence>
-
-            {/* Global Error Toast — only show when logged in */}
-            <AnimatePresence>
-              {globalError && user && (
-                <motion.div
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] w-full max-w-xl px-4"
-                >
-                  <div className="bg-rose-600 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <AlertCircle className="w-5 h-5 flex-shrink-0" />
-                      <p className="text-sm font-medium">{globalError}</p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <button
-                        onClick={() => {
-                          void fetchData();
+                    </Suspense>
+                  )}
+                  {view === "badges" && (
+                    <Suspense
+                      fallback={<ViewLoadingFallback label="Loading badges..." />}
+                    >
+                      <BadgesView stats={userStats} />
+                    </Suspense>
+                  )}
+                  {view === "leaderboard" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading leaderboard..." />
+                      }
+                    >
+                      <LeaderboardView stats={userStats} user={user} />
+                    </Suspense>
+                  )}
+                  {view === "referral" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading referrals..." />
+                      }
+                    >
+                      <ReferralView
+                        userId={user.uid}
+                        displayName={user.displayName}
+                        email={user.email}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "legal" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading..." />}>
+                      <LegalView setView={setView} />
+                    </Suspense>
+                  )}
+                  {view === "premium" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
+                      <PremiumView
+                        isPremium={realIsPremium}
+                        onUpgrade={() => setShowPremiumModal(true)}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "home" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
+                      <HomeView
+                        commissionMap={commissionMap}
+                        openCommission={openCommission}
+                        openExam={openExam}
+                        startPractice={startPractice}
+                        startCommissionPractice={startCommissionPractice}
+                        setView={setView}
+                        openQuestionBankHome={openQuestionBankHome}
+                        openFeedWithSubject={openFeed}
+                        stats={userStats}
+                        userDisplayName={user?.displayName ?? null}
+                        userId={user?.uid ?? ""}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "commission" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading commission..." />}>
+                      <CommissionView
+                        selectedCommission={selectedCommission}
+                        commissionMap={commissionMap}
+                        searchQuery={catalogSearchQuery}
+                        setView={setView}
+                        openExam={openExam}
+                        startPractice={startPractice}
+                        startMockExam={startMockExam}
+                        setSelectedExamName={setSelectedExamName}
+                        setSelectedExamType={setSelectedExamType}
+                        setSelectedYear={setSelectedYear}
+                        isLocked={isLocked}
+                        onLockedClick={() => setView("premium")}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "exam-detail" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading exam details..." />
+                      }
+                    >
+                      <ExamDetailView
+                        selectedCommission={selectedCommission}
+                        selectedExamType={selectedExamType}
+                        selectedExamName={selectedExamName}
+                        selectedYear={selectedYear}
+                        setSelectedYear={setSelectedYear}
+                        commissionMap={commissionMap}
+                        examPaperManifest={examPaperManifest}
+                        examPaperLoading={examPaperLoading}
+                        selectedPaperId={selectedPaperId}
+                        selectedShiftLabel={selectedShiftLabel}
+                        setSelectedPaperId={setSelectedPaperId}
+                        setSelectedShiftLabel={setSelectedShiftLabel}
+                        weightage={weightage}
+                        examQuestionCount={examQuestionCount}
+                        examLoading={examLoading}
+                        subjectBreakdownLoading={subjectBreakdownLoading}
+                        startPractice={startPractice}
+                        startMockExam={startMockExam}
+                        browseWithFilters={browseWithFilters}
+                        setView={setView}
+                        isLocked={isLocked}
+                        onLockedClick={() => setView("premium")}
+                        setExamSession={setExamSession}
+                        setExamTimer={setExamTimer}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "practice" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading practice workspace..." />
+                      }
+                    >
+                      <PracticeView
+                        practiceQueue={practiceQueue}
+                        practiceIndex={practiceIndex}
+                        practiceAnswered={practiceAnswered}
+                        practiceSelectedOption={practiceSelectedOption}
+                        practiceAnswerLoading={practiceAnswerLoading}
+                        practiceExplanationLoading={practiceExplanationLoading}
+                        practiceInitLoading={practiceInitLoading}
+                        practiceInitMessage={practiceInitMessage}
+                        practiceLoadProgress={practiceLoadProgress}
+                        practiceSubject={practiceSubject}
+                        practiceTopic={practiceTopic}
+                        selectedExamName={selectedExamName}
+                        selectedExamType={selectedExamType}
+                        selectedYear={selectedYear}
+                        examOutline={examOutline}
+                        currentPracticeQ={currentPracticeQ}
+                        onFlagQuestion={setFlagQuestion}
+                        handleAnswerSelect={handleAnswerSelect}
+                        nextPracticeQuestion={nextPracticeQuestion}
+                        prevPracticeQuestion={prevPracticeQuestion}
+                        jumpToPracticeQuestion={jumpToPracticeQuestion}
+                        retryLoadMore={() => {
+                          void loadMorePracticeQuestions();
                         }}
-                        disabled={dataLoading}
-                        className="px-3 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
-                      >
-                        {dataLoading ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <RotateCcw className="w-3 h-3" />
-                        )}{" "}
-                        Retry
-                      </button>
-                      <button
-                        onClick={() => setGlobalError(null)}
-                        className="p-1 hover:bg-white/20 rounded-lg"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                        hasMoreQuestions={practiceHasMore}
+                        loadingMoreQuestions={practiceBatchLoading}
+                        loadMoreError={practiceLoadMoreError}
+                        startPractice={startPractice}
+                        setView={setView}
+                        sessionAnswers={practiceSessionAnswers}
+                        backView={practiceBackView}
+                        bookmarkedIds={bookmarkIdsRef.current}
+                        onToggleBookmark={toggleBookmarkQ}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "mock" && examSession && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading exam mode..." />}>
+                      <MockView
+                        examSession={examSession}
+                        setExamSession={setExamSession}
+                        examTimer={examTimer}
+                        finishExam={finishExam}
+                        loadMoreQuestions={() => {
+                          void loadMoreMockQuestions();
+                        }}
+                        loadingMoreQuestions={mockBatchLoading}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "results" && examSession && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading results..." />}>
+                      <ResultsView
+                        examSession={examSession}
+                        examTimer={examTimer}
+                        startMockExam={startMockExam}
+                        setExamSession={setExamSession}
+                        loadMoreResults={loadMoreResultQuestions}
+                        setView={setView}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "browse" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading question browser..." />
+                      }
+                    >
+                      <BrowseView
+                        examYearQs={examYearQs}
+                        filteredQs={filteredQs}
+                        examIsLocked={isLocked(selectedExamName, selectedYear, selectedCommission)}
+                        onLockedClick={() => setView("premium")}
+                        totalCount={examQuestionCount}
+                        hasMore={Boolean(
+                          examPageState[selectedExamCacheKey]?.hasMore
+                        )}
+                        loadingMore={Boolean(
+                          examPageState[selectedExamCacheKey]?.loading
+                        )}
+                        loadError={examPageState[selectedExamCacheKey]?.error || null}
+                        selectedExamName={selectedExamName}
+                        selectedExamType={selectedExamType}
+                        selectedYear={selectedYear}
+                        showPicker={browsePickerOpen}
+                        setShowPicker={setBrowsePickerOpen}
+                        catalogSearchQuery={catalogSearchQuery}
+                        filterSubject={filterSubject}
+                        filterTopic={filterTopic}
+                        filterSubtopic={filterSubtopic}
+                        searchQuery={searchQuery}
+                        setSearchQuery={setSearchQuery}
+                        setFilterSubject={setFilterSubject}
+                        setFilterTopic={setFilterTopic}
+                        setFilterSubtopic={setFilterSubtopic}
+                        setSelectedQuestion={setSelectedQuestion}
+                        setView={setView}
+                        commissionMap={commissionMap}
+                        examLoading={examLoading}
+                        onPickCommission={openCommission}
+                        loadMoreQuestions={() => {
+                          void loadMoreExamQuestions(
+                            selectedExamName,
+                            selectedYear,
+                            20,
+                            {
+                              paperId: selectedPaperId,
+                              shiftLabel: selectedShiftLabel,
+                            }
+                          );
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "report" && (
+                    <Suspense
+                      fallback={<ViewLoadingFallback label="Loading report..." />}
+                    >
+                      <ReportView
+                        selectedExamType={selectedExamType}
+                        selectedExamName={selectedExamName}
+                        selectedYear={selectedYear}
+                        examYearQs={examYearQs}
+                        reportData={reportData}
+                        reportLoading={reportLoading}
+                        reportError={reportError}
+                        chatMessages={chatMessages}
+                        chatInput={chatInput}
+                        setChatInput={setChatInput}
+                        chatLoading={chatLoading}
+                        generateReport={generateReport}
+                        sendChatMessage={sendChatMessage}
+                        setView={setView}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "pattern-practice" && (
+                    <Suspense
+                      fallback={
+                        <ViewLoadingFallback label="Loading pattern practice..." />
+                      }
+                    >
+                      <PatternPracticeView
+                        setView={setView}
+                        backView="dashboard"
+                      />
+                    </Suspense>
+                  )}
+                  {view === "profile" && (
+                    <Suspense
+                      fallback={<ViewLoadingFallback label="Loading profile..." />}
+                    >
+                      <ProfileView
+                        user={user}
+                        stats={userStats}
+                        commissionMap={commissionMap}
+                        handleLogout={handleLogout}
+                        isPremium={isPremium}
+                        onUpgrade={() => setShowPremiumModal(true)}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "bookmarks" && (
+                    <Suspense
+                      fallback={<ViewLoadingFallback label="Loading bookmarks..." />}
+                    >
+                      <BookmarksView
+                        bookmarkMap={bookmarkMap}
+                        onRemove={removeBookmarkQ}
+                        onClearAll={clearAllBookmarks}
+                        onPracticeAll={startBookmarksPractice}
+                      />
+                    </Suspense>
+                  )}
                 </motion.div>
-              )}
-            </AnimatePresence>
+              </AnimatePresence>
 
-            {/* Question Modal */}
-            <AnimatePresence>
-              {selectedQuestion && (
-                <QuestionModal
-                  question={selectedQuestion}
-                  onClose={() => setSelectedQuestion(null)}
-                  onStartPractice={() => {
-                    setSelectedQuestion(null);
-                    startPractice(selectedExamName, selectedYear);
-                  }}
-                />
-              )}
-            </AnimatePresence>
+              {/* Global Error Toast — only show when logged in */}
+              <AnimatePresence>
+                {globalError && user && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] w-full max-w-xl px-4"
+                  >
+                    <div className="bg-rose-600 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                        <p className="text-sm font-medium">{globalError}</p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <button
+                          onClick={() => {
+                            void fetchData();
+                          }}
+                          disabled={dataLoading}
+                          className="px-3 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {dataLoading ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3 h-3" />
+                          )}{" "}
+                          Retry
+                        </button>
+                        <button
+                          onClick={() => setGlobalError(null)}
+                          className="p-1 hover:bg-white/20 rounded-lg"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Question Modal */}
+              <AnimatePresence>
+                {selectedQuestion && (
+                  <QuestionModal
+                    question={selectedQuestion}
+                    onClose={() => setSelectedQuestion(null)}
+                    onStartPractice={() => {
+                      setSelectedQuestion(null);
+                      startPractice(selectedExamName, selectedYear);
+                    }}
+                  />
+                )}
+              </AnimatePresence>
             </div>
             {/* end inner padding */}
           </div>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
-import { API_BASE, apiFetch, readApiError } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { getDb } from '../../firebase';
 import { type ExamSession, type Question, type View } from '../../types';
 
 interface ExamAttemptSummary {
@@ -105,26 +105,24 @@ export function ExamDetailAttemptHistory({
   const [error, setError] = useState<string | null>(null);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
 
-  const loadAttemptsFromSupabase = async () => {
+  const loadAttemptsFromClientFirestore = async () => {
     if (!user) return [];
-    const params = new URLSearchParams({ exam_name: examName, year: String(year) });
-    if (paperId) params.set('paperId', paperId);
-    if (shiftLabel) params.set('shiftLabel', shiftLabel);
-    const token = await user.getIdToken(true);
-    const response = await apiFetch(`${API_BASE}/exam-sessions?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) {
-      throw new Error(await readApiError(response, 'Failed to load attempts'));
-    }
-    const rows = await response.json();
-    console.info('[exam_sessions][supabase] history loaded', {
-      rows: Array.isArray(rows) ? rows.length : 0,
-      source: response.headers.get('X-Data-Source'),
-    });
-    return Array.isArray(rows)
-      ? rows.map((item) => normalizeStoredSession(item.id, item))
-      : [];
+    const [{ collection, getDocs, query, where }, db] = await Promise.all([
+      import('firebase/firestore'),
+      getDb(),
+    ]);
+    const snap = await getDocs(query(collection(db, 'exam_sessions'), where('userId', '==', user.uid)));
+    const rows = snap.docs
+      .map((item) => normalizeStoredSession(item.id, item.data()))
+      .filter((item) => {
+        if (examName && item.examName !== examName) return false;
+        if (year !== undefined && item.year !== year) return false;
+        if (paperId && item.paperId !== paperId) return false;
+        if (shiftLabel && item.shiftLabel !== shiftLabel) return false;
+        return true;
+      });
+    rows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
+    return rows.slice(0, 1);
   };
 
   const loadAttempts = async () => {
@@ -136,10 +134,13 @@ export function ExamDetailAttemptHistory({
     setLoading(true);
     setError(null);
     try {
-      setAttempts(await loadAttemptsFromSupabase());
+      setAttempts(await loadAttemptsFromClientFirestore());
     } catch (err: any) {
-      console.warn('[exam_sessions][supabase] history load failed', err);
-      setError(attemptHistoryErrorMessage(err));
+      try {
+        setAttempts(await loadAttemptsFromClientFirestore());
+      } catch {
+        setError(attemptHistoryErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -152,20 +153,14 @@ export function ExamDetailAttemptHistory({
   const handleAnalyze = async (sessionId: string) => {
     setLoadingSessionId(sessionId);
     try {
-      if (!user) throw new Error('Sign in to analyze this attempt');
-      const token = await user.getIdToken(true);
-      const response = await apiFetch(`${API_BASE}/exam-sessions/${encodeURIComponent(sessionId)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) {
-        throw new Error(await readApiError(response, 'Failed to load session details'));
-      }
-      const stored = await response.json();
-      const data = normalizeStoredSession(stored.id, stored);
-      console.info('[exam_sessions][supabase] session detail loaded', {
-        sessionId,
-        source: response.headers.get('X-Data-Source'),
-      });
+      const [{ doc, getDoc }, db] = await Promise.all([
+        import('firebase/firestore'),
+        getDb(),
+      ]);
+      const snap = await getDoc(doc(db, 'exam_sessions', sessionId));
+      if (!snap.exists()) throw new Error('Failed to load session details (404: Not found)');
+      if (!user || snap.data()?.userId !== user.uid) throw new Error('Failed to load session details (403: Forbidden)');
+      const data = normalizeStoredSession(snap.id, snap.data());
       const duration = data.duration || 0;
       const elapsedSeconds = Math.min(duration, getElapsedSeconds(data.startTime, data.submittedAt, duration));
       setExamTimer(Math.max(0, duration - elapsedSeconds));
@@ -186,7 +181,6 @@ export function ExamDetailAttemptHistory({
       });
       setView('results');
     } catch (err: any) {
-      console.warn('[exam_sessions][supabase] session detail failed', err);
       alert(attemptHistoryErrorMessage(err));
     } finally {
       setLoadingSessionId(null);

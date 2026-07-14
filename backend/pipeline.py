@@ -134,6 +134,27 @@ class CostTracker:
 TAGGER_MODEL       = TAGGING_MODEL
 BEST_MODEL         = EXPLANATION_MODEL
 
+
+def _env_int(name: str, default: int, min_value: int, max_value: int) -> int:
+    """Read a bounded integer env var so cost-sensitive limits stay safe."""
+    raw = os.getenv(name)
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        print(f"  ⚠️ Invalid {name}={raw!r}; using {default}")
+        return default
+    return max(min_value, min(max_value, value))
+
+
+EXPLANATION_MAX_OUTPUT_TOKENS = _env_int(
+    "AI_EXPLANATION_MAX_OUTPUT_TOKENS",
+    4096,
+    512,
+    8192,
+)
+
 # ── Local cache to avoid re-paying for same batches ────────────────────────
 CACHE_DIR = Path("./cache")
 CACHE_DIR.mkdir(exist_ok=True)
@@ -3055,8 +3076,8 @@ def store_questions(
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# STEP 5 — BULK EXPLANATION GENERATION  (one-time, ~₹0.22 per 150 questions)
-# Batches 30 questions per call. Skips any question that already has one.
+# STEP 5 — BULK EXPLANATION GENERATION
+# Batches EXPL_BATCH_SIZE questions per call. Skips any question that already has one.
 # After this runs once, every user gets explanations for free from the DB.
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -3728,7 +3749,7 @@ def _extract_json_list(raw: Any) -> list | None:
 
 def _call_explanation_api(prompt: str, expected: int, tracker: "CostTracker | None" = None) -> list[dict]:
     """Call best model to generate explanations. Returns list or empty on failure.
-    Uses BEST_MODEL (gemini-2.5-flash) for higher accuracy. Retries up to 5 times."""
+    Uses configured BEST_MODEL for accuracy. Retries up to 5 times."""
     for attempt in range(5):
         try:
             resp = _CLIENT.models.generate_content(
@@ -3736,7 +3757,7 @@ def _call_explanation_api(prompt: str, expected: int, tracker: "CostTracker | No
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     temperature=0.2,
-                    max_output_tokens=16384,  # larger budget prevents JSON truncation
+                    max_output_tokens=EXPLANATION_MAX_OUTPUT_TOKENS,
                     thinking_config=types.ThinkingConfig(thinking_budget=0),
                 ),
             )

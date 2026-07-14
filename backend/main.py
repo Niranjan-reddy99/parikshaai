@@ -187,7 +187,7 @@ app = FastAPI(
 
 
 @app.on_event("startup")
-def _pre_warm_firebase_keys():
+async def _pre_warm_firebase_keys():
     """Firebase key warm-up is handled at import time in config.py."""
     pass
 
@@ -221,7 +221,6 @@ def _add_cors_headers(request: Request, response: Response) -> Response:
             response.headers["Access-Control-Allow-Credentials"] = "true"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
             response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Admin-Key"
-            response.headers["Access-Control-Expose-Headers"] = "X-Data-Source"
     return response
 
 
@@ -232,7 +231,6 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
-    expose_headers=["X-Data-Source"],
 )
 
 
@@ -420,9 +418,6 @@ _meta_cache_ts: float = 0.0
 _META_CACHE_TTL = 900  # seconds
 _catalog_cache: dict | None = None
 _catalog_cache_ts: float = 0.0
-_catalog_summary_light_cache: dict | None = None
-_catalog_summary_light_cache_ts: float = 0.0
-_CATALOG_SUMMARY_LIGHT_TTL = 300  # 5 min — paper uploads explicitly invalidate this.
 _feed_cache: dict | None = None
 _feed_cache_ts: float = 0.0
 _meta_snapshot_lock = threading.Lock()
@@ -526,14 +521,12 @@ def _get_publishable_paper_ids() -> set[str]:
 
 
 def _invalidate_meta_cache() -> None:
-    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _catalog_summary_light_cache, _catalog_summary_light_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
+    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
     with _meta_snapshot_lock:
         _meta_cache = None
         _meta_cache_ts = 0.0
         _catalog_cache = None
         _catalog_cache_ts = 0.0
-        _catalog_summary_light_cache = None
-        _catalog_summary_light_cache_ts = 0.0
         _feed_cache = None
         _feed_cache_ts = 0.0
         _admin_meta_cache = None
@@ -646,191 +639,6 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
         _hydrate_public_meta_caches(payload)
         _write_public_meta_snapshot(payload)
         return payload
-
-
-_COMMISSION_LABELS: dict[str, str] = {
-    "UPSC": "Civil Services",
-    "APPSC": "Andhra Pradesh",
-    "TSPSC": "Telangana",
-    "TSLPRB": "TS Police",
-    "APSLPRB": "AP Police",
-    "APHC": "AP High Court",
-    "TSHC": "TS High Court",
-    "SSC": "Staff Selection",
-    "IBPS": "Banking",
-    "RRB": "Railways",
-    "AP": "AP Govt",
-    "TS": "TS Govt",
-}
-
-
-_COMMISSION_LOGOS: dict[str, str] = {
-    "UPSC": "/assets/commission-emblems/upsc.png",
-    "APPSC": "/assets/commission-emblems/appsc.png",
-    "TSPSC": "/assets/commission-emblems/tspsc.jpg",
-    "TSLPRB": "/assets/commission-emblems/tslprb.png",
-    "APSLPRB": "/assets/commission-emblems/apslprb.png",
-}
-
-
-def _commission_from_exam_name(exam_name: str) -> str:
-    parts = str(exam_name or "").strip().split()
-    return parts[0].upper() if parts else "GENERAL"
-
-
-def _exam_type_from_exam_name(exam_name: str) -> str:
-    parts = str(exam_name or "").strip().split()
-    return " ".join(parts[1:]).strip() or str(exam_name or "").strip()
-
-
-def _collect_public_catalog_summary_rows() -> list[dict[str, Any]]:
-    """Collect only the tiny fields needed for Home catalog counts."""
-    supported_cols = _question_supported_columns()
-    include_all_or_practice = _public_include_all_questions() or _practice_ready_mode(supported_cols)
-    publishable_ids = None if include_all_or_practice else _get_publishable_paper_ids()
-    publishable_exam_keys = None if include_all_or_practice else latest_live_exam_keys(sb=supabase)
-
-    base_cols = [
-        "id",
-        "exam_name",
-        "exam_year",
-        "paper_id",
-        "shift_label",
-        "question_number",
-        "question_hash",
-        "created_at",
-        "practice_ready",
-        "public_visibility",
-    ]
-    select_clause = _question_select_clause(base_cols, supported_cols)
-
-    rows: list[dict[str, Any]] = []
-    seen_keys: set[tuple[str, ...]] = set()
-    offset = 0
-    while True:
-        query = _apply_public_question_filter(
-            supabase.table("questions").select(select_clause),
-            supported_cols,
-        )
-        if "updated_at" in supported_cols:
-            query = query.order("updated_at", desc=True)
-        result = query.order("created_at", desc=True).order("id", desc=False).range(offset, offset + 999).execute()
-        batch = result.data or []
-
-        for row in batch:
-            if row.get("public_visibility") == "hidden_structural":
-                continue
-            if not _row_matches_selected_papers(row, publishable_ids):
-                continue
-            if publishable_exam_keys is not None and not row.get("paper_id"):
-                exam_name = str(row.get("exam_name") or "")
-                exam_year = int(row.get("exam_year") or 0)
-                if exam_name and exam_year > 0 and (exam_name, exam_year) in publishable_exam_keys:
-                    continue
-            row_key = public_row_identity(row, scoped_by_selector=True)
-            if row_key in seen_keys:
-                continue
-            seen_keys.add(row_key)
-            rows.append(row)
-
-        if len(batch) < 1000:
-            break
-        offset += 1000
-
-    return rows
-
-
-def _build_catalog_summary_from_questions() -> dict[str, Any]:
-    """Build the Home catalog from deduped public question metadata.
-
-    This preserves the old visible counts while avoiding full nested catalog and
-    feed/topic construction for the Home page.
-    """
-    global _catalog_summary_light_cache, _catalog_summary_light_cache_ts
-    now = time.time()
-    if (
-        _catalog_summary_light_cache is not None
-        and (now - _catalog_summary_light_cache_ts) < _CATALOG_SUMMARY_LIGHT_TTL
-    ):
-        return _catalog_summary_light_cache
-
-    rows = _collect_public_catalog_summary_rows()
-    buckets: dict[str, dict[str, Any]] = {}
-
-    for row in rows:
-        exam_name = str(row.get("exam_name") or "").strip()
-        exam_year = int(row.get("exam_year") or 0)
-        if not exam_name or not exam_year:
-            continue
-
-        commission = _commission_from_exam_name(exam_name)
-        exam_type = _exam_type_from_exam_name(exam_name)
-
-        bucket = buckets.setdefault(commission, {
-            "commission": commission,
-            "full_name": _COMMISSION_LABELS.get(commission, commission),
-            "questions": 0,
-            "years_set": set(),
-            "exam_types": set(),
-            "logo": _COMMISSION_LOGOS.get(commission),
-        })
-        bucket["questions"] += 1
-        bucket["years_set"].add(exam_year)
-        bucket["exam_types"].add(exam_type)
-
-    order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
-
-    def sort_key(item: dict[str, Any]) -> tuple[int, str]:
-        commission = item["commission"]
-        idx = order.index(commission) if commission in order else len(order)
-        return (idx, commission)
-
-    commissions = []
-    for bucket in sorted(buckets.values(), key=sort_key):
-        years_set = bucket.pop("years_set")
-        exam_types = bucket.pop("exam_types")
-        commissions.append({
-            **bucket,
-            "years": len(years_set),
-            "papers": len(exam_types),
-        })
-
-    result = {
-        "total_questions": sum(int(item["questions"]) for item in commissions),
-        "commissions": commissions,
-    }
-    _catalog_summary_light_cache = result
-    _catalog_summary_light_cache_ts = now
-    return result
-
-
-def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
-    requested = str(commission or "").strip().upper()
-    if not requested:
-        raise HTTPException(400, "Commission is required")
-
-    snapshot = _get_public_meta_snapshot()
-    catalog = snapshot.get("catalog") or {}
-    commission_map = catalog.get("commission_map") or {}
-    actual_key = next((key for key in commission_map.keys() if key.upper() == requested), requested)
-    exam_map = commission_map.get(actual_key) or {}
-    if not exam_map:
-        raise HTTPException(404, "Commission not found")
-
-    years = set()
-    questions = 0
-    for info in exam_map.values():
-        questions += int(info.get("count") or 0)
-        years.update(int(year) for year in (info.get("years") or []) if int(year or 0) > 0)
-
-    return {
-        "commission": actual_key,
-        "full_name": _COMMISSION_LABELS.get(actual_key, actual_key),
-        "questions": questions,
-        "years": len(years),
-        "papers": len(exam_map),
-        "exam_map": exam_map,
-    }
 
 
 def _warm_public_meta_snapshot() -> None:
@@ -1200,109 +1008,6 @@ def _topic_bucket_questions(
         "limit": limit,
         "offset": offset,
         "has_more": (offset + len(page)) < total,
-    }
-
-
-def _topic_page_questions(
-    *,
-    subject: str,
-    topic: str,
-    limit: int,
-    offset: int,
-) -> dict:
-    """Return one public topic page using DB-side filtering/counting only.
-
-    This avoids the legacy full-bucket path that fetched every matching topic
-    row, sanitized/sorted everything in Python, and cached the full result in
-    process memory.
-    """
-    t0 = time.perf_counter()
-    requested_subject = subject.strip()
-    requested_topic = topic.strip()
-    supported_cols = _question_supported_columns()
-    base_cols = [
-        "id", "question_text", "option_a", "option_b", "option_c", "option_d",
-        "correct_answer", "correct_answers", "answer_status", "subject", "topic", "subtopic", "difficulty", "exam_name", "exam_year",
-        "question_type", "concept", "question_number", "needs_review", "has_image", "image_url", "paper_id", "practice_ready", "updated_at",
-        "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
-    ]
-    if "is_active" in supported_cols and "is_active" not in base_cols:
-        base_cols.append("is_active")
-    if "public_visibility" in supported_cols and "public_visibility" not in base_cols:
-        base_cols.append("public_visibility")
-    select_clause = _question_select_clause(base_cols, supported_cols)
-
-    subject_col = "canonical_subject" if "canonical_subject" in supported_cols else "subject"
-    topic_col = "canonical_topic_family" if "canonical_topic_family" in supported_cols else "topic"
-    practice_mode = _practice_ready_mode(supported_cols)
-    publishable_paper_ids = None if (_public_include_all_questions() or practice_mode) else latest_live_paper_ids(sb=supabase)
-    if publishable_paper_ids is not None and not publishable_paper_ids:
-        return {
-            "questions": [],
-            "total": 0,
-            "limit": limit,
-            "offset": offset,
-            "has_more": False,
-            "cache": "db-page-empty-publishable",
-        }
-
-    def _apply_topic_filters(query):
-        query = _apply_public_question_filter(query, supported_cols)
-        if "public_visibility" in supported_cols:
-            query = query.neq("public_visibility", "hidden_structural")
-        if publishable_paper_ids is not None:
-            query = query.in_("paper_id", sorted(publishable_paper_ids))
-        return query.eq(subject_col, requested_subject).eq(topic_col, requested_topic)
-
-    query_start = time.perf_counter()
-    count_result = (
-        _apply_topic_filters(
-            supabase.table("questions").select("id", count="exact")
-        )
-        .limit(1)
-        .execute()
-    )
-    total = int(count_result.count or 0)
-
-    page_result = (
-        _apply_topic_filters(
-            supabase.table("questions").select(select_clause)
-        )
-        .order("exam_year", desc=True)
-        .order("exam_name", desc=False)
-        .order("question_number", desc=False)
-        .order("id", desc=False)
-        .range(offset, offset + limit - 1)
-        .execute()
-    )
-    query_ms = (time.perf_counter() - query_start) * 1000
-
-    sanitize_start = time.perf_counter()
-    questions: list[dict] = []
-    for row in page_result.data or []:
-        sanitized = _sanitize_public_question_row(row)
-        if sanitized is None:
-            continue
-        if not _row_matches_topic_request(row, sanitized, requested_subject, requested_topic):
-            continue
-        questions.append(sanitized)
-    sanitize_ms = (time.perf_counter() - sanitize_start) * 1000
-
-    total_ms = (time.perf_counter() - t0) * 1000
-    if total_ms >= 250:
-        print(
-            "[topic-questions] db-page "
-            f"subject={requested_subject!r} topic={requested_topic!r} rows={len(questions)} "
-            f"total={total} offset={offset} query_ms={query_ms:.1f} "
-            f"sanitize_ms={sanitize_ms:.1f} total_ms={total_ms:.1f}"
-        )
-    return {
-        "questions": questions,
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-        "has_more": (offset + len(page_result.data or [])) < total,
-        "cache": "db-page",
     }
 
 
@@ -2998,19 +2703,19 @@ def _load_latest_or_named_json_artifact(directory: Path, filename: str = "") -> 
 
 
 @app.get("/admin/pattern-book/raw-report", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_raw_report(filename: str = Query("")):
+async def admin_get_pattern_book_raw_report(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
     return _load_latest_or_named_json_artifact(report_dir, filename)
 
 
 @app.get("/admin/pattern-book/classification-report", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_classification_report(filename: str = Query("")):
+async def admin_get_pattern_book_classification_report(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_reports"
     return _load_latest_or_named_json_artifact(report_dir, filename)
 
 
 @app.get("/admin/pattern-book/readiness-audit", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_readiness_audit(filename: str = Query("")):
+async def admin_get_pattern_book_readiness_audit(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
     report = _load_latest_or_named_json_artifact(report_dir, filename)
     audit = report.get("phase_c_readiness_audit")
@@ -3026,14 +2731,14 @@ def admin_get_pattern_book_readiness_audit(filename: str = Query("")):
 
 
 @app.post("/admin/pattern-book/build-normalized-draft", dependencies=[Depends(verify_admin)])
-def admin_build_pattern_book_normalized_draft(filename: str = Query("")):
+async def admin_build_pattern_book_normalized_draft(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
     report = _load_latest_or_named_json_artifact(report_dir, filename)
     return build_pattern_book_normalized_draft(report, write_report=True)
 
 
 @app.get("/admin/pattern-book/normalized-draft", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_normalized_draft(filename: str = Query("")):
+async def admin_get_pattern_book_normalized_draft(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_normalized_drafts"
     return _load_latest_or_named_json_artifact(report_dir, filename)
 
@@ -3074,7 +2779,7 @@ async def admin_build_pattern_book_gemini_question_pilot(
 
 
 @app.get("/admin/pattern-book/gemini-question-pilot", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_gemini_question_pilot(filename: str = Query("")):
+async def admin_get_pattern_book_gemini_question_pilot(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_gemini_pilot"
     return _load_latest_or_named_json_artifact(report_dir, filename)
 
@@ -3115,7 +2820,7 @@ async def admin_build_pattern_book_gemini_stage12(
 
 
 @app.get("/admin/pattern-book/gemini-stage12", dependencies=[Depends(verify_admin)])
-def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
+async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
     report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_gemini_stage12"
     return _load_latest_or_named_json_artifact(report_dir, filename)
 
@@ -3185,7 +2890,7 @@ def list_pattern_books():
 
 
 @app.get("/pattern-books/{book_id}/questions")
-def get_pattern_questions(book_id: str):
+async def get_pattern_questions(book_id: str):
     """All questions for a given pattern book, ordered in book flow."""
     try:
         res = (
@@ -3203,7 +2908,7 @@ def get_pattern_questions(book_id: str):
 
 
 @app.post("/admin/pattern-books/ingest", dependencies=[Depends(verify_admin)])
-def ingest_pattern_book_from_cache(
+async def ingest_pattern_book_from_cache(
     title:       str = Query(...),
     chapter:     str = Query(default="Chapter 1: Percentage"),
     exam_target: str = Query(default="SSC CGL"),
@@ -3256,7 +2961,7 @@ def _strip_answer_fields(questions: list[dict]) -> list[dict]:
 
 
 @app.get("/questions")
-def get_questions(
+async def get_questions(
     subject: Optional[str] = Query(None),
     topic: Optional[str] = Query(None),
     subtopic: Optional[str] = Query(None),
@@ -3316,7 +3021,7 @@ def get_questions(
 
 
 @app.get("/questions/meta")
-def get_questions_meta(response: Response):
+async def get_questions_meta(response: Response):
     """Lightweight question metadata for navigation, feed, and dashboard.
     Returns only id, exam_name, exam_year, subject, topic, subtopic, difficulty.
     Cached in-process for 2 minutes — 100 concurrent logins = 1 Supabase query."""
@@ -3330,29 +3035,18 @@ def get_questions_meta(response: Response):
 
 
 @app.get("/meta/catalog")
-def get_catalog_summary(response: Response):
+async def get_catalog_summary(response: Response):
     try:
+        snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return _build_catalog_summary_from_questions()
+        return snapshot["catalog"]
     except Exception as e:
         print(f"[ERROR] Catalog summary error: {e}")
         raise HTTPException(500, "Catalog summary error")
 
 
-@app.get("/meta/catalog/commission/{commission}")
-def get_commission_catalog(commission: str, response: Response):
-    try:
-        response.headers["Cache-Control"] = _meta_cache_control_header()
-        return _build_commission_catalog_from_meta(commission)
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[ERROR] Commission catalog error: {e}")
-        raise HTTPException(500, "Commission catalog error")
-
-
 @app.get("/meta/feed")
-def get_feed_summary(response: Response):
+async def get_feed_summary(response: Response):
     try:
         snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
@@ -3363,7 +3057,7 @@ def get_feed_summary(response: Response):
 
 
 @app.get("/meta/exam-outline")
-def get_exam_outline(
+async def get_exam_outline(
     response: Response,
     exam_name: str = Query(...),
     exam_year: int = Query(...),
@@ -3402,7 +3096,7 @@ def get_exam_outline(
 
 
 @app.get("/meta/exam-papers")
-def get_exam_papers(
+async def get_exam_papers(
     response: Response,
     exam_name: str = Query(...),
     exam_year: int = Query(...),
@@ -3417,7 +3111,7 @@ def get_exam_papers(
 
 
 @app.get("/questions/{question_id}")
-def get_question_with_answer(question_id: str, _current_user: dict = Depends(get_current_user)):
+async def get_question_with_answer(question_id: str, _current_user: dict = Depends(get_current_user)):
     """Single question WITH correct answer (after user submits)."""
     try:
         supported_cols = _question_supported_columns()
@@ -3460,7 +3154,7 @@ def get_question_with_answer(question_id: str, _current_user: dict = Depends(get
 
 
 @app.post("/reveal-answers")
-def reveal_answers(body: dict, _current_user: dict = Depends(get_current_user)):
+async def reveal_answers(body: dict, _current_user: dict = Depends(get_current_user)):
     """Batch reveal correct answers after exam submission.
     Accepts {question_ids: [str, ...]} (max 300).
     Returns {answers: {id: {correct_answer, correct_answers, answer_status, needs_review}}}.
@@ -3778,7 +3472,7 @@ _AUTO_HIDE_FLAG_THRESHOLD = 3
 
 
 @app.post("/questions/{question_id}/flag")
-def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Depends(get_current_user)):
+async def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Depends(get_current_user)):
     """
     Submit a quality flag for a question. Authenticated users supply their uid in
     body.user_id. At threshold flags the question is auto-soft-hidden pending review.
@@ -3833,7 +3527,7 @@ def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Dep
 
 
 @app.get("/practice")
-def get_practice_questions(
+async def get_practice_questions(
     subject: Optional[str] = Query(None),
     topic: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
@@ -3918,7 +3612,7 @@ def get_practice_questions(
 
 
 @app.get("/topic-questions")
-def get_questions_by_topic(
+async def get_questions_by_topic(
     subject: str = Query(...),
     topic: str = Query(...),
     limit: int = Query(20, ge=1, le=200),
@@ -3927,12 +3621,20 @@ def get_questions_by_topic(
     _current_user: dict = Depends(get_current_user),
 ):
     try:
-        result = _topic_page_questions(
-            subject=subject,
-            topic=topic,
-            limit=limit,
-            offset=offset,
-        )
+        if offset == 0 and limit <= 100:
+            result = _topic_first_page_questions(
+                subject=subject,
+                topic=topic,
+                limit=limit,
+            )
+        else:
+            result = _topic_bucket_questions(
+                subject=subject,
+                topic=topic,
+                admin_mode=False,
+                limit=limit,
+                offset=offset,
+            )
         # Strip correct answers from bulk response
         if isinstance(result, dict) and "questions" in result:
             result = dict(result)
@@ -4021,65 +3723,6 @@ class AttemptCreate(BaseModel):
     pattern_tag: Optional[str] = None
     mode: Optional[str] = "practice"
     client_attempt_id: Optional[str] = None
-
-
-class AttemptBatchItem(BaseModel):
-    question_id: str
-    selected_answer: str = Field(..., pattern="^[A-D]$")
-    is_correct: Optional[bool] = None
-    time_taken_seconds: Optional[int] = None
-    exam_name: Optional[str] = None
-    subject: Optional[str] = None
-    topic: Optional[str] = None
-    subtopic: Optional[str] = None
-    pattern_tag: Optional[str] = None
-    mode: Optional[str] = "mock"
-    client_attempt_id: Optional[str] = None
-
-
-class AttemptBatchCreate(BaseModel):
-    attempts: list[AttemptBatchItem] = Field(..., min_length=1, max_length=300)
-
-
-def _is_selected_answer_correct(selected_answer: str, question_row: dict | None, fallback: bool = False) -> bool:
-    """Evaluate correctness on the server from the canonical question row."""
-    if not question_row:
-        return bool(fallback)
-    selected = str(selected_answer or "").strip().upper()
-    correct_answers = question_row.get("correct_answers") or []
-    if correct_answers:
-        normalized_answers = {str(ans).strip().upper() for ans in correct_answers}
-        return selected in normalized_answers
-    correct_answer = str(question_row.get("correct_answer") or "").strip().upper()
-    return bool(correct_answer and selected == correct_answer)
-
-
-def _attempt_insert_payload(
-    *,
-    uid: str,
-    attempt: AttemptCreate | AttemptBatchItem,
-    server_is_correct: bool,
-    attempted_at: str,
-    client_attempt_id: str | None = None,
-) -> dict:
-    payload = {
-        "firebase_uid": uid,
-        "question_id": attempt.question_id,
-        "selected_answer": attempt.selected_answer,
-        "is_correct": server_is_correct,
-        "time_taken_s": int(attempt.time_taken_seconds or 0),
-        "exam_name": attempt.exam_name,
-        "subject": attempt.subject,
-        "topic": attempt.topic,
-        "subtopic": attempt.subtopic,
-        "pattern_tag": attempt.pattern_tag,
-        "mode": attempt.mode or "practice",
-        "attempted_at": attempted_at,
-    }
-    resolved_client_attempt_id = client_attempt_id or attempt.client_attempt_id
-    if resolved_client_attempt_id:
-        payload["client_attempt_id"] = resolved_client_attempt_id
-    return payload
 
 
 _LEADERBOARD_KNOWN_COMMISSIONS = (
@@ -4173,9 +3816,6 @@ _user_name_cache: dict[str, tuple[float, str]] = {}
 _USER_NAME_CACHE_TTL = 3600  # 1 hour
 _user_name_cache_lock = threading.Lock()
 
-def _is_fallback_leaderboard_name(uid: str, name: str | None) -> bool:
-    return str(name or "").strip() == _fallback_leaderboard_name(uid)
-
 def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
     from firebase_admin import auth as firebase_auth
 
@@ -4196,44 +3836,9 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
             else:
                 missing_ids.append(uid)
 
-    # 2. Query Supabase profiles for any missing IDs. Supabase is the new app
-    # profile source of truth; Firebase Auth remains only as a fallback while
-    # we are migrating away from Firebase-owned user metadata.
-    if missing_ids:
-        names_from_profiles: dict[str, str] = {}
-        try:
-            profiles_res = (
-                supabase.table("user_profiles")
-                .select("firebase_uid, display_name, email")
-                .in_("firebase_uid", missing_ids)
-                .execute()
-            )
-            for row in profiles_res.data or []:
-                uid = str(row.get("firebase_uid") or "").strip()
-                if not uid:
-                    continue
-                profile_name = (
-                    str(row.get("display_name") or "").strip()
-                    or str(row.get("email") or "").split("@")[0].strip()
-                )
-                if profile_name and not _is_fallback_leaderboard_name(uid, profile_name):
-                    names_from_profiles[uid] = profile_name
-        except Exception as e:
-            print(f"WARN leaderboard user_profiles lookup failed: {e}")
-
-        if names_from_profiles:
-            now_for_profiles = time.time()
-            with _user_name_cache_lock:
-                for uid, profile_name in names_from_profiles.items():
-                    _user_name_cache[uid] = (now_for_profiles, profile_name)
-                    resolved_names[uid] = profile_name
-
-        missing_ids = [uid for uid in missing_ids if uid not in resolved_names]
-
-    # 3. Query Firebase for users still missing from Supabase profiles.
+    # 2. Query Firebase for any missing IDs
     if missing_ids:
         names_from_firebase: dict[str, str] = {}
-        firebase_lookup_failed = False
         try:
             identifiers = [firebase_auth.UidIdentifier(uid) for uid in missing_ids]
             result = firebase_auth.get_users(identifiers)
@@ -4241,31 +3846,18 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
                 name_val = (
                     str(record.display_name or "").strip()
                     or str(record.email or "").split("@")[0].strip()
+                    or _fallback_leaderboard_name(record.uid)
                 )
-                if name_val:
-                    names_from_firebase[record.uid] = name_val
+                names_from_firebase[record.uid] = name_val
         except Exception as e:
-            firebase_lookup_failed = True
-            print(
-                "WARN leaderboard Firebase user-name lookup failed. "
-                "Production will show temporary anonymous names until Firebase Auth access is fixed. "
-                f"Check FIREBASE_PROJECT_ID and service-account Firebase Authentication Viewer permission. error={e}"
-            )
+            print(f"WARN firebase_auth.get_users failed: {e}")
 
-        # Save only real names to memory cache. Do not cache anonymous fallback names:
-        # a temporary Firebase/IAM failure would otherwise poison production for 1 hour.
+        # Save to memory cache
         with _user_name_cache_lock:
             for uid in missing_ids:
-                real_name = names_from_firebase.get(uid)
-                if real_name and not _is_fallback_leaderboard_name(uid, real_name):
-                    _user_name_cache[uid] = (now, real_name)
-                    resolved_names[uid] = real_name
-                else:
-                    # Return a fallback for this request only. If Firebase was temporarily
-                    # unavailable, the next leaderboard request can recover immediately.
-                    if not firebase_lookup_failed:
-                        print(f"WARN leaderboard user name unavailable for uid={uid[:6]}…; using temporary anonymous label")
-                    resolved_names[uid] = _fallback_leaderboard_name(uid)
+                name_val = names_from_firebase.get(uid) or _fallback_leaderboard_name(uid)
+                _user_name_cache[uid] = (now, name_val)
+                resolved_names[uid] = name_val
 
     return resolved_names
 
@@ -4443,7 +4035,7 @@ def get_leaderboard(
 
 @app.post("/attempt")
 def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user)):
-    """Store one user attempt in Supabase."""
+    """Store user attempt in Supabase, with Firestore as best-effort secondary."""
     import traceback as _tb
     persisted = False
     warning: str | None = None
@@ -4456,11 +4048,15 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
     try:
         q_res = supabase.table("questions").select("correct_answer", "correct_answers").eq("id", attempt.question_id).execute()
         if q_res.data:
-            server_is_correct = _is_selected_answer_correct(
-                attempt.selected_answer,
-                q_res.data[0],
-                fallback=attempt.is_correct,
-            )
+            q_row = q_res.data[0]
+            correct_answer = str(q_row.get("correct_answer") or "").strip().upper()
+            correct_answers = q_row.get("correct_answers") or []
+            sel = str(attempt.selected_answer).strip().upper()
+            if correct_answers:
+                norm_answers = {str(ans).strip().upper() for ans in correct_answers}
+                server_is_correct = sel in norm_answers
+            else:
+                server_is_correct = (sel == correct_answer)
         else:
             server_is_correct = attempt.is_correct
     except Exception as e:
@@ -4468,12 +4064,23 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
         server_is_correct = attempt.is_correct
 
     try:
-        insert_payload = _attempt_insert_payload(
-            uid=uid,
-            attempt=attempt,
-            server_is_correct=server_is_correct,
-            attempted_at=attempted_at,
-        )
+        insert_payload = {
+            "firebase_uid": uid,
+            "question_id": attempt.question_id,
+            "selected_answer": attempt.selected_answer,
+            "is_correct": server_is_correct,
+            "time_taken_s": int(attempt.time_taken_seconds or 0),
+            "exam_name": attempt.exam_name,
+            "subject": attempt.subject,
+            "topic": attempt.topic,
+            "subtopic": attempt.subtopic,
+            "pattern_tag": attempt.pattern_tag,
+            "mode": attempt.mode or "practice",
+            "attempted_at": attempted_at,
+        }
+        if attempt.client_attempt_id:
+            insert_payload["client_attempt_id"] = attempt.client_attempt_id
+
         res = supabase.table("user_attempts").insert(insert_payload).execute()
         inserted = res.data or []
         if inserted:
@@ -4501,6 +4108,23 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             print(f"WARN record_attempt supabase failed uid={uid}: {type(e).__name__}: {e}\n{_tb.format_exc()}")
             warning = "Attempt was not persisted to the leaderboard store."
 
+    try:
+        from firebase_admin import firestore
+        db = _firestore_db()
+        ref = db.collection("attempts").document()
+        ref.set({
+            "userId": uid,
+            "questionId": attempt.question_id,
+            "selectedAnswer": attempt.selected_answer,
+            "isCorrect": server_is_correct,
+            "timeTakenSeconds": attempt.time_taken_seconds,
+            "examName": attempt.exam_name,
+            "subject": attempt.subject,
+            "attemptedAt": firestore.SERVER_TIMESTAMP,
+        })
+    except BaseException as e:
+        print(f"WARN record_attempt firestore failed uid={uid}: {type(e).__name__}: {e}")
+
     if persisted:
         return {"status": "recorded", "attemptId": attempt_id, "isCorrect": server_is_correct}
 
@@ -4512,159 +4136,86 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
     }
 
 
-@app.post("/attempts/batch")
-def record_attempts_batch(batch: AttemptBatchCreate, user: dict = Depends(get_current_user)):
-    """Store many mock/exam attempts with one correctness lookup and one bulk write."""
-    import traceback as _tb
-
-    uid = str(user.get("uid") or "unknown")
-    attempts = [attempt for attempt in batch.attempts if attempt.question_id and attempt.selected_answer]
-    if not attempts:
-        raise HTTPException(400, "No valid attempts supplied.")
-
-    attempted_at = datetime.now(timezone.utc).isoformat()
-    question_ids = sorted({attempt.question_id for attempt in attempts})
-    questions_by_id: dict[str, dict] = {}
-
-    try:
-        q_res = (
-            supabase.table("questions")
-            .select("id, correct_answer, correct_answers")
-            .in_("id", question_ids)
-            .execute()
-        )
-        questions_by_id = {
-            str(row.get("id")): row
-            for row in (q_res.data or [])
-            if row.get("id")
-        }
-    except Exception as e:
-        print(f"WARN record_attempts_batch correctness lookup failed uid={uid}: {e}")
-
-    payloads: list[dict] = []
-    missing_question_ids: list[str] = []
-    for index, attempt in enumerate(attempts):
-        question_row = questions_by_id.get(attempt.question_id)
-        if not question_row:
-            missing_question_ids.append(attempt.question_id)
-        server_is_correct = _is_selected_answer_correct(
-            attempt.selected_answer,
-            question_row,
-            fallback=bool(attempt.is_correct),
-        )
-        client_attempt_id = attempt.client_attempt_id
-        if not client_attempt_id:
-            stable_key = [
-                uid,
-                attempt.exam_name or "",
-                attempt.question_id,
-                attempt.selected_answer,
-                attempt.mode or "mock",
-                attempted_at,
-                str(index),
-            ]
-            client_attempt_id = "batch:" + hashlib.sha256(json.dumps(stable_key, sort_keys=True).encode("utf-8")).hexdigest()
-        payloads.append(
-            _attempt_insert_payload(
-                uid=uid,
-                attempt=attempt,
-                server_is_correct=server_is_correct,
-                attempted_at=attempted_at,
-                client_attempt_id=client_attempt_id,
-            )
-        )
-
-    try:
-        res = (
-            supabase.table("user_attempts")
-            .upsert(payloads, on_conflict="firebase_uid,client_attempt_id")
-            .execute()
-        )
-        saved_rows = res.data or []
-        print(
-            "[attempts][supabase] batch success "
-            f"user={_exam_session_user_ref(uid)} attempts={len(payloads)} rows={len(saved_rows)}"
-        )
-        return {
-            "status": "recorded",
-            "attempted_count": len(payloads),
-            "saved_count": len(saved_rows) if saved_rows else len(payloads),
-            "missing_question_count": len(set(missing_question_ids)),
-            "source": "supabase",
-        }
-    except BaseException as e:
-        print(
-            "ERROR record_attempts_batch supabase failed "
-            f"uid={uid} attempts={len(payloads)}: {type(e).__name__}: {e}\n{_tb.format_exc()}"
-        )
-        raise HTTPException(500, "Could not persist batch attempts.")
-
-
-def _build_user_stats_payload(uid: str, *, log_prefix: str = "/user/stats") -> dict:
-    """Return progress stats from Supabase cache plus recent Supabase attempts."""
-    stats_data = {
-        "bySubject": {},
-        "streak": 0,
-        "lastActiveDate": "",
-        "xp": 0,
-        "totalAnswered": 0,
-        "dailyActivity": {},
-        "recentAttempts": [],
-    }
-    try:
-        row = supabase.table("user_stats_cache").select("*").eq("firebase_uid", uid).maybe_single().execute()
-        if row.data:
-            d = row.data
-            stats_data.update({
-                "bySubject": d.get("by_subject") or {},
-                "streak": d.get("streak", 0),
-                "lastActiveDate": str(d.get("last_active") or ""),
-                "xp": d.get("xp", 0),
-                "totalAnswered": d.get("total_answered", 0),
-                "dailyActivity": d.get("daily_activity") or {},
-            })
-    except Exception as e:
-        print(f"WARN {log_prefix} cache fetch failed: {e}")
-
-    try:
-        attempts_res = supabase.table("user_attempts")\
-            .select("is_correct, time_taken_s, subject, topic, subtopic, pattern_tag, attempted_at, questions!inner(question_text)")\
-            .eq("firebase_uid", uid)\
-            .order("attempted_at", desc=True)\
-            .limit(20)\
-            .execute()
-
-        if attempts_res.data:
-            recent = []
-            for a in attempts_res.data:
-                secs = a.get("time_taken_s") or 0
-                time_str = f"{secs // 60}m {secs % 60}s" if secs >= 60 else f"{secs}s"
-                q_text = ""
-                if a.get("questions") and isinstance(a["questions"], dict):
-                    q_text = str(a.get("questions", {}).get("question_text", ""))[:90]
-                elif a.get("questions") and isinstance(a["questions"], list) and len(a["questions"]) > 0:
-                    q_text = str(a["questions"][0].get("question_text", ""))[:90]
-
-                recent.append({
-                    "q": q_text,
-                    "correct": bool(a.get("is_correct")),
-                    "subject": str(a.get("subject") or ""),
-                    "topic": str(a.get("topic") or ""),
-                    "subtopic": a.get("subtopic"),
-                    "pattern_tag": a.get("pattern_tag"),
-                    "time": time_str
-                })
-            stats_data["recentAttempts"] = recent
-    except Exception as e:
-        print(f"WARN {log_prefix} attempts fetch failed: {e}")
-
-    return stats_data
-
-
 @app.get("/progress/me")
 def get_my_progress(user: dict = Depends(get_current_user)):
-    """Backward-compatible progress endpoint backed by Supabase stats."""
-    return _build_user_stats_payload(user["uid"], log_prefix="/progress/me")
+    """Return dashboard-ready progress for the authenticated user."""
+    from firebase_admin import firestore
+
+    try:
+        db = _firestore_db()
+        docs = db.collection("attempts").where("userId", "==", user["uid"]).stream()
+        attempts = [doc.to_dict() or {} for doc in docs]
+
+        by_subject: dict[str, dict[str, int]] = {}
+        total_answered = 0
+        xp = 0
+        daily_activity: dict[str, int] = {}
+        recent_attempts: list[dict[str, object]] = []
+
+        def _attempt_date_str(item: dict) -> str:
+            stamp = item.get("attemptedAt")
+            if hasattr(stamp, "date"):
+                return stamp.date().isoformat()
+            return datetime.now(timezone.utc).date().isoformat()
+
+        def _attempt_sort_key(item: dict) -> datetime:
+            stamp = item.get("attemptedAt")
+            if hasattr(stamp, "astimezone"):
+                return stamp.astimezone(timezone.utc)
+            return datetime.now(timezone.utc)
+
+        attempts.sort(key=_attempt_sort_key, reverse=True)
+
+        for item in attempts:
+            subject = str(item.get("subject") or "Unknown")
+            is_correct = bool(item.get("isCorrect"))
+            total_answered += 1
+            xp += 10 if is_correct else 2
+
+            if subject not in by_subject:
+                by_subject[subject] = {"correct": 0, "total": 0}
+            by_subject[subject]["total"] += 1
+            if is_correct:
+                by_subject[subject]["correct"] += 1
+
+            date_key = _attempt_date_str(item)
+            daily_activity[date_key] = daily_activity.get(date_key, 0) + 1
+
+        for item in attempts[:20]:
+            recent_attempts.append({
+                "q": str(item.get("examName") or item.get("subject") or "Attempt"),
+                "correct": bool(item.get("isCorrect")),
+                "subject": str(item.get("subject") or "Unknown"),
+                "topic": str(item.get("examName") or ""),
+                "time": (
+                    f"{int(item.get('timeTakenSeconds') or 0)}s"
+                    if item.get("timeTakenSeconds") is not None
+                    else "saved"
+                ),
+            })
+
+        streak = 0
+        active_dates = sorted(daily_activity.keys(), reverse=True)
+        today = datetime.now(timezone.utc).date()
+        for idx, date_key in enumerate(active_dates):
+            expected = (today - timedelta(days=idx)).isoformat()
+            if date_key == expected:
+                streak += 1
+            else:
+                break
+
+        return {
+            "bySubject": by_subject,
+            "streak": streak,
+            "lastActiveDate": active_dates[0] if active_dates else "",
+            "xp": xp,
+            "totalAnswered": total_answered,
+            "recentAttempts": recent_attempts,
+            "dailyActivity": daily_activity,
+        }
+    except Exception as e:
+        print(f"[ERROR] Failed to load progress: {e}")
+        raise HTTPException(500, "Failed to load progress")
 
 
 # ══════════════════════════════════════════════════════════
@@ -4769,26 +4320,8 @@ def _get_free_papers_set() -> frozenset:
     now = time.time()
     if _free_papers_cache is not None and (now - _free_papers_cache_ts) < _FREE_PAPERS_CACHE_TTL:
         return _free_papers_cache
-    # Priority keywords — the first match wins when two papers share the same year
-    _FREE_PAPER_PRIORITY = [
-        "prelims",  # UPSC CSE Prelims — highest priority
-        "cse",
-        "cds",
-        "capf",
-        "epfo",
-        "nda",
-        # anything else (e.g. CISF, Geo-Scientist) is lower priority
-    ]
-
-    def _paper_priority(name: str) -> int:
-        name_l = name.lower()
-        for i, keyword in enumerate(_FREE_PAPER_PRIORITY):
-            if keyword in name_l:
-                return i
-        return len(_FREE_PAPER_PRIORITY)  # lowest priority
-
     try:
-        res = supabase.table("papers").select("exam_name, exam_year").eq("publish_status", "publishable").execute()
+        res = supabase.table("papers").select("exam_name, exam_year").execute()
         rows = res.data or []
         candidates_by_commission: dict[str, tuple[str, int]] = {}
         for row in rows:
@@ -4802,16 +4335,14 @@ def _get_free_papers_set() -> frozenset:
             commission = _infer_commission_from_exam_name(name)
             current = candidates_by_commission.get(commission)
             candidate = (name, year)
-            if current is None:
+
+            def get_sort_key(n: str, y: int) -> tuple:
+                n_lower = n.lower()
+                is_flagship = 0 if any(k in n_lower for k in ("prelims", "cse", "civil", "cgl", "group")) else 1
+                return (is_flagship, -y, n_lower)
+
+            if current is None or get_sort_key(name, year) < get_sort_key(current[0], current[1]):
                 candidates_by_commission[commission] = candidate
-            elif year > current[1]:
-                candidates_by_commission[commission] = candidate
-            elif year == current[1]:
-                # Same year — pick by priority list, then alphabetically as last resort
-                if _paper_priority(name) < _paper_priority(current[0]):
-                    candidates_by_commission[commission] = candidate
-                elif _paper_priority(name) == _paper_priority(current[0]) and name < current[0]:
-                    candidates_by_commission[commission] = candidate
         _free_papers_cache = frozenset(
             (name.lower(), year) for name, year in candidates_by_commission.values()
         )
@@ -4851,54 +4382,6 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
         "firebase_uid": user.get("uid"),
         "email": user.get("email"),
     }
-
-
-@app.post("/me/profile-sync")
-def sync_my_profile(user: dict = Depends(get_current_user)):
-    """Persist the authenticated user's public profile in Supabase.
-
-    Firebase Auth is still the login provider today, but Supabase should own
-    app profile data from this point forward. This endpoint is intentionally
-    called on every login/session restore so old users are backfilled naturally.
-    """
-    uid = str(user.get("uid") or user.get("sub") or "").strip()
-    if not uid:
-        raise HTTPException(401, "Invalid user")
-
-    email = str(user.get("email") or "").strip() or None
-    display_name = (
-        str(user.get("name") or "").strip()
-        or str(user.get("displayName") or "").strip()
-        or (email.split("@", 1)[0].strip() if email else "")
-        or _fallback_leaderboard_name(uid)
-    )
-    photo_url = (
-        str(user.get("picture") or "").strip()
-        or str(user.get("photoURL") or "").strip()
-        or None
-    )
-    now_iso = datetime.now(timezone.utc).isoformat()
-
-    payload = {
-        "firebase_uid": uid,
-        "display_name": display_name,
-        "email": email,
-        "photo_url": photo_url,
-        "auth_provider": "firebase",
-        "updated_at": now_iso,
-    }
-
-    try:
-        supabase.table("user_profiles").upsert(
-            payload,
-            on_conflict="firebase_uid",
-        ).execute()
-        with _user_name_cache_lock:
-            _user_name_cache[uid] = (time.time(), display_name)
-        return {"ok": True, "firebase_uid": uid, "display_name": display_name}
-    except Exception as exc:
-        print(f"WARN profile sync failed for uid={uid[:6]}…: {exc}")
-        raise HTTPException(500, "Profile sync failed")
 
 
 class _GrantPremiumBody(BaseModel):
@@ -5314,7 +4797,70 @@ async def razorpay_webhook(request: Request):
 @app.get("/user/stats")
 def get_user_stats(user: dict = Depends(get_current_user)):
     """Return cached Supabase stats and fetch recent attempts."""
-    return _build_user_stats_payload(user["uid"], log_prefix="/user/stats")
+    uid = user["uid"]
+    stats_data = {
+        "bySubject": {},
+        "streak": 0,
+        "lastActiveDate": "",
+        "xp": 0,
+        "totalAnswered": 0,
+        "dailyActivity": {},
+        "recentAttempts": [],
+    }
+    try:
+        row = supabase.table("user_stats_cache").select("*").eq("firebase_uid", uid).maybe_single().execute()
+        if row.data:
+            d = row.data
+            stats_data.update({
+                "bySubject": d.get("by_subject") or {},
+                "streak": d.get("streak", 0),
+                "lastActiveDate": str(d.get("last_active") or ""),
+                "xp": d.get("xp", 0),
+                "totalAnswered": d.get("total_answered", 0),
+                "dailyActivity": d.get("daily_activity") or {},
+            })
+        else:
+            # Stats row is absent. The database trigger will initialize it on their first attempt.
+            # Returning default empty stats payload.
+            pass
+    except Exception as e:
+        print(f"WARN /user/stats cache fetch failed: {e}")
+        pass
+
+    try:
+        attempts_res = supabase.table("user_attempts")\
+            .select("is_correct, time_taken_s, subject, topic, subtopic, pattern_tag, attempted_at, questions!inner(question_text)")\
+            .eq("firebase_uid", uid)\
+            .order("attempted_at", desc=True)\
+            .limit(20)\
+            .execute()
+        
+        if attempts_res.data:
+            recent = []
+            for a in attempts_res.data:
+                secs = a.get("time_taken_s") or 0
+                time_str = f"{secs // 60}m {secs % 60}s" if secs >= 60 else f"{secs}s"
+                q_text = ""
+                if a.get("questions") and isinstance(a["questions"], dict):
+                    q_text = str(a.get("questions", {}).get("question_text", ""))[:90]
+                elif a.get("questions") and isinstance(a["questions"], list) and len(a["questions"]) > 0:
+                    q_text = str(a["questions"][0].get("question_text", ""))[:90]
+                
+                recent.append({
+                    "q": q_text,
+                    "correct": bool(a.get("is_correct")),
+                    "subject": str(a.get("subject") or ""),
+                    "topic": str(a.get("topic") or ""),
+                    "subtopic": a.get("subtopic"),
+                    "pattern_tag": a.get("pattern_tag"),
+                    "time": time_str
+                })
+            stats_data["recentAttempts"] = recent
+    except Exception as e:
+        print(f"WARN /user/stats attempts fetch failed: {e}")
+        pass
+
+    return stats_data
 
 
 @app.post("/user/sync-local")
@@ -6445,7 +5991,7 @@ def admin_publish_readiness():
 
 
 @app.get("/admin/repair-queue", dependencies=[Depends(verify_admin)])
-def admin_repair_queue(
+async def admin_repair_queue(
     exam_name: Optional[str] = Query(None),
     exam_year: Optional[int] = Query(None),
 ):
@@ -6870,7 +6416,7 @@ def admin_upload_question_image(question_id: str, payload: ImageUpload):
 
 
 @app.delete("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
-def admin_delete_question(question_id: str):
+async def admin_delete_question(question_id: str):
     """Hard delete a question (prefer PATCH is_active=false instead)."""
     try:
         current_res = supabase.table("questions").select("paper_id, exam_name, exam_year").eq("id", question_id).single().execute()
@@ -7082,7 +6628,7 @@ def admin_publish_paper(
 
 
 @app.post("/admin/add-blank-question", dependencies=[Depends(verify_admin)])
-def admin_add_blank_question(req: dict):
+async def admin_add_blank_question(req: dict):
     """Add a blank question for manual correction of missing numbers."""
     try:
         supported_cols = _question_supported_columns()
@@ -7475,6 +7021,1001 @@ def admin_verify_cbt_answers(
     except Exception as e:
         print(f"[ERROR] CBT verification update failed: {e}")
         raise HTTPException(500, "CBT verification update failed")
+
+
+@app.get("/admin/explanation-mismatches", dependencies=[Depends(verify_admin)])
+def admin_list_explanation_mismatches(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    """List rows where explanation text appears to contradict stored answer."""
+    try:
+        mismatches = _find_explanation_answer_mismatches(exam_name=exam_name, exam_year=exam_year)
+        return {
+            "total": len(mismatches),
+            "limit": limit,
+            "items": mismatches[:limit],
+        }
+    except Exception as e:
+        print(f"[ERROR] Explanation mismatch audit error: {e}")
+        raise HTTPException(500, "Explanation mismatch audit error")
+
+
+@app.post("/admin/repair-explanation-mismatches", dependencies=[Depends(verify_admin)])
+async def admin_repair_explanation_mismatches(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    dry_run: bool = Query(False),
+):
+    """Force re-verification/regeneration for explanation-answer mismatch rows."""
+    try:
+        mismatches = _find_explanation_answer_mismatches(exam_name=exam_name, exam_year=exam_year)[:limit]
+        if dry_run:
+            return {"dry_run": True, "count": len(mismatches), "items": mismatches}
+        if not mismatches:
+            return {"repaired": 0, "attempted": 0, "failed": []}
+
+        from pipeline import generate_single_explanation
+        from question_repairs import apply_latest_answer_correction
+
+        repaired = 0
+        answer_repairs_applied = 0
+        failed: list[dict] = []
+        for item in mismatches:
+            qid = item["question_id"]
+            try:
+                supabase.table("explanations").delete().eq("question_id", qid).execute()
+                supabase.table("questions").update({"needs_review": True, "explanation_status": "missing"}).eq("id", qid).execute()
+                result = generate_single_explanation(qid)
+                if not result:
+                    failed.append({
+                        "question_id": qid,
+                        "question_number": item.get("question_number"),
+                    })
+                    continue
+
+                # If the explanation run proposed a corrected answer, apply it and
+                # regenerate once so the stored answer and explanation align.
+                try:
+                    answer_changed = apply_latest_answer_correction(qid, sb=supabase)
+                except Exception:
+                    answer_changed = False
+                if answer_changed:
+                    answer_repairs_applied += 1
+                    supabase.table("explanations").delete().eq("question_id", qid).execute()
+                    supabase.table("questions").update({"explanation_status": "missing"}).eq("id", qid).execute()
+                    second_pass = generate_single_explanation(qid)
+                    if not second_pass:
+                        failed.append({
+                            "question_id": qid,
+                            "question_number": item.get("question_number"),
+                        })
+                        continue
+                repaired += 1
+            except Exception:
+                failed.append({
+                    "question_id": qid,
+                    "question_number": item.get("question_number"),
+                })
+
+        _invalidate_meta_cache()
+        return {
+            "repaired": repaired,
+            "attempted": len(mismatches),
+            "answer_repairs_applied": answer_repairs_applied,
+            "failed": failed,
+        }
+    except Exception as e:
+        print(f"[ERROR] Repair explanation mismatch error: {e}")
+        raise HTTPException(500, "Repair explanation mismatch error")
+
+
+@app.get("/admin/question-repairs", dependencies=[Depends(verify_admin)])
+async def admin_list_question_repairs(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    status: Optional[str] = Query("proposed"),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    """List auditable repair proposals generated by explanation-time AI."""
+    try:
+        q = supabase.table("question_repairs").select("*")
+        if status:
+            q = q.eq("status", status)
+        repairs_res = q.order("created_at", desc=True).limit(limit).execute()
+        repairs = repairs_res.data or []
+
+        if exam_name or exam_year is not None:
+            question_ids = [item.get("question_id") for item in repairs if item.get("question_id")]
+            if question_ids:
+                qr = supabase.table("questions").select("id, exam_name, exam_year, question_number").in_("id", question_ids).execute()
+                qmap = {row["id"]: row for row in (qr.data or [])}
+                filtered = []
+                for item in repairs:
+                    qrow = qmap.get(item.get("question_id"))
+                    if not qrow:
+                        continue
+                    if exam_name and qrow.get("exam_name") != exam_name:
+                        continue
+                    if exam_year is not None and qrow.get("exam_year") != exam_year:
+                        continue
+                    enriched = dict(item)
+                    enriched["exam_name"] = qrow.get("exam_name")
+                    enriched["exam_year"] = qrow.get("exam_year")
+                    enriched["question_number"] = qrow.get("question_number")
+                    filtered.append(enriched)
+                repairs = filtered
+            else:
+                repairs = []
+
+        return {"total": len(repairs), "items": repairs[:limit]}
+    except Exception as e:
+        print(f"[ERROR] Question repair list error: {e}")
+        raise HTTPException(500, "Question repair list error")
+
+
+@app.post("/admin/apply-question-repair/{repair_id}", dependencies=[Depends(verify_admin)])
+async def admin_apply_question_repair(repair_id: str):
+    """Explicitly apply a recorded question repair proposal."""
+    try:
+        rr = supabase.table("question_repairs").select("*").eq("id", repair_id).single().execute()
+        repair = rr.data
+        if not repair:
+            raise HTTPException(404, "Repair proposal not found")
+        if repair.get("status") == "applied":
+            return {"repair_id": repair_id, "status": "already_applied"}
+
+        from question_repairs import apply_question_repair
+
+        ok = apply_question_repair(repair, sb=supabase)
+        if not ok:
+            raise HTTPException(400, "Repair proposal could not be applied")
+        _invalidate_meta_cache()
+        return {"repair_id": repair_id, "status": "applied"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Apply question repair error: {e}")
+        raise HTTPException(500, "Apply question repair error")
+
+
+@app.post("/admin/ai-detect-answers", dependencies=[Depends(verify_admin)])
+def admin_ai_detect_answers(
+    exam_name: str = Query(...),
+    exam_year: Optional[int] = Query(None),
+    dry_run: bool = Query(False),
+):
+    """
+    Use Gemini to detect correct answers for questions that have no answer key.
+    Batches 25 questions per API call. Cost: ~₹0.10-0.20 per 100 questions.
+    Stores detected answers with needs_review=true for human spot-check.
+    """
+    import asyncio, time as _time
+
+    try:
+        q = supabase.table("questions").select(
+            "id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer"
+        ).eq("exam_name", exam_name).eq("is_active", True)
+        if exam_year:
+            q = q.eq("exam_year", exam_year)
+        qr = q.execute()
+        all_qs = qr.data or []
+
+        # Only process questions with missing/unknown answers
+        pending = [q for q in all_qs if (q.get("correct_answer") or "").strip().upper() not in ("A","B","C","D")]
+
+        if dry_run:
+            return {"total": len(all_qs), "missing_answers": len(pending), "dry_run": True,
+                    "estimated_cost_inr": round(len(pending) * 0.002, 3)}
+
+        if not pending:
+            return {"updated": 0, "message": "All questions already have answers"}
+
+        from google.genai import types as _gtypes
+        try:
+            genai_client = _get_main_genai_client()
+        except Exception as e:
+            print(f"[ERROR] AI client unavailable: {e}")
+            raise HTTPException(503, "AI client unavailable")
+
+        BATCH = 25
+        updated = 0
+        errors = 0
+
+        for i in range(0, len(pending), BATCH):
+            batch = pending[i:i+BATCH]
+            lines = []
+            for idx, q in enumerate(batch):
+                lines.append(
+                    f"{idx+1}. {q['question_text']}\n"
+                    f"   A) {q.get('option_a','')}  B) {q.get('option_b','')}  "
+                    f"C) {q.get('option_c','')}  D) {q.get('option_d','')}"
+                )
+            prompt = (
+                "You are an expert on Indian competitive exams (UPSC, SSC, State PSC).\n"
+                "For each question below, determine the single correct answer.\n"
+                "Return ONLY a JSON array: [{\"id\": 1, \"answer\": \"A\"}, ...]\n"
+                "No explanation. No markdown. Just the JSON array.\n\n"
+                + "\n\n".join(lines)
+            )
+
+            for attempt in range(3):
+                try:
+                    fut = _GENAI_EXECUTOR.submit(
+                        genai_client.models.generate_content,
+                        model="publishers/google/models/gemini-2.5-flash",
+                        contents=prompt,
+                        config=_gtypes.GenerateContentConfig(temperature=0.0, max_output_tokens=512),
+                    )
+                    try:
+                        resp = fut.result(timeout=45)
+                    except _cf.TimeoutError:
+                        if attempt == 2:
+                            errors += len(batch)
+                        else:
+                            _time.sleep(5)
+                        continue
+                    raw = (resp.text or "").strip()
+                    if raw.startswith("```"):
+                        import re as _re
+                        raw = _re.sub(r"```(?:json)?", "", raw).strip().rstrip("`").strip()
+                    items = json.loads(raw)
+                    for item in items:
+                        idx = int(item.get("id", 0)) - 1
+                        ans = str(item.get("answer", "")).strip().upper()[:1]
+                        if 0 <= idx < len(batch) and ans in "ABCD":
+                            q = batch[idx]
+                            supabase.table("questions").update(
+                                {"correct_answer": ans, "needs_review": True, "answer_status": "ai_inferred"}
+                            ).eq("id", q["id"]).execute()
+                            updated += 1
+                    break
+                except Exception as e:
+                    if attempt == 2:
+                        errors += len(batch)
+                    else:
+                        _time.sleep(5 * (attempt + 1))
+
+            _time.sleep(1)  # rate limit buffer between batches
+
+        _invalidate_meta_cache()
+        return {
+            "updated": updated,
+            "errors": errors,
+            "total_pending": len(pending),
+            "message": f"AI detected answers for {updated} questions (needs_review=true). Verify a sample before publishing.",
+        }
+    except Exception as e:
+        print(f"[ERROR] Error: {e}")
+        raise HTTPException(500, "Error")
+
+
+@app.delete("/admin/explanations", dependencies=[Depends(verify_admin)])
+def admin_delete_explanations(
+    exam_name: str = Query(..., description="Exam name to clear explanations for"),
+    dry_run: bool = Query(False),
+):
+    """
+    Delete ALL cached explanations for an exam so they regenerate lazily
+    with the verified correct answer. Use when answer key was injected after
+    explanations were already generated.
+    """
+    try:
+        # Get all question IDs for this exam
+        qr = supabase.table("questions").select("id").eq("exam_name", exam_name).eq("is_active", True).execute()
+        q_ids = [r["id"] for r in (qr.data or [])]
+        if not q_ids:
+            return {"deleted": 0, "message": f"No questions found for exam: {exam_name}"}
+
+        # Count existing explanations
+        count = 0
+        for i in range(0, len(q_ids), 50):
+            chunk = q_ids[i:i+50]
+            er = supabase.table("explanations").select("question_id", count="exact").in_("question_id", chunk).execute()
+            count += er.count or 0
+
+        if dry_run:
+            return {"dry_run": True, "questions": len(q_ids), "explanations_to_delete": count}
+
+        deleted = 0
+        supported = _question_supported_columns()
+        for i in range(0, len(q_ids), 50):
+            chunk = q_ids[i:i+50]
+            supabase.table("explanations").delete().in_("question_id", chunk).execute()
+            if "explanation_status" in supported:
+                supabase.table("questions").update({"explanation_status": "missing"}).in_("id", chunk).execute()
+            deleted += len(chunk)
+
+        _invalidate_meta_cache()
+        return {"deleted": deleted, "message": f"Cleared all explanations for '{exam_name}'. They regenerate on next user access."}
+    except Exception as e:
+        print(f"[ERROR] Error: {e}")
+        raise HTTPException(500, "Error")
+
+
+@app.post("/admin/explanations/fix-stale", dependencies=[Depends(verify_admin)])
+def admin_fix_stale_explanations(
+    exam_name: Optional[str] = Query(None, description="Limit to one exam (optional — omit to fix all)"),
+    dry_run: bool = Query(False),
+):
+    """
+    Find all explanations with 'unverified-answer' in source where the question now has
+    needs_review=False (answer verified). Delete them so generate_explanations_bulk
+    regenerates them with a clean source label. Optionally regenerate immediately.
+    """
+    try:
+        # Find all stale explanations: source contains 'unverified-answer'
+        # We can't filter by source in Supabase easily, so fetch in chunks and filter in Python
+        q_filter = supabase.table("questions").select("id, exam_name, exam_year, needs_review")
+        if exam_name:
+            q_filter = q_filter.eq("exam_name", exam_name)
+        q_filter = q_filter.eq("is_active", True).eq("needs_review", False)
+        qs_res = q_filter.execute()
+        verified_ids = [r["id"] for r in (qs_res.data or [])]
+
+        if not verified_ids:
+            return {"stale_found": 0, "message": "No verified questions found"}
+
+        stale_ids: list[str] = []
+        for i in range(0, len(verified_ids), 50):
+            chunk = verified_ids[i:i+50]
+            er = supabase.table("explanations").select("question_id, source").in_("question_id", chunk).execute()
+            for row in (er.data or []):
+                if "unverified-answer" in str(row.get("source") or ""):
+                    stale_ids.append(row["question_id"])
+
+        if dry_run:
+            return {"stale_found": len(stale_ids), "dry_run": True, "message": f"Would delete {len(stale_ids)} stale explanations"}
+
+        deleted = 0
+        for i in range(0, len(stale_ids), 50):
+            chunk = stale_ids[i:i+50]
+            supabase.table("explanations").delete().in_("question_id", chunk).execute()
+            deleted += len(chunk)
+
+        # Now regenerate for all affected exams
+        exam_years: set[tuple] = set()
+        for r in (qs_res.data or []):
+            if r["id"] in set(stale_ids):
+                exam_years.add((r["exam_name"], r["exam_year"]))
+
+        regenerated_total = 0
+        errors_total = 0
+        try:
+            from pipeline import generate_explanations_bulk
+            for en, ey in exam_years:
+                result = generate_explanations_bulk(en, ey)
+                regenerated_total += result.get("generated", 0)
+                errors_total += result.get("errors", 0)
+        except Exception as re:
+            print(f"[WARN] Regeneration failed: {re}")
+
+        _invalidate_meta_cache()
+        return {
+            "stale_deleted": deleted,
+            "exams_processed": len(exam_years),
+            "regenerated": regenerated_total,
+            "errors": errors_total,
+            "message": f"Deleted {deleted} stale explanations across {len(exam_years)} exam(s). Regenerated {regenerated_total}.",
+        }
+    except Exception as e:
+        print(f"[ERROR] fix-stale-explanations: {e}")
+        raise HTTPException(500, str(e))
+
+
+@app.get("/admin/cost-log", dependencies=[Depends(verify_admin)])
+def admin_cost_log():
+    """Return the full cost history from cache/cost_log.json."""
+    from pathlib import Path
+    log_path = Path(__file__).parent / "cache" / "cost_log.json"
+    if not log_path.exists():
+        return {"runs": [], "total_inr": 0}
+    try:
+        runs = json.loads(log_path.read_text())
+        total = round(sum(r.get("total_inr", 0) for r in runs), 4)
+        return {"runs": list(reversed(runs)), "total_inr": total}
+    except Exception as e:
+        print(f"[ERROR] Could not read cost log: {e}")
+        raise HTTPException(500, "Could not read cost log")
+
+
+@app.get("/admin/questions", dependencies=[Depends(verify_admin)])
+async def admin_list_all_questions(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    is_active: Optional[bool] = Query(None),
+    distinct_question_numbers: bool = Query(True),
+    latest_only: bool = Query(False),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=1000),
+    limit: int = Query(50, ge=1, le=10000),
+    offset: int = Query(0, ge=0),
+):
+    """Admin view: see ALL questions including deactivated ones."""
+    global _exam_qs_cache
+    try:
+        if exam_name:
+            exam_name = _resolve_admin_exam_name(exam_name, int(exam_year or 0)) if exam_year is not None else normalize_exam_name(exam_name)
+        page_size = page_size or limit
+        start = offset if offset > 0 else (page - 1) * page_size
+        fetch_size = page_size
+        selected_paper_ids: set[str] | None = None
+        if latest_only and exam_name and exam_year:
+            latest_paper = get_latest_paper_for_exam(exam_name, exam_year, sb=supabase)
+            if latest_paper and latest_paper.get("id"):
+                selected_paper_ids = {str(latest_paper["id"])}
+        # Per-exam cache: only when fetching a full exam at once (offset=0, limit large, is_active=True)
+        use_cache = (
+            exam_name and exam_year and start == 0 and fetch_size >= 1000 and is_active is not False and not latest_only
+        )
+        cache_key = (exam_name or "", exam_year or 0, True)
+        if use_cache:
+            cached_ts, cached_rows = _exam_qs_cache.get(cache_key, (0.0, []))
+            if cached_rows and (time.time() - cached_ts) < _EXAM_QS_CACHE_TTL_ADMIN:
+                page_rows = cached_rows[start: start + fetch_size]
+                return {
+                    "questions": page_rows,
+                    "total_count": len(cached_rows),
+                    "page": page,
+                    "page_size": page_size,
+                    "has_more": (start + len(page_rows)) < len(cached_rows),
+                    "limit": fetch_size,
+                    "offset": start,
+                    "total": len(cached_rows),
+                }
+
+        supported_cols = _question_supported_columns()
+        cols = _question_select_clause([
+            "id", "question_text", "question_number", "option_a", "option_b", "option_c", "option_d",
+            "correct_answer", "subject", "topic", "subtopic", "difficulty", "concept",
+            "question_type", "exam_year", "exam_name", "passage", "shift_label", "has_image", "image_url",
+            "is_active", "needs_review", "paper_id", "structural_status", "public_visibility",
+            "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
+            "created_at",
+        ], supported_cols)
+
+        # Fetch all rows so admin pagination can return an accurate total_count.
+        all_rows: list[dict] = []
+        scan_offset = 0
+        while True:
+            q = supabase.table("questions").select(cols)
+            if exam_name:
+                q = q.eq("exam_name", exam_name)
+            if exam_year:
+                q = q.eq("exam_year", exam_year)
+            if is_active is not None:
+                q = q.eq("is_active", is_active)
+            q = q.order("question_number", desc=False).order("created_at", desc=False)
+            q = q.range(scan_offset, scan_offset + 999)
+            result = q.execute()
+            raw_batch = result.data or []
+            batch = raw_batch
+            if selected_paper_ids is not None:
+                batch = [
+                    row for row in batch
+                    if row.get("paper_id") and str(row.get("paper_id")) in selected_paper_ids
+                ]
+            all_rows.extend(batch)
+            if len(raw_batch) < 1000:
+                break
+            scan_offset += 1000
+
+        should_dedupe = bool(
+            distinct_question_numbers
+            and exam_name
+            and exam_year
+            and is_active is not False
+        )
+        if should_dedupe:
+            all_rows = _dedupe_exam_rows_for_admin_session(all_rows, exam_name, exam_year)
+
+        if use_cache and all_rows:
+            _exam_qs_cache[cache_key] = (time.time(), all_rows)
+
+        total_count = len(all_rows)
+        page_rows = all_rows[start: start + fetch_size]
+        return {
+            "questions": page_rows,
+            "total_count": total_count,
+            "page": page,
+            "page_size": page_size,
+            "has_more": (start + len(page_rows)) < total_count,
+            "limit": fetch_size,
+            "offset": start,
+            "total": total_count,
+        }
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@app.get("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
+async def admin_get_question(question_id: str):
+    """Admin view: fetch a single question even if it is blocked from public endpoints."""
+    try:
+        r = supabase.table("questions").select("*").eq("id", question_id).limit(1).execute()
+        rows = r.data or []
+        if not rows:
+            raise HTTPException(404, "Question not found")
+        return rows[0]
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@app.get("/admin/flags", dependencies=[Depends(verify_admin)])
+def admin_get_flags(min_flags: int = Query(1, ge=1), limit: int = Query(100, le=500)):
+    """Return questions with flags, sorted by flag_count descending, with all flag details."""
+    try:
+        # Fetch questions that have been flagged
+        flags_res = supabase.table("question_flags") \
+            .select("id, question_id, user_id, flag_type, note, created_at") \
+            .order("created_at", desc=True) \
+            .limit(limit * 5) \
+            .execute()
+        flags = flags_res.data or []
+
+        # Group by question_id
+        from collections import defaultdict
+        by_question: dict = defaultdict(list)
+        for f in flags:
+            by_question[f["question_id"]].append(f)
+
+        # Filter questions with enough flags
+        question_ids = [qid for qid, fs in by_question.items() if len(fs) >= min_flags]
+        if not question_ids:
+            return {"flags": [], "total": 0}
+
+        # Fetch question details
+        q_res = supabase.table("questions") \
+            .select("id, question_text, exam_name, exam_year, subject, topic, flag_count, is_active, needs_review") \
+            .in_("id", question_ids[:limit]) \
+            .execute()
+        q_rows = {r["id"]: r for r in (q_res.data or [])}
+
+        result = []
+        for qid in question_ids[:limit]:
+            q = q_rows.get(qid)
+            if not q:
+                continue
+            result.append({
+                "question_id": qid,
+                "question_text": (q.get("question_text") or "")[:200],
+                "exam_name": q.get("exam_name"),
+                "exam_year": q.get("exam_year"),
+                "subject": q.get("subject"),
+                "topic": q.get("topic"),
+                "flag_count": len(by_question[qid]),
+                "is_active": q.get("is_active"),
+                "needs_review": q.get("needs_review"),
+                "flags": by_question[qid],
+            })
+
+        result.sort(key=lambda x: x["flag_count"], reverse=True)
+        return {"flags": result, "total": len(result)}
+    except Exception as e:
+        print(f"[ERROR] Flags fetch error: {e}")
+        raise HTTPException(500, "Flags fetch error")
+
+
+@app.post("/admin/flags/{flag_id}/resolve", dependencies=[Depends(verify_admin)])
+def admin_resolve_flag(flag_id: str, action: str = Query(..., pattern=r"^(dismiss|hide)$")):
+    """
+    Resolve a flag.
+    action=dismiss: delete the flag, leave question visible.
+    action=hide:    delete the flag, soft-hide the question (is_active=False).
+    """
+    try:
+        flag_res = supabase.table("question_flags").select("question_id").eq("id", flag_id).limit(1).execute()
+        if not (flag_res.data or []):
+            raise HTTPException(404, "Flag not found")
+        question_id = flag_res.data[0]["question_id"]
+
+        supabase.table("question_flags").delete().eq("id", flag_id).execute()
+
+        if action == "hide":
+            supabase.table("questions").update({
+                "is_active": False,
+                "needs_review": True,
+            }).eq("id", question_id).execute()
+            try:
+                paper_res = supabase.table("questions").select("paper_id").eq("id", question_id).limit(1).execute()
+                if paper_res.data:
+                    refresh_paper_publish_state(paper_res.data[0].get("paper_id"), sb=supabase)
+            except Exception:
+                pass
+
+        # Recalculate flag_count
+        try:
+            remaining = supabase.table("question_flags").select("id", count="exact") \
+                .eq("question_id", question_id).execute()
+            new_count = remaining.count or 0
+            supabase.table("questions").update({"flag_count": new_count}).eq("id", question_id).execute()
+        except Exception:
+            pass
+
+        return {"status": "resolved", "action": action, "question_id": question_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Resolve error: {e}")
+        raise HTTPException(500, "Resolve error")
+
+
+@app.post("/admin/flags/dismiss-all/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_dismiss_all_flags(question_id: str):
+    """Dismiss all flags for a question (mark as reviewed, keep visible)."""
+    try:
+        supabase.table("question_flags").delete().eq("question_id", question_id).execute()
+        supabase.table("questions").update({
+            "flag_count": 0,
+            "needs_review": False,
+        }).eq("id", question_id).execute()
+        return {"status": "dismissed", "question_id": question_id}
+    except Exception as e:
+        print(f"[ERROR] Dismiss error: {e}")
+        raise HTTPException(500, "Dismiss error")
+
+
+@app.get("/admin/explanation/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_get_explanation(question_id: str):
+    """Admin view: fetch or generate explanation for blocked/review papers."""
+    try:
+        qr = supabase.table("questions").select("id, correct_answer, needs_review").eq("id", question_id).eq("is_active", True).single().execute()
+        if not qr.data:
+            raise HTTPException(404, "Question not found")
+        result = None
+        try:
+            from pipeline import generate_single_explanation
+            result = generate_single_explanation(question_id)
+        except Exception as e:
+            print(f"WARN admin_get_explanation generation failed for {question_id}: {e}")
+            return _explanation_unavailable_payload(
+                question_id,
+                source="unavailable-error",
+                verified_answer=qr.data.get("correct_answer"),
+                needs_review=bool(qr.data.get("needs_review")),
+            )
+        if not result:
+            return _explanation_unavailable_payload(
+                question_id,
+                source="unavailable-error",
+                verified_answer=qr.data.get("correct_answer"),
+                needs_review=bool(qr.data.get("needs_review")),
+            )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"ERROR in admin_get_explanation({question_id}): {e}")
+        return _explanation_unavailable_payload(question_id, source="unavailable-error")
+
+
+@app.get("/admin/questions-meta", dependencies=[Depends(verify_admin)])
+@app.get("/admin/questions/meta", dependencies=[Depends(verify_admin)])
+async def admin_questions_meta(is_active: Optional[bool] = Query(True)):
+    """Admin metadata view: includes blocked/review papers for audit and cleanup."""
+    global _admin_meta_cache, _admin_meta_cache_ts
+    if is_active is True and _admin_meta_cache is not None and (time.time() - _admin_meta_cache_ts) < _ADMIN_META_CACHE_TTL:
+        return {"questions": _admin_meta_cache, "total": len(_admin_meta_cache)}
+    try:
+        all_data: list[dict] = []
+        offset = 0
+        while True:
+            q = supabase.table("questions").select(
+                "id, exam_name, exam_year, subject, topic, subtopic, difficulty, needs_review, is_active, paper_id, question_number"
+            )
+            if is_active is not None:
+                q = q.eq("is_active", is_active)
+            r = q.range(offset, offset + 999).execute()
+            raw_batch = r.data or []
+            batch = raw_batch
+            all_data.extend(batch)
+            if len(raw_batch) < 1000:
+                break
+            offset += 1000
+
+        if is_active is True:
+            _admin_meta_cache = all_data
+            _admin_meta_cache_ts = time.time()
+        return {"questions": all_data, "total": len(all_data)}
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@app.get("/admin/meta/catalog", dependencies=[Depends(verify_admin)])
+async def admin_catalog_summary():
+    try:
+        meta = await admin_questions_meta(is_active=True)
+        rows = _dedupe_admin_meta_rows(meta.get("questions", []))
+        return build_catalog_from_meta(rows)
+    except Exception as e:
+        print(f"[ERROR] Admin catalog summary error: {e}")
+        raise HTTPException(500, "Admin catalog summary error")
+
+
+@app.get("/admin/meta/feed", dependencies=[Depends(verify_admin)])
+async def admin_feed_summary():
+    try:
+        meta = await admin_questions_meta(is_active=True)
+        rows = _dedupe_admin_meta_rows(meta.get("questions", []))
+        return build_feed_from_meta(rows)
+    except Exception as e:
+        print(f"[ERROR] Admin feed summary error: {e}")
+        raise HTTPException(500, "Admin feed summary error")
+
+
+@app.get("/admin/topic-questions", dependencies=[Depends(verify_admin)])
+async def admin_questions_by_topic(
+    subject: str = Query(...),
+    topic: str = Query(...),
+    limit: int = Query(500, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
+):
+    try:
+        return _topic_bucket_questions(
+            subject=subject,
+            topic=topic,
+            admin_mode=True,
+            limit=limit,
+            offset=offset,
+        )
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+# ── Feedback ──────────────────────────────────────────────────────────────────
+
+class _FeedbackBody(BaseModel):
+    message: str
+    user_email: str = ""
+    user_uid: str = ""
+
+
+@app.post("/feedback")
+async def submit_feedback(body: _FeedbackBody):
+    if not body.message.strip():
+        raise HTTPException(400, "message is required")
+    try:
+        supabase.table("feedback").insert({
+            "message": body.message.strip(),
+            "user_email": body.user_email or None,
+            "user_uid": body.user_uid or None,
+        }).execute()
+    except Exception as e:
+        # Table may not exist yet — log and return ok so the UI doesn't break
+        print(f"[FEEDBACK] insert failed (table missing?): {e}")
+    return {"status": "ok"}
+
+
+# ── Role-based route filtering ────────────────────────────────────────────────
+# When APP_ROLE=public  → strips all /admin/* routes (safe for public-facing server)
+# When APP_ROLE=admin   → keeps all routes (your private ingestion tool)
+# When APP_ROLE=both    → keeps all routes (default, local development)
+_APP_ROLE = os.getenv("APP_ROLE", "public").strip().lower()
+
+if _APP_ROLE == "public":
+    # Remove every /admin/* route so they are completely inaccessible.
+    # All helper functions and data remain; only the HTTP endpoints are filtered.
+    app.router.routes[:] = [
+        r for r in app.router.routes
+        if not getattr(r, "path", "").startswith("/admin")
+    ]
+    app.openapi_schema = None  # Reset cached OpenAPI schema so docs are correct
+
+@app.get("/admin/answer-coverage", dependencies=[Depends(verify_admin)])
+def admin_answer_coverage():
+    """
+    Returns every distinct exam_name + exam_year with:
+      - total active questions
+      - questions with a valid answer (A/B/C/D, not needs_review)
+      - questions missing a valid answer
+      - explanation coverage for verified questions
+    Sorted: no-answer papers first, then by exam_name + year.
+    """
+    try:
+        sb = supabase
+        rows = sb.table("questions").select(
+            "exam_name, exam_year, correct_answer, needs_review"
+        ).eq("is_active", True).execute().data or []
+
+        # Group by exam
+        from collections import defaultdict
+        exam_map: dict = defaultdict(lambda: {"total": 0, "verified": 0, "missing": 0})
+        for r in rows:
+            key = (r["exam_name"], int(r.get("exam_year") or 0))
+            exam_map[key]["total"] += 1
+            ans = str(r.get("correct_answer") or "").strip().upper()
+            if ans in {"A", "B", "C", "D"} and not bool(r.get("needs_review")):
+                exam_map[key]["verified"] += 1
+            else:
+                exam_map[key]["missing"] += 1
+
+        # Explanation counts per exam
+        expl_rows = sb.table("explanations").select("question_id").execute().data or []
+        expl_qids = {e["question_id"] for e in expl_rows}
+        q_id_rows = sb.table("questions").select(
+            "id, exam_name, exam_year, correct_answer, needs_review"
+        ).eq("is_active", True).execute().data or []
+        expl_per_exam: dict = defaultdict(int)
+        for r in q_id_rows:
+            key = (r["exam_name"], int(r.get("exam_year") or 0))
+            ans = str(r.get("correct_answer") or "").strip().upper()
+            if ans in {"A", "B", "C", "D"} and not bool(r.get("needs_review")):
+                if r["id"] in expl_qids:
+                    expl_per_exam[key] += 1
+
+        papers = []
+        for (exam_name, exam_year), counts in exam_map.items():
+            verified = counts["verified"]
+            missing = counts["missing"]
+            total = counts["total"]
+            expl_count = expl_per_exam.get((exam_name, exam_year), 0)
+            papers.append({
+                "exam_name": exam_name,
+                "exam_year": exam_year,
+                "total_questions": total,
+                "verified_answers": verified,
+                "missing_answers": missing,
+                "answer_coverage_pct": round(verified / max(total, 1) * 100, 1),
+                "explanations_generated": expl_count,
+                "explanation_coverage_pct": round(expl_count / max(verified, 1) * 100, 1) if verified else 0,
+                "has_answer_key": missing == 0 or verified > 0,
+                "needs_answer_key": verified == 0,
+            })
+
+        papers.sort(key=lambda p: (
+            not p["needs_answer_key"],   # no-answer papers first
+            p["missing_answers"] == 0,   # partial-answer before fully covered
+            p["exam_name"],
+            p["exam_year"],
+        ))
+        return {"papers": papers, "total": len(papers)}
+    except Exception as e:
+        print(f"[ERROR] answer-coverage: {e}")
+        raise HTTPException(500, "Could not compute answer coverage")
+
+
+# ══════════════════════════════════════════════════════════
+# EXAM SESSIONS (attempt saving / history)
+# ══════════════════════════════════════════════════════════
+
+class ExamSessionCreate(BaseModel):
+    examName: str = Field(..., min_length=1, max_length=160)
+    year: int = Field(..., ge=1900, le=2100)
+    paperId: Optional[str] = None
+    shiftLabel: Optional[str] = Field(None, max_length=80)
+    duration: int = Field(..., ge=0, le=86400)
+    startTime: int = Field(..., ge=0)
+    answers: dict
+    questions: list = Field(..., min_length=1, max_length=300)
+    score: int = Field(..., ge=0)
+    totalCount: int = Field(..., ge=1, le=300)
+
+
+def _firestore_db():
+    from firebase_admin import firestore
+    database_id = os.getenv("FIRESTORE_DATABASE_ID", "ai-studio-5cd61f3f-7182-4025-9aa7-b351b8650884")
+    try:
+        return firestore.client(database_id=database_id)
+    except TypeError:
+        return firestore.client(database=database_id)
+
+
+@app.post("/exam-sessions")
+def save_exam_session(session: ExamSessionCreate, user: dict = Depends(get_current_user)):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if session.score > session.totalCount:
+        raise HTTPException(status_code=422, detail="Score cannot exceed totalCount")
+
+    db = _firestore_db()
+
+    session_data = session.dict()
+    session_data["userId"] = uid
+    session_data["submittedAt"] = datetime.now(timezone.utc).isoformat()
+    
+    try:
+        session_ref = db.collection("exam_sessions").document()
+        session_ref.set(session_data)
+        return {"id": session_ref.id, "status": "success"}
+    except Exception as e:
+        print(f"[ERROR] save_exam_session failed uid={uid}: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=503, detail="Exam session storage is unavailable")
+
+
+@app.get("/exam-sessions")
+def list_exam_sessions(
+    exam_name: Optional[str] = None,
+    year: Optional[int] = None,
+    paperId: Optional[str] = None,
+    shiftLabel: Optional[str] = None,
+    user: dict = Depends(get_current_user)
+):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    try:
+        db = _firestore_db()
+        # Fetching documents for the user to query in memory (avoids composite index constraint)
+        docs = db.collection("exam_sessions").where("userId", "==", uid).stream()
+        
+        results = []
+        for d in docs:
+            data = d.to_dict()
+            
+            # Apply optional filters in Python
+            if exam_name and data.get("examName") != exam_name:
+                continue
+            if year is not None and data.get("year") != year:
+                continue
+            if paperId is not None and data.get("paperId") != paperId:
+                continue
+            if shiftLabel is not None and data.get("shiftLabel") != shiftLabel:
+                continue
+
+            results.append({
+                "id": d.id,
+                "examName": data.get("examName"),
+                "year": data.get("year"),
+                "paperId": data.get("paperId"),
+                "shiftLabel": data.get("shiftLabel"),
+                "submittedAt": data.get("submittedAt"),
+                "score": data.get("score"),
+                "totalCount": data.get("totalCount"),
+                "duration": data.get("duration"),
+                "startTime": data.get("startTime"),
+            })
+            
+        # Sort in memory descending by submittedAt
+        results.sort(key=lambda x: x.get("submittedAt", ""), reverse=True)
+        return results
+    except Exception as e:
+        print(f"[ERROR] list_exam_sessions failed uid={uid}: {type(e).__name__}: {e}")
+        return []
+
+
+@app.get("/exam-sessions/{session_id}")
+def get_exam_session(session_id: str, user: dict = Depends(get_current_user)):
+    uid = user.get("uid")
+    if not uid:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    db = _firestore_db()
+
+    try:
+        doc_ref = db.collection("exam_sessions").document(session_id)
+        doc = doc_ref.get()
+        if not doc.exists:
+            raise HTTPException(status_code=404, detail="Exam session not found")
+            
+        data = doc.to_dict()
+        if data.get("userId") != uid:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        data["id"] = doc.id
+        return data
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] get_exam_session failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve exam session")
+
+
+# ── Run (modified to trigger reload) ──
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv("PORT", "8000"))
+    reload_enabled = os.getenv("UVICORN_RELOAD", "").lower() in {"1", "true", "yes"}
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=reload_enabled)
 
 
 @app.get("/admin/explanation-mismatches", dependencies=[Depends(verify_admin)])
