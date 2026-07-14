@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { User, updateProfile } from 'firebase/auth';
 import { type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
+import { API_BASE } from '../lib/api';
 
 interface ProfileViewProps {
   user: User;
@@ -165,6 +166,16 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     setIsSavingName(true);
     try {
       await updateProfile(user, { displayName: editingName.trim() });
+      try {
+        const token = await user.getIdToken(true);
+        await fetch(`${API_BASE}/me/profile-sync`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
+      } catch (err) {
+        console.warn('Backend profile sync failed after name update', err);
+      }
       flash('Name updated successfully');
     } catch (e: any) {
       flash('Error: ' + (e.message || 'Failed to update'));

@@ -42,7 +42,7 @@ interface CatalogContextValue {
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
-type MetaFetchResult = { ok: true } | { ok: false; kind: 'http' | 'network' };
+type MetaFetchResult = { ok: true; kind?: undefined } | { ok: false; kind: 'http' | 'network' };
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
@@ -110,12 +110,15 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
     if (catalogResult.ok) {
       setGlobalError(null);
-    } else if (!background || !hasVisibleCatalog) {
-      setGlobalError(
-        catalogResult.kind === "network"
-          ? `Cannot reach backend at ${API_BASE}.`
-          : `Backend returned an error from ${API_BASE}.`
-      );
+    }
+    if (!catalogResult.ok) {
+      if (!background || !hasVisibleCatalog) {
+        setGlobalError(
+          catalogResult.kind === "network"
+            ? `Cannot reach backend at ${API_BASE}.`
+            : `Backend returned an error from ${API_BASE}.`
+        );
+      }
     }
   };
 
