@@ -701,7 +701,8 @@ function AppContent() {
     if (!user) return;
     void fetchData({ background: Boolean(catalogSummary) });
     void fetchFeedData({ background: Boolean(feedSummary) });
-  }, [user, fetchFeedData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
   useEffect(() => {
@@ -728,7 +729,8 @@ function AppContent() {
         void fetchFeedData();
       }
     }
-  }, [view, user, catalogSummary, feedSummary, dataLoading, feedLoading, fetchFeedData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, user]);
 
   useEffect(() => {
     if (view !== "feed" || !feedSummary?.subjects?.length) return;
