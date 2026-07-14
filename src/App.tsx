@@ -349,7 +349,7 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
+  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, globalError, setGlobalError, fetchData, loadCommissionCatalog } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -553,6 +553,13 @@ function AppContent() {
   const [feedInitialSubject, setFeedInitialSubject] = useState('All');
   const [selectedCommission, setSelectedCommission] = useState("");
   const [selectedExamType, setSelectedExamType] = useState("");
+
+  useEffect(() => {
+    if (selectedCommission) {
+      loadCommissionCatalog(selectedCommission);
+    }
+  }, [selectedCommission, loadCommissionCatalog]);
+
   useEffect(() => {
     setMobileNavOpen(false);
   }, [view]);
@@ -708,20 +715,7 @@ function AppContent() {
     }
   }, [view, subscriptionLoaded, hasPremiumAccess]);
 
-  // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
-  useEffect(() => {
-    if (view === "exam-detail" && catalogSummary && !dataLoading && selectedExamName) {
-      const commissionExams = (catalogSummary.commission_map || {})[selectedCommission] || {};
-      const exists = Object.values(commissionExams).some(
-        (info: any) =>
-          info.fullName === selectedExamName &&
-          (info.years || []).includes(selectedYear)
-      );
-      if (!exists) {
-        setView("home");
-      }
-    }
-  }, [view, selectedCommission, selectedExamName, selectedYear, catalogSummary, dataLoading]);
+
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
   useEffect(() => {
@@ -1920,6 +1914,22 @@ function AppContent() {
 
     return map;
   }, [catalogSummary, commissionCatalogs]);
+
+  // Guard: if exam-detail view is reached for an exam that doesn't exist in the catalog, redirect to home.
+  useEffect(() => {
+    if (view === "exam-detail" && !dataLoading && selectedExamName) {
+      const commissionExams = commissionMap[selectedCommission] || {};
+      const exists = Object.values(commissionExams).some(
+        (info: any) =>
+          info.fullName === selectedExamName &&
+          (info.years || []).includes(selectedYear)
+      );
+      const isLoaded = Boolean(commissionCatalogs && commissionCatalogs[selectedCommission]);
+      if (isLoaded && !exists) {
+        setView("home");
+      }
+    }
+  }, [view, selectedCommission, selectedExamName, selectedYear, commissionMap, commissionCatalogs, dataLoading]);
 
   const freePapersByCommission = useMemo(() => {
     const entries: Record<string, { examName: string; year: number }> = {};
