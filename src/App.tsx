@@ -349,7 +349,7 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, globalError, setGlobalError, fetchData, loadCommissionCatalog } = useCatalog();
+  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -699,8 +699,9 @@ function AppContent() {
 
   useEffect(() => {
     if (!user) return;
-    void fetchData({ background: Boolean(catalogSummary && feedSummary) });
-  }, [user]);
+    void fetchData({ background: Boolean(catalogSummary) });
+    void fetchFeedData({ background: Boolean(feedSummary) });
+  }, [user, fetchFeedData]);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
   useEffect(() => {
@@ -719,10 +720,15 @@ function AppContent() {
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
   useEffect(() => {
-    if (user && (!catalogSummary || !feedSummary) && !dataLoading) {
-      void fetchData();
+    if (user && !dataLoading) {
+      if (!catalogSummary) {
+        void fetchData();
+      }
+      if (!feedSummary && !feedLoading) {
+        void fetchFeedData();
+      }
     }
-  }, [view]);
+  }, [view, user, catalogSummary, feedSummary, dataLoading, feedLoading, fetchFeedData]);
 
   useEffect(() => {
     if (view !== "feed" || !feedSummary?.subjects?.length) return;
