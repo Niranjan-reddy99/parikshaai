@@ -3921,8 +3921,6 @@ _USER_NAME_CACHE_TTL = 3600  # 1 hour
 _user_name_cache_lock = threading.Lock()
 
 def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
-    from firebase_admin import auth as firebase_auth
-
     unique_ids = list(set(uid for uid in user_ids if uid))
     if not unique_ids:
         return {}
@@ -3940,10 +3938,30 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
             else:
                 missing_ids.append(uid)
 
-    # 2. Query Firebase for any missing IDs
+    # 2. Query user_profiles table in DB
+    db_names: dict[str, str] = {}
+    if missing_ids:
+        try:
+            res = supabase.table("user_profiles").select("firebase_uid, display_name").in_("firebase_uid", missing_ids).execute()
+            for row in (res.data or []):
+                uid = row.get("firebase_uid")
+                name = str(row.get("display_name") or "").strip()
+                if name and name.lower() != "aspirant":
+                    db_names[uid] = name
+        except Exception as e:
+            print(f"WARN user_profiles DB query failed: {e}")
+
+        # Update resolved names and filter out resolved ones from missing
+        for uid, name in db_names.items():
+            resolved_names[uid] = name
+            if uid in missing_ids:
+                missing_ids.remove(uid)
+
+    # 3. Query Firebase Auth for any remaining missing IDs (fallback)
     if missing_ids:
         names_from_firebase: dict[str, str] = {}
         try:
+            from firebase_admin import auth as firebase_auth
             identifiers = [firebase_auth.UidIdentifier(uid) for uid in missing_ids]
             result = firebase_auth.get_users(identifiers)
             for record in result.users:
@@ -3956,10 +3974,10 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
         except Exception as e:
             print(f"WARN firebase_auth.get_users failed: {e}")
 
-        # Save to memory cache
+        # Merge Firebase results and save everything to memory cache
         with _user_name_cache_lock:
             for uid in missing_ids:
-                name_val = names_from_firebase.get(uid) or _fallback_leaderboard_name(uid)
+                name_val = names_from_firebase.get(uid) or db_names.get(uid) or _fallback_leaderboard_name(uid)
                 _user_name_cache[uid] = (now, name_val)
                 resolved_names[uid] = name_val
 
@@ -4135,6 +4153,42 @@ def get_leaderboard(
         "my_rank": my_rank,
         "my_entry": formatted_my_entry,
     }
+
+
+@app.post("/me/profile-sync")
+async def sync_user_profile(user: dict = Depends(get_current_user)):
+    """Upsert user profile details into Supabase user_profiles table."""
+    try:
+        uid = str(user.get("uid") or "").strip()
+        if not uid:
+            raise HTTPException(401, "Invalid user")
+
+        email = user.get("email")
+        display_name = (user.get("name") or user.get("display_name") or "").strip()
+        
+        # Fallback to email prefix if display name is absent or generic
+        if not display_name or display_name.lower() == "aspirant":
+            if email:
+                display_name = email.split("@")[0].strip()
+            else:
+                display_name = "Aspirant"
+
+        photo_url = user.get("picture") or user.get("photo_url")
+
+        payload = {
+            "firebase_uid": uid,
+            "display_name": display_name,
+            "email": email,
+            "photo_url": photo_url,
+            "auth_provider": "firebase",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        supabase.table("user_profiles").upsert(payload, on_conflict="firebase_uid").execute()
+        return {"status": "synced", "display_name": display_name}
+    except Exception as e:
+        print(f"[ERROR] Profile sync failed: {e}")
+        raise HTTPException(500, "Failed to sync profile")
 
 
 @app.post("/attempt")

@@ -143,6 +143,7 @@ import {
   type WeightageItem,
   type PaginatedQuestionsResponse,
   type ReportData,
+  type CommissionMap,
 } from "./types/index";
 
 const PUBLIC_LANDING_PATHS = new Set([
@@ -348,7 +349,7 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
+  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, globalError, setGlobalError, fetchData } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -1888,10 +1889,37 @@ function AppContent() {
 
   // ── Computed ────────────────────────────────────────────────────────────────
 
-  const commissionMap = useMemo(
-    () => catalogSummary?.commission_map || {},
-    [catalogSummary]
-  );
+  const commissionMap = useMemo<CommissionMap>(() => {
+    const map: CommissionMap = {};
+
+    // 1. Pre-populate from catalogSummary.commissions summaries (which already has counts)
+    const summaries = catalogSummary?.commissions || [];
+    summaries.forEach((item) => {
+      const comm = item.commission;
+      const dummyExams: Record<string, any> = {};
+      const papers = item.papers || 0;
+      const questions = item.questions || 0;
+      for (let i = 0; i < papers; i++) {
+        dummyExams[`dummy_${i}`] = {
+          fullName: item.full_name,
+          years: [],
+          count: i === 0 ? questions - (papers - 1) : 1,
+          difficulty: { Easy: 0, Medium: 0, Hard: 0 }
+        };
+      }
+      map[comm] = dummyExams;
+    });
+
+    // 2. Overwrite with actual commission detail maps when they are loaded on-demand
+    if (catalogSummary?.commission_map) {
+      Object.assign(map, catalogSummary.commission_map);
+    }
+    if (commissionCatalogs) {
+      Object.assign(map, commissionCatalogs);
+    }
+
+    return map;
+  }, [catalogSummary, commissionCatalogs]);
 
   const freePapersByCommission = useMemo(() => {
     const entries: Record<string, { examName: string; year: number }> = {};
@@ -2450,7 +2478,6 @@ function AppContent() {
                         setView={setView}
                         startPractice={startPractice}
                         startTopicPractice={startTopicPractice}
-                        prefetchTopicPractice={prefetchTopicPractice}
                         initialSubject={feedInitialSubject}
                       />
                     </Suspense>
@@ -2500,6 +2527,7 @@ function AppContent() {
                   {view === "home" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
                       <HomeView
+                        catalogSummary={catalogSummary}
                         commissionMap={commissionMap}
                         openCommission={openCommission}
                         openExam={openExam}
