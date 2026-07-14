@@ -520,15 +520,102 @@ def _get_publishable_paper_ids() -> set[str]:
     return ids
 
 
+_COMMISSION_LABELS: dict[str, str] = {
+    "UPSC": "Civil Services",
+    "APPSC": "Andhra Pradesh",
+    "TSPSC": "Telangana",
+    "TSLPRB": "TS Police",
+    "APSLPRB": "AP Police",
+    "APHC": "AP High Court",
+    "TSHC": "TS High Court",
+    "SSC": "Staff Selection",
+    "IBPS": "Banking",
+    "RRB": "Railways",
+    "AP": "AP Govt",
+    "TS": "TS Govt",
+}
+
+_COMMISSION_LOGOS: dict[str, str] = {
+    "UPSC": "/assets/commission-emblems/upsc.png",
+    "APPSC": "/assets/commission-emblems/appsc.png",
+    "TSPSC": "/assets/commission-emblems/tspsc.jpg",
+    "TSLPRB": "/assets/commission-emblems/tslprb.png",
+    "APSLPRB": "/assets/commission-emblems/apslprb.png",
+}
+
+
+def update_catalog_summary_in_db() -> None:
+    """Rebuild the catalog summary table in the database from current questions metadata."""
+    try:
+        snapshot = _get_public_meta_snapshot()
+        catalog = snapshot.get("catalog") or {}
+        commission_map = catalog.get("commission_map") or {}
+
+        payloads = []
+        order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+
+        for commission, exams in commission_map.items():
+            years = set()
+            questions = 0
+            for info in exams.values():
+                questions += int(info.get("count") or 0)
+                years.update(int(year) for year in (info.get("years") or []) if int(year or 0) > 0)
+
+            commission_upper = commission.upper()
+            idx = order.index(commission_upper) if commission_upper in order else len(order)
+            payloads.append({
+                "commission": commission,
+                "full_name": _COMMISSION_LABELS.get(commission_upper, commission),
+                "questions": questions,
+                "years": len(years),
+                "papers": len(exams),
+                "logo": _COMMISSION_LOGOS.get(commission_upper),
+                "sort_order": idx,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+
+        payloads.sort(key=lambda x: x["sort_order"])
+        if payloads:
+            supabase.table("catalog_summary").upsert(payloads).execute()
+            print(f"[catalog_summary] Upserted {len(payloads)} rows to database.")
+    except Exception as e:
+        print(f"[catalog_summary] Failed to update catalog summary table in DB: {e}")
+
+
+def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
+    requested = str(commission or "").strip().upper()
+    if not requested:
+        raise HTTPException(400, "Commission is required")
+
+    snapshot = _get_public_meta_snapshot()
+    catalog = snapshot.get("catalog") or {}
+    commission_map = catalog.get("commission_map") or {}
+    actual_key = next((key for key in commission_map.keys() if key.upper() == requested), requested)
+    exam_map = commission_map.get(actual_key) or {}
+    if not exam_map:
+        raise HTTPException(404, "Commission not found")
+
+    years = set()
+    questions = 0
+    for info in exam_map.values():
+        questions += int(info.get("count") or 0)
+        years.update(int(year) for year in (info.get("years") or []) if int(year or 0) > 0)
+
+    return {
+        "commission": actual_key,
+        "full_name": _COMMISSION_LABELS.get(actual_key.upper(), actual_key),
+        "questions": questions,
+        "years": len(years),
+        "papers": len(exam_map),
+        "exam_map": exam_map,
+    }
+
+
 def _invalidate_meta_cache() -> None:
-    global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts, _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
+    global _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
+    # Do NOT clear _meta_cache, _catalog_cache, or _feed_cache immediately.
+    # Do NOT delete the cache file. This ensures stale reads are served instantly.
     with _meta_snapshot_lock:
-        _meta_cache = None
-        _meta_cache_ts = 0.0
-        _catalog_cache = None
-        _catalog_cache_ts = 0.0
-        _feed_cache = None
-        _feed_cache_ts = 0.0
         _admin_meta_cache = None
         _admin_meta_cache_ts = 0.0
         _publish_gate_cache = None
@@ -546,11 +633,7 @@ def _invalidate_meta_cache() -> None:
         _leaderboard_cache = {}
         _free_papers_cache = None
         _free_papers_cache_ts = 0.0
-    try:
-        _PUBLIC_META_CACHE_FILE.unlink(missing_ok=True)
-    except Exception:
-        pass
-    _schedule_public_meta_warm("invalidate")
+    _schedule_public_meta_warm("invalidate", force_rebuild=True)
 
 
 def _meta_cache_control_header() -> str:
@@ -594,11 +677,11 @@ def _hydrate_public_meta_caches(payload: dict) -> None:
     _feed_cache_ts = ts
 
 
-def _get_public_meta_snapshot() -> dict[str, Any]:
+def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
     global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts
 
     now = time.time()
-    if (
+    if not force_rebuild and (
         _meta_cache is not None and
         _catalog_cache is not None and
         _feed_cache is not None
@@ -612,7 +695,7 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
 
     with _meta_snapshot_lock:
         now = time.time()
-        if (
+        if not force_rebuild and (
             _meta_cache is not None and
             _catalog_cache is not None and
             _feed_cache is not None
@@ -624,10 +707,11 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
                 "feed": _feed_cache,
             }
 
-        persisted = _read_public_meta_snapshot(now)
-        if persisted is not None:
-            _hydrate_public_meta_caches(persisted)
-            return persisted
+        if not force_rebuild:
+            persisted = _read_public_meta_snapshot(now)
+            if persisted is not None:
+                _hydrate_public_meta_caches(persisted)
+                return persisted
 
         rows = _collect_public_question_meta_rows()
         payload = {
@@ -641,15 +725,15 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
         return payload
 
 
-def _warm_public_meta_snapshot() -> None:
+def _warm_public_meta_snapshot(force_rebuild: bool = False) -> None:
     try:
-        _get_public_meta_snapshot()
+        _get_public_meta_snapshot(force_rebuild=force_rebuild)
         print("[startup] Public metadata snapshot warmed")
     except Exception as exc:
         print(f"[startup] Public metadata warm failed: {exc}")
 
 
-def _schedule_public_meta_warm(reason: str = "manual") -> None:
+def _schedule_public_meta_warm(reason: str = "manual", force_rebuild: bool = False) -> None:
     global _meta_warm_thread
     if os.getenv("PUBLIC_META_EAGER_REFRESH", "1").strip().lower() in {"0", "false", "no", "off"}:
         return
@@ -659,8 +743,9 @@ def _schedule_public_meta_warm(reason: str = "manual") -> None:
     def _runner() -> None:
         global _meta_warm_thread
         try:
-            _warm_public_meta_snapshot()
+            _warm_public_meta_snapshot(force_rebuild=force_rebuild)
             print(f"[meta] Public metadata snapshot refreshed ({reason})")
+            update_catalog_summary_in_db()
         finally:
             _meta_warm_thread = None
 
@@ -3037,12 +3122,31 @@ async def get_questions_meta(response: Response):
 @app.get("/meta/catalog")
 async def get_catalog_summary(response: Response):
     try:
-        snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return snapshot["catalog"]
+        res = supabase.table("catalog_summary").select("*").order("sort_order", desc=False).execute()
+        rows = res.data or []
+        if not rows:
+            snapshot = _get_public_meta_snapshot()
+            return snapshot["catalog"]
+        return {
+            "total_questions": sum(int(item.get("questions") or 0) for item in rows),
+            "commissions": rows
+        }
     except Exception as e:
         print(f"[ERROR] Catalog summary error: {e}")
         raise HTTPException(500, "Catalog summary error")
+
+
+@app.get("/meta/catalog/commission/{commission}")
+async def get_commission_catalog(commission: str, response: Response):
+    try:
+        response.headers["Cache-Control"] = _meta_cache_control_header()
+        return _build_commission_catalog_from_meta(commission)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Commission catalog error: {e}")
+        raise HTTPException(500, "Commission catalog error")
 
 
 @app.get("/meta/feed")
