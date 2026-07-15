@@ -465,6 +465,10 @@ _FREE_PAPERS_CACHE_TTL = 900  # 15 min
 _subscription_cache: dict[str, tuple[float, dict]] = {}
 _SUBSCRIPTION_CACHE_TTL = 300  # 5 min
 
+# In-process cache for /user/stats — 60 second TTL to avoid a Supabase round-trip on every page load.
+_user_stats_cache: dict[str, tuple[float, dict]] = {}
+_USER_STATS_CACHE_TTL = 60  # seconds
+
 _REUPLOAD_STRUCTURAL_THRESHOLD_MIN = 3
 _REUPLOAD_STRUCTURAL_THRESHOLD_PCT = 0.05
 _question_supported_columns_cache: set[str] | None = None
@@ -4155,40 +4159,35 @@ def get_leaderboard(
     }
 
 
-@app.post("/me/profile-sync")
-async def sync_user_profile(user: dict = Depends(get_current_user)):
-    """Upsert user profile details into Supabase user_profiles table."""
-    try:
-        uid = str(user.get("uid") or "").strip()
-        if not uid:
-            raise HTTPException(401, "Invalid user")
+@app.post("/me/profile-sync", status_code=202)
+async def sync_user_profile(background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
+    """Accept user profile and persist to Supabase in the background.
+    Returns 202 immediately so the client is never blocked waiting for Supabase."""
+    uid = str(user.get("uid") or "").strip()
+    if not uid:
+        raise HTTPException(401, "Invalid user")
 
-        email = user.get("email")
-        display_name = (user.get("name") or user.get("display_name") or "").strip()
-        
-        # Fallback to email prefix if display name is absent or generic
-        if not display_name or display_name.lower() == "aspirant":
-            if email:
-                display_name = email.split("@")[0].strip()
-            else:
-                display_name = "Aspirant"
+    email = user.get("email")
+    display_name = (user.get("name") or user.get("display_name") or "").strip()
+    if not display_name or display_name.lower() == "aspirant":
+        display_name = email.split("@")[0].strip() if email else "Aspirant"
+    photo_url = user.get("picture") or user.get("photo_url")
 
-        photo_url = user.get("picture") or user.get("photo_url")
+    def _write_profile():
+        try:
+            supabase.table("user_profiles").upsert({
+                "firebase_uid": uid,
+                "display_name": display_name,
+                "email": email,
+                "photo_url": photo_url,
+                "auth_provider": "firebase",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="firebase_uid").execute()
+        except Exception as e:
+            print(f"[ERROR] Background profile-sync failed for {uid}: {e}")
 
-        payload = {
-            "firebase_uid": uid,
-            "display_name": display_name,
-            "email": email,
-            "photo_url": photo_url,
-            "auth_provider": "firebase",
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-
-        supabase.table("user_profiles").upsert(payload, on_conflict="firebase_uid").execute()
-        return {"status": "synced", "display_name": display_name}
-    except Exception as e:
-        print(f"[ERROR] Profile sync failed: {e}")
-        raise HTTPException(500, "Failed to sync profile")
+    background_tasks.add_task(_write_profile)
+    return {"status": "queued", "display_name": display_name}
 
 
 @app.post("/attempt")
@@ -4534,7 +4533,9 @@ def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | Non
 
 @app.get("/user/subscription")
 def get_user_subscription(user: dict = Depends(get_current_user)):
-    sub = _get_subscription(user["uid"])
+    # Use the 5-minute in-process cache so this never hits Supabase on every page load.
+    # Cache is evicted immediately when subscription changes (payment, admin grant/revoke).
+    sub = _get_subscription_cached(user["uid"])
     return {
         **sub,
         "firebase_uid": user.get("uid"),
@@ -4954,8 +4955,16 @@ async def razorpay_webhook(request: Request):
 
 @app.get("/user/stats")
 def get_user_stats(user: dict = Depends(get_current_user)):
-    """Return cached Supabase stats and fetch recent attempts."""
+    """Return user stats with a 60-second in-process cache to avoid hitting Supabase on every page load."""
     uid = user["uid"]
+    global _user_stats_cache
+
+    # Serve from in-process cache if fresh (avoids 2 Supabase queries on every page load)
+    now = time.time()
+    cached = _user_stats_cache.get(uid)
+    if cached and (now - cached[0]) < _USER_STATS_CACHE_TTL:
+        return cached[1]
+
     stats_data = {
         "bySubject": {},
         "streak": 0,
@@ -4977,13 +4986,8 @@ def get_user_stats(user: dict = Depends(get_current_user)):
                 "totalAnswered": d.get("total_answered", 0),
                 "dailyActivity": d.get("daily_activity") or {},
             })
-        else:
-            # Stats row is absent. The database trigger will initialize it on their first attempt.
-            # Returning default empty stats payload.
-            pass
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
-        pass
 
     try:
         attempts_res = supabase.table("user_attempts")\
@@ -4992,7 +4996,6 @@ def get_user_stats(user: dict = Depends(get_current_user)):
             .order("attempted_at", desc=True)\
             .limit(20)\
             .execute()
-        
         if attempts_res.data:
             recent = []
             for a in attempts_res.data:
@@ -5003,7 +5006,6 @@ def get_user_stats(user: dict = Depends(get_current_user)):
                     q_text = str(a.get("questions", {}).get("question_text", ""))[:90]
                 elif a.get("questions") and isinstance(a["questions"], list) and len(a["questions"]) > 0:
                     q_text = str(a["questions"][0].get("question_text", ""))[:90]
-                
                 recent.append({
                     "q": q_text,
                     "correct": bool(a.get("is_correct")),
@@ -5016,37 +5018,49 @@ def get_user_stats(user: dict = Depends(get_current_user)):
             stats_data["recentAttempts"] = recent
     except Exception as e:
         print(f"WARN /user/stats attempts fetch failed: {e}")
-        pass
+
+    # Store in cache
+    _user_stats_cache[uid] = (now, stats_data)
+    # Evict stale entries
+    if len(_user_stats_cache) > 5000:
+        cutoff = now - _USER_STATS_CACHE_TTL
+        stale = [k for k, v in _user_stats_cache.items() if v[0] < cutoff]
+        for k in stale:
+            del _user_stats_cache[k]
 
     return stats_data
 
 
-@app.post("/user/sync-local")
-def sync_local_stats(payload: SyncLocalPayload, user: dict = Depends(get_current_user)):
-    """Upsert localStorage stats into the Supabase cache table."""
+@app.post("/user/sync-local", status_code=202)
+def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
+    """Accept localStorage stats and persist them in the background.
+    Returns 202 immediately so the client is never blocked waiting for Supabase."""
     uid = user["uid"]
-    last_active = None
-    if payload.last_active_date:
+
+    def _write_to_supabase():
+        last_active = None
+        if payload.last_active_date:
+            try:
+                from datetime import date
+                last_active = date.fromisoformat(payload.last_active_date).isoformat()
+            except Exception:
+                pass
         try:
-            from datetime import date
-            last_active = date.fromisoformat(payload.last_active_date).isoformat()
-        except Exception:
-            pass
-    try:
-        supabase.table("user_stats_cache").upsert({
-            "firebase_uid": uid,
-            "by_subject": payload.by_subject,
-            "streak": payload.streak,
-            "last_active": last_active,
-            "xp": payload.xp,
-            "total_answered": payload.total_answered,
-            "daily_activity": payload.daily_activity,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }, on_conflict="firebase_uid").execute()
-        return {"status": "synced"}
-    except Exception as e:
-        print(f"[ERROR] Sync failed: {e}")
-        raise HTTPException(500, "Sync failed")
+            supabase.table("user_stats_cache").upsert({
+                "firebase_uid": uid,
+                "by_subject": payload.by_subject,
+                "streak": payload.streak,
+                "last_active": last_active,
+                "xp": payload.xp,
+                "total_answered": payload.total_answered,
+                "daily_activity": payload.daily_activity,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, on_conflict="firebase_uid").execute()
+        except Exception as e:
+            print(f"[ERROR] Background sync-local failed for {uid}: {e}")
+
+    background_tasks.add_task(_write_to_supabase)
+    return {"status": "queued"}
 
 
 @app.get("/user/weakness-report")
