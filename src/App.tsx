@@ -724,12 +724,13 @@ function AppContent() {
 
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
+  // GUARD: only retry if not already loading to prevent duplicate requests with the user-login Effect above.
   useEffect(() => {
-    if (user && !dataLoading) {
+    if (user && !dataLoading && !feedLoading) {
       if (!catalogSummary) {
         void fetchData();
       }
-      if (!feedSummary && !feedLoading) {
+      if (!feedSummary) {
         void fetchFeedData();
       }
     }
