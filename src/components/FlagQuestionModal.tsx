@@ -3,6 +3,7 @@ import { X, Flag, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../lib/tokens';
 import { API_BASE } from '../lib/api';
+import { auth } from '../firebase';
 import { type Question } from '../types';
 
 interface FlagQuestionModalProps {
@@ -27,9 +28,15 @@ export function FlagQuestionModal({ question, userId, onClose }: FlagQuestionMod
     if (!flagType) return;
     setStatus('loading');
     try {
+      const currentUser = auth.currentUser;
+      const token = currentUser ? await currentUser.getIdToken() : null;
+
       const res = await fetch(`${API_BASE}/questions/${question.id}/flag`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ flag_type: flagType, note: note.trim() || null, user_id: userId || null }),
       });
       if (!res.ok) throw new Error(await res.text());

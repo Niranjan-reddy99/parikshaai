@@ -488,8 +488,12 @@ function AppContent() {
             setTimeout(() => reject(new Error("token timeout")), 8000)
           ),
         ]);
-        // Push any locally-accumulated stats up to Supabase on login
-        syncStatsToApi(user.uid, localStats, token).catch(() => { });
+        // Push any locally-accumulated stats up to Supabase on login.
+        // Deferred by 3s so it does NOT compete with critical catalog/subscription requests
+        // for the browser's 6 TCP connection slots on page load.
+        setTimeout(() => {
+          syncStatsToApi(user.uid, localStats, token).catch(() => { });
+        }, 3000);
         const ac = new AbortController();
         setTimeout(() => ac.abort(), 10000);
         const res = await fetch(`${API_BASE}/user/stats`, {
@@ -720,12 +724,13 @@ function AppContent() {
 
 
   // If meta never loaded (e.g. backend was down at login), retry whenever user navigates to a view that needs it.
+  // GUARD: only retry if not already loading to prevent duplicate requests with the user-login Effect above.
   useEffect(() => {
-    if (user && !dataLoading) {
+    if (user && !dataLoading && !feedLoading) {
       if (!catalogSummary) {
         void fetchData();
       }
-      if (!feedSummary && !feedLoading) {
+      if (!feedSummary) {
         void fetchFeedData();
       }
     }
