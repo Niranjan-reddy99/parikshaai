@@ -488,12 +488,14 @@ function AppContent() {
             setTimeout(() => reject(new Error("token timeout")), 8000)
           ),
         ]);
-        // Push any locally-accumulated stats up to Supabase on login.
-        // Deferred by 3s so it does NOT compete with critical catalog/subscription requests
-        // for the browser's 6 TCP connection slots on page load.
+        // Defer sync-local by 6s (was 3s): it's non-critical and its 13+ second
+        // server response blocks TCP slots from subscription/catalog/feed.
         setTimeout(() => {
           syncStatsToApi(user.uid, localStats, token).catch(() => { });
-        }, 3000);
+        }, 6000);
+        // Defer user/stats by 2s: the UI already shows from localStorage instantly.
+        // This ensures catalog, feed, and subscription get their slots first.
+        await new Promise(resolve => setTimeout(resolve, 2000));
         const ac = new AbortController();
         setTimeout(() => ac.abort(), 10000);
         const res = await fetch(`${API_BASE}/user/stats`, {

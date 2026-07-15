@@ -198,8 +198,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (u) {
         localStorage.setItem('hasLoggedInUser', '1');
         setSubscriptionLoaded(false);
-        void syncProfile(u);
+        // Fire subscription immediately — it controls what the user can see.
         void fetchSubscription(u);
+        // Defer profile-sync by 5s: it's non-critical and its 8+ second server
+        // response would block the 6 browser TCP slots needed for catalog/feed.
+        setTimeout(() => { void syncProfile(u); }, 5000);
       } else {
         localStorage.removeItem('hasLoggedInUser');
         setIsPremium(false);
