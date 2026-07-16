@@ -1,6 +1,6 @@
 import { BarChart3, BookOpenCheck, Bookmark, Brain, Check, Crown, CreditCard, ShieldCheck, Sparkles } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
+import { isPlayBillingAvailable } from '../lib/playBilling';
 
 interface PremiumViewProps {
   isPremium: boolean;
@@ -15,7 +15,7 @@ const BENEFITS = [
 ];
 
 export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
-  const isNativeApp = Capacitor.isNativePlatform();
+  const isAndroidApp = isPlayBillingAvailable();
   return (
     <main className="premium-clean-shell">
       <header className="premium-clean-header">
@@ -37,20 +37,7 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
         ))}
       </section>
 
-      {!isPremium && isNativeApp && (
-        <section className="premium-purchase-card" style={{ textAlign: 'center' }}>
-          <span style={{ display: 'inline-flex', marginBottom: 12, color: '#0f9f8c' }}><Sparkles size={22} /></span>
-          <h2 style={{ margin: '0 0 10px' }}>Premium access</h2>
-          <p style={{ maxWidth: 480, margin: '0 auto 12px', lineHeight: 1.7 }}>
-            To purchase premium test preparation access, visit the ParikshaGPT website from any browser.
-          </p>
-          <p style={{ margin: 0, color: 'var(--text-tert)', fontSize: 13 }}>
-            Already purchased? Use the same Google account in this app to unlock Premium automatically.
-          </p>
-        </section>
-      )}
-
-      {!isPremium && !isNativeApp && (
+      {!isPremium && (
         <section className="premium-purchase-card">
           <div className="premium-purchase-head">
             <div>
@@ -86,7 +73,9 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
           <button type="button" className="premium-clean-cta" onClick={onUpgrade}>
             <CreditCard size={17} /> Choose plan and pay
           </button>
-          <div className="premium-payment-note"><ShieldCheck size={14} /> Secure payment through Razorpay</div>
+          <div className="premium-payment-note">
+            <ShieldCheck size={14} /> Secure payment through {isAndroidApp ? 'Google Play' : 'Razorpay'}
+          </div>
         </section>
       )}
     </main>

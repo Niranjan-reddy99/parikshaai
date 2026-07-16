@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
+import { isPlayBillingAvailable, purchasePlayPremium } from '../lib/playBilling';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
 
 interface PremiumGateModalProps {
@@ -35,7 +35,7 @@ function formatExpiry(value: string) {
 }
 
 export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalProps) {
-  const isNativeApp = Capacitor.isNativePlatform();
+  const useGooglePlayBilling = isPlayBillingAvailable();
   const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
   const [loading, setLoading] = useState(false);
@@ -44,11 +44,19 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
   const [hoverClose, setHoverClose] = useState(false);
 
   const handleUpgrade = async () => {
-    if (isNativeApp) return;
     if (!user) { handleLogin(); return; }
     setError('');
     setLoading(true);
     try {
+      if (useGooglePlayBilling) {
+        const confirmation = await purchasePlayPremium(selectedPlan, getApiToken);
+        if (confirmation) {
+          await refreshSubscription();
+          setSuccessDetails(confirmation);
+        }
+        return;
+      }
+
       await loadRazorpayScript();
       const token = await getApiToken();
       if (!token) throw new Error('Not authenticated');
@@ -120,66 +128,6 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
     }
   };
 
-  if (isNativeApp) {
-    return (
-      <div
-        className="premium-modal-backdrop"
-        onClick={onClose}
-        style={{
-          position: 'fixed', inset: 0, zIndex: 1000,
-          background: 'rgba(0,0,0,0.58)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
-        }}
-      >
-        <section
-          className="premium-modal-panel"
-          onClick={(event) => event.stopPropagation()}
-          aria-labelledby="native-premium-title"
-          style={{
-            width: '100%', maxWidth: 420, padding: '30px 24px 24px',
-            border: '1px solid var(--border)', borderRadius: 22,
-            background: 'var(--bg)', boxShadow: '0 24px 64px rgba(0,0,0,0.28)',
-            textAlign: 'center',
-          }}
-        >
-          <div style={{
-            width: 56, height: 56, margin: '0 auto 16px', borderRadius: 18,
-            display: 'grid', placeItems: 'center', color: '#0f9f8c',
-            background: 'rgba(20,184,166,0.12)',
-          }}>
-            <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="m12 2 3.1 6.3L22 9.3l-5 4.9 1.2 6.8-6.2-3.2L5.8 21 7 14.2 2 9.3l6.9-1L12 2Z" />
-            </svg>
-          </div>
-          <p style={{ margin: '0 0 7px', color: '#0f9f8c', fontSize: 11, fontWeight: 850, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-            ParikshaGPT Premium
-          </p>
-          <h2 id="native-premium-title" style={{ margin: '0 0 10px', color: 'var(--text)', fontSize: 22 }}>
-            Continue your preparation without limits
-          </h2>
-          <p style={{ margin: '0 auto 22px', maxWidth: 330, color: 'var(--text-sec)', fontSize: 14, lineHeight: 1.65 }}>
-            To purchase premium test preparation access, visit the ParikshaGPT website from any browser.
-          </p>
-          <p style={{ margin: '0 0 22px', color: 'var(--text-tert)', fontSize: 12.5, lineHeight: 1.55 }}>
-            Already purchased? Sign in with the same Google account and your Premium access will appear automatically.
-          </p>
-          <button
-            type="button"
-            className="app-button app-button-primary"
-            onClick={onClose}
-            style={{
-              width: '100%', minHeight: 48, border: 0, borderRadius: 12,
-              background: 'linear-gradient(135deg, #0f766e, #14b8a6)',
-              color: '#fff', font: '800 14px var(--font-sans)', cursor: 'pointer',
-            }}
-          >
-            Continue with free access
-          </button>
-        </section>
-      </div>
-    );
-  }
-
   return (
     <div
       className="premium-modal-backdrop"
@@ -225,121 +173,123 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
           </svg>
         </button>
 
-        {/* Header */}
-        <div className="premium-modal-header" style={{ textAlign: 'center', marginBottom: 22 }}>
-          <div className="premium-modal-hero-icon" style={{
-            width: 56, height: 56, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 14px',
-            boxShadow: '0 8px 24px rgba(37,99,235,0.24)',
-          }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="white" stroke="none" aria-hidden="true">
-              <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-            </svg>
-          </div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: '0 0 8px', letterSpacing: '-0.3px' }}>
-            {successDetails ? 'Premium is active' : 'Choose your Premium plan'}
-          </h2>
-          <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0, lineHeight: 1.6 }}>
-            {successDetails ? (
-              <>Thank you for upgrading. Your ParikshaGPT Premium access is ready on this account.</>
-            ) : (
-              <>
-                Free plan includes <strong style={{ color: 'var(--text)' }}>{freePaperLabel}</strong> only.
-                Upgrade for <strong style={{ color: 'var(--text)' }}>all locked papers</strong>, unlimited bookmarks,
-                and saved attempt history across every exam.
-              </>
-            )}
-          </p>
-        </div>
-
-        {!successDetails && (
-          <>
-            <div className="premium-modal-offer" style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              marginBottom: 12,
-              padding: '10px 12px',
-              border: '1px solid rgba(20, 184, 166, 0.24)',
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(37, 99, 235, 0.08))',
+        <div className="premium-modal-scroll">
+          {/* Header */}
+          <div className="premium-modal-header" style={{ textAlign: 'center', marginBottom: 22 }}>
+            <div className="premium-modal-hero-icon" style={{
+              width: 56, height: 56, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 14px',
+              boxShadow: '0 8px 24px rgba(37,99,235,0.24)',
             }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text)' }}>{PREMIUM_OFFER.label}</span>
-              <strong style={{
-                flexShrink: 0,
-                fontSize: 11,
-                color: '#0f766e',
-                background: 'rgba(20, 184, 166, 0.16)',
-                borderRadius: 999,
-                padding: '4px 8px',
-              }}>{PREMIUM_OFFER.discount}</strong>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="white" stroke="none" aria-hidden="true">
+                <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
+              </svg>
             </div>
-            {/* Plan picker */}
-            <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
-              {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
-                <button
-                  className="premium-plan-option app-card-interactive"
-                  key={key}
-                  onClick={() => setSelectedPlan(key)}
-                  style={{
-                    flex: 1, padding: '12px 10px', borderRadius: 12, cursor: 'pointer',
-                    border: selectedPlan === key
-                      ? '2px solid var(--blue)'
-                      : '2px solid var(--border)',
-                    background: selectedPlan === key ? 'var(--blue-soft)' : 'var(--bg-alt)',
-                    textAlign: 'center', transition: 'all 0.15s', fontFamily: 'inherit',
-                  }}
-                >
-                  <div className="premium-plan-label" style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    {p.label}
-                  </div>
-                  <div className="premium-plan-original" style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
-                    {p.originalPrice}
-                  </div>
-                  <div className="premium-plan-price" style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
-                    {p.price}
-                  </div>
-                  <div className="premium-plan-subtext" style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
-                    {p.subtext} · {p.savings}
-                  </div>
-                  <div className="premium-plan-badge" style={{
-                    marginTop: 5, fontSize: 10, fontWeight: 800, color: '#16a34a',
-                    background: 'var(--green-soft)', borderRadius: 999, padding: '3px 7px', display: 'inline-block',
-                  }}>
-                    {(p.badge || p.discountLabel).toUpperCase()} · {p.discountLabel.toUpperCase()}
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Feature list */}
-            <div className="premium-modal-features" style={{ marginBottom: 18 }}>
-              {PREMIUM_FEATURES.map((text) => (
-                <div className="premium-modal-feature" key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
-                  <span style={{ flexShrink: 0, marginTop: 1, color: '#16a34a', display: 'flex' }}>
-                    <CheckIcon />
-                  </span>
-                  <span style={{ fontSize: 13, color: 'var(--text-sec)', lineHeight: 1.5 }}>{text}</span>
-                </div>
-              ))}
-              <div className="premium-modal-more-features">Plus all Premium benefits</div>
-            </div>
-          </>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div style={{
-            marginBottom: 12, padding: '10px 14px', borderRadius: 8,
-            background: 'rgba(220,38,38,0.1)', border: '1px solid rgba(220,38,38,0.25)',
-            fontSize: 13, color: '#b91c1c',
-          }}>
-            {error}
+            <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: '0 0 8px', letterSpacing: '-0.3px' }}>
+              {successDetails ? 'Premium is active' : 'Choose your Premium plan'}
+            </h2>
+            <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0, lineHeight: 1.6 }}>
+              {successDetails ? (
+                <>Thank you for upgrading. Your ParikshaGPT Premium access is ready on this account.</>
+              ) : (
+                <>
+                  Free plan includes <strong style={{ color: 'var(--text)' }}>{freePaperLabel}</strong> only.
+                  Upgrade for <strong style={{ color: 'var(--text)' }}>all locked papers</strong>, unlimited bookmarks,
+                  and saved attempt history across every exam.
+                </>
+              )}
+            </p>
           </div>
-        )}
+
+          {!successDetails && (
+            <>
+              <div className="premium-modal-offer" style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginBottom: 12,
+                padding: '10px 12px',
+                border: '1px solid rgba(20, 184, 166, 0.24)',
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(37, 99, 235, 0.08))',
+              }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text)' }}>{PREMIUM_OFFER.label}</span>
+                <strong style={{
+                  flexShrink: 0,
+                  fontSize: 11,
+                  color: '#0f766e',
+                  background: 'rgba(20, 184, 166, 0.16)',
+                  borderRadius: 999,
+                  padding: '4px 8px',
+                }}>{PREMIUM_OFFER.discount}</strong>
+              </div>
+              {/* Plan picker */}
+              <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
+                {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
+                  <button
+                    className="premium-plan-option app-card-interactive"
+                    key={key}
+                    onClick={() => setSelectedPlan(key)}
+                    style={{
+                      flex: 1, padding: '12px 10px', borderRadius: 12, cursor: 'pointer',
+                      border: selectedPlan === key
+                        ? '2px solid var(--blue)'
+                        : '2px solid var(--border)',
+                      background: selectedPlan === key ? 'var(--blue-soft)' : 'var(--bg-alt)',
+                      textAlign: 'center', transition: 'all 0.15s', fontFamily: 'inherit',
+                    }}
+                  >
+                    <div className="premium-plan-label" style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      {p.label}
+                    </div>
+                    <div className="premium-plan-original" style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
+                      {p.originalPrice}
+                    </div>
+                    <div className="premium-plan-price" style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
+                      {p.price}
+                    </div>
+                    <div className="premium-plan-subtext" style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
+                      {p.subtext} · {p.savings}
+                    </div>
+                    <div className="premium-plan-badge" style={{
+                      marginTop: 5, fontSize: 10, fontWeight: 800, color: '#16a34a',
+                      background: 'var(--green-soft)', borderRadius: 999, padding: '3px 7px', display: 'inline-block',
+                    }}>
+                      {(p.badge || p.discountLabel).toUpperCase()} · {p.discountLabel.toUpperCase()}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Feature list */}
+              <div className="premium-modal-features" style={{ marginBottom: 18 }}>
+                {PREMIUM_FEATURES.map((text) => (
+                  <div className="premium-modal-feature" key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
+                    <span style={{ flexShrink: 0, marginTop: 1, color: '#16a34a', display: 'flex' }}>
+                      <CheckIcon />
+                    </span>
+                    <span style={{ fontSize: 13, color: 'var(--text-sec)', lineHeight: 1.5 }}>{text}</span>
+                  </div>
+                ))}
+                <div className="premium-modal-more-features">Plus all Premium benefits</div>
+              </div>
+            </>
+          )}
+
+          {/* Error */}
+          {error && (
+            <div style={{
+              marginBottom: 12, padding: '10px 14px', borderRadius: 8,
+              background: 'rgba(220,38,38,0.1)', border: '1px solid rgba(220,38,38,0.25)',
+              fontSize: 13, color: '#b91c1c',
+            }}>
+              {error}
+            </div>
+          )}
+        </div>
 
         {/* CTA */}
         <div className="premium-modal-actions">
@@ -419,7 +369,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
                 </svg>
-                Pay {PREMIUM_PLANS[selectedPlan].price} with Razorpay
+                Pay {PREMIUM_PLANS[selectedPlan].price} with {useGooglePlayBilling ? 'Google Play' : 'Razorpay'}
               </>
             )}
           </button>
@@ -441,7 +391,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         )}
 
         <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-tert)', margin: '8px 0 0' }}>
-          Secured by Razorpay · No auto-renewal · Fixed-duration access
+          Secured by {useGooglePlayBilling ? 'Google Play' : 'Razorpay'} · No auto-renewal · Fixed-duration access
         </p>
         </div>
       </div>

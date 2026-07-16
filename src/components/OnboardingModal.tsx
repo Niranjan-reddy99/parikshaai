@@ -135,8 +135,16 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
 
           <div className="onboarding-content">
             <div className="onboarding-eyebrow"><Icon size={14} /> {slide.eyebrow}</div>
+            <div className="onboarding-mobile-icon" aria-hidden="true">
+              <Icon size={28} strokeWidth={2.2} />
+            </div>
             <h2>{slide.title}</h2>
             <p>{slide.subtitle}</p>
+
+            <div className="onboarding-mobile-proof" aria-hidden="true">
+              <span>{step + 1}/3</span>
+              <strong>{step === 0 ? 'Verified PYQ practice' : step === 1 ? 'Practice + exam mode' : 'Focused progress loop'}</strong>
+            </div>
 
             <div className="onboarding-feature-stack">
               {slide.features.map((feature) => {

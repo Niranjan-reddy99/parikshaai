@@ -546,10 +546,6 @@ def _invalidate_meta_cache() -> None:
         _leaderboard_cache = {}
         _free_papers_cache = None
         _free_papers_cache_ts = 0.0
-    try:
-        _PUBLIC_META_CACHE_FILE.unlink(missing_ok=True)
-    except Exception as exc:
-        print(f"WARN leaderboard Firebase batch lookup failed: {exc}")
     _schedule_public_meta_warm("invalidate")
 
 
@@ -594,11 +590,12 @@ def _hydrate_public_meta_caches(payload: dict) -> None:
     _feed_cache_ts = ts
 
 
-def _get_public_meta_snapshot() -> dict[str, Any]:
+def _get_public_meta_snapshot(force_refresh: bool = False) -> dict[str, Any]:
     global _meta_cache, _meta_cache_ts, _catalog_cache, _catalog_cache_ts, _feed_cache, _feed_cache_ts
 
     now = time.time()
     if (
+        not force_refresh and
         _meta_cache is not None and
         _catalog_cache is not None and
         _feed_cache is not None
@@ -613,6 +610,7 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
     with _meta_snapshot_lock:
         now = time.time()
         if (
+            not force_refresh and
             _meta_cache is not None and
             _catalog_cache is not None and
             _feed_cache is not None
@@ -624,10 +622,11 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
                 "feed": _feed_cache,
             }
 
-        persisted = _read_public_meta_snapshot(now)
-        if persisted is not None:
-            _hydrate_public_meta_caches(persisted)
-            return persisted
+        if not force_refresh:
+            persisted = _read_public_meta_snapshot(now)
+            if persisted is not None:
+                _hydrate_public_meta_caches(persisted)
+                return persisted
 
         rows = _collect_public_question_meta_rows()
         payload = {
@@ -643,7 +642,7 @@ def _get_public_meta_snapshot() -> dict[str, Any]:
 
 def _warm_public_meta_snapshot() -> None:
     try:
-        _get_public_meta_snapshot()
+        _get_public_meta_snapshot(force_refresh=True)
         print("[startup] Public metadata snapshot warmed")
     except Exception as exc:
         print(f"[startup] Public metadata warm failed: {exc}")
@@ -4464,6 +4463,11 @@ _PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 49900, "yearly": 89900}  # 
 _PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
 _PLAN_LABELS: dict[str, str] = {"half_yearly": "6 Months", "yearly": "1 Year"}
 _PLAN_PRICES: dict[str, str] = {"half_yearly": "₹499", "yearly": "₹899"}
+_GOOGLE_PLAY_PRODUCT_PLANS: dict[str, str] = {
+    "premium_6_months": "half_yearly",
+    "premium_12_months": "yearly",
+}
+_GOOGLE_PLAY_PACKAGE_NAME = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "in.parikshagpt.app")
 _LEGACY_PREMIUM_PLANS = {"pro", "basic", "elite"}
 _RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 _EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@parikshagpt.in")
@@ -4750,6 +4754,154 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
         payment_id=body.payment_id,
     )
     return {"status": "success", "plan": plan, "expires_at": expires_at, "email_sent": email_sent}
+
+
+def _google_play_access_token() -> str:
+    try:
+        from google.auth.transport.requests import Request as GoogleAuthRequest
+        from google.oauth2 import service_account
+    except Exception as exc:
+        raise HTTPException(503, f"Google auth libraries are unavailable: {exc}")
+
+    scopes = ["https://www.googleapis.com/auth/androidpublisher"]
+    raw_credentials = (
+        os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")
+        or os.getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON")
+        or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+    )
+    credentials_path = (
+        os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_FILE")
+        or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    )
+
+    try:
+        if raw_credentials:
+            info = json.loads(raw_credentials)
+            credentials = service_account.Credentials.from_service_account_info(info, scopes=scopes)
+        elif credentials_path:
+            credentials = service_account.Credentials.from_service_account_file(credentials_path, scopes=scopes)
+        else:
+            raise HTTPException(503, "Google Play service account is not configured.")
+        credentials.refresh(GoogleAuthRequest())
+        return credentials.token
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(503, f"Could not authorize Google Play verification: {exc}")
+
+
+def _verify_google_play_product_purchase(
+    *,
+    package_name: str,
+    product_id: str,
+    purchase_token: str,
+) -> dict:
+    token = _google_play_access_token()
+    url = (
+        "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
+        f"{package_name}/purchases/products/{product_id}/tokens/{purchase_token}"
+    )
+    try:
+        response = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=12)
+    except Exception as exc:
+        raise HTTPException(502, f"Google Play verification request failed: {exc}")
+    if response.status_code == 404:
+        raise HTTPException(400, "Google Play purchase was not found.")
+    if response.status_code >= 300:
+        raise HTTPException(502, f"Google Play verification failed ({response.status_code}): {response.text[:300]}")
+    data = response.json()
+    if int(data.get("purchaseState", -1)) != 0:
+        raise HTTPException(400, "Google Play purchase is not completed.")
+    return data
+
+
+class _VerifyGooglePlayPaymentBody(BaseModel):
+    plan: str
+    product_id: str
+    purchase_token: str
+    order_id: str | None = None
+    package_name: str | None = None
+
+
+@app.post("/payment/google-play/verify")
+def verify_google_play_payment(body: _VerifyGooglePlayPaymentBody, user: dict = Depends(get_current_user)):
+    uid = user["uid"]
+    plan = _normalize_payment_plan(body.plan)
+    product_id = str(body.product_id or "").strip()
+    purchase_token = str(body.purchase_token or "").strip()
+    package_name = str(body.package_name or _GOOGLE_PLAY_PACKAGE_NAME).strip()
+    if not product_id or not purchase_token:
+        raise HTTPException(400, "Missing Google Play product id or purchase token.")
+    if package_name != _GOOGLE_PLAY_PACKAGE_NAME:
+        raise HTTPException(400, "Google Play package name does not match this app.")
+    expected_plan = _GOOGLE_PLAY_PRODUCT_PLANS.get(product_id)
+    if expected_plan != plan:
+        raise HTTPException(400, "Google Play product does not match the selected plan.")
+
+    try:
+        existing_rows = (
+            supabase.table("google_play_purchases")
+            .select("firebase_uid, plan, status, plan_expires_at, order_id")
+            .eq("purchase_token", purchase_token)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if existing_rows:
+            existing = existing_rows[0]
+            if str(existing.get("firebase_uid") or "") != uid:
+                raise HTTPException(403, "This Google Play purchase belongs to another user.")
+            return {
+                "status": "success",
+                "plan": existing.get("plan") or plan,
+                "expires_at": existing.get("plan_expires_at"),
+                "payment_id": existing.get("order_id") or purchase_token[:16],
+                "already_verified": True,
+            }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"WARN Google Play purchase lookup failed: {exc}")
+
+    play_response = _verify_google_play_product_purchase(
+        package_name=package_name,
+        product_id=product_id,
+        purchase_token=purchase_token,
+    )
+    google_order_id = str(play_response.get("orderId") or body.order_id or "").strip()
+    expires_at = _activate_premium_subscription(uid, plan)
+
+    try:
+        supabase.table("google_play_purchases").insert({
+            "firebase_uid": uid,
+            "package_name": package_name,
+            "product_id": product_id,
+            "purchase_token": purchase_token,
+            "order_id": google_order_id or None,
+            "plan": plan,
+            "status": "verified",
+            "raw_response": play_response,
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "plan_expires_at": expires_at,
+        }).execute()
+    except Exception as exc:
+        print(f"WARN Google Play purchase insert failed: {exc}")
+
+    email_sent = _send_premium_activation_email(
+        to_email=user.get("email"),
+        user_name=user.get("name") or user.get("display_name"),
+        plan=plan,
+        expires_at=expires_at,
+        payment_id=google_order_id or purchase_token[:16],
+    )
+    return {
+        "status": "success",
+        "plan": plan,
+        "expires_at": expires_at,
+        "payment_id": google_order_id or purchase_token[:16],
+        "email_sent": email_sent,
+    }
 
 
 @app.post("/payment/webhook")

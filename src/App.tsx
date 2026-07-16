@@ -904,7 +904,7 @@ function AppContent() {
     setPracticeInitMessage("");
     setPracticeLoadProgress({ loaded: 0, total: null });
     const selector = await resolvePaperSelector(examName, year);
-    const outlinePromise = loadExamOutline(examName, year, false, selector);
+    const outlinePromise = loadExamOutline(examName, year, true, selector);
     const filters = { subject, topic };
     const key = buildQuestionSetKey(examName, year, {
       ...filters,
@@ -2146,6 +2146,7 @@ function AppContent() {
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
   const showMobileAppChrome = isMobileLayout && !examFocusMode;
+  const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
     <ToastProvider>
@@ -2780,7 +2781,7 @@ function AppContent() {
         </div>
         {/* end body grid */}
 
-        {showMobileAppChrome && (
+        {showMobileBottomNav && (
           <div className="mobile-bottom-nav">
             <div className="mobile-bottom-nav-grid">
               {mobilePrimaryNav.map((item) => (

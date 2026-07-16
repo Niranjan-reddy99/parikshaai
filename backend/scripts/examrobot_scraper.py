@@ -28,6 +28,7 @@ Usage:
 
 import argparse
 import hashlib
+import html
 import json
 import logging
 import os
@@ -63,6 +64,7 @@ EXAM_NAME_MAP = {
     "cds-i":  "CDS I",
     "cds-ii": "CDS II",
     "capf":   "CAPF",
+    "cisf":   "CISF",
 }
 
 SUBJECT_MAP = {
@@ -83,6 +85,98 @@ SUBJECT_MAP = {
 
 LETTER_MAP = {"A": 0, "B": 1, "C": 2, "D": 3}
 INDEX_TO_LETTER = {0: "A", 1: "B", 2: "C", 3: "D"}
+
+CISF_QUANT_NUMBERS = {21, 22, 25, 26, 28, 29, 31, 32, 33, 34}
+CISF_REASONING_NUMBERS = {23, 24, 27, 30, 35}
+
+
+def extract_question_number(soup: BeautifulSoup) -> Optional[int]:
+    """Extract Q number from title/breadcrumb/page text, e.g. "CISF 2026 Q1"."""
+    candidates: list[str] = []
+    if soup.title:
+        candidates.append(soup.title.get_text(" ", strip=True))
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "")
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        items = data.get("itemListElement") if isinstance(data, dict) else None
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    candidates.append(str(item.get("name") or ""))
+    candidates.append(soup.get_text("\n", strip=True)[:1000])
+
+    for text in candidates:
+        match = re.search(r"\bQ(?:uestion)?\s*\.?\s*(\d{1,4})\b", text, re.IGNORECASE)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def parse_inline_options(text: str) -> dict[str, str]:
+    """Parse formats like "Options: (A) foo | (B) bar | (C) baz | (D) qux"."""
+    if not text:
+        return {}
+    normalized = re.sub(r"\s+", " ", text).strip()
+    if "Options:" in normalized:
+        normalized = normalized.split("Options:", 1)[1].strip()
+    parts = re.split(r"\s*\|\s*", normalized)
+    options: dict[str, str] = {}
+    for part in parts:
+        match = re.match(r"^\(?([A-D])\)?[.)]?\s*(.+)$", part.strip(), re.IGNORECASE)
+        if match:
+            options[match.group(1).upper()] = match.group(2).strip()
+    return options
+
+
+def clean_label(value: str) -> str:
+    return html.unescape(str(value or "")).strip()
+
+
+def apply_exam_specific_taxonomy(record: dict) -> dict:
+    """Fix ExamRobot's broad/odd subject labels for known paper structures."""
+    if record.get("exam_name") != "CISF" or int(record.get("exam_year") or 0) != 2026:
+        record["subject"] = clean_label(record.get("subject"))
+        record["topic"] = clean_label(record.get("topic"))
+        return record
+
+    qnum = record.get("question_number")
+    if qnum in CISF_QUANT_NUMBERS:
+        record["subject"] = "Quantitative Aptitude"
+        record["topic"] = "Arithmetic & Data Interpretation"
+    elif qnum in CISF_REASONING_NUMBERS:
+        record["subject"] = "Logical Reasoning"
+        record["topic"] = "Series, Calendar & Analytical Reasoning"
+    elif isinstance(qnum, int) and 76 <= qnum <= 85:
+        record["subject"] = "Computer Knowledge"
+        record["topic"] = "Computer Fundamentals & Cybersecurity"
+    elif isinstance(qnum, int) and 86 <= qnum <= 150:
+        record["subject"] = "Professional Skill"
+        record["topic"] = infer_cisf_professional_topic(record.get("question_text", ""))
+    else:
+        record["subject"] = clean_label(record.get("subject"))
+        record["topic"] = clean_label(record.get("topic"))
+    return record
+
+
+def infer_cisf_professional_topic(text: str) -> str:
+    value = str(text or "").lower()
+    if any(key in value for key in ("bns", "bharatiya nyaya", "sakshya", "nagarik", "prevention of corruption", "unlawful activities", "arrest", "detention")):
+        return "Criminal Law & Legal Procedure"
+    if any(key in value for key in ("airport", "aviation", "bcas", "hijacking", "x-bis", "hoax bomb")):
+        return "Aviation Security"
+    if any(key in value for key in ("fire", "safety fuse", "explosive", "bomb", "ambush", "perimeter", "surveillance", "drones", "mobilecheck", "integrated security")):
+        return "Industrial Security & Fire Safety"
+    if any(key in value for key in ("ccs", "cca", "suspension", "penalt", "dies non", "charge")):
+        return "Service Rules & Discipline"
+    if any(key in value for key in ("cisf act", "central industrial security force act", "section")):
+        return "CISF Act & Force Powers"
+    if any(key in value for key in ("cisf", "nisa", "battalion", "security cover", "consultancy", "martyr", "dog training")):
+        return "CISF Organisation & Duties"
+    if "human rights" in value:
+        return "Human Rights & Public Law"
+    return "CISF Professional Knowledge"
 
 # ── Supabase client ────────────────────────────────────────────────────────────
 def get_supabase() -> Client:
@@ -164,6 +258,7 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
         year = int(year_str)
     except ValueError:
         return None
+    question_number = extract_question_number(soup)
 
     # ── Strategy 1: JSON-LD schema (most reliable) ─────────────────────────────
     question_text = None
@@ -199,6 +294,10 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
                     m = re.match(r'^([A-D])[.)]\s+(.+)$', line)
                     if m:
                         options[m.group(1)] = m.group(2).strip()
+                if len(options) < 4:
+                    inline_options = parse_inline_options(q_text_full)
+                    if len(inline_options) > len(options):
+                        options = inline_options
 
             # Correct answer: "The correct answer is (B)." or "(B) India"
             accepted = me.get("acceptedAnswer", {})
@@ -207,6 +306,15 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
                 m = re.search(r'\(([A-D])\)', ans_text)
                 if m:
                     correct_answer = m.group(1)
+            about = me.get("about")
+            if isinstance(about, dict):
+                t = about.get("name", "")
+                if t and "•" in t:
+                    parts = [p.strip() for p in t.split("•") if p.strip()]
+                    if len(parts) >= 2:
+                        topic = parts[1]
+                elif t and len(t) > 2:
+                    topic = t
 
         # ── JSON-LD #1: Quiz/LearningResource — topic from .about ─────────────
         if any(t in types for t in ("Quiz", "LearningResource")):
@@ -244,6 +352,10 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
                 m = re.match(r'^([A-D])[.)]\s+(.+)$', line)
                 if m and m.group(1) not in options:
                     options[m.group(1)] = m.group(2).strip()
+            if len(options) < 4:
+                inline_options = parse_inline_options(full_text)
+                if len(inline_options) > len(options):
+                    options = inline_options
 
         if not correct_answer:
             m = re.search(r'[Cc]orrect\s+(?:[Aa]nswer)?[:\s]+([A-D])\b', full_text)
@@ -265,7 +377,7 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
     hash_input = f"{exam_name}_{year}_{question_text[:120]}".lower().strip()
     question_hash = hashlib.sha256(hash_input.encode()).hexdigest()
 
-    return {
+    return apply_exam_specific_taxonomy({
         "question_text": question_text,
         "option_a": options.get("A", ""),
         "option_b": options.get("B", ""),
@@ -278,13 +390,79 @@ def parse_question_page(html: str, url: str) -> Optional[dict]:
         "question_type": "MCQ",
         "exam_name": exam_name,
         "exam_year": year,
+        "question_number": question_number,
         "source_pdf": url,
         "question_hash": question_hash,
         "is_active": True,
-    }
+        "needs_review": False,
+        "answer_status": "verified",
+        "explanation_status": "missing",
+        "tagging_status": "weak",
+        "review_required": False,
+        "public_visibility": "visible",
+        "practice_ready": True,
+    })
 
 
 # ── DB insert ──────────────────────────────────────────────────────────────────
+def ensure_paper(supabase: Client, exam_name: str, exam_year: int) -> Optional[str]:
+    paper_key = f"examrobot::{exam_name.lower().replace(' ', '-')}::{exam_year}"
+    existing = (
+        supabase.table("papers")
+        .select("id")
+        .eq("exam_name", exam_name)
+        .eq("exam_year", exam_year)
+        .eq("upload_version", 1)
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+        return existing.data[0]["id"]
+
+    created = (
+        supabase.table("papers")
+        .insert({
+            "exam_name": exam_name,
+            "exam_year": exam_year,
+            "display_name": f"{exam_name} {exam_year}",
+            "paper_key": paper_key,
+            "source_filename": "examrobot.com",
+            "source_pdf_path": f"{BASE_URL}/{exam_name.lower()}/{exam_year}",
+            "extractor_type": "examrobot",
+            "upload_version": 1,
+            "lifecycle_status": "ingested",
+            "publish_status": "publishable",
+            "question_count": 0,
+            "visible_question_count": 0,
+            "hidden_question_count": 0,
+            "structural_issue_count": 0,
+        })
+        .execute()
+    )
+    return (created.data or [{}])[0].get("id")
+
+
+def refresh_paper_counts(supabase: Client, paper_id: str) -> None:
+    rows = (
+        supabase.table("questions")
+        .select("id,is_active,public_visibility")
+        .eq("paper_id", paper_id)
+        .execute()
+    ).data or []
+    visible = [
+        row for row in rows
+        if row.get("is_active") is True and row.get("public_visibility") != "hidden_structural"
+    ]
+    hidden = [row for row in rows if row not in visible]
+    supabase.table("papers").update({
+        "question_count": len(rows),
+        "visible_question_count": len(visible),
+        "hidden_question_count": len(hidden),
+        "publish_status": "publishable" if rows else "draft",
+        "lifecycle_status": "ingested" if rows else "pending",
+    }).eq("id", paper_id).execute()
+
+
 def insert_question(supabase: Client, q: dict) -> bool:
     try:
         supabase.table("questions").upsert(q, on_conflict="question_hash").execute()
@@ -298,7 +476,7 @@ def insert_question(supabase: Client, q: dict) -> bool:
 def main():
     parser = argparse.ArgumentParser(description="Scrape examrobot.com questions into Supabase")
     parser.add_argument("--exam", choices=list(EXAM_NAME_MAP.keys()),
-                        help="Filter by exam (ias, nda-i, nda-ii, cds-i, cds-ii, capf)")
+                        help="Filter by exam (ias, nda-i, nda-ii, cds-i, cds-ii, capf, cisf)")
     parser.add_argument("--year", type=int, help="Filter by year e.g. 2024")
     parser.add_argument("--dry-run", action="store_true",
                         help="Parse but don't insert to DB")
@@ -335,6 +513,7 @@ def main():
 
         # ── Full scrape ────────────────────────────────────────────────────────
         supabase = None if args.dry_run else get_supabase()
+        paper_ids: dict[tuple[str, int], str] = {}
 
         log.info("Step 1: Collecting question URLs from sitemaps...")
         urls = fetch_all_question_urls(client, exam_filter=args.exam, year_filter=args.year)
@@ -367,10 +546,20 @@ def main():
                 if args.dry_run:
                     log.info(
                         f"[DRY {i}/{len(urls)}] {q['exam_name']} {q['exam_year']} "
-                        f"| {q['subject']} | {q['question_text'][:60]}..."
+                        f"Q{q.get('question_number') or '?'} | {q['subject']} | {q['question_text'][:60]}..."
                     )
                     inserted += 1
                 else:
+                    paper_key = (q["exam_name"], q["exam_year"])
+                    paper_id = paper_ids.get(paper_key)
+                    if not paper_id:
+                        paper_id = ensure_paper(supabase, q["exam_name"], q["exam_year"])
+                        if not paper_id:
+                            log.error(f"Could not create/find paper for {paper_key}")
+                            failed += 1
+                            continue
+                        paper_ids[paper_key] = paper_id
+                    q["paper_id"] = paper_id
                     if insert_question(supabase, q):
                         inserted += 1
                     else:
@@ -396,6 +585,10 @@ def main():
             except Exception as e:
                 log.error(f"Unexpected error {url}: {e}")
                 failed += 1
+
+        if supabase is not None:
+            for paper_id in paper_ids.values():
+                refresh_paper_counts(supabase, paper_id)
 
     print(f"\n{'='*55}")
     print(f"  DONE")

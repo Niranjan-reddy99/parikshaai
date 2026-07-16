@@ -235,15 +235,45 @@ function parseMatch(text: string): MatchData | null {
 
 // ── Table detection ──────────────────────────────────────────────────────────
 
-function parseTable(text: string): string[][] | null {
-  const lines = text.split('\n').filter(l => l.includes('|'));
-  if (lines.length < 2) return null;
-  return lines.map(l =>
-    l.split('|').map(c => c.trim()).filter((c, i, arr) =>
-      // drop empty first/last cells created by leading/trailing |
-      !(c === '' && (i === 0 || i === arr.length - 1))
-    )
+interface PipeTableBlock {
+  intro: string;
+  rows: string[][];
+  outro: string;
+}
+
+function parseTableRow(line: string): string[] {
+  return line.split('|').map(c => c.trim()).filter((c, i, arr) =>
+    // drop empty first/last cells created by leading/trailing |
+    !(c === '' && (i === 0 || i === arr.length - 1))
   );
+}
+
+function isMarkdownDividerRow(row: string[]): boolean {
+  return row.length > 0 && row.every(cell => /^:?-{3,}:?$/.test(cell));
+}
+
+function parseTable(text: string): PipeTableBlock | null {
+  const lines = text.split('\n');
+  const firstTableLine = lines.findIndex(l => l.includes('|'));
+  if (firstTableLine === -1) return null;
+
+  let lastTableLine = firstTableLine;
+  while (lastTableLine + 1 < lines.length && lines[lastTableLine + 1].includes('|')) {
+    lastTableLine += 1;
+  }
+
+  const rows = lines
+    .slice(firstTableLine, lastTableLine + 1)
+    .map(parseTableRow)
+    .filter(row => row.length > 1 && !isMarkdownDividerRow(row));
+
+  if (rows.length < 2) return null;
+
+  return {
+    intro: lines.slice(0, firstTableLine).join('\n').trim(),
+    rows,
+    outro: lines.slice(lastTableLine + 1).join('\n').trim(),
+  };
 }
 
 // ── Sub-components ───────────────────────────────────────────────────────────
@@ -399,16 +429,17 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
   }
 
   // 3. Check if text has a pipe table
-  const tableRows = parseTable(text);
-  if (tableRows) {
-    const firstPipeLine = text.split('\n').findIndex(l => l.includes('|'));
-    const intro = text.split('\n').slice(0, firstPipeLine).join('\n').trim();
+  const tableBlock = parseTable(text);
+  if (tableBlock) {
     return (
       <div style={{ marginBottom: 4 }}>
-        {intro && (
-          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{intro}</p>
+        {tableBlock.intro && (
+          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{tableBlock.intro}</p>
         )}
-        <PipeTable rows={tableRows} />
+        <PipeTable rows={tableBlock.rows} />
+        {tableBlock.outro && (
+          <p style={{ ...defaultTextStyle, ...style, marginTop: 10 }}>{tableBlock.outro}</p>
+        )}
       </div>
     );
   }
@@ -469,4 +500,3 @@ function ImageBlock({ url }: { url?: string }) {
     </div>
   );
 }
-

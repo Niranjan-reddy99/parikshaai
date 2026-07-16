@@ -8,11 +8,11 @@ import {
 // Keyed by the same buildQuestionSetKey string used by App.tsx examCache.
 // TTL: 2 hours — questions almost never change during a user session.
 
-const VERSION = 'qsv5'; // bust question pages cached before taxonomy repair
+const VERSION = 'qsv6'; // bust question pages cached before publish-count repair
 const TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
-const OUTLINE_VERSION = 'eov3';
+const OUTLINE_VERSION = 'eov4';
 const OUTLINE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const MANIFEST_VERSION = 'epv1';
+const MANIFEST_VERSION = 'epv2';
 const MANIFEST_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 export interface CachedFirstPage {
