@@ -38,6 +38,7 @@ import tempfile
 import threading
 import re
 import html
+import logging
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Optional
@@ -50,6 +51,13 @@ import httpx
 from google import genai as _genai_main
 from google.genai import types as _gtypes
 from functools import lru_cache
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO),
+        format="%(levelname)s:%(name)s:%(message)s",
+    )
+meta_cache_logger = logging.getLogger("public_meta.cache")
+meta_db_logger = logging.getLogger("public_meta.db")
 _GENAI_EXECUTOR = _cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="main-genai")
 # Bounded pool for PDF processing jobs — prevents EAGAIN when many uploads arrive simultaneously
 _JOB_EXECUTOR = _cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="job")
@@ -187,9 +195,19 @@ app = FastAPI(
 
 
 @app.on_event("startup")
-async def _pre_warm_firebase_keys():
-    """Firebase key warm-up is handled at import time in config.py."""
-    pass
+async def _startup_warm_cache():
+    """Warm the public metadata snapshot BEFORE the server accepts any traffic.
+    This runs synchronously inside the ASGI startup phase so that /meta/catalog
+    and /meta/feed are served from memory on the very first request, not after
+    a 30-second Supabase scan that blocks every user."""
+    import asyncio
+    try:
+        # Run the blocking Supabase scan in a thread so we don't block the event loop.
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, _warm_public_meta_snapshot)
+        print("[startup] Meta snapshot warmed — server ready")
+    except Exception as exc:
+        print(f"[startup] Meta snapshot warm failed (server still starting): {exc}")
 
 _cors_origins = (
     os.getenv(
@@ -270,6 +288,80 @@ app.add_middleware(_RequestSizeLimitMiddleware)
 # ── Rate limiting (in-memory sliding window, Priority 6) ─────────────────────
 import collections
 _rate_limit_store: dict[str, collections.deque] = {}
+_METRICS_STARTED_AT = datetime.now(timezone.utc)
+_request_metrics_lock = threading.Lock()
+_request_metrics: dict[str, dict[str, Any]] = {}
+
+
+def _empty_request_metric(method: str, path: str) -> dict[str, Any]:
+    return {
+        "method": method,
+        "path": path,
+        "total": 0,
+        "status_classes": {"2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0, "other": 0},
+        "status_codes": {},
+        "total_duration_ms": 0,
+        "avg_duration_ms": 0,
+        "max_duration_ms": 0,
+        "last_duration_ms": 0,
+        "last_status_code": None,
+        "last_seen_at": None,
+    }
+
+
+def _record_request_metric(method: str, path: str, status_code: int, duration_ms: int) -> None:
+    class_key = f"{status_code // 100}xx" if 200 <= status_code <= 599 else "other"
+    if class_key not in {"2xx", "3xx", "4xx", "5xx"}:
+        class_key = "other"
+    key = f"{method} {path}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with _request_metrics_lock:
+        metric = _request_metrics.setdefault(key, _empty_request_metric(method, path))
+        metric["total"] += 1
+        metric["status_classes"][class_key] += 1
+        status_key = str(status_code)
+        metric["status_codes"][status_key] = int(metric["status_codes"].get(status_key) or 0) + 1
+        metric["total_duration_ms"] += duration_ms
+        metric["avg_duration_ms"] = round(metric["total_duration_ms"] / max(1, metric["total"]), 2)
+        metric["max_duration_ms"] = max(int(metric.get("max_duration_ms") or 0), duration_ms)
+        metric["last_duration_ms"] = duration_ms
+        metric["last_status_code"] = status_code
+        metric["last_seen_at"] = now_iso
+
+
+def _request_metrics_snapshot() -> list[dict[str, Any]]:
+    with _request_metrics_lock:
+        rows = []
+        for metric in _request_metrics.values():
+            status_classes = dict(metric.get("status_classes") or {})
+            status_codes = dict(metric.get("status_codes") or {})
+            rows.append({
+                **metric,
+                "status_classes": status_classes,
+                "status_codes": status_codes,
+                "count_2xx": int(status_classes.get("2xx") or 0),
+                "count_5xx": int(status_classes.get("5xx") or 0),
+            })
+    rows.sort(key=lambda item: (-int(item.get("total") or 0), str(item.get("path") or "")))
+    return rows
+
+
+class _RequestMetricsMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        started = time.perf_counter()
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or request.url.path
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            _record_request_metric(request.method, path, 500, duration_ms)
+            raise
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or request.url.path
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        _record_request_metric(request.method, path, response.status_code, duration_ms)
+        return response
 
 # Per-UID scraping detection: 200 requests per 10-minute window
 _UID_WINDOW_SECONDS = 600
@@ -394,6 +486,7 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 app.add_middleware(_RateLimitMiddleware)
+app.add_middleware(_RequestMetricsMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 _raw_admin_key = os.getenv("ADMIN_API_KEY")
@@ -690,6 +783,12 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
         _catalog_cache is not None and
         _feed_cache is not None
     ):
+        meta_cache_logger.info(
+            "[public-meta] memory cache hit questions=%d catalog_keys=%d feed_keys=%d",
+            len((_meta_cache or {}).get("questions", []) or []),
+            len((_catalog_cache or {}).keys()),
+            len((_feed_cache or {}).keys()),
+        )
         return {
             "ts": min(_meta_cache_ts, _catalog_cache_ts, _feed_cache_ts),
             "questions_meta": _meta_cache,
@@ -704,6 +803,12 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
             _catalog_cache is not None and
             _feed_cache is not None
         ):
+            meta_cache_logger.info(
+                "[public-meta] memory cache hit after lock questions=%d catalog_keys=%d feed_keys=%d",
+                len((_meta_cache or {}).get("questions", []) or []),
+                len((_catalog_cache or {}).keys()),
+                len((_feed_cache or {}).keys()),
+            )
             return {
                 "ts": min(_meta_cache_ts, _catalog_cache_ts, _feed_cache_ts),
                 "questions_meta": _meta_cache,
@@ -715,8 +820,15 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
             persisted = _read_public_meta_snapshot(now)
             if persisted is not None:
                 _hydrate_public_meta_caches(persisted)
+                meta_cache_logger.info(
+                    "[public-meta] disk snapshot hit questions=%d catalog_keys=%d feed_keys=%d",
+                    len((persisted.get("questions_meta") or {}).get("questions", []) or []),
+                    len((persisted.get("catalog") or {}).keys()),
+                    len((persisted.get("feed") or {}).keys()),
+                )
                 return persisted
 
+        meta_db_logger.info("[public-meta] Supabase metadata rebuild starting force_rebuild=%s", force_rebuild)
         rows = _collect_public_question_meta_rows()
         payload = {
             "ts": now,
@@ -726,6 +838,12 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
         }
         _hydrate_public_meta_caches(payload)
         _write_public_meta_snapshot(payload)
+        meta_db_logger.info(
+            "[public-meta] Supabase metadata rebuild complete questions=%d catalog_keys=%d feed_keys=%d",
+            len(rows),
+            len((payload.get("catalog") or {}).keys()),
+            len((payload.get("feed") or {}).keys()),
+        )
         return payload
 
 
@@ -2577,6 +2695,8 @@ except Exception as _e:
     print(f"[startup] Could not handle stuck jobs: {_e}")
 
 try:
+    # Background refresh of meta snapshot on startup (cache was already warmed
+    # synchronously in the ASGI startup event above before traffic was accepted).
     _schedule_public_meta_warm("startup")
 except Exception as _e:
     print(f"[startup] Could not schedule public metadata warm: {_e}")
@@ -2670,6 +2790,60 @@ async def verify_admin(
 def admin_me(claims: dict = Depends(verify_admin)):
     """Lightweight probe used by the frontend to check if the signed-in user is admin."""
     return {"is_admin": True, "email": claims.get("email", "")}
+
+
+@app.get("/admin/metrics")
+def admin_metrics(_claims: dict = Depends(verify_admin)):
+    """Service-level admin metrics for localhost and production diagnostics."""
+    now = datetime.now(timezone.utc)
+    active_since = now - timedelta(hours=24)
+    db_health = "ok"
+    active_users_last_24h = 0
+    active_users_error = None
+
+    try:
+        res = (
+            supabase.table("user_profiles")
+            .select("firebase_uid", count="exact")
+            .gte("last_seen_at", active_since.isoformat())
+            .limit(1)
+            .execute()
+        )
+        active_users_last_24h = int(res.count if res.count is not None else len(res.data or []))
+    except Exception as exc:
+        db_health = "degraded"
+        active_users_error = str(exc)
+
+    endpoints = _request_metrics_snapshot()
+    total_requests = sum(int(item.get("total") or 0) for item in endpoints)
+    total_duration_ms = sum(int(item.get("total_duration_ms") or 0) for item in endpoints)
+    status_class_totals = {"2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0, "other": 0}
+    for item in endpoints:
+        for key, value in (item.get("status_classes") or {}).items():
+            status_class_totals[key] = int(status_class_totals.get(key) or 0) + int(value or 0)
+
+    health_status = "ok" if db_health == "ok" and status_class_totals["5xx"] == 0 else "degraded"
+    return {
+        "service": {
+            "status": health_status,
+            "database": db_health,
+            "started_at": _METRICS_STARTED_AT.isoformat(),
+            "now": now.isoformat(),
+            "uptime_seconds": int((now - _METRICS_STARTED_AT).total_seconds()),
+        },
+        "requests": {
+            "total": total_requests,
+            "avg_duration_ms": round(total_duration_ms / max(1, total_requests), 2),
+            "max_duration_ms": max((int(item.get("max_duration_ms") or 0) for item in endpoints), default=0),
+            "status_classes": status_class_totals,
+            "endpoints": endpoints,
+        },
+        "users": {
+            "active_last_24h": active_users_last_24h,
+            "active_since": active_since.isoformat(),
+            "error": active_users_error,
+        },
+    }
 
 
 @app.post("/admin/pattern-book/classify-pages", dependencies=[Depends(verify_admin)])
@@ -3126,16 +3300,9 @@ async def get_questions_meta(response: Response):
 @app.get("/meta/catalog")
 async def get_catalog_summary(response: Response):
     try:
+        snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        res = supabase.table("catalog_summary").select("*").order("sort_order", desc=False).execute()
-        rows = res.data or []
-        if not rows:
-            snapshot = _get_public_meta_snapshot()
-            return snapshot["catalog"]
-        return {
-            "total_questions": sum(int(item.get("questions") or 0) for item in rows),
-            "commissions": rows
-        }
+        return snapshot["catalog"]
     except Exception as e:
         print(f"[ERROR] Catalog summary error: {e}")
         raise HTTPException(500, "Catalog summary error")
@@ -4181,6 +4348,7 @@ async def sync_user_profile(background_tasks: BackgroundTasks, user: dict = Depe
                 "email": email,
                 "photo_url": photo_url,
                 "auth_provider": "firebase",
+                "last_seen_at": datetime.now(timezone.utc).isoformat(),
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }, on_conflict="firebase_uid").execute()
         except Exception as e:
