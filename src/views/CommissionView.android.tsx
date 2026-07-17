@@ -41,7 +41,14 @@ export function CommissionView({
 
   const papers = Object.entries(exams)
     .filter(([examType, info]) => !query || [examType, info.fullName, ...(info.years || []).map(String)].join(' ').toLowerCase().includes(query))
-    .sort(([, a], [, b]) => (b.years[0] || 0) - (a.years[0] || 0) || a.fullName.localeCompare(b.fullName));
+    .sort(([aType, a], [bType, b]) => {
+      const aLatest = a.years[0] || 0;
+      const bLatest = b.years[0] || 0;
+      const aLocked = isLocked(a.fullName, aLatest, selectedCommission);
+      const bLocked = isLocked(b.fullName, bLatest, selectedCommission);
+      if (aLocked !== bLocked) return aLocked ? 1 : -1;
+      return aType.localeCompare(bType, undefined, { numeric: true, sensitivity: 'base' });
+    });
 
   const totalQuestions = papers.reduce((sum, [, info]) => sum + info.count, 0);
   const yearCount = new Set(papers.flatMap(([, info]) => info.years)).size;

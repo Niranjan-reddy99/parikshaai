@@ -6,7 +6,12 @@ import './index.css';
 
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('capacitor-native');
-  void import('./index.android.css');
+  void import('./index.android.css')
+    .then(() => import('./styles/android/auth.css'))
+    .then(() => import('./styles/android/navigation.css'))
+    .then(() => import('./styles/android/onboarding.css'))
+    .then(() => import('./styles/android/practice-mode.css'))
+    .then(() => import('./styles/android/exam-mode.css'));
 }
 
 const CHUNK_RELOAD_KEY = 'pariksha_chunk_reload_guard';

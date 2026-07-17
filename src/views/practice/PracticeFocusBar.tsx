@@ -1,4 +1,5 @@
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
 
@@ -18,6 +19,121 @@ interface PracticeFocusBarProps {
   backViewLabel: string;
   onBack: () => void;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
+}
+
+interface PracticeFilterDropdownProps {
+  value: string;
+  placeholder: string;
+  options: string[];
+  onChange: (value: string) => void;
+}
+
+function PracticeFilterDropdown({
+  value,
+  placeholder,
+  options,
+  onChange,
+}: PracticeFilterDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selectedLabel = value === 'All' ? placeholder : value;
+  const uniqueOptions = Array.from(new Set(options));
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [open]);
+
+  return (
+    <div className="practice-filter-dropdown" ref={rootRef} style={{ position: 'relative', minWidth: 128, maxWidth: 150 }}>
+      <button
+        type="button"
+        className="practice-filter-trigger"
+        aria-expanded={open}
+        onClick={() => setOpen(prev => !prev)}
+        style={{
+          width: '100%',
+          minHeight: 34,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          padding: '7px 10px',
+          border: '1px solid var(--border)',
+          borderRadius: 10,
+          background: 'var(--bg-alt)',
+          color: C.textSec,
+          cursor: 'pointer',
+          fontSize: 11.5,
+          fontFamily: 'inherit',
+          fontWeight: 650,
+        }}
+      >
+        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedLabel}</span>
+        <ChevronDown style={{ width: 14, height: 14, flexShrink: 0 }} />
+      </button>
+      {open && (
+        <div
+          className="practice-filter-menu"
+          style={{
+            position: 'absolute',
+            zIndex: 90,
+            top: 'calc(100% + 6px)',
+            left: 0,
+            right: 0,
+            maxHeight: 240,
+            overflowY: 'auto',
+            padding: 5,
+            border: '1px solid var(--border)',
+            borderRadius: 12,
+            background: 'var(--bg)',
+            boxShadow: '0 18px 44px -30px rgba(15,23,42,0.35)',
+          }}
+        >
+          {uniqueOptions.map((option, index) => {
+            const active = option === value;
+            const label = option === 'All' ? placeholder : option;
+            return (
+              <button
+                type="button"
+                key={`${option}-${index}`}
+                className="practice-filter-option"
+                data-active={active}
+                style={{
+                  width: '100%',
+                  minHeight: 34,
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0 9px',
+                  border: 0,
+                  borderRadius: 9,
+                  background: active ? 'var(--blue-soft)' : 'transparent',
+                  color: active ? C.blue : C.textSec,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  fontSize: 11.5,
+                  fontWeight: active ? 750 : 600,
+                  textAlign: 'left',
+                }}
+                onClick={() => {
+                  setOpen(false);
+                  if (!active) onChange(option);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PracticeFocusBar({
@@ -95,15 +211,13 @@ export function PracticeFocusBar({
             { value: practiceSubject, placeholder: 'All Subjects', options: ['All', ...availableSubjects], onChange: (v: string) => startPractice(selectedExamName, selectedYear, v, 'All') },
             { value: practiceTopic, placeholder: 'All Topics', options: ['All', ...availableTopics], onChange: (v: string) => startPractice(selectedExamName, selectedYear, practiceSubject, v) },
           ].map((sel, i) => (
-            <select
+            <PracticeFilterDropdown
               key={i}
               value={sel.value}
-              onChange={e => sel.onChange(e.target.value)}
-              style={{ fontSize: 11.5, background: 'var(--bg-alt)', border: `1px solid var(--border)`, borderRadius: 10, padding: '7px 10px', color: C.textSec, cursor: 'pointer', maxWidth: 132, fontFamily: 'inherit' }}
-            >
-              <option value="All">{sel.placeholder}</option>
-              {sel.options.filter(o => o !== 'All').map((o, oi) => <option key={`${o}-${oi}`} value={o}>{o}</option>)}
-            </select>
+              placeholder={sel.placeholder}
+              options={sel.options}
+              onChange={sel.onChange}
+            />
           ))}
         </div>
       </div>

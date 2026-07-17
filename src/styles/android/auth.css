@@ -1,0 +1,219 @@
+.android-auth-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: max(env(safe-area-inset-top), 18px) 18px max(env(safe-area-inset-bottom), 18px);
+  background:
+    linear-gradient(180deg, rgba(219, 252, 246, 0.86) 0%, rgba(248, 251, 255, 0.94) 34%, #ffffff 100%),
+    radial-gradient(circle at 12% 10%, rgba(20, 184, 166, 0.18), transparent 28%),
+    radial-gradient(circle at 92% 8%, rgba(37, 99, 235, 0.14), transparent 30%);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.android-auth-card {
+  width: min(100%, 430px);
+  min-height: calc(100vh - max(env(safe-area-inset-top), 18px) - max(env(safe-area-inset-bottom), 18px) - 36px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+}
+
+.android-auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.android-auth-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  box-shadow: 0 16px 32px -24px rgba(15, 23, 42, 0.45);
+}
+
+.android-auth-brand {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1.1;
+}
+
+.android-auth-brand span {
+  color: var(--brand-teal);
+}
+
+.android-auth-kicker {
+  margin-top: 5px;
+  color: var(--text-tert);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.android-auth-hero {
+  padding-top: 26px;
+}
+
+.android-auth-pill {
+  width: fit-content;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid rgba(20, 184, 166, 0.28);
+  border-radius: 999px;
+  background: rgba(219, 252, 246, 0.74);
+  color: #087b72;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.android-auth-hero h1 {
+  margin: 18px 0 0;
+  color: var(--text);
+  font-size: clamp(34px, 9vw, 46px);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: 0;
+}
+
+.android-auth-hero p {
+  margin: 18px 0 0;
+  max-width: 34ch;
+  color: var(--text-sec);
+  font-size: 15px;
+  font-weight: 560;
+  line-height: 1.58;
+}
+
+.android-auth-benefits {
+  display: grid;
+  gap: 10px;
+}
+
+.android-auth-benefits div {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 18px 40px -34px rgba(15, 23, 42, 0.4);
+}
+
+.android-auth-benefits svg {
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: rgba(219, 252, 246, 0.88);
+  color: #087b72;
+}
+
+.android-auth-benefits span {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 820;
+}
+
+.android-auth-google {
+  min-height: 58px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  margin-top: auto;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #2563eb, #0f9f8c);
+  color: #ffffff;
+  box-shadow: 0 20px 40px -22px rgba(37, 99, 235, 0.75);
+  font: 850 16px var(--font-sans);
+  cursor: pointer;
+}
+
+.android-auth-google:disabled {
+  opacity: 0.76;
+}
+
+.android-auth-google svg {
+  flex: 0 0 auto;
+}
+
+.android-auth-google > svg:not(.android-auth-spinner) {
+  padding: 3px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.android-auth-spinner {
+  animation: android-auth-spin 0.8s linear infinite;
+}
+
+.android-auth-error {
+  margin-top: -10px;
+  padding: 11px 13px;
+  border: 1px solid rgba(220, 77, 77, 0.2);
+  border-radius: 14px;
+  background: rgba(253, 227, 227, 0.82);
+  color: #ba1f1f;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.android-auth-footnote {
+  margin: -8px 0 0;
+  color: var(--text-tert);
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.55;
+}
+
+.android-auth-footnote button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 850;
+}
+
+@keyframes android-auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-height: 760px) {
+  .android-auth-card {
+    gap: 18px;
+    justify-content: flex-start;
+  }
+
+  .android-auth-hero {
+    padding-top: 12px;
+  }
+
+  .android-auth-hero h1 {
+    font-size: clamp(30px, 8.4vw, 40px);
+  }
+
+  .android-auth-benefits div {
+    min-height: 52px;
+  }
+}

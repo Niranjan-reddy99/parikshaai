@@ -122,7 +122,7 @@ export function ExamDetailAttemptHistory({
         return true;
       });
     rows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
-    return rows;
+    return rows.slice(0, 1);
   };
 
   const loadAttempts = async () => {

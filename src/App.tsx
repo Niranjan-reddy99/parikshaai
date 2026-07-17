@@ -76,6 +76,9 @@ const LeaderboardView = lazy(() =>
 const LandingPage = lazy(() =>
   import("./views/LandingPage").then((m) => ({ default: m.LandingPage }))
 );
+const AuthWelcomeAndroid = lazy(() =>
+  import("./views/AuthWelcome.android").then((m) => ({ default: m.AuthWelcomeAndroid }))
+);
 const FeedView = lazy(() =>
   import("./views/FeedView").then((m) => ({ default: m.FeedView }))
 );
@@ -560,19 +563,6 @@ function AppContent() {
   const [view, setRawView] = useState<View>("home");
   const setView = (v: View | ((prev: View) => View)) => {
     const target = typeof v === 'function' ? v(view) : v;
-    if (view === "mock" && examSession && !examSession.isFinished && target !== "mock") {
-      const confirmLeave = window.confirm(
-        "Are you sure you want to leave the exam? Your progress will not be saved."
-      );
-      if (!confirmLeave) {
-        // Revert browser URL if it was changed by POPSTATE
-        const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
-        if (window.location.pathname !== currentPath) {
-          window.history.pushState({ view }, "", currentPath);
-        }
-        return;
-      }
-    }
     setRawView(target);
   };
 
@@ -589,6 +579,120 @@ function AppContent() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [view]);
+
+  const nativeBackStateRef = useRef({
+    view,
+    mobileNavOpen,
+    showAuthModal,
+    showPremiumModal,
+    showComingSoon,
+    showOnboarding,
+    practiceBackView,
+  });
+
+  useEffect(() => {
+    nativeBackStateRef.current = {
+      view,
+      mobileNavOpen,
+      showAuthModal,
+      showPremiumModal,
+      showComingSoon,
+      showOnboarding,
+      practiceBackView,
+    };
+  }, [
+    view,
+    mobileNavOpen,
+    showAuthModal,
+    showPremiumModal,
+    showComingSoon,
+    showOnboarding,
+    practiceBackView,
+  ]);
+
+  useEffect(() => {
+    if (!isNativeRuntime) return;
+
+    let cancelled = false;
+    let listenerHandle: { remove: () => Promise<void> } | undefined;
+
+    const routeBack = (currentView: View): View | null => {
+      if (currentView === "practice") {
+        const target = nativeBackStateRef.current.practiceBackView;
+        return target !== "practice" && target !== "mock" ? target : "exam-detail";
+      }
+      if (currentView === "results" || currentView === "report") return "exam-detail";
+      if (currentView === "exam-detail") return "commission";
+      if (
+        currentView === "commission" ||
+        currentView === "browse" ||
+        currentView === "dashboard" ||
+        currentView === "feed" ||
+        currentView === "bookmarks" ||
+        currentView === "badges" ||
+        currentView === "leaderboard" ||
+        currentView === "profile" ||
+        currentView === "pattern-practice" ||
+        currentView === "referral" ||
+        currentView === "premium" ||
+        currentView === "legal"
+      ) {
+        return "home";
+      }
+      return null;
+    };
+
+    void import("@capacitor/app").then(({ App: NativeApp }) => {
+      if (cancelled) return;
+      void NativeApp.addListener("backButton", () => {
+        const state = nativeBackStateRef.current;
+
+        if (state.showAuthModal) {
+          setShowAuthModal(false);
+          return;
+        }
+        if (state.showPremiumModal) {
+          setShowPremiumModal(false);
+          return;
+        }
+        if (state.showComingSoon) {
+          setShowComingSoon(false);
+          return;
+        }
+        if (state.showOnboarding) {
+          setShowOnboarding(false);
+          return;
+        }
+        if (state.mobileNavOpen) {
+          setMobileNavOpen(false);
+          return;
+        }
+        if (state.view === "mock") {
+          showToast("Submit the exam when you are ready.");
+          return;
+        }
+
+        const target = routeBack(state.view);
+        if (target) {
+          setRawView(target);
+          return;
+        }
+
+        void NativeApp.minimizeApp();
+      }).then((handle) => {
+        if (cancelled) {
+          void handle.remove();
+          return;
+        }
+        listenerHandle = handle;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (listenerHandle) void listenerHandle.remove();
+    };
+  }, [setShowAuthModal, setShowPremiumModal, showToast]);
 
   // ── History Router ───────────────────────────────────────────────────────────
   const prevViewRef = useRef<View>(view);
@@ -866,16 +970,43 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      const [{ addDoc, collection }, firestoreDb] = await Promise.all([
+      const identity = [
+        auth.currentUser.uid,
+        session.examName,
+        session.year,
+        session.paperId || "default",
+        session.shiftLabel || "default",
+      ].join("::");
+      const sessionDocId = `latest_${btoa(unescape(encodeURIComponent(identity)))
+        .replace(/=+$/g, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")}`;
+      const submittedAt = new Date().toISOString();
+      const [{ collection, deleteDoc, doc, getDocs, query, setDoc, where }, firestoreDb] = await Promise.all([
         import("firebase/firestore"),
         getDb(),
       ]);
-      await addDoc(collection(firestoreDb, "exam_sessions"), cleanFirestorePayload({
+      const payload = cleanFirestorePayload({
         userId: auth.currentUser.uid,
         ...sessionPayload,
-        submittedAt: new Date().toISOString(),
+        submittedAt,
         storageFallback: "client-firestore",
-      }));
+      });
+      await setDoc(doc(firestoreDb, "exam_sessions", sessionDocId), payload);
+      const duplicateSnap = await getDocs(query(
+        collection(firestoreDb, "exam_sessions"),
+        where("userId", "==", auth.currentUser.uid),
+        where("examName", "==", session.examName),
+        where("year", "==", session.year),
+      ));
+      await Promise.all(duplicateSnap.docs
+        .filter((item) => {
+          if (item.id === sessionDocId) return false;
+          const data = item.data();
+          return (data.paperId || null) === (session.paperId || null) &&
+            (data.shiftLabel || null) === (session.shiftLabel || null);
+        })
+        .map((item) => deleteDoc(doc(firestoreDb, "exam_sessions", item.id))));
     } catch {
       // Saving attempt history should never interrupt the completed exam flow.
     }
@@ -2107,7 +2238,7 @@ function AppContent() {
   // for a split second to users who are already logged in.
   const isPublicPath = PUBLIC_LANDING_PATHS.has(window.location.pathname);
   const likelyLoggedIn = localStorage.getItem('hasLoggedInUser') === '1';
-  if (authLoading && isPublicPath && !likelyLoggedIn)
+  if (!isNativeRuntime && authLoading && isPublicPath && !likelyLoggedIn)
     return (
       <>
         <Suspense fallback={<AppBootFallback />}>
@@ -2153,6 +2284,19 @@ function AppContent() {
       </div>
     );
 
+  if (!user && isNativeRuntime)
+    return (
+      <Suspense fallback={<AppBootFallback />}>
+        <AuthWelcomeAndroid
+          onGoogleSignIn={handleGoogleSignIn}
+          onOpenLegal={() => {
+            window.history.pushState({}, "", "/legal");
+            window.location.reload();
+          }}
+        />
+      </Suspense>
+    );
+
   if (!user)
     return (
       <>
@@ -2185,14 +2329,14 @@ function AppContent() {
   const mobilePrimaryNav = [
     {
       id: "explore",
-      label: "Explore",
+      label: "Home",
       icon: "explore" as const,
       active: ["home", "commission", "exam-detail"].includes(view),
       onClick: () => setView("home"),
     },
     {
       id: "bank",
-      label: "Bank",
+      label: "Papers",
       icon: "bank" as const,
       active: view === "browse",
       onClick: () => openQuestionBankHome(),
@@ -2220,15 +2364,16 @@ function AppContent() {
     },
   ];
   const examFocusMode = view === "mock";
+  const practiceFocusMode = view === "practice";
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
-  const showMobileAppChrome = isMobileLayout && !examFocusMode && !showOnboarding;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding;
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
     <ToastProvider>
       <div
-        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}`}
+        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}${practiceFocusMode ? " app-shell-practice-focus" : ""}`}
         style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}

@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { Check, ChevronRight, Crown, LogOut, Mail, Pencil, ShieldCheck, Target, UserRound } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, Check, ChevronRight, Crown, LogOut, Mail, Pencil, ShieldCheck, Target, UserRound } from 'lucide-react';
 import { User, updateProfile } from 'firebase/auth';
 import { type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
+import { firebaseApp } from '../firebase';
+import { API_BASE } from '../lib/adminApi';
 
 interface ProfileViewProps {
   user: User;
@@ -22,7 +24,9 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.displayName || '');
   const [saving, setSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${user.uid}`)) || 20);
   const [targetExam, setTargetExam] = useState(() => localStorage.getItem(`pyq_targetcommission_${user.uid}`) || 'APPSC');
@@ -45,6 +49,19 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     window.setTimeout(() => setMessage(null), 1800);
   };
 
+  const syncProfile = async () => {
+    try {
+      const token = await user.getIdToken(true);
+      await fetch(`${API_BASE}/me/profile-sync`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
+    } catch {
+      // Profile sync is best-effort; Firebase Auth remains the source visible in-app.
+    }
+  };
+
   const saveName = async () => {
     const trimmed = name.trim();
     if (!trimmed || trimmed === user.displayName) {
@@ -54,12 +71,46 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     setSaving(true);
     try {
       await updateProfile(user, { displayName: trimmed });
+      await syncProfile();
       setEditing(false);
       notify('Profile updated');
     } catch {
       notify('Could not update profile');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const uploadProfilePhoto = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      notify('Choose an image file');
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      notify('Photo must be under 3 MB');
+      return;
+    }
+
+    setPhotoUploading(true);
+    try {
+      const { getStorage, ref, uploadBytes, getDownloadURL } = await import('firebase/storage');
+      const storage = getStorage(firebaseApp);
+      const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      const path = `profile-photos/${user.uid}/avatar.${extension}`;
+      const photoRef = ref(storage, path);
+      await uploadBytes(photoRef, file, {
+        contentType: file.type,
+        customMetadata: { uid: user.uid },
+      });
+      const photoURL = await getDownloadURL(photoRef);
+      await updateProfile(user, { photoURL });
+      await syncProfile();
+      notify('Photo updated');
+    } catch {
+      notify('Could not upload photo');
+    } finally {
+      setPhotoUploading(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
     }
   };
 
@@ -87,9 +138,26 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
       </header>
 
       <section className="profile-identity-card">
-        <div className="profile-avatar">
+        <button
+          type="button"
+          className="profile-avatar profile-avatar-upload"
+          onClick={() => photoInputRef.current?.click()}
+          disabled={photoUploading}
+          aria-label="Upload profile photo"
+        >
           {user.photoURL ? <img src={user.photoURL} alt="" /> : initials}
-        </div>
+          <span><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
+        </button>
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void uploadProfilePhoto(file);
+          }}
+        />
         <div className="profile-identity-copy">
           <div>
             <h2>{user.displayName || 'Aspirant'}</h2>

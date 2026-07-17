@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Bookmark, ChevronRight } from 'lucide-react';
 import { QuestionText } from '../../lib/QuestionText';
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { type Question } from '../../types';
@@ -16,6 +16,35 @@ interface MockQuestionPanelProps {
   onLoadMoreQuestions: () => void;
 }
 
+function normalizeOptionText(value: unknown) {
+  return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function stripEmbeddedOptions(text: string, options: Question['options']) {
+  let cleaned = String(text || '');
+
+  Object.entries(options || {}).forEach(([key, value]) => {
+    const optionText = String(value || '').trim();
+    if (!optionText) return;
+    const flexibleOption = escapeRegExp(optionText).replace(/\s+/g, '\\s+');
+    cleaned = cleaned.replace(new RegExp(`\\s*${escapeRegExp(key)}[\\).:-]\\s*${flexibleOption}\\s*`, 'gi'), '\n');
+  });
+
+  const optionValues = new Set(Object.values(options || {}).map(normalizeOptionText).filter(Boolean));
+  const lines = cleaned.split(/\r?\n/);
+  const kept = lines.filter((line) => {
+    const trimmed = line.trim();
+    const optionMatch = trimmed.match(/^([A-H])[\).:-]\s*(.+)$/i);
+    if (!optionMatch) return true;
+    return !optionValues.has(normalizeOptionText(optionMatch[2]));
+  });
+  return kept.join('\n').trim() || text;
+}
+
 export function MockQuestionPanel({
   question,
   currentIndex,
@@ -28,37 +57,45 @@ export function MockQuestionPanel({
   onNext,
   onLoadMoreQuestions,
 }: MockQuestionPanelProps) {
+  const questionText = stripEmbeddedOptions(question.question, question.options);
+
   return (
-    <div className="glass-panel" style={{ borderRadius: 24, padding: '24px 20px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24 }}>
+    <div className="glass-panel mock-question-card" style={{ borderRadius: 24, padding: '24px 20px' }}>
+      <div className="mock-question-tags" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24 }}>
+        <span className="mock-question-number-pill">Q{currentIndex + 1}</span>
         <span style={{ padding: '4px 12px', background: C.blueDim, color: C.blue, fontSize: 10, fontWeight: 700, borderRadius: 99, textTransform: 'uppercase' }}>{question.subject}</span>
         <span style={{ padding: '4px 12px', background: diffBg[question.difficulty] || C.bg, color: diffColor[question.difficulty] || C.textSec, fontSize: 10, fontWeight: 700, borderRadius: 99 }}>{question.difficulty}</span>
         {question.subtopic && <span style={{ padding: '4px 12px', background: C.bg, color: C.textTert, fontSize: 10, borderRadius: 99, border: `1px solid ${C.border}` }}>{question.subtopic}</span>}
+        <button type="button" className="mock-question-mark" aria-label="Mark question">
+          <Bookmark />
+        </button>
       </div>
 
       {question.passage && (
-        <div style={{ padding: '16px 20px', borderRadius: 12, background: C.surface3, border: `1px solid ${C.border}`, marginBottom: 20 }}>
+        <div className="mock-question-passage" style={{ padding: '16px 20px', borderRadius: 12, background: C.surface3, border: `1px solid ${C.border}`, marginBottom: 20 }}>
           <p style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Passage</p>
           <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "var(--font-sans)" }}>{question.passage}</p>
         </div>
       )}
 
-      <div style={{ fontSize: 18, fontWeight: 400, color: C.text, lineHeight: 1.7, marginBottom: 32, fontFamily: "var(--font-sans)" }}>
+      <div className="mock-question-text" style={{ fontSize: 18, fontWeight: 400, color: C.text, lineHeight: 1.7, marginBottom: 32, fontFamily: "var(--font-sans)" }}>
         <QuestionText
-          text={question.question}
+          text={questionText}
           hasImage={(question as any).has_image}
           imageUrl={(question as any).image_url}
           style={{ fontSize: 18, fontWeight: 400, fontFamily: "var(--font-sans)", lineHeight: 1.7 }}
         />
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
+      <div className="mock-option-list" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 32 }}>
         {Object.entries(question.options).map(([optionKey, optionValue]) => {
           const isSelected = selectedAnswer === optionKey;
 
           return (
             <button
               key={optionKey}
+              className="mock-option-button"
+              data-selected={isSelected ? 'true' : 'false'}
               onClick={() => onSelectAnswer(optionKey)}
               style={{ width: '100%', padding: '16px 20px', borderRadius: 14, border: `1.5px solid ${isSelected ? C.blue : C.border}`, background: isSelected ? C.blueDim : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left', transition: 'all 0.15s' }}
               onMouseEnter={(event) => {
@@ -68,10 +105,10 @@ export function MockQuestionPanel({
                 if (!isSelected) event.currentTarget.style.borderColor = C.border;
               }}
             >
-              <div style={{ width: 32, height: 32, borderRadius: 8, background: isSelected ? `${C.blue}30` : C.surface3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12, color: isSelected ? C.blue : C.textSec, flexShrink: 0, fontFamily: "var(--font-mono)" }}>
+              <div className="mock-option-key" style={{ width: 32, height: 32, borderRadius: 8, background: isSelected ? `${C.blue}30` : C.surface3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12, color: isSelected ? C.blue : C.textSec, flexShrink: 0, fontFamily: "var(--font-mono)" }}>
                 {optionKey}
               </div>
-              <span style={{ flex: 1, fontSize: 14, fontWeight: 400, color: isSelected ? C.text : C.textSec, lineHeight: 1.5 }}>{optionValue}</span>
+              <span className="mock-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 400, color: isSelected ? C.text : C.textSec, lineHeight: 1.5 }}>{optionValue}</span>
             </button>
           );
         })}

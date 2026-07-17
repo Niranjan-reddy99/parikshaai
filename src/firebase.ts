@@ -4,6 +4,7 @@ import { firebaseConfig, firestoreDatabaseId } from './lib/firebaseConfig';
 
 // Initialize Firebase SDK
 const app = initializeApp(firebaseConfig);
+export const firebaseApp = app;
 export const auth = getAuth(app);
 
 let dbInstance: import('firebase/firestore').Firestore | null = null;

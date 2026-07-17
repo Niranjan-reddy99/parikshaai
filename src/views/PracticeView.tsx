@@ -1,8 +1,9 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
+import { PracticeBottomDock } from './practice/PracticeBottomDock';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
 import { PracticeQuestionCard } from './practice/PracticeQuestionCard';
 import { PracticeSessionSidebar } from './practice/PracticeSessionSidebar';
@@ -61,26 +62,13 @@ export function PracticeView({
   // SECTION: State Management
   // =========================
   const activeQRef = useRef<HTMLButtonElement>(null);
-  const mobileStripRef = useRef<HTMLDivElement>(null);
-  const mobileActiveBtnRef = useRef<HTMLButtonElement>(null);
+  const [showNavigator, setShowNavigator] = useState(false);
 
   // =========================
   // SECTION: Effects
   // =========================
   useEffect(() => {
     activeQRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [practiceIndex]);
-
-  // Keep active question visible in mobile horizontal strip
-  useEffect(() => {
-    const btn = mobileActiveBtnRef.current;
-    const strip = mobileStripRef.current;
-    if (!btn || !strip) return;
-    const btnLeft = btn.offsetLeft;
-    const btnWidth = btn.offsetWidth;
-    const stripWidth = strip.offsetWidth;
-    const target = btnLeft - stripWidth / 2 + btnWidth / 2;
-    strip.scrollTo({ left: target, behavior: 'smooth' });
   }, [practiceIndex]);
 
   // =========================
@@ -139,6 +127,21 @@ export function PracticeView({
   const progress = getPracticeProgress(practiceIndex, practiceQueue.length);
   const availableSubjects = getAvailablePracticeSubjects(examOutline);
   const availableTopics = getAvailablePracticeTopics(examOutline, practiceSubject);
+  const goToPracticeQuestion = (index: number) => {
+    jumpToPracticeQuestion(index);
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
+      setShowNavigator(false);
+    }
+  };
+  const goNext = () => {
+    if (practiceIndex < practiceQueue.length - 1) {
+      nextPracticeQuestion();
+      return;
+    }
+    if (hasMoreQuestions && !loadingMoreQuestions) {
+      retryLoadMore();
+    }
+  };
 
   // =========================
   // SECTION: Render Practice UI
@@ -163,32 +166,6 @@ export function PracticeView({
           onBack={() => setView(backView)}
           startPractice={startPractice}
         />
-
-        {/* Mobile-only horizontal question number strip */}
-        {practiceQueue.length > 0 && (
-          <div className="practice-mobile-strip" ref={mobileStripRef}>
-            {Array.from({ length: practiceQueue.length }).map((_, index) => {
-              const ans = sessionAnswers[index];
-              const isActive = index === practiceIndex;
-              let bg = 'var(--bg-alt)';
-              let color = 'var(--text-sec)';
-              let border = '1px solid var(--border)';
-              if (isActive) { bg = '#2563eb'; color = '#fff'; border = '1px solid #2563eb'; }
-              else if (ans?.correct) { bg = 'rgba(52,211,153,0.12)'; color = '#34D399'; border = '1px solid rgba(52,211,153,0.25)'; }
-              else if (ans && !ans.correct) { bg = 'rgba(248,113,113,0.12)'; color = '#F43F5E'; border = '1px solid rgba(248,113,113,0.25)'; }
-              return (
-                <button
-                  key={index}
-                  ref={isActive ? mobileActiveBtnRef : undefined}
-                  onClick={() => jumpToPracticeQuestion(index)}
-                  style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 6, background: bg, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "var(--font-mono)", color, cursor: 'pointer', transition: 'all 0.15s' }}
-                >
-                  {index + 1}
-                </button>
-              );
-            })}
-          </div>
-        )}
 
         <PracticeQuestionCard
           question={currentQuestion}
@@ -222,17 +199,36 @@ export function PracticeView({
       )}
       </div>
 
+      {showNavigator && (
+        <button
+          type="button"
+          className="practice-navigator-backdrop"
+          aria-label="Close question navigator"
+          onClick={() => setShowNavigator(false)}
+        />
+      )}
+
       {practiceQueue.length > 0 && (
-        <div className="practice-sidebar-card">
+        <div className={`practice-sidebar-card${showNavigator ? ' practice-sidebar-card-open' : ''}`}>
           <PracticeSessionSidebar
             practiceIndex={practiceIndex}
             practiceQueueLength={practiceQueue.length}
             sessionAnswers={sessionAnswers}
             activeQuestionRef={activeQRef}
-            jumpToPracticeQuestion={jumpToPracticeQuestion}
+            jumpToPracticeQuestion={goToPracticeQuestion}
           />
         </div>
       )}
+
+      <PracticeBottomDock
+        currentIndex={practiceIndex}
+        totalCount={practiceQueue.length}
+        hasMoreQuestions={hasMoreQuestions}
+        loadingMoreQuestions={loadingMoreQuestions}
+        onPrevious={prevPracticeQuestion}
+        onNext={goNext}
+        onToggleNavigator={() => setShowNavigator(prev => !prev)}
+      />
     </div>
   );
 }
