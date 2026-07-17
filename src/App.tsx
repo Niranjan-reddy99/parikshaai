@@ -2222,7 +2222,8 @@ function AppContent() {
   const examFocusMode = view === "mock";
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
-  const showMobileAppChrome = isMobileLayout && !examFocusMode;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !showOnboarding;
+  const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
     <ToastProvider>
@@ -2861,7 +2862,7 @@ function AppContent() {
         </div>
         {/* end body grid */}
 
-        {showMobileAppChrome && (
+        {showMobileBottomNav && (
           <div className="mobile-bottom-nav">
             <div className="mobile-bottom-nav-grid">
               {mobilePrimaryNav.map((item) => (

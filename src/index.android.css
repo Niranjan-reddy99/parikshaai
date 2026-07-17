@@ -9543,11 +9543,19 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
 @media (max-width: 1023px) {
   .app-shell {
     --mobile-bottom-nav-gap: max(14px, env(safe-area-inset-bottom, 0px));
-    --mobile-bottom-clearance: 22px;
+    --mobile-bottom-nav-height: 74px;
+    --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + 22px);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
   }
 
   html.capacitor-native .app-shell {
-    --mobile-bottom-nav-gap: 6px;
+    --mobile-bottom-nav-gap: max(14px, var(--app-safe-bottom));
+    min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+    height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
   }
 
   .app-frame {
@@ -9557,15 +9565,15 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
   }
 
   .mobile-bottom-nav {
-    position: relative !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
+    position: fixed !important;
+    left: 14px !important;
+    right: 14px !important;
+    bottom: var(--mobile-bottom-nav-gap) !important;
     z-index: 70 !important;
     display: flex !important;
-    flex: 0 0 auto !important;
+    min-height: var(--mobile-bottom-nav-height) !important;
     width: auto !important;
-    margin: 0 14px var(--mobile-bottom-nav-gap) !important;
+    margin: 0 !important;
     padding: 8px !important;
     border: 1px solid color-mix(in srgb, var(--border) 80%, transparent) !important;
     border-radius: 24px !important;
@@ -9575,8 +9583,8 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
   }
 
   html.capacitor-native .mobile-bottom-nav {
-    bottom: auto !important;
-    margin-bottom: var(--mobile-bottom-nav-gap) !important;
+    bottom: var(--mobile-bottom-nav-gap) !important;
+    margin-bottom: 0 !important;
   }
 
   .mobile-bottom-nav-grid {
@@ -9615,6 +9623,8 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
   }
 
   .app-content-scroll {
+    min-height: 0 !important;
+    height: 100% !important;
     scroll-padding-bottom: var(--mobile-bottom-clearance);
   }
 
@@ -9631,12 +9641,10 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
   .leaderboard-clean-shell,
   .profile-clean-shell,
   .progress-clean-shell,
-  .exam-detail-shell {
-    padding-bottom: 0 !important;
-  }
-
+  .exam-detail-shell,
+  .browse-shell,
   .bank-picker-shell {
-    padding-bottom: 0 !important;
+    padding-bottom: var(--mobile-bottom-clearance) !important;
   }
 }
 
