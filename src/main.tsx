@@ -6,6 +6,7 @@ import './index.css';
 
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('capacitor-native');
+  void import('./index.android.css');
 }
 
 const CHUNK_RELOAD_KEY = 'pariksha_chunk_reload_guard';

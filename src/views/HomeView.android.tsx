@@ -1,0 +1,299 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { type CatalogSummary, type CommissionMap, type View } from '../types';
+import { type UserStats } from '../lib/stats';
+import { getSubjectEmoji } from '../lib/displayMeta';
+
+interface HomeViewProps {
+  catalogSummary?: CatalogSummary | null;
+  commissionMap: CommissionMap;
+  openCommission?: (commission: string) => void;
+  openExam: (examName: string, commission: string, examType: string, preferredYear?: number) => void;
+  startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
+  startCommissionPractice?: (commission: string, count: number) => void;
+  setView: (view: View) => void;
+  openQuestionBankHome: () => void;
+  openFeedWithSubject?: (subject: string) => void;
+  stats: UserStats;
+  userDisplayName: string | null;
+  userId: string;
+}
+
+const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
+const PRIMARY_COMMISSIONS = ['APPSC', 'TSPSC', 'UPSC'];
+
+const SUBJECTS = [
+  { name: 'History & Culture', feed: 'History' },
+  { name: 'Polity', feed: 'Polity' },
+  { name: 'Economy', feed: 'Economy' },
+  { name: 'Geography', feed: 'Geography' },
+];
+
+function defaultCommission(commissions: string[]) {
+  return COMMISSION_ORDER.find(item => commissions.includes(item)) || commissions[0] || 'UPSC';
+}
+
+function GoalSheet({
+  commission,
+  dailyGoal,
+  commissions,
+  onClose,
+  onSave,
+}: {
+  commission: string;
+  dailyGoal: number;
+  commissions: string[];
+  onClose: () => void;
+  onSave: (commission: string, goal: number) => void;
+}) {
+  const [selectedCommission, setSelectedCommission] = useState(commission);
+  const [goal, setGoal] = useState(dailyGoal);
+
+  return (
+    <div className="home-sheet-backdrop" onClick={onClose}>
+      <div className="home-goal-sheet" onClick={event => event.stopPropagation()}>
+        <div className="home-goal-sheet-head">
+          <div>
+            <span>Practice settings</span>
+            <h2>Set your daily focus</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close">×</button>
+        </div>
+
+        <label>
+          Target exam
+          <select value={selectedCommission} onChange={event => setSelectedCommission(event.target.value)}>
+            {commissions.map(item => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label>
+          Questions per day
+          <select value={goal} onChange={event => setGoal(Number(event.target.value))}>
+            {[10, 15, 20, 25, 30, 40, 50].map(item => (
+              <option key={item} value={item}>{item} questions</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="home-goal-sheet-actions">
+          <button type="button" className="home-secondary-button" onClick={onClose}>Cancel</button>
+          <button type="button" className="home-primary-button" onClick={() => onSave(selectedCommission, goal)}>Save changes</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HomeView({
+  commissionMap,
+  openCommission,
+  openExam,
+  startPractice,
+  startCommissionPractice,
+  setView,
+  openQuestionBankHome,
+  openFeedWithSubject,
+  stats,
+  userDisplayName,
+  userId,
+}: HomeViewProps) {
+  const commissions = useMemo(() => Object.keys(commissionMap).sort((a, b) => {
+    const ai = COMMISSION_ORDER.indexOf(a);
+    const bi = COMMISSION_ORDER.indexOf(b);
+    if (ai === -1 && bi === -1) return a.localeCompare(b);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  }), [commissionMap]);
+
+  const [showSettings, setShowSettings] = useState(false);
+  const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${userId}`)) || 20);
+  const [targetCommission, setTargetCommission] = useState(() => localStorage.getItem(`pyq_targetcommission_${userId}`) || '');
+
+  useEffect(() => {
+    if (!commissions.length) return;
+    const wasExplicitlySelected = localStorage.getItem(`pyq_targetcommission_selected_${userId}`) === 'true';
+    const sensibleFirstChoice = PRIMARY_COMMISSIONS.includes(targetCommission);
+    if (commissions.includes(targetCommission) && (wasExplicitlySelected || sensibleFirstChoice)) return;
+    const fallback = defaultCommission(commissions);
+    setTargetCommission(fallback);
+    localStorage.setItem(`pyq_targetcommission_${userId}`, fallback);
+  }, [commissions, targetCommission, userId]);
+
+  const activeCommission = commissions.includes(targetCommission) ? targetCommission : defaultCommission(commissions);
+  const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
+  const today = new Date().toISOString().split('T')[0];
+  const todayCount = stats.dailyActivity?.[today] || 0;
+  const totals = Object.values(stats.bySubject || {}).reduce(
+    (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
+    { correct: 0, total: 0 },
+  );
+  const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
+  const hasStarted = totals.total > 0;
+
+  const freePaper = useMemo(() => {
+    const exams = commissionMap[activeCommission] || {};
+    return Object.entries(exams)
+      .flatMap(([examType, info]) => (info.years || []).map(year => ({
+        examType,
+        examName: info.fullName,
+        year,
+        count: info.yearCounts?.[String(year)] ?? info.count,
+      })))
+      .filter(item => item.examName && item.year)
+      .sort((a, b) => b.year - a.year || a.examName.localeCompare(b.examName))[0] || null;
+  }, [activeCommission, commissionMap]);
+
+  const saveSettings = (commission: string, goal: number) => {
+    setTargetCommission(commission);
+    setDailyGoal(goal);
+    localStorage.setItem(`pyq_targetcommission_${userId}`, commission);
+    localStorage.setItem(`pyq_targetcommission_selected_${userId}`, 'true');
+    localStorage.setItem(`pyq_dailygoal_${userId}`, String(goal));
+    setShowSettings(false);
+  };
+
+  const startMainAction = () => {
+    if (!hasStarted && freePaper) {
+      startPractice(freePaper.examName, freePaper.year);
+      return;
+    }
+    startCommissionPractice?.(activeCommission, dailyGoal);
+  };
+
+  const openPractice = (subject = '') => {
+    if (openFeedWithSubject) openFeedWithSubject(subject);
+    else openQuestionBankHome();
+  };
+
+  return (
+    <main className="home-simple-shell">
+      {showSettings && (
+        <GoalSheet
+          commission={activeCommission}
+          dailyGoal={dailyGoal}
+          commissions={commissions}
+          onClose={() => setShowSettings(false)}
+          onSave={saveSettings}
+        />
+      )}
+
+      <header className="home-simple-header">
+        <div>
+          <span>{hasStarted ? 'Ready for today?' : 'Welcome to ParikshaGPT'}</span>
+          <h1>{hasStarted ? `Welcome back, ${firstName}` : `Hi ${firstName}, let’s begin`}</h1>
+          <p>{hasStarted ? 'Continue your preparation from where you left off.' : 'Choose your exam and start with one free previous-year paper.'}</p>
+        </div>
+        <button type="button" className="home-settings-button" onClick={() => setShowSettings(true)}>
+          <Settings2 size={17} />
+          <span>Settings</span>
+        </button>
+      </header>
+
+      <div className="home-exam-switcher" aria-label="Choose target exam">
+        <span>Preparing for</span>
+        <div>
+          {PRIMARY_COMMISSIONS.filter(item => commissions.includes(item)).map(item => (
+            <button
+              type="button"
+              key={item}
+              data-active={item === activeCommission}
+              onClick={() => saveSettings(item, dailyGoal)}
+            >
+              {item}
+            </button>
+          ))}
+          <button type="button" data-active={!PRIMARY_COMMISSIONS.includes(activeCommission)} onClick={() => setShowSettings(true)}>
+            More
+          </button>
+        </div>
+      </div>
+
+      <section className="home-start-card">
+        <div className="home-start-topline">
+          <span className="home-exam-pill">{activeCommission}</span>
+          <button type="button" onClick={() => setShowSettings(true)}>Change exam</button>
+        </div>
+
+        <div className="home-start-content">
+          <div>
+            <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
+            <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
+            <p>{hasStarted
+              ? `${Math.max(dailyGoal - todayCount, 0)} questions left today.`
+              : freePaper ? `${freePaper.count} official questions with explanations.` : 'Choose an official paper and begin.'}</p>
+          </div>
+        </div>
+
+        <button type="button" className="home-start-button" onClick={startMainAction}>
+          <Play size={17} fill="currentColor" />
+          {hasStarted ? 'Continue practice' : 'Start free paper'}
+          <ChevronRight size={18} />
+        </button>
+      </section>
+
+      {hasStarted && (
+        <section className="home-progress-strip" aria-label="Your progress">
+          <button type="button" onClick={() => setView('dashboard')}>
+            <span><Target size={18} /> Today</span>
+            <strong>{todayCount}/{dailyGoal}</strong>
+          </button>
+          <button type="button" onClick={() => setView('dashboard')}>
+            <span>Accuracy</span>
+            <strong>{accuracy}%</strong>
+          </button>
+          <button type="button" onClick={() => setView('dashboard')}>
+            <span>Streak</span>
+            <strong>{stats.streak || 0} days</strong>
+          </button>
+          <button type="button" className="home-progress-link" onClick={() => setView('dashboard')} aria-label="Open progress">
+            <ChevronRight size={19} />
+          </button>
+        </section>
+      )}
+
+      <section className="home-clean-section">
+        <div className="home-clean-section-head">
+          <div>
+            <h2>Practice by subject</h2>
+            <p>Focus on one area at a time.</p>
+          </div>
+          <button type="button" onClick={() => openPractice()}>View all <ChevronRight size={15} /></button>
+        </div>
+        <div className="home-subject-shortcuts">
+          {SUBJECTS.map(subject => (
+            <button type="button" key={subject.name} onClick={() => openPractice(subject.feed)}>
+              <span>{getSubjectEmoji(subject.name)}</span>
+              <strong>{subject.name}</strong>
+              <ChevronRight size={16} />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="home-clean-section home-paper-section">
+        <div className="home-clean-section-head">
+          <div>
+            <h2>{activeCommission} previous-year papers</h2>
+            <p>Official papers for your selected exam.</p>
+          </div>
+          <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
+        </div>
+        <button
+          type="button"
+          className="home-paper-row"
+          onClick={() => freePaper
+            ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
+            : (openCommission ? openCommission(activeCommission) : openQuestionBankHome())}
+        >
+          <span className="home-paper-row-icon"><FileText size={20} /></span>
+          <span>
+            <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
+            <small>{freePaper ? `${freePaper.count} questions` : 'View available papers'}</small>
+          </span>
+          <ChevronRight size={18} />
+        </button>
+      </section>
+    </main>
+  );
+}

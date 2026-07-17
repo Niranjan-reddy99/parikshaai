@@ -31,8 +31,8 @@ export function ExamDetailSubjectBreakdown({
   examLoading,
 }: ExamDetailSubjectBreakdownProps) {
   return (
-    <div className="glass-panel subject-breakdown-panel" style={{ borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}>
-      <div className="subject-breakdown-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: `1px solid ${C.border}` }}>
+    <div className="glass-panel" style={{ borderRadius: 20, overflow: 'hidden', marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: `1px solid ${C.border}` }}>
         <div>
           <div style={{ fontSize: 16, fontFamily: "var(--font-sans)", color: C.text }}>Subject Breakdown</div>
           <div style={{ fontSize: 12, color: C.textSec, marginTop: 2 }}>
@@ -70,8 +70,8 @@ export function ExamDetailSubjectBreakdown({
             const subjectColor = COLORS[subjectIndex % COLORS.length];
 
             return (
-              <div className="subject-breakdown-group" key={subjectData.subject} style={{ borderBottom: `1px solid ${C.border}` }}>
-                <div className="subject-breakdown-row" style={{ display: 'flex', alignItems: 'center', gap: 4, paddingRight: 16 }}>
+              <div key={subjectData.subject} style={{ borderBottom: `1px solid ${C.border}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingRight: 16 }}>
                   <button
                     onClick={() =>
                       setExpandedSubjects((previousState) => ({
@@ -79,7 +79,6 @@ export function ExamDetailSubjectBreakdown({
                         [subjectData.subject]: !previousState[subjectData.subject],
                       }))
                     }
-                    className="subject-breakdown-toggle"
                     style={{ flex: 1, padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 14, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                   >
                     <div style={{ width: 12, height: 12, borderRadius: '50%', background: subjectColor, flexShrink: 0 }} />
@@ -99,7 +98,6 @@ export function ExamDetailSubjectBreakdown({
                   </button>
 
                   <button
-                    className="subject-practice-button"
                     onClick={() => startPractice(selectedExamName, selectedYear, subjectData.subject)}
                     style={{ padding: '6px 12px', background: C.accentDim, border: `1px solid ${C.accent}30`, borderRadius: 8, fontSize: 11, fontWeight: 700, color: C.accent, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}
                   >

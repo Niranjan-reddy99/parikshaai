@@ -1,5 +1,6 @@
 import { useRef } from 'react';
-import { ArrowLeft, FileText } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { C } from '../../lib/tokens';
 
 interface ExamDetailHeaderProps {
   selectedCommission: string;
@@ -14,23 +15,58 @@ interface ExamDetailHeaderProps {
 }
 
 export function ExamDetailHeader({
-  selectedCommission, selectedExamType, selectedExamName, selectedYear,
-  examLoading, examQuestionCount, selectedPaperLabel, availablePaperCount, onBack,
+  selectedCommission,
+  selectedExamType,
+  selectedExamName,
+  selectedYear,
+  examLoading,
+  examQuestionCount,
+  selectedPaperLabel,
+  availablePaperCount,
+  onBack,
 }: ExamDetailHeaderProps) {
+  // Keep the last non-zero count so the header never flashes "0 questions"
+  // during a mid-navigation cache-key transition or on first render.
   const stableCount = useRef(examQuestionCount);
   if (examQuestionCount > 0) stableCount.current = examQuestionCount;
-  const count = stableCount.current || examQuestionCount;
+  const displayCount = stableCount.current || examQuestionCount;
 
   return (
-    <header className="exam-clean-header">
-      <button type="button" onClick={onBack} aria-label="Back to papers"><ArrowLeft size={17} /></button>
-      <span className="exam-clean-icon"><FileText size={20} /></span>
-      <div className="exam-clean-title">
-        <span>{selectedCommission} · {selectedYear}</span>
-        <h1>{selectedExamName || selectedExamType}</h1>
-        <p>{examLoading && !count ? 'Loading questions…' : `${count} questions`} · {selectedPaperLabel}</p>
+    <div className="glass-panel" style={{ borderRadius: 24, padding: '24px 22px', marginBottom: 24, border: `1px solid ${C.borderHover}` }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+        <button
+          className="hover-lift"
+          onClick={onBack}
+          style={{ width: 38, height: 38, borderRadius: 12, background: C.surface2, border: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: C.textSec }}
+        >
+          <ArrowLeft style={{ width: 16, height: 16 }} />
+        </button>
+
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.10em', marginBottom: 8 }}>
+            Exam Workspace
+          </div>
+          <h1 className="exam-detail-h1" style={{ fontFamily: "var(--font-sans)", color: C.text, letterSpacing: '-0.5px', marginBottom: 4 }}>
+            {selectedCommission} <span style={{ opacity: 0.35 }}>—</span> {selectedExamType}
+          </h1>
+          <p style={{ fontSize: 13, color: C.textSec, fontFamily: "var(--font-mono)" }}>
+            {examLoading && !displayCount
+              ? `${selectedYear} · ${selectedExamName} · Loading...`
+              : `${displayCount} questions · ${selectedYear} · ${selectedExamName}`}
+          </p>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            <span style={{ padding: '5px 10px', borderRadius: 999, background: C.surface, border: `1px solid ${C.border}`, color: C.textSec, fontSize: 11, fontWeight: 700 }}>
+              {selectedPaperLabel}
+            </span>
+            {availablePaperCount > 1 && (
+              <span style={{ padding: '5px 10px', borderRadius: 999, background: C.accentDim, border: `1px solid ${C.accent}20`, color: C.accent, fontSize: 11, fontWeight: 700 }}>
+                {availablePaperCount} papers available
+              </span>
+            )}
+          </div>
+        </div>
       </div>
-      {availablePaperCount > 1 && <span className="exam-paper-count">{availablePaperCount} papers</span>}
-    </header>
+    </div>
   );
 }

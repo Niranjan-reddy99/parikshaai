@@ -122,7 +122,7 @@ export function ExamDetailAttemptHistory({
         return true;
       });
     rows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
-    return rows;
+    return rows.slice(0, 1);
   };
 
   const loadAttempts = async () => {
@@ -189,7 +189,7 @@ export function ExamDetailAttemptHistory({
 
   return (
     <div className="glass-panel attempt-history-panel" style={{ padding: '24px 28px', borderRadius: 22, marginTop: 24, position: 'relative' }}>
-      <div className="attempt-history-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
         <div>
           <h3 style={{ fontSize: 16, fontWeight: 800, color: C.text, margin: 0 }}>Past Attempts</h3>
           <p style={{ fontSize: 12, color: C.textSec, margin: '4px 0 0' }}>Your progress and mistargets on this exam paper</p>
@@ -221,7 +221,7 @@ export function ExamDetailAttemptHistory({
           <div style={{ fontSize: 11.5, color: C.textTert, marginTop: 4 }}>Complete this paper in Exam Mode to save and analyze your attempts.</div>
         </div>
       ) : (
-        <div className="attempt-history-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {attempts.map((attempt) => {
             const totalCount = attempt.totalCount || 0;
             const score = attempt.score || 0;
@@ -245,7 +245,7 @@ export function ExamDetailAttemptHistory({
                   flexWrap: 'wrap',
                 }}
               >
-                <div className="attempt-history-summary" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                   <div style={{
                     width: 38,
                     height: 38,
@@ -266,7 +266,7 @@ export function ExamDetailAttemptHistory({
                         ({score}/{totalCount} Qs)
                       </span>
                     </div>
-                    <div className="attempt-history-meta" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 3, fontSize: 11.5, color: C.textSec }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 3, fontSize: 11.5, color: C.textSec }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <Calendar size={11} /> {formatDate(attempt.submittedAt || '')}
                       </span>
@@ -278,7 +278,7 @@ export function ExamDetailAttemptHistory({
                 </div>
 
                 <button
-                  className="app-button app-button-soft attempt-review-button"
+                  className="app-button app-button-soft"
                   onClick={() => handleAnalyze(attempt.id)}
                   disabled={!!loadingSessionId}
                   style={{

@@ -1,0 +1,172 @@
+import { useState } from 'react';
+import { Check, ChevronRight, Crown, LogOut, Mail, Pencil, ShieldCheck, Target, UserRound } from 'lucide-react';
+import { User, updateProfile } from 'firebase/auth';
+import { type CommissionMap } from '../types';
+import { type UserStats, xpToLevel } from '../lib/stats';
+
+interface ProfileViewProps {
+  user: User;
+  stats: UserStats;
+  commissionMap: CommissionMap;
+  handleLogout: () => void;
+  isPremium: boolean;
+  onUpgrade: () => void;
+}
+
+const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
+const DAILY_GOALS = [10, 20, 30, 50];
+
+export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade }: ProfileViewProps) {
+  const { level, levelName, xpNext } = xpToLevel(stats.xp);
+  const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(user.displayName || '');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${user.uid}`)) || 20);
+  const [targetExam, setTargetExam] = useState(() => localStorage.getItem(`pyq_targetcommission_${user.uid}`) || 'APPSC');
+
+  const commissions = Object.keys(commissionMap).sort((a, b) => {
+    const ai = COMMISSION_ORDER.indexOf(a);
+    const bi = COMMISSION_ORDER.indexOf(b);
+    if (ai === -1 && bi === -1) return a.localeCompare(b);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+
+  const initials = user.displayName
+    ? user.displayName.split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()
+    : user.email?.[0]?.toUpperCase() || '?';
+
+  const notify = (text: string) => {
+    setMessage(text);
+    window.setTimeout(() => setMessage(null), 1800);
+  };
+
+  const saveName = async () => {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === user.displayName) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateProfile(user, { displayName: trimmed });
+      setEditing(false);
+      notify('Profile updated');
+    } catch {
+      notify('Could not update profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const chooseExam = (commission: string) => {
+    setTargetExam(commission);
+    localStorage.setItem(`pyq_targetcommission_${user.uid}`, commission);
+    localStorage.setItem(`pyq_targetcommission_selected_${user.uid}`, 'true');
+    notify('Target exam saved');
+  };
+
+  const chooseGoal = (goal: number) => {
+    setDailyGoal(goal);
+    localStorage.setItem(`pyq_dailygoal_${user.uid}`, String(goal));
+    notify('Daily goal saved');
+  };
+
+  return (
+    <main className="profile-clean-shell">
+      <header className="profile-clean-header">
+        <div>
+          <h1>Profile</h1>
+          <p>Manage your account and preparation preferences.</p>
+        </div>
+        {message && <span><Check size={14} /> {message}</span>}
+      </header>
+
+      <section className="profile-identity-card">
+        <div className="profile-avatar">
+          {user.photoURL ? <img src={user.photoURL} alt="" /> : initials}
+        </div>
+        <div className="profile-identity-copy">
+          <div>
+            <h2>{user.displayName || 'Aspirant'}</h2>
+            <span>Level {level} · {levelName}</span>
+          </div>
+          <p>{user.email}</p>
+          <div className="profile-level-progress"><span style={{ width: `${xpProgress}%` }} /></div>
+          <small>{stats.xp.toLocaleString('en-IN')} XP · {Math.max(xpNext - stats.xp, 0).toLocaleString('en-IN')} to next level</small>
+        </div>
+        <button type="button" className="profile-edit-trigger" onClick={() => setEditing(true)}><Pencil size={15} /> Edit</button>
+      </section>
+
+      <section className={`profile-plan-card ${isPremium ? 'is-premium' : ''}`}>
+        <span className="profile-plan-icon"><Crown size={20} /></span>
+        <div>
+          <span>YOUR PLAN</span>
+          <h2>{isPremium ? 'Premium' : 'Free plan'}</h2>
+          <p>{isPremium ? 'All available papers and premium features are unlocked.' : 'Includes one free paper per commission.'}</p>
+        </div>
+        {isPremium ? <strong><Check size={13} /> Active</strong> : <button type="button" onClick={onUpgrade}>View Premium <ChevronRight size={15} /></button>}
+      </section>
+
+      <section className="profile-clean-card">
+        <div className="profile-section-heading">
+          <span><Target size={18} /></span>
+          <div><h2>Preparation settings</h2><p>Personalise what appears on your Home screen.</p></div>
+        </div>
+
+        <div className="profile-setting-block">
+          <div><strong>Target exam</strong><span>Select the exam you’re preparing for.</span></div>
+          <div className="profile-exam-options">
+            {commissions.map(commission => (
+              <button type="button" key={commission} data-active={targetExam === commission} onClick={() => chooseExam(commission)}>
+                {targetExam === commission && <Check size={12} />}{commission}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="profile-setting-block">
+          <div><strong>Daily question goal</strong><span>Choose a realistic daily target.</span></div>
+          <div className="profile-goal-options">
+            {DAILY_GOALS.map(goal => (
+              <button type="button" key={goal} data-active={dailyGoal === goal} onClick={() => chooseGoal(goal)}>
+                <strong>{goal}</strong><span>questions</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="profile-clean-card">
+        <div className="profile-section-heading">
+          <span><ShieldCheck size={18} /></span>
+          <div><h2>Account</h2><p>Your personal and sign-in information.</p></div>
+        </div>
+
+        {editing ? (
+          <div className="profile-name-editor">
+            <label>Display name<input value={name} onChange={event => setName(event.target.value)} autoFocus /></label>
+            <div><button type="button" onClick={() => { setName(user.displayName || ''); setEditing(false); }}>Cancel</button><button type="button" onClick={saveName} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button></div>
+          </div>
+        ) : (
+          <button type="button" className="profile-account-row" onClick={() => setEditing(true)}>
+            <span><UserRound size={17} /></span><span><strong>Display name</strong><small>{user.displayName || 'Not set'}</small></span><ChevronRight size={17} />
+          </button>
+        )}
+
+        <div className="profile-account-row is-static">
+          <span><Mail size={17} /></span><span><strong>Email</strong><small>{user.email}</small></span><em>Google</em>
+        </div>
+      </section>
+
+      <section className="profile-signout-section">
+        <div><strong>Signed in securely with Google</strong><span>You can sign back in using the same Google account.</span></div>
+        <button type="button" onClick={handleLogout}><LogOut size={16} /> Sign out</button>
+      </section>
+    </main>
+  );
+}
