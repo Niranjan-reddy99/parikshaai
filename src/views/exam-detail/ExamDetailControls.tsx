@@ -40,7 +40,7 @@ export function ExamDetailControls({
 }: ExamDetailControlsProps) {
   return (
     <>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 28 }}>
+      <div className="exam-year-controls" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 28 }}>
         {availableYears.map((year) => {
           const count = selectedYear === year ? examQuestionCount : yearCounts?.[String(year)] || examQuestionCount;
           const isActive = selectedYear === year;
@@ -48,6 +48,8 @@ export function ExamDetailControls({
 
           return (
             <button
+              className="exam-year-option"
+              data-active={isActive}
               key={year}
               onClick={() => (yearLocked ? onLockedClick() : setSelectedYear(year))}
               style={{
@@ -75,7 +77,7 @@ export function ExamDetailControls({
       </div>
 
       {availablePapers.length > 1 && (
-        <div style={{ marginBottom: 28 }}>
+        <div className="exam-paper-controls" style={{ marginBottom: 28 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
             Question Paper
           </div>
@@ -86,6 +88,8 @@ export function ExamDetailControls({
 
               return (
                 <button
+                  className="exam-paper-option"
+                  data-active={isActive}
                   key={`${paper.paper_id || 'paper'}::${paper.shift_label || index}`}
                   onClick={() => {
                     setSelectedPaperId(paper.paper_id || null);

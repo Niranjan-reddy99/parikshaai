@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, LogOut, MessageSquare, PanelLeftClose, X } from 'lucide-react';
+import { Download, LogOut, MessageSquare, PanelLeftClose, UserRound, X } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
@@ -234,30 +234,28 @@ export function Navbar({
 
   const practiceItems: NavItemDef[] = [
     {
-      id: 'home', icon: 'home', label: 'Browse Exams', isActive: isHomeActive,
+      id: 'home', icon: 'home', label: 'Home', isActive: isHomeActive,
       onClick: () => setView('home'),
     },
     {
-      id: 'browse', icon: 'search', label: 'Question Bank', isActive: view === 'browse',
+      id: 'browse', icon: 'search', label: 'Papers', isActive: view === 'browse',
       onClick: () => openQuestionBankHome(),
     },
     {
-      id: 'bookmarks', icon: 'bookmark', label: 'Bookmarks', isActive: view === 'bookmarks',
-      onClick: () => setView('bookmarks'),
+      id: 'feed', icon: 'feed', label: 'Practice', isActive: view === 'feed',
+      onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
     },
     {
-      id: 'pattern', icon: 'pulse', label: 'Pattern Practice', isActive: false,
-      badge: { text: 'SOON', color: '#9ca3af', bg: 'rgba(156,163,175,0.12)' },
-      onClick: () => onComingSoon(),
-      locked: true,
+      id: 'dashboard', icon: 'chart', label: 'Progress', isActive: view === 'dashboard',
+      onClick: () => setView('dashboard'),
+    },
+    {
+      id: 'bookmarks', icon: 'bookmark', label: 'Saved', isActive: view === 'bookmarks',
+      onClick: () => setView('bookmarks'),
     },
   ];
 
   const trackItems: NavItemDef[] = [
-    {
-      id: 'dashboard', icon: 'chart', label: 'My Progress', isActive: view === 'dashboard',
-      onClick: () => setView('dashboard'),
-    },
     {
       id: 'leaderboard', icon: 'trophy', label: 'Leaderboard', isActive: view === 'leaderboard',
       onClick: () => setView('leaderboard'),
@@ -277,19 +275,13 @@ export function Navbar({
     },
   ];
 
-  const communityItems: NavItemDef[] = [
-    {
-      id: 'feed', icon: 'feed', label: 'PYQ Feed', isActive: view === 'feed',
-      badge: !isPremium ? { text: 'PRO', color: 'var(--blue)', bg: 'var(--blue-soft)' } : undefined,
-      onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
-    },
-  ];
-
   function renderItem(item: NavItemDef) {
     const active = item.isActive;
     const hovered = hoveredItem === item.id && !item.locked;
     return (
       <div
+        className="nav-panel-item"
+        data-active={active}
         key={item.id}
         onClick={() => {
           if (item.locked) return;
@@ -318,7 +310,7 @@ export function Navbar({
   }
 
   return (
-    <aside style={{
+    <aside className={`nav-panel ${isDrawer ? 'is-drawer' : 'is-sidebar'}`} style={{
       background: isDrawer ? 'transparent' : 'var(--nav-bg)',
       backdropFilter: 'blur(18px)',
       borderRight: isDrawer ? 'none' : '1px solid var(--border)',
@@ -327,11 +319,11 @@ export function Navbar({
       overflow: 'hidden',
       zIndex: 20,
       height: '100%',
-      width: isDrawer ? '100%' : 248,
+      width: isDrawer ? '100%' : 252,
     }}>
 
       {/* Brand logo */}
-      <div style={{
+      <div className="nav-panel-header" style={{
         padding: isDrawer ? '20px 18px 14px' : '18px 16px 14px',
         borderBottom: '1px solid var(--border)',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 9, flexShrink: 0,
@@ -341,10 +333,8 @@ export function Navbar({
           style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}
         >
           <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0, color: 'var(--text)', lineHeight: 1 }}>
-              Pariksha<span style={{ color: '#14b8a6' }}>GPT</span>
-            </div>
+          <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0, color: 'var(--text)', lineHeight: 1.1 }}>
+            Pariksha<span style={{ color: '#14b8a6' }}>GPT</span>
           </div>
         </div>
 
@@ -412,28 +402,20 @@ export function Navbar({
       </div>
 
       {/* Navigation */}
-      <nav style={{ flex: 1, overflowY: 'auto', padding: '8px 8px 8px' }}>
+      <nav className="nav-panel-links" style={{ flex: 1, overflowY: 'auto', padding: '8px 8px 8px' }}>
 
-        {/* PRACTICE */}
-        <SectionLabel label="Practice" />
+        <SectionLabel label="Main" />
         {practiceItems.map(renderItem)}
 
-        {/* TRACK */}
-        <SectionLabel label="Track" />
+        <SectionLabel label="More" />
         {trackItems.map(renderItem)}
 
-        {/* PLAN */}
-        <SectionLabel label="Plan" />
         {planItems.map(renderItem)}
-
-        {/* COMMUNITY */}
-        <SectionLabel label="Community" />
-        {communityItems.map(renderItem)}
 
       </nav>
 
       {/* Profile footer */}
-      <div
+      <div className="nav-panel-footer"
         style={{
           padding: '12px 10px 10px',
           borderTop: '1px solid var(--border)',
@@ -442,8 +424,8 @@ export function Navbar({
           flexShrink: 0,
         }}
       >
-        <div style={{ marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 8px', borderRadius: 8 }}>
+        <div className="nav-panel-user" style={{ marginBottom: 6 }}>
+          <div className="nav-panel-user-row" style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 8px', borderRadius: 8 }}>
             <UserAvatar displayName={user.displayName} email={user.email} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -454,7 +436,7 @@ export function Navbar({
               </div>
             </div>
           </div>
-          <div style={{ padding: '0 8px 6px' }}>
+          <div className="nav-panel-xp" style={{ padding: '0 8px 6px' }}>
             <div style={{ height: 3, background: 'var(--bg-canvas)', borderRadius: 2 }}>
               <div style={{ height: '100%', width: `${xpProgress}%`, background: '#2563eb', borderRadius: 2, transition: 'width 0.4s ease' }} />
             </div>
@@ -466,7 +448,7 @@ export function Navbar({
         </div>
 
         {/* Install App + Feedback row */}
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        <div className="nav-panel-support" style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
           {canInstall && !installed && (
             <button
               type="button"
@@ -495,25 +477,9 @@ export function Navbar({
               ✓ Installed
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => setShowFeedback(true)}
-            style={{
-              flex: canInstall && !installed ? 0 : 1,
-              minHeight: 34, padding: '0 10px', borderRadius: 9,
-              border: '1px solid var(--border)',
-              background: 'var(--bg-alt)',
-              color: 'var(--text-sec)', fontSize: 12, fontWeight: 700,
-              fontFamily: 'inherit', cursor: 'pointer',
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-            }}
-          >
-            <MessageSquare style={{ width: 12, height: 12 }} />
-            {canInstall && !installed ? '' : 'Feedback'}
-          </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8 }}>
+        <div className="nav-panel-account-actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
           <button
             type="button"
             onClick={() => {
@@ -527,7 +493,20 @@ export function Navbar({
               fontFamily: 'inherit', cursor: 'pointer',
             }}
           >
-            Profile
+            <UserRound style={{ width: 13, height: 13 }} /> Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFeedback(true)}
+            style={{
+              minHeight: 38, padding: '0 8px', borderRadius: 10,
+              border: '1px solid var(--border)', background: 'var(--bg-alt)',
+              color: 'var(--text-sec)', fontSize: 11, fontWeight: 700,
+              fontFamily: 'inherit', cursor: 'pointer',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+            }}
+          >
+            <MessageSquare style={{ width: 13, height: 13 }} /> Feedback
           </button>
           <button
             type="button"
@@ -535,21 +514,21 @@ export function Navbar({
             onMouseEnter={() => setHoveredItem('logout')}
             onMouseLeave={() => setHoveredItem(null)}
             style={{
-              minHeight: 38, padding: '0 12px', borderRadius: 10,
+              minHeight: 38, padding: '0 8px', borderRadius: 10,
               border: `1px solid ${hoveredItem === 'logout' ? 'var(--red)' : 'var(--border)'}`,
               background: hoveredItem === 'logout' ? 'var(--red-soft)' : 'var(--nav-signout-bg)',
               color: hoveredItem === 'logout' ? 'var(--red)' : 'var(--text-tert)',
               display: 'inline-flex', alignItems: 'center', gap: 7,
-              fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit',
+              fontSize: 11, fontWeight: 700, fontFamily: 'inherit',
               cursor: 'pointer', transition: 'all 0.12s ease',
             }}
           >
-            <LogOut style={{ width: 12, height: 12 }} /> Sign out
+            <LogOut style={{ width: 13, height: 13 }} /> Sign out
           </button>
         </div>
 
         {/* Legal links */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 10 }}>
+        <div className="nav-panel-legal" style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 10 }}>
           {(['Privacy Policy', 'Terms of Service'] as const).map(label => (
             <button
               key={label}
