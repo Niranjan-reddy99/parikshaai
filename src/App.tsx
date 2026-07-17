@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { Capacitor } from "@capacitor/core";
 import { API_BASE } from "./lib/api";
 import {
   getAcceptedAnswers,
@@ -39,8 +40,9 @@ import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 
 const isNativeRuntime =
-  typeof document !== "undefined" &&
-  document.documentElement.classList.contains("capacitor-native");
+  Capacitor.isNativePlatform() ||
+  (typeof document !== "undefined" &&
+    document.documentElement.classList.contains("capacitor-native"));
 
 const PlatformNavbar = isNativeRuntime ? AndroidNavbar : Navbar;
 const PlatformOnboardingModal = isNativeRuntime ? AndroidOnboardingModal : OnboardingModal;
