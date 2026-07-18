@@ -361,6 +361,12 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
         path = getattr(route, "path", None) or request.url.path
         duration_ms = int((time.perf_counter() - started) * 1000)
         _record_request_metric(request.method, path, response.status_code, duration_ms)
+        response.headers.setdefault("Server-Timing", f"app;dur={duration_ms}")
+        if duration_ms >= 2000 and request.method != "OPTIONS":
+            print(
+                f"[slow-request] method={request.method} path={path} "
+                f"status={response.status_code} duration_ms={duration_ms}"
+            )
         return response
 
 # Per-UID scraping detection: 200 requests per 10-minute window
@@ -796,7 +802,28 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
             "feed": _feed_cache,
         }
 
-    with _meta_snapshot_lock:
+    lock_acquired = _meta_snapshot_lock.acquire(blocking=force_rebuild)
+    if not lock_acquired:
+        if (
+            _meta_cache is not None and
+            _catalog_cache is not None and
+            _feed_cache is not None
+        ):
+            meta_cache_logger.info("[public-meta] stale memory snapshot served while rebuild is running")
+            return {
+                "ts": min(_meta_cache_ts, _catalog_cache_ts, _feed_cache_ts),
+                "questions_meta": _meta_cache,
+                "catalog": _catalog_cache,
+                "feed": _feed_cache,
+            }
+        persisted = _read_public_meta_snapshot(now)
+        if persisted is not None:
+            meta_cache_logger.info("[public-meta] stale disk snapshot served while rebuild is running")
+            return persisted
+        meta_cache_logger.warning("[public-meta] waiting for first snapshot rebuild; no stale snapshot available")
+        _meta_snapshot_lock.acquire()
+
+    try:
         now = time.time()
         if not force_rebuild and (
             _meta_cache is not None and
@@ -845,6 +872,8 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
             len((payload.get("feed") or {}).keys()),
         )
         return payload
+    finally:
+        _meta_snapshot_lock.release()
 
 
 def _warm_public_meta_snapshot(force_rebuild: bool = False) -> None:
@@ -3094,10 +3123,6 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 
 @app.get("/livez")
 def livez():
-    try:
-        _schedule_public_meta_warm("livez")
-    except Exception:
-        pass
     return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
 

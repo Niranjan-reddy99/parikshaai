@@ -9,6 +9,8 @@ export const CATALOG_CACHE_KEY = "catalog_summary_v17_light";
 export const FEED_CACHE_KEY    = "feed_summary_v16_taxonomy";
 const COMMISSION_CATALOG_CACHE_PREFIX = "catalog_commission_v1:";
 const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
+const META_FOREGROUND_TIMEOUT_MS = 12000;
+const META_BACKGROUND_TIMEOUT_MS = 6000;
 
 export function readFreshMetaCache<T>(key: string): T | null {
   try {
@@ -64,7 +66,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [feedLoading, setFeedLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const fetchWithTimeout = useCallback((url: string, ms = 65000): Promise<Response> => {
+  const fetchWithTimeout = useCallback((url: string, ms = META_FOREGROUND_TIMEOUT_MS): Promise<Response> => {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), ms);
     return apiFetch(url, { signal: ac.signal }).finally(() => clearTimeout(timer));
@@ -80,7 +82,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
       const request = (async (): Promise<MetaFetchResult> => {
         try {
-          const res = await fetchWithTimeout(`${API_BASE}/meta/catalog`);
+          const res = await fetchWithTimeout(
+            `${API_BASE}/meta/catalog`,
+            background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
+          );
           if (!res.ok) return { ok: false as const, kind: "http" as const };
           const data = await res.json();
           setCatalogSummary(data);
@@ -128,7 +133,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
     try {
-      const res = await fetchWithTimeout(`${API_BASE}/meta/feed`);
+      const res = await fetchWithTimeout(
+        `${API_BASE}/meta/feed`,
+        background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
+      );
       if (!res.ok) {
         if (!background || !hasVisibleFeed) {
           setGlobalError(`Backend returned an error from ${API_BASE}.`);
@@ -170,7 +178,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      const res = await apiFetch(`${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`);
+      const res = await fetchWithTimeout(
+        `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
+        META_FOREGROUND_TIMEOUT_MS,
+      );
       if (!res.ok) return null;
       const data = (await res.json()) as CatalogCommissionDetail;
       if (!data?.exam_map) return null;
@@ -182,7 +193,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     } catch {
       return null;
     }
-  }, [commissionCatalogs]);
+  }, [commissionCatalogs, fetchWithTimeout]);
 
   return (
     <CatalogContext.Provider value={{
