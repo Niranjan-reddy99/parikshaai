@@ -117,7 +117,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setGlobalError(null);
     }
     if (!catalogResult.ok) {
-      if (!background || !hasVisibleCatalog) {
+      if (!hasVisibleCatalog) {
         setGlobalError(
           catalogResult.kind === "network"
             ? `Cannot reach backend at ${API_BASE}.`
@@ -138,7 +138,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
       );
       if (!res.ok) {
-        if (!background || !hasVisibleFeed) {
+        if (!hasVisibleFeed) {
           setGlobalError(`Backend returned an error from ${API_BASE}.`);
         }
         return false;
@@ -156,7 +156,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       );
       return true;
     } catch {
-      if (!background || !hasVisibleFeed) {
+      if (!hasVisibleFeed) {
         setGlobalError(`Cannot reach backend at ${API_BASE}.`);
       }
       return false;
