@@ -445,6 +445,7 @@ function AppContent() {
   const [userStats, setUserStats] = useState<UserStats>(() =>
     getStats("")
   );
+  const serverStatsFetchKeyRef = useRef<string | null>(null);
 
   // Open upgrade modal if user clicked a pricing CTA on the landing page before logging in
   useEffect(() => {
@@ -478,7 +479,6 @@ function AppContent() {
       setShowOnboarding(true);
     }
 
-    let cancelled = false;
     (async () => {
       try {
         // Force-refresh: token from IndexedDB cache may be stale right after auth init
@@ -493,36 +493,10 @@ function AppContent() {
         setTimeout(() => {
           syncStatsToApi(user.uid, localStats, token).catch(() => { });
         }, 6000);
-        // Defer user/stats by 2s: the UI already shows from localStorage instantly.
-        // This ensures catalog, feed, and subscription get their slots first.
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        const ac = new AbortController();
-        setTimeout(() => ac.abort(), 10000);
-        const res = await fetch(`${API_BASE}/user/stats`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: ac.signal,
-        });
-        if (!res.ok) return;
-        const serverStats = await res.json();
-        if (!cancelled) {
-          const serverHasMoreData = serverStats.totalAnswered > localStats.totalAnswered;
-          const serverHasMoreHistory = (serverStats.recentAttempts?.length || 0) > (localStats.recentAttempts?.length || 0);
-
-          if (serverHasMoreData || serverHasMoreHistory) {
-            // Prefer server stats only when they have more data (cross-device)
-            const merged = { ...localStats, ...serverStats };
-            setUserStats(merged);
-            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch { }
-          }
-        }
       } catch {
         // Keep local fallback silently.
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [user?.uid]);
 
   // ── Navigation ──────────────────────────────────────────────────────────────
@@ -555,6 +529,55 @@ function AppContent() {
     }
     setRawView(target);
   };
+
+  useEffect(() => {
+    if (!user || view !== "dashboard") return;
+
+    const localStats = getStats(user.uid);
+    const requestKey = `${user.uid}:${localStats.totalAnswered}:${localStats.recentAttempts?.length || 0}`;
+    if (serverStatsFetchKeyRef.current === requestKey) return;
+    serverStatsFetchKeyRef.current = requestKey;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await Promise.race([
+          user.getIdToken(false),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("token timeout")), 8000)
+          ),
+        ]);
+        const ac = new AbortController();
+        const timeout = setTimeout(() => ac.abort(), 10000);
+        try {
+          const res = await fetch(`${API_BASE}/user/stats`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: ac.signal,
+          });
+          if (!res.ok) return;
+          const serverStats = await res.json();
+          if (cancelled) return;
+
+          const serverHasMoreData = serverStats.totalAnswered > localStats.totalAnswered;
+          const serverHasMoreHistory = (serverStats.recentAttempts?.length || 0) > (localStats.recentAttempts?.length || 0);
+
+          if (serverHasMoreData || serverHasMoreHistory) {
+            const merged = { ...localStats, ...serverStats };
+            setUserStats(merged);
+            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch { }
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        // Progress can still render from local stats.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, view]);
 
   const [feedInitialSubject, setFeedInitialSubject] = useState('All');
   const [selectedCommission, setSelectedCommission] = useState("");
@@ -705,7 +728,6 @@ function AppContent() {
   useEffect(() => {
     if (!user) return;
     void fetchData({ background: Boolean(catalogSummary) });
-    void fetchFeedData({ background: Boolean(feedSummary) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -731,12 +753,12 @@ function AppContent() {
       if (!catalogSummary) {
         void fetchData();
       }
-      if (!feedSummary) {
+      if (view === "feed" && subscriptionLoaded && hasPremiumAccess && !feedSummary) {
         void fetchFeedData();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, user]);
+  }, [view, user, subscriptionLoaded, hasPremiumAccess]);
 
   useEffect(() => {
     if (!examSession || examSession.isFinished || examTimer <= 0) return;
@@ -1787,6 +1809,9 @@ function AppContent() {
       return;
     }
     setFeedInitialSubject(subject || "All");
+    if (!feedSummary) {
+      void fetchFeedData({ background: false });
+    }
     setView("feed");
   };
 

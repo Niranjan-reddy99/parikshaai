@@ -66,10 +66,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [feedLoading, setFeedLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const fetchWithTimeout = useCallback((url: string, ms = META_FOREGROUND_TIMEOUT_MS): Promise<Response> => {
+  const fetchWithTimeout = useCallback((
+    url: string,
+    ms = META_FOREGROUND_TIMEOUT_MS,
+    headers?: HeadersInit,
+  ): Promise<Response> => {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), ms);
-    return apiFetch(url, { signal: ac.signal }).finally(() => clearTimeout(timer));
+    return apiFetch(url, { signal: ac.signal, headers }).finally(() => clearTimeout(timer));
   }, []);
 
   const fetchData = async (options?: { background?: boolean }) => {
@@ -133,13 +137,19 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
     try {
+      const token = await user.getIdToken(false);
       const res = await fetchWithTimeout(
         `${API_BASE}/meta/feed`,
         background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
+        token ? { Authorization: `Bearer ${token}` } : undefined,
       );
       if (!res.ok) {
         if (!hasVisibleFeed) {
-          setGlobalError(`Backend returned an error from ${API_BASE}.`);
+          setGlobalError(
+            res.status === 403
+              ? "PYQ Feed is available for Premium users."
+              : `Backend returned an error from ${API_BASE}.`
+          );
         }
         return false;
       }
