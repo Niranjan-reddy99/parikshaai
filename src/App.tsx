@@ -448,7 +448,7 @@ function AppContent() {
   const hasPremiumAccess = realIsPremium;
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
+  const { catalogSummary, commissionCatalogs, loadingCommissions, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -2018,27 +2018,6 @@ function AppContent() {
 
   const commissionMap = useMemo<CommissionMap>(() => {
     const map: CommissionMap = {};
-
-    // 1. Pre-populate from catalogSummary.commissions summaries (which already has counts)
-    const summaries = catalogSummary?.commissions || [];
-    summaries.forEach((item) => {
-      const comm = item.commission;
-      const dummyExams: Record<string, any> = {};
-      const papers = item.papers || 0;
-      const questions = item.questions || 0;
-      if (papers <= 0 && questions <= 0) return;
-      for (let i = 0; i < papers; i++) {
-        dummyExams[`dummy_${i}`] = {
-          fullName: item.full_name,
-          years: [],
-          count: i === 0 ? questions - (papers - 1) : 1,
-          difficulty: { Easy: 0, Medium: 0, Hard: 0 }
-        };
-      }
-      map[comm] = dummyExams;
-    });
-
-    // 2. Overwrite with actual commission detail maps when they are loaded on-demand
     if (catalogSummary?.commission_map) {
       Object.assign(map, catalogSummary.commission_map);
     }
@@ -2629,6 +2608,8 @@ function AppContent() {
                         startPractice={startPractice}
                         startTopicPractice={startTopicPractice}
                         initialSubject={feedInitialSubject}
+                        feedLoading={feedLoading}
+                        onRetryLoad={() => { void fetchFeedData({ background: false }); }}
                       />
                     </Suspense>
                   )}
@@ -2707,6 +2688,8 @@ function AppContent() {
                         setSelectedYear={setSelectedYear}
                         isLocked={isLocked}
                         onLockedClick={() => setView("premium")}
+                        isLoading={Boolean(loadingCommissions[selectedCommission])}
+                        onRetryLoad={() => { void loadCommissionCatalog(selectedCommission); }}
                       />
                     </Suspense>
                   )}
@@ -2842,6 +2825,7 @@ function AppContent() {
                         filterTopic={filterTopic}
                         filterSubtopic={filterSubtopic}
                         searchQuery={searchQuery}
+                        catalogSummary={catalogSummary}
                         setSearchQuery={setSearchQuery}
                         setFilterSubject={setFilterSubject}
                         setFilterTopic={setFilterTopic}

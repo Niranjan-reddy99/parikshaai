@@ -53,6 +53,7 @@ function hasUsableCatalogSummary(data: CatalogSummary | null | undefined): data 
 interface CatalogContextValue {
   catalogSummary: CatalogSummary | null;
   commissionCatalogs: CommissionMap;
+  loadingCommissions: Record<string, boolean>;
   feedSummary: FeedSummary | null;
   dataLoading: boolean;
   globalError: string | null;
@@ -86,6 +87,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const legacyMap = hasUsableCatalogSummary(cached) ? cached.commission_map : undefined;
     return legacyMap || {};
   });
+  const [loadingCommissions, setLoadingCommissions] = useState<Record<string, boolean>>({});
   const [feedSummary, setFeedSummary] = useState<FeedSummary | null>(() =>
     readFreshMetaCache<FeedSummary>(FEED_CACHE_KEY)
   );
@@ -211,6 +213,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       return cached.exam_map;
     }
 
+    setLoadingCommissions((prev) => ({ ...prev, [key]: true }));
     try {
       const res = await fetchWithTimeout(
         `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
@@ -226,6 +229,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       return data.exam_map;
     } catch {
       return null;
+    } finally {
+      setLoadingCommissions((prev) => ({ ...prev, [key]: false }));
     }
   }, [commissionCatalogs, fetchWithTimeout]);
 
@@ -233,6 +238,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     <CatalogContext.Provider value={{
       catalogSummary,
       commissionCatalogs,
+      loadingCommissions,
       feedSummary,
       dataLoading,
       feedLoading,

@@ -8,11 +8,12 @@ import {
   getCommissionQuestionCount,
   type BrowseCategoryTab,
 } from './browseConfig';
-import { type CommissionMap } from '../../types';
+import { type CatalogCommissionSummary, type CatalogSummary, type CommissionMap } from '../../types';
 import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
 
 interface BrowseExamPickerProps {
   categoryTab: BrowseCategoryTab;
+  catalogSummary: CatalogSummary | null;
   commissionMap: CommissionMap;
   commissions: string[];
   searchQuery: string;
@@ -23,16 +24,18 @@ interface BrowseExamPickerProps {
 function CommissionCard({
   commission,
   commissionMap,
+  summary,
   onPick,
 }: {
   commission: string;
   commissionMap: CommissionMap;
+  summary?: CatalogCommissionSummary;
   onPick: () => void;
 }) {
   const [hov, setHov] = useState(false);
   const info = COMMISSION_INFO[commission] || { name: commission, desc: commission, category: 'Exam' };
-  const questionCount = getCommissionQuestionCount(commissionMap, commission);
-  const paperCount = getCommissionPaperCount(commissionMap, commission);
+  const questionCount = summary?.questions ?? getCommissionQuestionCount(commissionMap, commission);
+  const paperCount = summary?.papers ?? getCommissionPaperCount(commissionMap, commission);
   const accentColor = COMMISSION_COLORS[commission] || '#475569';
   const mark = getCommissionMark(commission);
   const emblemSrc = getCommissionEmblemSrc(commission);
@@ -228,6 +231,7 @@ function CommissionCard({
 
 export function BrowseExamPicker({
   categoryTab,
+  catalogSummary,
   commissionMap,
   commissions,
   searchQuery,
@@ -235,6 +239,9 @@ export function BrowseExamPicker({
   onPickCommission,
 }: BrowseExamPickerProps) {
   const normalizedSearch = searchQuery.trim().toLowerCase();
+  const summaryByCommission = new Map(
+    (catalogSummary?.commissions || []).map((summary) => [summary.commission, summary]),
+  );
   const visibleCommissions = commissions.filter((commission) => {
     const matchesCategory =
       categoryTab === 'all' || (CATEGORY_MAP[commission] || 'other') === categoryTab;
@@ -242,6 +249,7 @@ export function BrowseExamPicker({
     if (!normalizedSearch) return true;
 
     const info = COMMISSION_INFO[commission] || { name: commission, desc: commission, category: 'Exam' };
+    const summary = summaryByCommission.get(commission);
     const examTexts = Object.entries(commissionMap[commission] || {}).flatMap(([examType, examInfo]) => [
       examType,
       examInfo.fullName,
@@ -252,6 +260,7 @@ export function BrowseExamPicker({
       info.name,
       info.desc,
       info.category,
+      summary?.full_name || '',
       ...examTexts,
     ]
       .join(' ')
@@ -317,6 +326,7 @@ export function BrowseExamPicker({
               key={commission}
               commission={commission}
               commissionMap={commissionMap}
+              summary={summaryByCommission.get(commission)}
               onPick={() => onPickCommission(commission)}
             />
           ))}

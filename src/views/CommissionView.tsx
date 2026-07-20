@@ -17,6 +17,8 @@ interface CommissionViewProps {
   setSelectedYear: (v: number) => void;
   isLocked: (examName: string, year: number, commission?: string) => boolean;
   onLockedClick: () => void;
+  isLoading?: boolean;
+  onRetryLoad?: () => void;
 }
 
 const COMMISSION_GRADIENTS: Record<string, string> = {
@@ -49,7 +51,7 @@ export function CommissionView({
   selectedCommission, commissionMap, searchQuery, setView,
   openExam, startPractice, startMockExam,
   setSelectedExamName, setSelectedExamType, setSelectedYear,
-  isLocked, onLockedClick,
+  isLocked, onLockedClick, isLoading = false, onRetryLoad,
 }: CommissionViewProps) {
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
   const exams = commissionMap[selectedCommission] || {};
@@ -120,8 +122,34 @@ export function CommissionView({
 
       {/* ── Exam cards grid ─────────────────────────────────────────────── */}
       {examTypes.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '64px 0', color: C.textTert, fontSize: 13 }}>
-          {norm ? `No papers in ${selectedCommission} match "${searchQuery}".` : `No exams found for ${selectedCommission}.`}
+        <div style={{ textAlign: 'center', padding: '64px 24px', color: C.textTert, fontSize: 13 }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginBottom: 8 }}>
+            {isLoading ? `Loading ${selectedCommission} papers...` : norm ? 'No matching papers' : `Could not load ${selectedCommission} papers`}
+          </div>
+          <div style={{ maxWidth: 420, margin: '0 auto 18px', lineHeight: 1.6 }}>
+            {isLoading
+              ? 'Fetching the official paper list and question counts.'
+              : norm
+                ? `No papers in ${selectedCommission} match "${searchQuery}".`
+                : 'The paper list did not arrive in time. Please retry once.'}
+          </div>
+          {!isLoading && !norm && onRetryLoad && (
+            <button
+              onClick={onRetryLoad}
+              style={{
+                border: '1px solid var(--border)',
+                background: 'var(--text)',
+                color: 'var(--bg)',
+                borderRadius: 10,
+                padding: '9px 16px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              Retry loading papers
+            </button>
+          )}
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>

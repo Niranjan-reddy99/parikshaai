@@ -10,6 +10,8 @@ interface FeedViewProps {
   startPractice?: (examName: string, year: number, subject?: string, topic?: string) => void;
   startTopicPractice?: (subject: string, topic: string) => void;
   initialSubject?: string;
+  feedLoading?: boolean;
+  onRetryLoad?: () => void;
 }
 
 type FeedTab = 'by-topic' | 'by-exam';
@@ -438,7 +440,15 @@ function ExamRow({ exam, accentColor, onPick }: { exam: ExamEntry; accentColor: 
 }
 
 // ─── Main component ─────────────────────────────────────────────────────────
-export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, initialSubject }: FeedViewProps) {
+export function FeedView({
+  subjects,
+  exams = [],
+  startPractice,
+  startTopicPractice,
+  initialSubject,
+  feedLoading = false,
+  onRetryLoad,
+}: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
 
@@ -673,8 +683,32 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
       </div>
 
       {subjects.length === 0 ? (
-        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '60px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>
-          No question data yet. Add exams to see the PYQ feed.
+        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '52px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>
+            {feedLoading ? 'Loading PYQ feed...' : 'PYQ feed is preparing'}
+          </div>
+          <div style={{ maxWidth: 420, margin: '0 auto 18px', lineHeight: 1.6 }}>
+            {feedLoading
+              ? 'We are loading the topic map for your premium feed.'
+              : 'The question data is available, but the feed snapshot is still warming. Retry in a moment.'}
+          </div>
+          {!feedLoading && onRetryLoad && (
+            <button
+              onClick={onRetryLoad}
+              style={{
+                border: '1px solid var(--border)',
+                background: 'var(--text)',
+                color: 'var(--bg)',
+                borderRadius: 10,
+                padding: '9px 16px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              Retry feed
+            </button>
+          )}
         </div>
       ) : tab === 'by-topic' ? (
         <>
