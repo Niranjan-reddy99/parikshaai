@@ -1734,6 +1734,7 @@ function AppContent() {
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(initialBatch, {
       sessionId,
+      limit: 12,
       onHydrate: (questionId, explanation) =>
         updateExamSessionQuestion(questionId, { explanation }),
     });
@@ -1794,6 +1795,7 @@ function AppContent() {
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(finalSession.questions, {
       sessionId,
+      limit: 12,
       onHydrate: (questionId, explanation) =>
         updateExamSessionQuestion(questionId, { explanation }),
     });

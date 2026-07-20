@@ -12,6 +12,19 @@ const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
 const META_FOREGROUND_TIMEOUT_MS = 12000;
 const META_BACKGROUND_TIMEOUT_MS = 6000;
 
+const SHELL_CATALOG_SUMMARY: CatalogSummary = {
+  total_questions: 9408,
+  stale: true,
+  commissions: [
+    { commission: "UPSC", full_name: "Civil Services", questions: 835, years: 3, papers: 6, logo: "/assets/commission-emblems/upsc.png" },
+    { commission: "APPSC", full_name: "Andhra Pradesh", questions: 3494, years: 5, papers: 22, logo: "/assets/commission-emblems/appsc.png" },
+    { commission: "TSPSC", full_name: "Telangana", questions: 3443, years: 4, papers: 21, logo: "/assets/commission-emblems/tspsc.jpg" },
+    { commission: "TSLPRB", full_name: "TS Police", questions: 399, years: 1, papers: 2, logo: "/assets/commission-emblems/tslprb.png" },
+    { commission: "APSLPRB", full_name: "AP Police", questions: 200, years: 1, papers: 1, logo: "/assets/commission-emblems/apslprb.png" },
+    { commission: "AP", full_name: "AP Govt", questions: 1037, years: 1, papers: 13, logo: null },
+  ],
+};
+
 export function readFreshMetaCache<T>(key: string): T | null {
   try {
     const cached = localStorage.getItem(key);
@@ -66,7 +79,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.removeItem(CATALOG_CACHE_KEY);
     } catch {}
-    return null;
+    return SHELL_CATALOG_SUMMARY;
   });
   const [commissionCatalogs, setCommissionCatalogs] = useState<CommissionMap>(() => {
     const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
@@ -93,7 +106,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const fetchData = async (options?: { background?: boolean }) => {
     if (!user) return;
     const background = options?.background === true;
-    const hasVisibleCatalog = Boolean(catalogSummary);
+    const hasVisibleCatalog = hasUsableCatalogSummary(catalogSummary);
 
     const fetchCatalog = async (): Promise<MetaFetchResult> => {
       if (catalogRequestRef.current) return catalogRequestRef.current;
@@ -138,16 +151,12 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (!background && !hasVisibleCatalog) setDataLoading(false);
 
     if (catalogResult.ok) {
-      setGlobalError(null);
-    }
-    if (!catalogResult.ok) {
-      if (!hasVisibleCatalog) {
-        setGlobalError(
-          catalogResult.kind === "network"
-            ? `Cannot reach backend at ${API_BASE}.`
-            : `Backend returned an error from ${API_BASE}.`
-        );
-      }
+      setGlobalError((current) =>
+        current === `Backend returned an error from ${API_BASE}.` ||
+        current === `Cannot reach backend at ${API_BASE}.`
+          ? null
+          : current
+      );
     }
   };
 
@@ -164,11 +173,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         token ? { Authorization: `Bearer ${token}` } : undefined,
       );
       if (!res.ok) {
-        if (!hasVisibleFeed) {
+        if (!background && !hasVisibleFeed && res.status === 403) {
           setGlobalError(
-            res.status === 403
-              ? "PYQ Feed is available for Premium users."
-              : `Backend returned an error from ${API_BASE}.`
+            "PYQ Feed is available for Premium users."
           );
         }
         return false;
@@ -186,9 +193,6 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       );
       return true;
     } catch {
-      if (!hasVisibleFeed) {
-        setGlobalError(`Cannot reach backend at ${API_BASE}.`);
-      }
       return false;
     } finally {
       if (!background && !hasVisibleFeed) setFeedLoading(false);

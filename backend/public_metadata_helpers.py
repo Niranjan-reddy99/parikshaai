@@ -5,6 +5,17 @@ from papers import normalize_exam_name
 from canonical_taxonomy import canonical_subject_family
 
 
+UPSC_FAMILY_PREFIXES = {
+    "CAPF",
+    "CDS",
+    "CISF",
+    "CSE",
+    "IAS",
+    "IFS",
+    "NDA",
+}
+
+
 PUBLIC_IDENTITY_BY_ROW_EXAMS: set[tuple[str, int]] = {
     ("UPSC Combined Geo-Scientist Preliminary Examination", 2026),
     ("APPSC FOREST SECTION OFFICER PAPER 1 MAINS", 2025),
@@ -19,6 +30,21 @@ PUBLIC_IDENTITY_BY_ROW_EXAMS: set[tuple[str, int]] = {
     ("TSPSC GROUP 1 PRELIMS", 2022),
     ("TSPSC AEE CIVIL GS 1", 2023),
 }
+
+
+def _catalog_commission_and_exam_type(exam_name: str) -> tuple[str, str]:
+    parts = str(exam_name or "").strip().split()
+    if not parts:
+        return "GENERAL", "General"
+
+    first = parts[0].upper()
+    if first == "UPSC":
+        return "UPSC", " ".join(parts[1:]).strip() or exam_name
+
+    if first in UPSC_FAMILY_PREFIXES:
+        return "UPSC", " ".join(parts).strip() or exam_name
+
+    return first, " ".join(parts[1:]).strip() or exam_name
 
 
 def safe_cursor_to_index(cursor: Optional[str]) -> int:
@@ -159,9 +185,7 @@ def build_catalog_from_meta(rows: list[dict]) -> dict:
         exam_year = int(row.get("exam_year") or 0)
         if not exam_name or not exam_year:
             continue
-        parts = exam_name.split()
-        commission = parts[0].upper() if parts else "GENERAL"
-        exam_type = " ".join(parts[1:]).strip() or exam_name
+        commission, exam_type = _catalog_commission_and_exam_type(exam_name)
         commission_bucket = commission_map.setdefault(commission, {})
         exam_bucket = commission_bucket.setdefault(exam_type, {
             "years": [],

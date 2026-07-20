@@ -10,6 +10,9 @@ import {
 } from '../views/practice/practiceUtils';
 import { type Question, type View } from '../types/index';
 
+const EXPLANATION_PRELOAD_WINDOW = 12;
+const EXPLANATION_PRELOAD_BEHIND = 2;
+
 // ── Context type ──────────────────────────────────────────────────────────────
 
 interface PracticeContextValue {
@@ -70,9 +73,9 @@ interface PracticeContextValue {
   fetchBatchExplanations: (questionIds: string[]) => Promise<Record<string, string>>;
   warmQuestionExplanations: (
     queue: Question[],
-    opts?: { sessionId?: number; onHydrate?: (questionId: string, explanation: string) => void }
+    opts?: { sessionId?: number; limit?: number; onHydrate?: (questionId: string, explanation: string) => void }
   ) => void;
-  prefetchExplanations: (queue: Question[], sessionId: number) => void;
+  prefetchExplanations: (queue: Question[], sessionId: number, startIndex?: number) => void;
   fetchExplanationForQuestion: (
     questionId: string,
     options?: { background?: boolean; deferUnavailable?: boolean; revealedAnswer?: string }
@@ -129,6 +132,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
   const practiceQueueRef = useRef<Question[]>([]);
   const explanationCacheRef = useRef<Record<string, string>>({});
   const explanationInFlightRef = useRef<Record<string, Promise<string | null>>>({});
+  const explanationWarmRequestedRef = useRef<Set<string>>(new Set());
 
   // Keep practiceQueueRef in sync with practiceQueue state
   useEffect(() => {
@@ -281,6 +285,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
     queue: Question[],
     opts?: {
       sessionId?: number;
+      limit?: number;
       onHydrate?: (questionId: string, explanation: string) => void;
     }
   ) => {
@@ -294,11 +299,14 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         (q) =>
           q.id &&
           !isRenderableExplanation(q.explanation) &&
-          !isRenderableExplanation(explanationCacheRef.current[q.id])
+          !isRenderableExplanation(explanationCacheRef.current[q.id]) &&
+          !explanationWarmRequestedRef.current.has(q.id)
       )
+      .slice(0, opts?.limit ?? EXPLANATION_PRELOAD_WINDOW)
       .map((q) => q.id!);
 
     if (!work.length) return;
+    work.forEach((id) => explanationWarmRequestedRef.current.add(id));
 
     const hydrate = (id: string, explanation: string) => {
       if (!isRenderableExplanation(explanation)) return;
@@ -312,14 +320,19 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         if (!isActiveSession()) return;
         Object.entries(batch).forEach(([id, explanation]) => hydrate(id, explanation));
       } catch {
+        work.forEach((id) => explanationWarmRequestedRef.current.delete(id));
         // Keep prewarming cheap: missing explanations generate only on reveal/open.
       }
     })();
   };
 
-  const prefetchExplanations = (queue: Question[], sessionId: number) => {
-    warmQuestionExplanations(queue, {
+  const prefetchExplanations = (queue: Question[], sessionId: number, startIndex = 0) => {
+    const safeIndex = Math.max(0, Math.min(startIndex, Math.max(queue.length - 1, 0)));
+    const from = Math.max(0, safeIndex - EXPLANATION_PRELOAD_BEHIND);
+    const windowedQueue = queue.slice(from, safeIndex + EXPLANATION_PRELOAD_WINDOW);
+    warmQuestionExplanations(windowedQueue, {
       sessionId,
+      limit: EXPLANATION_PRELOAD_WINDOW,
       onHydrate: (id, explanation) => updatePracticeQuestion(id, { explanation }),
     });
   };
@@ -487,6 +500,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
 
   const jumpToPracticeQuestion = (i: number) => {
     setPracticeIndex(i);
+    prefetchExplanations(practiceQueue, prefetchSessionRef.current, i);
     const ans = practiceSessionAnswers[i];
     if (ans) {
       setPracticeAnswered(true);
@@ -591,11 +605,12 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         totalCount = page.totalCount;
       }
 
-      let freshCount = 0;
+      const existingIds = new Set(practiceQueueRef.current.map((item) => item.id));
+      const freshQuestions = sortedBatch.filter((item) => !existingIds.has(item.id));
+      const freshCount = freshQuestions.length;
       setPracticeQueue((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         const fresh = sortedBatch.filter((item) => !seen.has(item.id));
-        freshCount = fresh.length;
         return fresh.length ? [...prev, ...fresh] : prev;
       });
       if (freshCount > 0) {
@@ -610,6 +625,13 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         loaded: prev.loaded + freshCount,
         total: totalCount || prev.total,
       }));
+      if (freshQuestions.length) {
+        warmQuestionExplanations(freshQuestions, {
+          sessionId: prefetchSessionRef.current,
+          limit: EXPLANATION_PRELOAD_WINDOW,
+          onHydrate: (id, explanation) => updatePracticeQuestion(id, { explanation }),
+        });
+      }
     } catch (e: any) {
       setPracticeLoadMoreError(e?.message || 'Failed to load more questions');
     } finally {
