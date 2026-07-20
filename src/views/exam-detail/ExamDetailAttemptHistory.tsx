@@ -152,6 +152,7 @@ export function ExamDetailAttemptHistory({
 
   const handleAnalyze = async (sessionId: string) => {
     setLoadingSessionId(sessionId);
+    setError(null);
     try {
       const [{ doc, getDoc }, db] = await Promise.all([
         import('firebase/firestore'),
@@ -181,7 +182,7 @@ export function ExamDetailAttemptHistory({
       });
       setView('results');
     } catch (err: any) {
-      alert(attemptHistoryErrorMessage(err));
+      setError(attemptHistoryErrorMessage(err));
     } finally {
       setLoadingSessionId(null);
     }

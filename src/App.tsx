@@ -201,6 +201,105 @@ function ViewLoadingFallback({
   );
 }
 
+function LeaveExamModal({
+  onStay,
+  onLeave,
+}: {
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <div
+      className="app-modal-backdrop"
+      onClick={onStay}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1100,
+        background: "rgba(15, 23, 42, 0.48)",
+        backdropFilter: "blur(8px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 20,
+      }}
+    >
+      <div
+        className="app-modal-panel"
+        onClick={(event) => event.stopPropagation()}
+        style={{
+          width: "min(420px, 100%)",
+          borderRadius: 18,
+          border: "1px solid var(--border)",
+          background: "var(--bg)",
+          boxShadow: "0 24px 70px rgba(15, 23, 42, 0.22)",
+          padding: "26px 26px 22px",
+        }}
+      >
+        <div
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 14,
+            display: "grid",
+            placeItems: "center",
+            background: "rgba(239, 68, 68, 0.1)",
+            color: "#dc2626",
+            marginBottom: 16,
+          }}
+        >
+          <AlertCircle size={22} />
+        </div>
+        <h3 style={{ margin: 0, color: "var(--text)", fontSize: 20, fontWeight: 850 }}>
+          Leave exam?
+        </h3>
+        <p
+          style={{
+            margin: "8px 0 22px",
+            color: "var(--text-sec)",
+            fontSize: 14,
+            lineHeight: 1.55,
+          }}
+        >
+          Your current exam progress has not been submitted yet. Stay on this page to finish, or leave and lose this attempt.
+        </p>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button
+            className="app-button"
+            onClick={onStay}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              borderRadius: 12,
+              border: "1px solid var(--border)",
+              background: "var(--bg-alt)",
+              color: "var(--text)",
+              fontWeight: 750,
+            }}
+          >
+            Stay
+          </button>
+          <button
+            className="app-button"
+            onClick={onLeave}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              borderRadius: 12,
+              border: "1px solid rgba(220, 38, 38, 0.22)",
+              background: "rgba(239, 68, 68, 0.1)",
+              color: "#dc2626",
+              fontWeight: 800,
+            }}
+          >
+            Leave
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AppBootFallback() {
   return (
     <div className="app-boot-screen" aria-live="polite" aria-busy="true">
@@ -500,6 +599,8 @@ function AppContent() {
   }, [user?.uid]);
 
   // ── Navigation ──────────────────────────────────────────────────────────────
+  const examNavigationBypassRef = useRef(false);
+  const [pendingExamNavigation, setPendingExamNavigation] = useState<View | null>(null);
   const buildViewPath = (
     v: View, comm: string, examName: string, year: number, examType: string
   ): string => {
@@ -514,20 +615,30 @@ function AppContent() {
   const [view, setRawView] = useState<View>("home");
   const setView = (v: View | ((prev: View) => View)) => {
     const target = typeof v === 'function' ? v(view) : v;
-    if (view === "mock" && examSession && !examSession.isFinished && target !== "mock") {
-      const confirmLeave = window.confirm(
-        "Are you sure you want to leave the exam? Your progress will not be saved."
-      );
-      if (!confirmLeave) {
-        // Revert browser URL if it was changed by POPSTATE
-        const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
-        if (window.location.pathname !== currentPath) {
-          window.history.pushState({ view }, "", currentPath);
-        }
-        return;
+    if (
+      view === "mock" &&
+      examSession &&
+      !examSession.isFinished &&
+      target !== "mock" &&
+      !examNavigationBypassRef.current
+    ) {
+      setPendingExamNavigation(target);
+      const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
+      if (window.location.pathname !== currentPath) {
+        window.history.pushState({ view }, "", currentPath);
       }
+      return;
     }
     setRawView(target);
+  };
+  const stayInExam = () => setPendingExamNavigation(null);
+  const leaveExam = () => {
+    if (!pendingExamNavigation) return;
+    const target = pendingExamNavigation;
+    setPendingExamNavigation(null);
+    examNavigationBypassRef.current = true;
+    setView(target);
+    examNavigationBypassRef.current = false;
   };
 
   useEffect(() => {
@@ -1687,7 +1798,9 @@ function AppContent() {
         updateExamSessionQuestion(questionId, { explanation }),
     });
     setExamSession(finalSession);
+    examNavigationBypassRef.current = true;
     setView("results");
+    examNavigationBypassRef.current = false;
   };
 
   const generateReport = async (examName: string, year: number) => {
@@ -2185,7 +2298,7 @@ function AppContent() {
   // Avatar initials
   const avatarInitials = user.displayName
     ? user.displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
-    : "U";
+    : user.email?.[0]?.toUpperCase() ?? "A";
 
   const mobilePrimaryNav = [
     {
@@ -2236,6 +2349,12 @@ function AppContent() {
         style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
+        {pendingExamNavigation && (
+          <LeaveExamModal
+            onStay={stayInExam}
+            onLeave={leaveExam}
+          />
+        )}
         {editQuestion && (
           <EditQuestionModal
             question={editQuestion}

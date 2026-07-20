@@ -4440,18 +4440,35 @@ def get_leaderboard(
 
 
 @app.post("/me/profile-sync", status_code=202)
-async def sync_user_profile(background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
+async def sync_user_profile(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(get_current_user),
+):
     """Accept user profile and persist to Supabase in the background.
     Returns 202 immediately so the client is never blocked waiting for Supabase."""
     uid = str(user.get("uid") or "").strip()
     if not uid:
         raise HTTPException(401, "Invalid user")
 
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            body = {}
+    except Exception:
+        body = {}
+
     email = user.get("email")
-    display_name = (user.get("name") or user.get("display_name") or "").strip()
+    display_name = (
+        body.get("display_name")
+        or body.get("displayName")
+        or user.get("name")
+        or user.get("display_name")
+        or ""
+    ).strip()
     if not display_name or display_name.lower() == "aspirant":
         display_name = email.split("@")[0].strip() if email else "Aspirant"
-    photo_url = user.get("picture") or user.get("photo_url")
+    photo_url = body.get("photo_url") or body.get("photoURL") or user.get("picture") or user.get("photo_url")
 
     def _write_profile():
         try:
