@@ -1930,6 +1930,7 @@ function AppContent() {
 
   const openCommission = (commission: string) => {
     setSelectedCommission(commission);
+    void loadCommissionCatalog(commission);
     setView("commission");
   };
 
@@ -2023,6 +2024,7 @@ function AppContent() {
       const dummyExams: Record<string, any> = {};
       const papers = item.papers || 0;
       const questions = item.questions || 0;
+      if (papers <= 0 && questions <= 0) return;
       for (let i = 0; i < papers; i++) {
         dummyExams[`dummy_${i}`] = {
           fullName: item.full_name,

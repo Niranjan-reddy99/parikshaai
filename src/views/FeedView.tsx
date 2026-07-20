@@ -13,7 +13,6 @@ interface FeedViewProps {
 }
 
 type FeedTab = 'by-topic' | 'by-exam';
-type SortMode = 'count' | 'az';
 
 interface TopicItem {
   subject: string;
@@ -273,30 +272,16 @@ function SubjectPills({ subjects, selected, onChange }: {
   subjects: string[]; selected: string; onChange: (s: string) => void;
 }) {
   return (
-    <div className="feed-subject-pills">
-      {['All', ...subjects].map(s => {
-        const active = s === selected;
-        const { text, dot } = getSubjectStyle(s);
-        return (
-          <button
-            className="feed-subject-pill"
-            key={s}
-            onClick={() => onChange(s)}
-            style={{
-              padding: '5px 14px', fontSize: 12,
-              fontWeight: active ? 600 : 400,
-              color: active ? (s === 'All' ? '#fff' : text) : 'var(--text-sec)',
-              background: active ? (s === 'All' ? '#1e293b' : dot + '22') : 'transparent',
-              border: active ? `1.5px solid ${s === 'All' ? '#1e293b' : dot + '55'}` : '1.5px solid var(--border)',
-              borderRadius: 99, cursor: 'pointer', fontFamily: 'inherit',
-              transition: 'all 0.14s',
-            }}
-          >
-            {s !== 'All' && <span style={{ marginRight: 6 }}>{getSubjectEmoji(s)}</span>}
-            {s}
-          </button>
-        );
-      })}
+    <div className="feed-subject-filter">
+      <label className="feed-subject-select">
+        <span>Subject</span>
+        <select value={selected} onChange={(event) => onChange(event.target.value)}>
+          <option value="All">All subjects</option>
+          {subjects.map(subject => (
+            <option key={subject} value={subject}>{subject}</option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
@@ -455,7 +440,6 @@ function ExamRow({ exam, accentColor, onPick }: { exam: ExamEntry; accentColor: 
 // ─── Main component ─────────────────────────────────────────────────────────
 export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, initialSubject }: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
-  const [sortMode, setSortMode] = useState<SortMode>('count');
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
 
   const [selectedCommission, setSelectedCommission] = useState<string | null>(null);
@@ -493,12 +477,8 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
     const groups = Array.from(map.entries())
       .map(([subject, topics]) => ({ subject, topics, totalQs: topics.reduce((s, t) => s + t.count, 0) }))
       .filter(g => filterSubject === 'All' || g.subject === filterSubject);
-    // sortMode controls the visible subject group order
-    return groups.sort(sortMode === 'az'
-      ? (a, b) => a.subject.localeCompare(b.subject)
-      : (a, b) => b.totalQs - a.totalQs
-    );
-  }, [allTopics, filterSubject, sortMode]);
+    return groups.sort((a, b) => b.totalQs - a.totalQs);
+  }, [allTopics, filterSubject]);
 
 
   // Build exam map from real per-exam coverage. Do not infer this from topic.latest_exam;
@@ -701,29 +681,6 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
           {/* Toolbar */}
           <div className="feed-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
             <SubjectPills subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
-            <div style={{
-              display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 8,
-              padding: 2, gap: 2, border: '1px solid var(--border)', flexShrink: 0,
-            }}>
-              {(['count', 'az'] as SortMode[]).map(m => (
-                <button
-                  key={m}
-                  onClick={() => setSortMode(m)}
-                  style={{
-                    padding: '4px 11px', fontSize: 11.5,
-                    fontWeight: sortMode === m ? 600 : 400,
-                    color: sortMode === m ? 'var(--text)' : 'var(--text-tert)',
-                    background: sortMode === m ? 'var(--bg)' : 'transparent',
-                    border: 'none', borderRadius: 6,
-                    cursor: 'pointer', fontFamily: 'inherit',
-                    transition: 'all 0.14s',
-                    boxShadow: sortMode === m ? '0 1px 3px rgba(0,0,0,0.07)' : 'none',
-                  }}
-                >
-                  {m === 'count' ? 'Most Questions' : 'A–Z'}
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* Subject accordion groups */}

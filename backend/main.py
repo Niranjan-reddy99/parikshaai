@@ -667,6 +667,73 @@ def _fallback_catalog_summary() -> dict[str, Any]:
     }
 
 
+def _catalog_summary_from_full_catalog(catalog: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Build the lightweight catalog summary from an already available full catalog.
+
+    This is intentionally a pure in-memory transformation. It must not trigger
+    the expensive public metadata rebuild path.
+    """
+    if not isinstance(catalog, dict):
+        return None
+
+    commission_map = catalog.get("commission_map") or {}
+    if not isinstance(commission_map, dict) or not commission_map:
+        return None
+
+    order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+    commissions: list[dict[str, Any]] = []
+    total_questions = 0
+
+    for commission, exams in commission_map.items():
+        commission_key = str(commission or "").strip().upper()
+        if not commission_key or not isinstance(exams, dict):
+            continue
+
+        years: set[int] = set()
+        questions = 0
+        papers = 0
+
+        for info in exams.values():
+            if not isinstance(info, dict):
+                continue
+            papers += 1
+            questions += int(info.get("count") or 0)
+            for year in info.get("years") or []:
+                try:
+                    year_num = int(year)
+                except (TypeError, ValueError):
+                    continue
+                if year_num > 0:
+                    years.add(year_num)
+
+        if questions <= 0 and papers <= 0:
+            continue
+
+        total_questions += questions
+        sort_order = order.index(commission_key) if commission_key in order else len(order)
+        commissions.append({
+            "commission": commission_key,
+            "full_name": _COMMISSION_LABELS.get(commission_key, str(commission)),
+            "questions": questions,
+            "years": len(years),
+            "papers": papers,
+            "logo": _COMMISSION_LOGOS.get(commission_key),
+            "_sort_order": sort_order,
+        })
+
+    if not commissions:
+        return None
+
+    commissions.sort(key=lambda item: (int(item.get("_sort_order") or 0), str(item.get("commission") or "")))
+    for item in commissions:
+        item.pop("_sort_order", None)
+
+    return {
+        "total_questions": total_questions,
+        "commissions": commissions,
+    }
+
+
 def update_catalog_summary_in_db() -> None:
     """Rebuild the catalog summary table in the database from current questions metadata."""
     global _catalog_summary_cache, _catalog_summary_cache_ts
@@ -783,6 +850,29 @@ def _get_public_catalog_summary() -> dict[str, Any]:
         _catalog_summary_cache_ts = time.time()
         meta_cache_logger.info(
             "[public-meta] catalog_summary db hit commissions=%d total_questions=%d",
+            len(catalog.get("commissions") or []),
+            int(catalog.get("total_questions") or 0),
+        )
+        return catalog
+
+    catalog = _catalog_summary_from_full_catalog(_catalog_cache)
+    if catalog is not None:
+        _catalog_summary_cache = catalog
+        _catalog_summary_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary derived from memory snapshot commissions=%d total_questions=%d",
+            len(catalog.get("commissions") or []),
+            int(catalog.get("total_questions") or 0),
+        )
+        return catalog
+
+    persisted = _read_public_meta_snapshot(time.time())
+    catalog = _catalog_summary_from_full_catalog((persisted or {}).get("catalog"))
+    if catalog is not None:
+        _catalog_summary_cache = catalog
+        _catalog_summary_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary derived from persisted snapshot commissions=%d total_questions=%d",
             len(catalog.get("commissions") or []),
             int(catalog.get("total_questions") or 0),
         )

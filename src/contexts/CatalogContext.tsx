@@ -12,17 +12,6 @@ const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
 const META_FOREGROUND_TIMEOUT_MS = 12000;
 const META_BACKGROUND_TIMEOUT_MS = 6000;
 
-const FALLBACK_CATALOG_SUMMARY: CatalogSummary = {
-  total_questions: 0,
-  commissions: [
-    { commission: "UPSC", full_name: "Civil Services", questions: 0, years: 0, papers: 0, logo: "/assets/commission-emblems/upsc.png" },
-    { commission: "APPSC", full_name: "Andhra Pradesh PSC", questions: 0, years: 0, papers: 0, logo: "/assets/commission-emblems/appsc.png" },
-    { commission: "TSPSC", full_name: "Telangana PSC", questions: 0, years: 0, papers: 0, logo: "/assets/commission-emblems/tspsc.jpg" },
-    { commission: "TSLPRB", full_name: "TS Police", questions: 0, years: 0, papers: 0, logo: "/assets/commission-emblems/tslprb.png" },
-    { commission: "APSLPRB", full_name: "AP Police", questions: 0, years: 0, papers: 0, logo: "/assets/commission-emblems/apslprb.png" },
-  ],
-};
-
 export function readFreshMetaCache<T>(key: string): T | null {
   try {
     const cached = localStorage.getItem(key);
@@ -36,6 +25,14 @@ export function readFreshMetaCache<T>(key: string): T | null {
   } catch {
     return null;
   }
+}
+
+function hasUsableCatalogSummary(data: CatalogSummary | null | undefined): data is CatalogSummary {
+  const commissions = Array.isArray(data?.commissions) ? data.commissions : [];
+  return (
+    Number(data?.total_questions || 0) > 0 ||
+    commissions.some((item) => Number(item?.questions || 0) > 0 || Number(item?.papers || 0) > 0)
+  );
 }
 
 // ── Context types ─────────────────────────────────────────────────────────────
@@ -63,11 +60,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const catalogRequestRef = useRef<Promise<MetaFetchResult> | null>(null);
 
-  const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() =>
-    readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY) || FALLBACK_CATALOG_SUMMARY
-  );
+  const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() => {
+    const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
+    if (hasUsableCatalogSummary(cached)) return cached;
+    try {
+      localStorage.removeItem(CATALOG_CACHE_KEY);
+    } catch {}
+    return null;
+  });
   const [commissionCatalogs, setCommissionCatalogs] = useState<CommissionMap>(() => {
-    const legacyMap = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY)?.commission_map;
+    const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
+    const legacyMap = hasUsableCatalogSummary(cached) ? cached.commission_map : undefined;
     return legacyMap || {};
   });
   const [feedSummary, setFeedSummary] = useState<FeedSummary | null>(() =>
@@ -102,7 +105,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
           );
           if (!res.ok) return { ok: false as const, kind: "http" as const };
-          const data = await res.json();
+          const data = (await res.json()) as CatalogSummary;
+          if (!hasUsableCatalogSummary(data)) {
+            try {
+              localStorage.removeItem(CATALOG_CACHE_KEY);
+            } catch {}
+            return { ok: false as const, kind: (data as CatalogSummary | undefined)?.stale ? "http" as const : "network" as const };
+          }
           setCatalogSummary(data);
           if (data?.commission_map) {
             setCommissionCatalogs(data.commission_map);
