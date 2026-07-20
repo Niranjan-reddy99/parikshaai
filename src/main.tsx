@@ -10,8 +10,12 @@ if (Capacitor.isNativePlatform()) {
     .then(() => import('./styles/android/auth.css'))
     .then(() => import('./styles/android/navigation.css'))
     .then(() => import('./styles/android/onboarding.css'))
+    .then(() => import('./styles/android/home.css'))
     .then(() => import('./styles/android/practice-mode.css'))
-    .then(() => import('./styles/android/exam-mode.css'));
+    .then(() => import('./styles/android/exam-mode.css'))
+    .then(() => import('./styles/android/feed.css'))
+    .then(() => import('./styles/android/profile.css'))
+    .then(() => import('./styles/android/native-controls.css'));
 }
 
 const CHUNK_RELOAD_KEY = 'pariksha_chunk_reload_guard';

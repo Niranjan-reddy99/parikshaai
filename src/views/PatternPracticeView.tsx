@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, BookOpen, ChevronRight, RotateCcw, Loader2, Brain, Trophy, TrendingUp } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, RotateCcw, Loader2, Brain, Trophy, TrendingUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { C } from '../lib/tokens';
 import { QuestionText } from '../lib/QuestionText';
@@ -38,6 +38,46 @@ interface Props {
   setView: (v: View) => void;
   backView?: View;
   adminToken?: string;
+}
+
+function PatternSelector({
+  value,
+  patterns,
+  onChange,
+}: {
+  value: string;
+  patterns: string[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="pattern-filter-dropdown">
+      <button type="button" className="pattern-filter-trigger" aria-expanded={open} onClick={() => setOpen(item => !item)}>
+        <span>{value}</span>
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="pattern-filter-menu">
+          {patterns.map(pattern => (
+            <button
+              type="button"
+              key={pattern}
+              className="pattern-filter-option"
+              data-active={pattern === value}
+              onClick={() => {
+                onChange(pattern);
+                setOpen(false);
+              }}
+            >
+              <span>{pattern}</span>
+              {pattern === value && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PatternPracticeView({ setView, backView = 'home' as View, adminToken }: Props) {
@@ -291,23 +331,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                 initial={{ width: 0 }} animate={{ width: `${progress}%` }} transition={{ duration: 0.3 }} />
             </div>
             
-            {/* Pattern Dropdown */}
-            <select 
-              value={selectedPattern}
-              onChange={(e) => setSelectedPattern(e.target.value)}
-              style={{ 
-                background: 'var(--c-surface3)', 
-                border: `1px solid ${C.border}`, 
-                color: C.textSec, 
-                fontSize: 11, 
-                padding: '4px 8px', 
-                borderRadius: 6,
-                outline: 'none',
-                maxWidth: 150
-              }}
-            >
-              {patterns.map(p => <option key={p} value={p}>{p}</option>)}
-            </select>
+            <PatternSelector value={selectedPattern} patterns={patterns} onChange={setSelectedPattern} />
           </div>
 
           {/* Question card */}

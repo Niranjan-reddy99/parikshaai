@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
+import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw, X } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDb } from '../../firebase';
@@ -104,6 +104,7 @@ export function ExamDetailAttemptHistory({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const loadAttemptsFromClientFirestore = async () => {
     if (!user) return [];
@@ -181,7 +182,7 @@ export function ExamDetailAttemptHistory({
       });
       setView('results');
     } catch (err: any) {
-      alert(attemptHistoryErrorMessage(err));
+      setRestoreError(attemptHistoryErrorMessage(err));
     } finally {
       setLoadingSessionId(null);
     }
@@ -189,6 +190,14 @@ export function ExamDetailAttemptHistory({
 
   return (
     <div className="glass-panel attempt-history-panel" style={{ padding: '24px 28px', borderRadius: 22, marginTop: 24, position: 'relative' }}>
+      {restoreError && (
+        <div className="attempt-history-error">
+          <span>{restoreError}</span>
+          <button type="button" onClick={() => setRestoreError(null)} aria-label="Dismiss restore error">
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <div className="attempt-history-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
         <div>
           <h3 style={{ fontSize: 16, fontWeight: 800, color: C.text, margin: 0 }}>Past Attempts</h3>

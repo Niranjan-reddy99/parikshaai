@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Camera, Check, ChevronRight, Crown, LogOut, Mail, Pencil, ShieldCheck, Target, UserRound } from 'lucide-react';
+import { BarChart3, Camera, Check, ChevronRight, Crown, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
 import { User, updateProfile } from 'firebase/auth';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
-import { firebaseApp } from '../firebase';
+import { getStorageInstance } from '../firebase';
 import { API_BASE } from '../lib/adminApi';
 
 interface ProfileViewProps {
@@ -25,6 +26,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const [name, setName] = useState(user.displayName || '');
   const [saving, setSaving] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(user.photoURL || '');
   const [message, setMessage] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -40,6 +42,12 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     return ai - bi;
   });
 
+  const totals = Object.values(stats.bySubject || {}).reduce(
+    (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
+    { correct: 0, total: 0 },
+  );
+  const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
+
   const initials = user.displayName
     ? user.displayName.split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()
     : user.email?.[0]?.toUpperCase() || '?';
@@ -49,12 +57,19 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     window.setTimeout(() => setMessage(null), 1800);
   };
 
-  const syncProfile = async () => {
+  const syncProfile = async (profile?: { displayName?: string; photoURL?: string }) => {
     try {
       const token = await user.getIdToken(true);
       await fetch(`${API_BASE}/me/profile-sync`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          display_name: profile?.displayName ?? user.displayName ?? '',
+          photo_url: profile?.photoURL ?? avatarUrl ?? user.photoURL ?? '',
+        }),
       });
       localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
     } catch {
@@ -71,7 +86,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     setSaving(true);
     try {
       await updateProfile(user, { displayName: trimmed });
-      await syncProfile();
+      await syncProfile({ displayName: trimmed });
       setEditing(false);
       notify('Profile updated');
     } catch {
@@ -93,10 +108,9 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
     setPhotoUploading(true);
     try {
-      const { getStorage, ref, uploadBytes, getDownloadURL } = await import('firebase/storage');
-      const storage = getStorage(firebaseApp);
+      const storage = await getStorageInstance();
       const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-      const path = `profile-photos/${user.uid}/avatar.${extension}`;
+      const path = `profile-photos/${user.uid}/avatar-${Date.now()}.${extension}`;
       const photoRef = ref(storage, path);
       await uploadBytes(photoRef, file, {
         contentType: file.type,
@@ -104,7 +118,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
       });
       const photoURL = await getDownloadURL(photoRef);
       await updateProfile(user, { photoURL });
-      await syncProfile();
+      setAvatarUrl(photoURL);
+      await syncProfile({ photoURL });
       notify('Photo updated');
     } catch {
       notify('Could not upload photo');
@@ -132,42 +147,56 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
       <header className="profile-clean-header">
         <div>
           <h1>Profile</h1>
-          <p>Manage your account and preparation preferences.</p>
+          <p>Your account, progress, and daily preparation setup.</p>
         </div>
         {message && <span><Check size={14} /> {message}</span>}
       </header>
 
       <section className="profile-identity-card">
-        <button
-          type="button"
-          className="profile-avatar profile-avatar-upload"
-          onClick={() => photoInputRef.current?.click()}
-          disabled={photoUploading}
-          aria-label="Upload profile photo"
-        >
-          {user.photoURL ? <img src={user.photoURL} alt="" /> : initials}
-          <span><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
-        </button>
-        <input
-          ref={photoInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={event => {
-            const file = event.target.files?.[0];
-            if (file) void uploadProfilePhoto(file);
-          }}
-        />
-        <div className="profile-identity-copy">
-          <div>
-            <h2>{user.displayName || 'Aspirant'}</h2>
-            <span>Level {level} · {levelName}</span>
+        <div className="profile-hero-top">
+          <button
+            type="button"
+            className="profile-avatar profile-avatar-upload"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={photoUploading}
+            aria-label="Upload profile photo"
+          >
+            {avatarUrl ? <img src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
+            <span><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
+          </button>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void uploadProfilePhoto(file);
+            }}
+          />
+          <div className="profile-identity-copy">
+            <div>
+              <h2>{user.displayName || 'Aspirant'}</h2>
+              <span>Level {level} · {levelName}</span>
+            </div>
+            <p>{user.email}</p>
           </div>
-          <p>{user.email}</p>
-          <div className="profile-level-progress"><span style={{ width: `${xpProgress}%` }} /></div>
-          <small>{stats.xp.toLocaleString('en-IN')} XP · {Math.max(xpNext - stats.xp, 0).toLocaleString('en-IN')} to next level</small>
+          <button type="button" className="profile-edit-trigger" onClick={() => setEditing(true)}><Pencil size={15} /> Edit</button>
         </div>
-        <button type="button" className="profile-edit-trigger" onClick={() => setEditing(true)}><Pencil size={15} /> Edit</button>
+
+        <div className="profile-xp-panel">
+          <div>
+            <strong>{stats.xp.toLocaleString('en-IN')} XP</strong>
+            <span>{Math.max(xpNext - stats.xp, 0).toLocaleString('en-IN')} XP to next level</span>
+          </div>
+          <div className="profile-level-progress"><span style={{ width: `${xpProgress}%` }} /></div>
+        </div>
+
+        <div className="profile-metric-grid">
+          <div><Trophy size={16} /><strong>{level}</strong><span>Level</span></div>
+          <div><Flame size={16} /><strong>{stats.streak || 0}</strong><span>Streak</span></div>
+          <div><BarChart3 size={16} /><strong>{accuracy}%</strong><span>Accuracy</span></div>
+        </div>
       </section>
 
       <section className={`profile-plan-card ${isPremium ? 'is-premium' : ''}`}>
@@ -183,7 +212,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
       <section className="profile-clean-card">
         <div className="profile-section-heading">
           <span><Target size={18} /></span>
-          <div><h2>Preparation settings</h2><p>Personalise what appears on your Home screen.</p></div>
+          <div><h2>Preparation</h2><p>Keep your Home screen focused on the right target.</p></div>
         </div>
 
         <div className="profile-setting-block">
@@ -212,7 +241,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
       <section className="profile-clean-card">
         <div className="profile-section-heading">
           <span><ShieldCheck size={18} /></span>
-          <div><h2>Account</h2><p>Your personal and sign-in information.</p></div>
+          <div><h2>Account</h2><p>Personal details and secure sign-in.</p></div>
         </div>
 
         {editing ? (

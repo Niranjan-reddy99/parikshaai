@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
@@ -60,20 +60,44 @@ function GoalSheet({
           <button type="button" onClick={onClose} aria-label="Close">×</button>
         </div>
 
-        <label>
-          Target exam
-          <select value={selectedCommission} onChange={event => setSelectedCommission(event.target.value)}>
-            {commissions.map(item => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <label>
-          Questions per day
-          <select value={goal} onChange={event => setGoal(Number(event.target.value))}>
-            {[10, 15, 20, 25, 30, 40, 50].map(item => (
-              <option key={item} value={item}>{item} questions</option>
+        <div className="home-goal-field">
+          <div className="home-goal-label">
+            <strong>Target exam</strong>
+            <span>Choose what your Home screen should focus on.</span>
+          </div>
+          <div className="home-goal-choice-list">
+            {commissions.map(item => (
+              <button
+                type="button"
+                key={item}
+                data-active={selectedCommission === item}
+                onClick={() => setSelectedCommission(item)}
+              >
+                <span>{item}</span>
+                {selectedCommission === item && <Check size={14} />}
+              </button>
             ))}
-          </select>
-        </label>
+          </div>
+        </div>
+        <div className="home-goal-field">
+          <div className="home-goal-label">
+            <strong>Questions per day</strong>
+            <span>Pick a realistic daily practice target.</span>
+          </div>
+          <div className="home-goal-count-grid">
+            {[10, 15, 20, 25, 30, 40, 50].map(item => (
+              <button
+                type="button"
+                key={item}
+                data-active={goal === item}
+                onClick={() => setGoal(item)}
+              >
+                <strong>{item}</strong>
+                <span>questions</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="home-goal-sheet-actions">
           <button type="button" className="home-secondary-button" onClick={onClose}>Cancel</button>
