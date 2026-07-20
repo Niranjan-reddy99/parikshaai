@@ -646,6 +646,26 @@ _COMMISSION_LOGOS: dict[str, str] = {
     "APSLPRB": "/assets/commission-emblems/apslprb.png",
 }
 
+_FALLBACK_CATALOG_COMMISSIONS = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB"]
+
+
+def _fallback_catalog_summary() -> dict[str, Any]:
+    return {
+        "total_questions": 0,
+        "commissions": [
+            {
+                "commission": commission,
+                "full_name": _COMMISSION_LABELS.get(commission, commission),
+                "questions": 0,
+                "years": 0,
+                "papers": 0,
+                "logo": _COMMISSION_LOGOS.get(commission),
+            }
+            for commission in _FALLBACK_CATALOG_COMMISSIONS
+        ],
+        "stale": True,
+    }
+
 
 def update_catalog_summary_in_db() -> None:
     """Rebuild the catalog summary table in the database from current questions metadata."""
@@ -768,8 +788,10 @@ def _get_public_catalog_summary() -> dict[str, Any]:
         )
         return catalog
 
-    snapshot = _get_public_meta_snapshot()
-    return snapshot["catalog"]
+    meta_cache_logger.warning(
+        "[public-meta] catalog_summary unavailable; serving lightweight fallback"
+    )
+    return _fallback_catalog_summary()
 
 
 def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
