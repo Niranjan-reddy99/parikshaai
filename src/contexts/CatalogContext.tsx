@@ -73,6 +73,8 @@ type MetaFetchResult = { ok: true; kind?: undefined } | { ok: false; kind: 'http
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const catalogRequestRef = useRef<Promise<MetaFetchResult> | null>(null);
+  // in-flight guard: maps commission key → the running promise so concurrent callers share it
+  const commissionRequestsRef = useRef<Record<string, Promise<Record<string, any> | null>>>({});
 
   const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() => {
     const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
@@ -204,7 +206,12 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const loadCommissionCatalog = useCallback(async (commission: string): Promise<Record<string, any> | null> => {
     const key = (commission || '').trim().toUpperCase();
     if (!key) return null;
+
+    // Guard 1: already loaded into state — return synchronously
     if (commissionCatalogs[key]) return commissionCatalogs[key];
+
+    // Guard 2: already in-flight — return the same promise instead of starting a new fetch
+    if (commissionRequestsRef.current[key]) return commissionRequestsRef.current[key];
 
     const cacheKey = `${COMMISSION_CATALOG_CACHE_PREFIX}${key}`;
     const cached = readFreshMetaCache<CatalogCommissionDetail>(cacheKey);
@@ -214,24 +221,31 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     }
 
     setLoadingCommissions((prev) => ({ ...prev, [key]: true }));
-    try {
-      const res = await fetchWithTimeout(
-        `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
-        META_FOREGROUND_TIMEOUT_MS,
-      );
-      if (!res.ok) return null;
-      const data = (await res.json()) as CatalogCommissionDetail;
-      if (!data?.exam_map) return null;
-      setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
+
+    const request: Promise<Record<string, any> | null> = (async () => {
       try {
-        localStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
-      } catch {}
-      return data.exam_map;
-    } catch {
-      return null;
-    } finally {
-      setLoadingCommissions((prev) => ({ ...prev, [key]: false }));
-    }
+        const res = await fetchWithTimeout(
+          `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
+          META_FOREGROUND_TIMEOUT_MS,
+        );
+        if (!res.ok) return null;
+        const data = (await res.json()) as CatalogCommissionDetail;
+        if (!data?.exam_map) return null;
+        setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
+        } catch {}
+        return data.exam_map;
+      } catch {
+        return null;
+      } finally {
+        delete commissionRequestsRef.current[key];
+        setLoadingCommissions((prev) => ({ ...prev, [key]: false }));
+      }
+    })();
+
+    commissionRequestsRef.current[key] = request;
+    return request;
   }, [commissionCatalogs, fetchWithTimeout]);
 
   return (
