@@ -572,9 +572,14 @@ function AppContent() {
 
   useEffect(() => {
     if (selectedCommission) {
-      loadCommissionCatalog(selectedCommission);
+      void loadCommissionCatalog(selectedCommission);
     }
-  }, [selectedCommission, loadCommissionCatalog]);
+    // loadCommissionCatalog is intentionally omitted from deps.
+    // It is a useCallback that rebuilds whenever commissionCatalogs changes,
+    // which would re-fire this effect after every successful load — creating a
+    // self-triggering loop. selectedCommission is the only meaningful dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCommission]);
 
   useEffect(() => {
     setMobileNavOpen(false);
