@@ -30,8 +30,15 @@ const runtimeApiUrl =
 // This ensures the correct backend is used even when the service worker
 // serves a cached JS bundle that predates the VITE_API_URL env var being set.
 const PRODUCTION_HOSTS = ['parikshagpt.in', 'www.parikshagpt.in', 'parikshaai.vercel.app'];
+const isNativeApp =
+  typeof window !== 'undefined' &&
+  (Boolean((window as any).Capacitor) ||
+    window.location.hostname === 'localhost' ||
+    window.location.protocol === 'capacitor:');
+
 const hostnameApiUrl =
-  typeof window !== 'undefined' && PRODUCTION_HOSTS.includes(window.location.hostname)
+  typeof window !== 'undefined' &&
+  (PRODUCTION_HOSTS.includes(window.location.hostname) || isNativeApp)
     ? 'https://api.parikshagpt.in'
     : undefined;
 
@@ -39,7 +46,7 @@ export const API_BASE =
   runtimeApiUrl?.replace(/\/$/, '') ||
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
   hostnameApiUrl ||
-  'http://127.0.0.1:8000';
+  'https://api.parikshagpt.in';
 
 function localProxyUrl(input: string) {
   if (typeof window === 'undefined') return null;

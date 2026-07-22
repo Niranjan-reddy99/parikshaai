@@ -130,7 +130,6 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchFeedData = useCallback(async (options?: { background?: boolean }): Promise<boolean> => {
-    if (!user) return false;
     const background = options?.background === true;
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
@@ -140,9 +139,6 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
       );
       if (!res.ok) {
-        if (!hasVisibleFeed) {
-          setGlobalError(`Backend returned an error from ${API_BASE}.`);
-        }
         return false;
       }
       const data = await res.json();
@@ -150,22 +146,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       try {
         localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
       } catch {}
-      setGlobalError((current) =>
-        current === `Backend returned an error from ${API_BASE}.` ||
-        current === `Cannot reach backend at ${API_BASE}.`
-          ? null
-          : current
-      );
       return true;
     } catch {
-      if (!hasVisibleFeed) {
-        setGlobalError(`Cannot reach backend at ${API_BASE}.`);
-      }
       return false;
     } finally {
       if (!background && !hasVisibleFeed) setFeedLoading(false);
     }
-  }, [feedSummary, fetchWithTimeout, user]);
+  }, [feedSummary, fetchWithTimeout]);
 
   const loadCommissionCatalog = useCallback(async (commission: string): Promise<Record<string, any> | null> => {
     const key = (commission || '').trim().toUpperCase();

@@ -41,6 +41,9 @@ import { ComingSoonModal } from "./components/ComingSoonModal";
 
 const isNativeRuntime =
   Capacitor.isNativePlatform() ||
+  Capacitor.getPlatform() === 'android' ||
+  Capacitor.getPlatform() === 'ios' ||
+  (typeof window !== "undefined" && Boolean((window as any).Capacitor)) ||
   (typeof document !== "undefined" &&
     document.documentElement.classList.contains("capacitor-native"));
 
@@ -832,11 +835,10 @@ function AppContent() {
   }, [practiceQueue, practiceIndex]);
 
   useEffect(() => {
-    if (!user) return;
     void fetchData({ background: Boolean(catalogSummary) });
     void fetchFeedData({ background: Boolean(feedSummary) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, []);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
   useEffect(() => {
