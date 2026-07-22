@@ -789,6 +789,13 @@ def update_catalog_summary_in_db() -> None:
         summary_payloads.sort(key=lambda x: x["sort_order"])
         detail_payloads.sort(key=lambda x: x["sort_order"])
         if summary_payloads:
+            active_commissions = [p["commission"] for p in summary_payloads]
+            try:
+                supabase.table("catalog_summary").delete().not_.in_("commission", active_commissions).execute()
+                supabase.table("catalog_commission_details").delete().not_.in_("commission", active_commissions).execute()
+            except Exception as prune_err:
+                print(f"[catalog_summary] Stale commission prune warning: {prune_err}")
+
             supabase.table("catalog_summary").upsert(summary_payloads).execute()
             supabase.table("catalog_commission_details").upsert(detail_payloads).execute()
             supabase.table("feed_summary").upsert({
