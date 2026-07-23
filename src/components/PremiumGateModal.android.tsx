@@ -2,11 +2,23 @@ import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
-import { isPlayBillingAvailable, purchasePlayPremium } from '../lib/playBilling';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+
+const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
+
+async function openInExternalBrowser(url: string) {
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url, presentationStyle: 'popover' });
+  } else {
+    window.open(url, '_blank');
+  }
+}
 
 interface PremiumGateModalProps {
   freePaperLabel: string;
+  initialPlan?: PremiumPlanKey;
   onClose: () => void;
 }
 
@@ -34,29 +46,31 @@ function formatExpiry(value: string) {
   });
 }
 
-export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalProps) {
-  const useGooglePlayBilling = isPlayBillingAvailable();
+export function PremiumGateModal({ freePaperLabel, initialPlan, onClose }: PremiumGateModalProps) {
+  const isNativeAndroid = Capacitor.isNativePlatform();
   const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
-  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
+  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>(initialPlan ?? 'yearly');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successDetails, setSuccessDetails] = useState<PaymentConfirmation | null>(null);
   const [hoverClose, setHoverClose] = useState(false);
+  const [checkingPayment, setCheckingPayment] = useState(false);
 
   const handleUpgrade = async () => {
     if (!user) { handleLogin(); return; }
     setError('');
+
+    if (isNativeAndroid) {
+      // Reader App model: open website in system browser for Razorpay payment.
+      // Google Play policy compliant — no in-app purchase flow.
+      const url = `${PREMIUM_WEBSITE_URL}?plan=${selectedPlan}&ref=android-app`;
+      await openInExternalBrowser(url);
+      return;
+    }
+
+    // Web: use Razorpay inline
     setLoading(true);
     try {
-      if (useGooglePlayBilling) {
-        const confirmation = await purchasePlayPremium(selectedPlan, getApiToken);
-        if (confirmation) {
-          await refreshSubscription();
-          setSuccessDetails(confirmation);
-        }
-        return;
-      }
-
       await loadRazorpayScript();
       const token = await getApiToken();
       if (!token) throw new Error('Not authenticated');
@@ -125,6 +139,16 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
       setError(e instanceof Error ? e.message : 'Payment failed. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCheckPayment = async () => {
+    setCheckingPayment(true);
+    try {
+      await refreshSubscription();
+      onClose();
+    } finally {
+      setCheckingPayment(false);
     }
   };
 
@@ -340,39 +364,81 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
             </button>
           </>
         ) : (
-          <button
-            className="app-button app-button-primary"
-            disabled={loading}
-            style={{
-              width: '100%', padding: '0 16px', minHeight: 48,
-              background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
-              border: 'none', borderRadius: 10,
-              fontSize: 15, fontWeight: 700,
-              color: loading ? 'var(--text-sec)' : 'white',
-              cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
-              boxShadow: loading ? 'none' : '0 4px 16px rgba(37,99,235,0.28)',
-              marginBottom: 10,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              transition: 'all 0.15s',
-            }}
-            onClick={() => void handleUpgrade()}
-          >
-            {loading ? (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                </svg>
-                Processing…
-              </>
-            ) : (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
-                </svg>
-                Pay {PREMIUM_PLANS[selectedPlan].price} with {useGooglePlayBilling ? 'Google Play' : 'Razorpay'}
-              </>
+          <>
+            <button
+              className="app-button app-button-primary"
+              disabled={loading}
+              style={{
+                width: '100%', padding: '0 16px', minHeight: 48,
+                background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
+                border: 'none', borderRadius: 10,
+                fontSize: 15, fontWeight: 700,
+                color: loading ? 'var(--text-sec)' : 'white',
+                cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
+                boxShadow: loading ? 'none' : '0 4px 16px rgba(37,99,235,0.28)',
+                marginBottom: 10,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                transition: 'all 0.15s',
+              }}
+              onClick={() => void handleUpgrade()}
+            >
+              {loading ? (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                  </svg>
+                  Processing…
+                </>
+              ) : isNativeAndroid ? (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
+                  </svg>
+                  Pay {PREMIUM_PLANS[selectedPlan].price} on Website (Razorpay)
+                </>
+              ) : (
+                <>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
+                  </svg>
+                  Pay {PREMIUM_PLANS[selectedPlan].price} with Razorpay
+                </>
+              )}
+            </button>
+
+            {isNativeAndroid && (
+              <button
+                className="app-button"
+                disabled={checkingPayment}
+                onClick={() => void handleCheckPayment()}
+                style={{
+                  width: '100%', padding: '10px 16px', minHeight: 44,
+                  background: 'var(--bg-alt)', border: '1px solid var(--border)', borderRadius: 10,
+                  fontSize: 13, fontWeight: 600, color: 'var(--text-sec)',
+                  cursor: checkingPayment ? 'wait' : 'pointer', fontFamily: 'inherit',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  marginBottom: 8,
+                  opacity: checkingPayment ? 0.7 : 1,
+                }}
+              >
+                {checkingPayment ? (
+                  <>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
+                      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                    </svg>
+                    Checking…
+                  </>
+                ) : (
+                  <>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    Done — Check my subscription
+                  </>
+                )}
+              </button>
             )}
-          </button>
+          </>
         )}
 
         {!successDetails && (
@@ -391,7 +457,9 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         )}
 
         <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-tert)', margin: '8px 0 0' }}>
-          Secured by {useGooglePlayBilling ? 'Google Play' : 'Razorpay'} · No auto-renewal · Fixed-duration access
+          {isNativeAndroid
+            ? 'Payment via Razorpay on parikshagpt.in · No auto-renewal'
+            : 'Secured by Razorpay · No auto-renewal · Fixed-duration access'}
         </p>
         </div>
       </div>

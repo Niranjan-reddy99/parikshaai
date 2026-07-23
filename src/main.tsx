@@ -1,10 +1,10 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
-import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
 import './index.css';
+import { isMobileUI } from './lib/platform';
 
-if (Capacitor.isNativePlatform()) {
+if (isMobileUI) {
   document.documentElement.classList.add('capacitor-native');
   void import('./index.android.css')
     .then(() => import('./styles/android/auth.css'))

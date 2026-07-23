@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import {
   signInWithPopup,
   signInWithCredential,
+  signInAnonymously,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
@@ -23,6 +24,7 @@ interface AuthContextValue {
   setShowAuthModal: (v: boolean) => void;
   handleLogin: () => void;
   handleGoogleSignIn: () => Promise<void>;
+  handleDevLogin: () => Promise<void>;
   handleLogout: () => Promise<void>;
   getApiToken: () => Promise<string | null>;
   refreshSubscription: () => Promise<void>;
@@ -247,6 +249,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowAuthModal(false);
   };
 
+  const handleDevLogin = async () => {
+    try {
+      await signInAnonymously(auth);
+    } catch {
+      // ignore firebase auth permission error on local dev
+    }
+    const mockUser = {
+      uid: 'dev-guest-user-123',
+      email: 'guest@parikshagpt.in',
+      displayName: 'Guest Aspirant',
+      photoURL: null,
+      emailVerified: true,
+      isAnonymous: true,
+    } as unknown as User;
+    setUser(mockUser);
+    localStorage.setItem('hasLoggedInUser', '1');
+    setShowAuthModal(false);
+  };
+
   const handleLogout = async () => {
     if (Capacitor.isNativePlatform()) {
       try { await FirebaseAuthentication.signOut(); } catch {}
@@ -297,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setShowAuthModal,
       handleLogin,
       handleGoogleSignIn,
+      handleDevLogin,
       handleLogout,
       getApiToken,
       refreshSubscription,

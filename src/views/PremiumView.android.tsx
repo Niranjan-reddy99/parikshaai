@@ -1,10 +1,19 @@
-import { BarChart3, BookOpenCheck, Bookmark, Brain, Check, Crown, CreditCard, ShieldCheck, Sparkles } from 'lucide-react';
-import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
-import { isPlayBillingAvailable } from '../lib/playBilling';
+import { useState } from 'react';
+import { BarChart3, BookOpenCheck, Bookmark, Brain, Check, Crown, CreditCard, ExternalLink, ShieldCheck, Sparkles } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+
+const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
+
+async function openWebsiteForPayment(plan: PremiumPlanKey) {
+  const url = `${PREMIUM_WEBSITE_URL}?plan=${plan}&ref=android-app`;
+  await Browser.open({ url, presentationStyle: 'popover' });
+}
 
 interface PremiumViewProps {
   isPremium: boolean;
-  onUpgrade: () => void;
+  onUpgrade: (plan?: PremiumPlanKey) => void;
 }
 
 const BENEFITS = [
@@ -15,7 +24,19 @@ const BENEFITS = [
 ];
 
 export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
-  const isAndroidApp = isPlayBillingAvailable();
+  const isNativeAndroid = Capacitor.isNativePlatform();
+  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
+
+  const handleCta = () => {
+    if (isNativeAndroid) {
+      // Go directly to website — no duplicate modal needed on the dedicated Premium page
+      void openWebsiteForPayment(selectedPlan);
+    } else {
+      // Web: open Razorpay inline modal
+      onUpgrade(selectedPlan);
+    }
+  };
+
   return (
     <main className="premium-clean-shell">
       <header className="premium-clean-header">
@@ -49,15 +70,33 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
           </div>
 
           <div className="premium-clean-plans">
-            {Object.entries(PREMIUM_PLANS).map(([key, plan]) => (
-              <div key={key} data-recommended={key === 'yearly'}>
+            {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, plan]) => (
+              <button
+                type="button"
+                key={key}
+                data-recommended={key === 'yearly'}
+                data-selected={selectedPlan === key}
+                onClick={() => setSelectedPlan(key)}
+                style={{
+                  all: 'unset',
+                  display: 'block',
+                  cursor: 'pointer',
+                  borderRadius: 'inherit',
+                  width: '100%',
+                  outline: selectedPlan === key ? '2px solid var(--blue)' : '2px solid transparent',
+                  boxSizing: 'border-box',
+                }}
+              >
                 <div className="premium-plan-label-row">
                   <strong>{plan.label}</strong>
                   {key === 'yearly' && <span>Best value</span>}
                 </div>
-                <div className="premium-clean-price"><del>{plan.originalPrice}</del><strong>{plan.price}</strong></div>
+                <div className="premium-clean-price">
+                  <del>{plan.originalPrice}</del>
+                  <strong style={{ color: selectedPlan === key ? 'var(--blue)' : undefined }}>{plan.price}</strong>
+                </div>
                 <p>{plan.savings}{key === 'yearly' ? ' · ₹75/month' : ''}</p>
-              </div>
+              </button>
             ))}
           </div>
 
@@ -70,11 +109,14 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
             </div>
           </div>
 
-          <button type="button" className="premium-clean-cta" onClick={onUpgrade}>
-            <CreditCard size={17} /> Choose plan and pay
+          <button type="button" className="premium-clean-cta" onClick={handleCta}>
+            {isNativeAndroid ? <ExternalLink size={17} /> : <CreditCard size={17} />}
+            {isNativeAndroid
+              ? `Pay ${PREMIUM_PLANS[selectedPlan].price} on Website (Razorpay)`
+              : `Pay ${PREMIUM_PLANS[selectedPlan].price} — ${PREMIUM_PLANS[selectedPlan].label}`}
           </button>
           <div className="premium-payment-note">
-            <ShieldCheck size={14} /> Secure payment through {isAndroidApp ? 'Google Play' : 'Razorpay'}
+            <ShieldCheck size={14} /> {isNativeAndroid ? 'Secure Razorpay payment at parikshagpt.in' : 'Secure payment through Razorpay'}
           </div>
         </section>
       )}

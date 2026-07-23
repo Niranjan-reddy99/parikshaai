@@ -38,29 +38,23 @@ import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
+import { PWAInstallBanner } from "./components/PWAInstallBanner";
+import { isNativeRuntime, isMobileUI } from "./lib/platform";
 
-const isNativeRuntime =
-  Capacitor.isNativePlatform() ||
-  Capacitor.getPlatform() === 'android' ||
-  Capacitor.getPlatform() === 'ios' ||
-  (typeof window !== "undefined" && Boolean((window as any).Capacitor)) ||
-  (typeof document !== "undefined" &&
-    document.documentElement.classList.contains("capacitor-native"));
-
-const PlatformNavbar = isNativeRuntime ? AndroidNavbar : Navbar;
-const PlatformOnboardingModal = isNativeRuntime ? AndroidOnboardingModal : OnboardingModal;
-const PlatformPremiumGateModal = isNativeRuntime ? AndroidPremiumGateModal : PremiumGateModal;
+const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
+const PlatformOnboardingModal = isMobileUI ? AndroidOnboardingModal : OnboardingModal;
+const PlatformPremiumGateModal = isMobileUI ? AndroidPremiumGateModal : PremiumGateModal;
 
 const DashboardView = lazy(() =>
-  (isNativeRuntime ? import("./views/DashboardView.android") : import("./views/DashboardView"))
+  (isMobileUI ? import("./views/DashboardView.android") : import("./views/DashboardView"))
     .then((m) => ({ default: m.DashboardView }))
 );
 const HomeView = lazy(() =>
-  (isNativeRuntime ? import("./views/HomeView.android") : import("./views/HomeView"))
+  (isMobileUI ? import("./views/HomeView.android") : import("./views/HomeView"))
     .then((m) => ({ default: m.HomeView }))
 );
 const CommissionView = lazy(() =>
-  (isNativeRuntime ? import("./views/CommissionView.android") : import("./views/CommissionView"))
+  (isMobileUI ? import("./views/CommissionView.android") : import("./views/CommissionView"))
     .then((m) => ({ default: m.CommissionView }))
 );
 const MockView = lazy(() =>
@@ -70,7 +64,7 @@ const ResultsView = lazy(() =>
   import("./views/ResultsView").then((m) => ({ default: m.ResultsView }))
 );
 const BrowseView = lazy(() =>
-  (isNativeRuntime ? import("./views/BrowseView.android") : import("./views/BrowseView"))
+  (isMobileUI ? import("./views/BrowseView.android") : import("./views/BrowseView"))
     .then((m) => ({ default: m.BrowseView }))
 );
 const LeaderboardView = lazy(() =>
@@ -89,7 +83,7 @@ const BadgesView = lazy(() =>
   import("./views/BadgesView").then((m) => ({ default: m.BadgesView }))
 );
 const ExamDetailView = lazy(() =>
-  (isNativeRuntime ? import("./views/ExamDetailView.android") : import("./views/ExamDetailView"))
+  (isMobileUI ? import("./views/ExamDetailView.android") : import("./views/ExamDetailView"))
     .then((m) => ({ default: m.ExamDetailView }))
 );
 const PracticeView = lazy(() =>
@@ -104,7 +98,7 @@ const PatternPracticeView = lazy(() =>
   }))
 );
 const ProfileView = lazy(() =>
-  (isNativeRuntime ? import("./views/ProfileView.android") : import("./views/ProfileView"))
+  (isMobileUI ? import("./views/ProfileView.android") : import("./views/ProfileView"))
     .then((m) => ({ default: m.ProfileView }))
 );
 const BookmarksView = lazy(() =>
@@ -117,7 +111,7 @@ const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
 const PremiumView = lazy(() =>
-  (isNativeRuntime ? import("./views/PremiumView.android") : import("./views/PremiumView"))
+  (isMobileUI ? import("./views/PremiumView.android") : import("./views/PremiumView"))
     .then((m) => ({ default: m.PremiumView }))
 );
 
@@ -364,7 +358,7 @@ function AppContent() {
     user, authLoading, isPremium: realIsPremium, subscriptionLoaded,
     showPremiumModal, setShowPremiumModal,
     showAuthModal, setShowAuthModal,
-    handleLogin, handleGoogleSignIn, handleLogout,
+    handleLogin, handleGoogleSignIn, handleDevLogin, handleLogout,
     getApiToken,
   } = useAuth();
 
@@ -373,6 +367,7 @@ function AppContent() {
     localStorage.getItem('pariksha_force_premium') === '1';
   const isPremium = realIsPremium || localPremiumOverride;
   const hasPremiumAccess = realIsPremium;
+  const [premiumModalPlan, setPremiumModalPlan] = useState<import('./lib/pricing').PremiumPlanKey>('yearly');
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
@@ -2291,11 +2286,12 @@ function AppContent() {
       </div>
     );
 
-  if (!user && isNativeRuntime)
+  if (!user && isMobileUI)
     return (
       <Suspense fallback={<AppBootFallback />}>
         <AuthWelcomeAndroid
           onGoogleSignIn={handleGoogleSignIn}
+          onDevLogin={handleDevLogin}
           onOpenLegal={() => {
             window.history.pushState({}, "", "/legal");
             window.location.reload();
@@ -2695,7 +2691,7 @@ function AppContent() {
                     <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
                       <PremiumView
                         isPremium={realIsPremium}
-                        onUpgrade={() => setShowPremiumModal(true)}
+                        onUpgrade={(plan) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
                       />
                     </Suspense>
                   )}
@@ -3049,9 +3045,11 @@ function AppContent() {
         {showPremiumModal && (
           <PlatformPremiumGateModal
             freePaperLabel="one free paper per commission"
+            initialPlan={premiumModalPlan}
             onClose={() => setShowPremiumModal(false)}
           />
         )}
+        {!isNativeRuntime && <PWAInstallBanner />}
       </div>
     </ToastProvider>
   );

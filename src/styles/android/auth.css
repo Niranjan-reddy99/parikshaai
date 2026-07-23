@@ -5,13 +5,13 @@
   display: flex;
   align-items: stretch;
   justify-content: center;
-  padding: max(env(safe-area-inset-top), 18px) 18px max(env(safe-area-inset-bottom), 18px);
+  padding: max(env(safe-area-inset-top), 18px) 18px max(env(safe-area-inset-bottom), 90px);
   background:
     linear-gradient(180deg, rgba(219, 252, 246, 0.86) 0%, rgba(248, 251, 255, 0.94) 34%, #ffffff 100%),
     radial-gradient(circle at 12% 10%, rgba(20, 184, 166, 0.18), transparent 28%),
     radial-gradient(circle at 92% 8%, rgba(37, 99, 235, 0.14), transparent 30%);
   color: var(--text);
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .android-auth-card {

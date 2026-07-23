@@ -153,6 +153,7 @@ export function PracticeView({
           practiceIndex={practiceIndex}
           practiceQueueLength={practiceQueue.length}
           progress={progress}
+          hasMoreQuestions={hasMoreQuestions}
           practiceInitLoading={practiceInitLoading}
           practiceInitMessage={practiceInitMessage}
           practiceLoadProgress={practiceLoadProgress}
@@ -216,6 +217,7 @@ export function PracticeView({
             sessionAnswers={sessionAnswers}
             activeQuestionRef={activeQRef}
             jumpToPracticeQuestion={goToPracticeQuestion}
+            hasMoreQuestions={hasMoreQuestions}
           />
         </div>
       )}

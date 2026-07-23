@@ -8,6 +8,7 @@ interface PracticeSessionSidebarProps {
   sessionAnswers: (null | { selected: string; correct: boolean })[];
   activeQuestionRef: React.RefObject<HTMLButtonElement | null>;
   jumpToPracticeQuestion: (index: number) => void;
+  hasMoreQuestions?: boolean;
 }
 
 export function PracticeSessionSidebar({
@@ -16,19 +17,28 @@ export function PracticeSessionSidebar({
   sessionAnswers,
   activeQuestionRef,
   jumpToPracticeQuestion,
+  hasMoreQuestions,
 }: PracticeSessionSidebarProps) {
   const sessionStats = getPracticeSessionStats(sessionAnswers);
+  const currentBatchNum = Math.floor(practiceIndex / 20) + 1;
+  const batchStartQ = (currentBatchNum - 1) * 20 + 1;
+  const batchEndQ = Math.min(currentBatchNum * 20, practiceQueueLength);
 
   return (
     <div className="surface-card" style={{ borderRadius: 18, padding: '20px 16px' }}>
-      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 14 }}>
+      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 4 }}>
         Session Navigator
       </div>
+      {hasMoreQuestions && (
+        <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--blue)', marginBottom: 12 }}>
+          Batch {currentBatchNum} (Questions {batchStartQ}–{batchEndQ}) · Auto-loads next set
+        </div>
+      )}
 
       <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Questions</span>
         <span style={{ color: C.textTert }}>
-          {practiceIndex + 1}/{practiceQueueLength}
+          {practiceIndex + 1}/{practiceQueueLength}{hasMoreQuestions ? '+' : ''}
         </span>
       </div>
 

@@ -4,25 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <!-- Force unregister stale service workers to prevent cached routing bugs -->
-    <script>
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function(regs) {
-          regs.forEach(function(reg) {
-            reg.unregister().then(function() {
-            });
-          });
-        });
-      }
-      if ('caches' in window) {
-        caches.keys().then(function(keys) {
-          keys.forEach(function(key) {
-            caches.delete(key);
-          });
-        });
-      }
-    </script>
-
     <!-- ── Primary SEO ── -->
     <title>ParikshaGPT | Practice UPSC, APPSC & TSPSC Previous Year Questions with AI Explanations</title>
     <meta name="description" content="Practice official UPSC, APPSC, TSPSC, APSLPRB and TSLPRB previous year questions with AI explanations, timed mocks, attempt history, and Pattern Intelligence. Free trial — no card needed." />
@@ -56,6 +37,7 @@
     <meta name="twitter:image" content="https://parikshagpt.in/pwa-512x512.png" />
 
     <!-- ── PWA ── -->
+    <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0d1f1e" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

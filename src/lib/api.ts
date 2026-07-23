@@ -61,20 +61,32 @@ function localProxyUrl(input: string) {
   }
 }
 
+import { auth } from '../firebase';
+
 export async function apiFetch(input: string, init: RequestInit = {}) {
+  const reqHeaders = new Headers(init.headers || {});
+  if (auth?.currentUser && !reqHeaders.has('Authorization')) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        reqHeaders.set('Authorization', `Bearer ${token}`);
+      }
+    } catch {}
+  }
+  const updatedInit = { ...init, headers: reqHeaders };
   const proxyUrl = localProxyUrl(input);
   try {
-    return await fetch(proxyUrl || input, init);
+    return await fetch(proxyUrl || input, updatedInit);
   } catch (error) {
     if (proxyUrl) {
       try {
-        return await fetch(input, init);
+        return await fetch(input, updatedInit);
       } catch {
         // Fall through to the localhost retry below.
       }
     }
     if (input.startsWith('http://localhost:8000')) {
-      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), init);
+      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), updatedInit);
     }
     throw error;
   }

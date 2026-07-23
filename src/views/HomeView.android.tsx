@@ -244,8 +244,8 @@ export function HomeView({
             <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
             <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{hasStarted
-              ? `${Math.max(dailyGoal - todayCount, 0)} questions left today.`
-              : freePaper ? `${freePaper.count} official questions with explanations.` : 'Choose an official paper and begin.'}</p>
+              ? `Daily target: ${todayCount}/${dailyGoal} completed · Access 9,400+ verified PYQs.`
+              : freePaper ? `${freePaper.count} official questions with AI explanations · 9,400+ total question bank.` : 'Choose an official paper from 9,400+ question bank.'}</p>
           </div>
         </div>
 
