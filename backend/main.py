@@ -3521,7 +3521,9 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 # ══════════════════════════════════════════════════════════
 
 @app.get("/livez")
-def livez():
+def livez(response: Response):
+    # no-store ensures Cloudflare never caches this — keep-alive pings always reach Render
+    response.headers["Cache-Control"] = "no-store"
     return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
 
@@ -3535,8 +3537,8 @@ def readyz():
 
 
 @app.get("/health")
-def health():
-    return livez()
+def health(response: Response):
+    return livez(response)
 
 
 @app.get("/meta/warm")
