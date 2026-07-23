@@ -3520,7 +3520,7 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 # PUBLIC ENDPOINTS (No auth — questions are shared data)
 # ══════════════════════════════════════════════════════════
 
-@app.get("/livez")
+@app.api_route("/livez", methods=["GET", "HEAD"])
 def livez(response: Response):
     # no-store ensures Cloudflare never caches this — keep-alive pings always reach Render
     response.headers["Cache-Control"] = "no-store"
@@ -3536,7 +3536,7 @@ def readyz():
         raise HTTPException(503, "database unreachable")
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health(response: Response):
     return livez(response)
 
