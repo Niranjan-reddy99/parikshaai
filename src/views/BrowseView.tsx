@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { C } from '../lib/tokens';
-import { type CommissionMap, type Question, type View } from '../types';
+import { type CatalogSummary, type CommissionMap, type Question, type View } from '../types';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { BrowseExamPicker } from './browse/BrowseExamPicker';
 import { BrowseQuestionList } from './browse/BrowseQuestionList';
@@ -24,6 +24,7 @@ interface BrowseViewProps {
   filterTopic: string;
   filterSubtopic: string;
   searchQuery: string;
+  catalogSummary: CatalogSummary | null;
   commissionMap: CommissionMap;
   examLoading: boolean;
   examIsLocked?: boolean;
@@ -43,6 +44,7 @@ export function BrowseView({
   selectedExamName, selectedExamType, selectedYear,
   showPicker, setShowPicker, catalogSearchQuery,
   filterSubject, filterTopic, filterSubtopic, searchQuery,
+  catalogSummary,
   commissionMap, examLoading, examIsLocked, onLockedClick,
   setSearchQuery, setFilterSubject, setFilterTopic, setFilterSubtopic,
   setSelectedQuestion, loadMoreQuestions, setView, onPickCommission,
@@ -52,7 +54,10 @@ export function BrowseView({
   // =========================
   // SECTION: Derived Data
   // =========================
-  const commissions = Object.keys(commissionMap).sort();
+  const commissions = (catalogSummary?.commissions?.length
+    ? catalogSummary.commissions.map((item) => item.commission)
+    : Object.keys(commissionMap)
+  ).sort();
 
   // =========================
   // SECTION: Event Handlers
@@ -84,6 +89,7 @@ export function BrowseView({
     return (
       <BrowseExamPicker
         categoryTab={categoryTab}
+        catalogSummary={catalogSummary}
         commissionMap={commissionMap}
         commissions={commissions}
         searchQuery={catalogSearchQuery}

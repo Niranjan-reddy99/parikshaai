@@ -54,6 +54,7 @@ export interface CatalogCommissionSummary {
 export interface CatalogSummary {
   total_questions: number;
   commissions: CatalogCommissionSummary[];
+  stale?: boolean;
   /** Legacy full catalog shape. Kept optional during the /meta/catalog migration. */
   commission_map?: CommissionMap;
 }

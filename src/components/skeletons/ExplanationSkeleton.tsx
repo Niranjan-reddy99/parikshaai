@@ -24,10 +24,10 @@ export function ExplanationSkeleton() {
       </div>
       <div>
         <div style={{ fontSize: 12, fontWeight: 700, color: '#2563eb', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 5 }}>
-          Generating explanation
+          Loading explanation
         </div>
         <div style={{ fontSize: 13, color: C.textSec, lineHeight: 1.6 }}>
-          AI is writing the explanation for this question. This takes a few seconds the first time — it will be instant on your next visit.
+          Checking the saved explanation for this question.
         </div>
       </div>
     </div>

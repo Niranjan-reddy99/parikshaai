@@ -196,18 +196,16 @@ app = FastAPI(
 
 @app.on_event("startup")
 async def _startup_warm_cache():
-    """Warm the public metadata snapshot BEFORE the server accepts any traffic.
-    This runs synchronously inside the ASGI startup phase so that /meta/catalog
-    and /meta/feed are served from memory on the very first request, not after
-    a 30-second Supabase scan that blocks every user."""
-    import asyncio
+    """Schedule public metadata warmup without blocking server readiness.
+
+    /meta/catalog now serves from catalog_summary, and /meta/feed is lazy-loaded
+    by the frontend, so startup should not wait for a full questions-table scan.
+    """
     try:
-        # Run the blocking Supabase scan in a thread so we don't block the event loop.
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, _warm_public_meta_snapshot)
-        print("[startup] Meta snapshot warmed — server ready")
+        _schedule_public_meta_warm("startup")
+        print("[startup] Public metadata warm scheduled — server ready")
     except Exception as exc:
-        print(f"[startup] Meta snapshot warm failed (server still starting): {exc}")
+        print(f"[startup] Public metadata warm scheduling failed (server still starting): {exc}")
 
 _cors_origins = (
     os.getenv(
@@ -517,6 +515,9 @@ _meta_cache_ts: float = 0.0
 _META_CACHE_TTL = 900  # seconds
 _catalog_cache: dict | None = None
 _catalog_cache_ts: float = 0.0
+_catalog_summary_cache: dict | None = None
+_catalog_summary_cache_ts: float = 0.0
+_commission_catalog_detail_cache: dict[str, dict] = {}
 _feed_cache: dict | None = None
 _feed_cache_ts: float = 0.0
 _meta_snapshot_lock = threading.Lock()
@@ -646,43 +647,434 @@ _COMMISSION_LOGOS: dict[str, str] = {
     "APSLPRB": "/assets/commission-emblems/apslprb.png",
 }
 
+_FALLBACK_CATALOG_COMMISSIONS = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB"]
+_CATALOG_COMMISSION_ORDER = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+
+
+def _fallback_catalog_summary() -> dict[str, Any]:
+    return {
+        "total_questions": 0,
+        "commissions": [
+            {
+                "commission": commission,
+                "full_name": _COMMISSION_LABELS.get(commission, commission),
+                "questions": 0,
+                "years": 0,
+                "papers": 0,
+                "logo": _COMMISSION_LOGOS.get(commission),
+            }
+            for commission in _FALLBACK_CATALOG_COMMISSIONS
+        ],
+        "stale": True,
+    }
+
+
+def _catalog_summary_from_full_catalog(catalog: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Build the lightweight catalog summary from an already available full catalog.
+
+    This is intentionally a pure in-memory transformation. It must not trigger
+    the expensive public metadata rebuild path.
+    """
+    if not isinstance(catalog, dict):
+        return None
+
+    commission_map = catalog.get("commission_map") or {}
+    if not isinstance(commission_map, dict) or not commission_map:
+        return None
+
+    order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+    commissions: list[dict[str, Any]] = []
+    total_questions = 0
+
+    for commission, exams in commission_map.items():
+        commission_key = str(commission or "").strip().upper()
+        if not commission_key or not isinstance(exams, dict):
+            continue
+
+        years: set[int] = set()
+        questions = 0
+        papers = 0
+
+        for info in exams.values():
+            if not isinstance(info, dict):
+                continue
+            papers += 1
+            questions += int(info.get("count") or 0)
+            for year in info.get("years") or []:
+                try:
+                    year_num = int(year)
+                except (TypeError, ValueError):
+                    continue
+                if year_num > 0:
+                    years.add(year_num)
+
+        if questions <= 0 and papers <= 0:
+            continue
+
+        total_questions += questions
+        sort_order = order.index(commission_key) if commission_key in order else len(order)
+        commissions.append({
+            "commission": commission_key,
+            "full_name": _COMMISSION_LABELS.get(commission_key, str(commission)),
+            "questions": questions,
+            "years": len(years),
+            "papers": papers,
+            "logo": _COMMISSION_LOGOS.get(commission_key),
+            "_sort_order": sort_order,
+        })
+
+    if not commissions:
+        return None
+
+    commissions.sort(key=lambda item: (int(item.get("_sort_order") or 0), str(item.get("commission") or "")))
+    for item in commissions:
+        item.pop("_sort_order", None)
+
+    return {
+        "total_questions": total_questions,
+        "commissions": commissions,
+    }
+
 
 def update_catalog_summary_in_db() -> None:
-    """Rebuild the catalog summary table in the database from current questions metadata."""
+    """Materialize public catalog/feed metadata for fast user-facing reads."""
+    global _catalog_summary_cache, _catalog_summary_cache_ts, _commission_catalog_detail_cache, _feed_cache, _feed_cache_ts
     try:
         snapshot = _get_public_meta_snapshot()
         catalog = snapshot.get("catalog") or {}
         commission_map = catalog.get("commission_map") or {}
+        feed = snapshot.get("feed") or {}
 
-        payloads = []
-        order = ["UPSC", "APPSC", "TSPSC", "TSLPRB", "APSLPRB", "APHC", "TSHC", "SSC", "IBPS", "RRB", "AP", "TS"]
+        summary_payloads = []
+        detail_payloads = []
 
+        now_iso = datetime.now(timezone.utc).isoformat()
         for commission, exams in commission_map.items():
             years = set()
             questions = 0
             for info in exams.values():
                 questions += int(info.get("count") or 0)
-                years.update(int(year) for year in (info.get("years") or []) if int(year or 0) > 0)
+                for year in info.get("years") or []:
+                    try:
+                        year_num = int(year)
+                    except (TypeError, ValueError):
+                        continue
+                    if year_num > 0:
+                        years.add(year_num)
 
             commission_upper = commission.upper()
-            idx = order.index(commission_upper) if commission_upper in order else len(order)
-            payloads.append({
-                "commission": commission,
+            idx = _CATALOG_COMMISSION_ORDER.index(commission_upper) if commission_upper in _CATALOG_COMMISSION_ORDER else len(_CATALOG_COMMISSION_ORDER)
+            summary_payloads.append({
+                "commission": commission_upper,
                 "full_name": _COMMISSION_LABELS.get(commission_upper, commission),
                 "questions": questions,
                 "years": len(years),
                 "papers": len(exams),
                 "logo": _COMMISSION_LOGOS.get(commission_upper),
                 "sort_order": idx,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "updated_at": now_iso,
+            })
+            detail_payloads.append({
+                "commission": commission_upper,
+                "full_name": _COMMISSION_LABELS.get(commission_upper, commission),
+                "questions": questions,
+                "years": len(years),
+                "papers": len(exams),
+                "logo": _COMMISSION_LOGOS.get(commission_upper),
+                "sort_order": idx,
+                "exam_map": exams,
+                "updated_at": now_iso,
             })
 
-        payloads.sort(key=lambda x: x["sort_order"])
-        if payloads:
-            supabase.table("catalog_summary").upsert(payloads).execute()
-            print(f"[catalog_summary] Upserted {len(payloads)} rows to database.")
+        summary_payloads.sort(key=lambda x: x["sort_order"])
+        detail_payloads.sort(key=lambda x: x["sort_order"])
+        if summary_payloads:
+            active_commissions = [p["commission"] for p in summary_payloads]
+            try:
+                supabase.table("catalog_summary").delete().not_.in_("commission", active_commissions).execute()
+                supabase.table("catalog_commission_details").delete().not_.in_("commission", active_commissions).execute()
+            except Exception as prune_err:
+                print(f"[catalog_summary] Stale commission prune warning: {prune_err}")
+
+            supabase.table("catalog_summary").upsert(summary_payloads).execute()
+            supabase.table("catalog_commission_details").upsert(detail_payloads).execute()
+            supabase.table("feed_summary").upsert({
+                "id": "public",
+                "total_questions": int(feed.get("total_questions") or snapshot.get("questions_meta", {}).get("total") or 0),
+                "payload": feed,
+                "updated_at": now_iso,
+            }).execute()
+            _catalog_summary_cache = {
+                "total_questions": sum(int(item.get("questions") or 0) for item in summary_payloads),
+                "commissions": [
+                    {
+                        "commission": item["commission"],
+                        "full_name": item["full_name"],
+                        "questions": item["questions"],
+                        "years": item["years"],
+                        "papers": item["papers"],
+                        "logo": item.get("logo"),
+                    }
+                    for item in summary_payloads
+                ],
+            }
+            _catalog_summary_cache_ts = time.time()
+            _commission_catalog_detail_cache = {
+                item["commission"].upper(): {
+                    "commission": item["commission"],
+                    "full_name": item["full_name"],
+                    "questions": item["questions"],
+                    "years": item["years"],
+                    "papers": item["papers"],
+                    "exam_map": item["exam_map"],
+                }
+                for item in detail_payloads
+            }
+            _feed_cache = feed
+            _feed_cache_ts = time.time()
+            meta_cache_logger.info(
+                "[public-meta] materialized catalog_summary=%d commission_details=%d feed_subjects=%d",
+                len(summary_payloads),
+                len(detail_payloads),
+                len(feed.get("subjects") or []),
+            )
     except Exception as e:
-        print(f"[catalog_summary] Failed to update catalog summary table in DB: {e}")
+        print(f"[public_meta] Failed to materialize public metadata in DB: {e}")
+
+
+def _read_catalog_summary_from_db() -> dict[str, Any] | None:
+    """Return the lightweight /meta/catalog payload from catalog_summary.
+
+    This avoids rebuilding the full public metadata snapshot when the public
+    home page only needs commission-level cards.
+    """
+    try:
+        result = (
+            supabase.table("catalog_summary")
+            .select("commission,full_name,questions,years,papers,logo,sort_order")
+            .order("sort_order", desc=False)
+            .order("commission", desc=False)
+            .execute()
+        )
+        rows = result.data or []
+        if not rows:
+            return None
+
+        commissions = []
+        total_questions = 0
+        for row in rows:
+            commission = str(row.get("commission") or "").strip().upper()
+            if not commission:
+                continue
+            questions = int(row.get("questions") or 0)
+            total_questions += questions
+            commissions.append({
+                "commission": commission,
+                "full_name": row.get("full_name") or _COMMISSION_LABELS.get(commission, commission),
+                "questions": questions,
+                "years": int(row.get("years") or 0),
+                "papers": int(row.get("papers") or 0),
+                "logo": row.get("logo"),
+            })
+
+        if not commissions:
+            return None
+        return {
+            "total_questions": total_questions,
+            "commissions": commissions,
+        }
+    except Exception as e:
+        print(f"[catalog_summary] Read failed, falling back to metadata snapshot: {e}")
+        return None
+
+
+def _read_commission_catalog_detail_from_db(commission: str) -> dict[str, Any] | None:
+    """Return one precomputed commission catalog from catalog_commission_details."""
+    requested = str(commission or "").strip().upper()
+    if not requested:
+        return None
+
+    try:
+        result = (
+            supabase.table("catalog_commission_details")
+            .select("commission,full_name,questions,years,papers,exam_map")
+            .eq("commission", requested)
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        if not rows:
+            return None
+
+        row = rows[0] or {}
+        actual = str(row.get("commission") or requested).strip().upper()
+        exam_map = row.get("exam_map") or {}
+        if not isinstance(exam_map, dict) or not exam_map:
+            return None
+
+        return {
+            "commission": actual,
+            "full_name": row.get("full_name") or _COMMISSION_LABELS.get(actual, actual),
+            "questions": int(row.get("questions") or 0),
+            "years": int(row.get("years") or 0),
+            "papers": int(row.get("papers") or len(exam_map)),
+            "exam_map": exam_map,
+        }
+    except Exception as e:
+        meta_cache_logger.warning(
+            "[public-meta] commission detail db read failed commission=%s error=%s",
+            requested,
+            e,
+        )
+        return None
+
+
+def _read_feed_summary_from_db() -> dict[str, Any] | None:
+    """Return the precomputed premium PYQ feed from feed_summary."""
+    try:
+        result = (
+            supabase.table("feed_summary")
+            .select("payload,total_questions")
+            .eq("id", "public")
+            .limit(1)
+            .execute()
+        )
+        rows = result.data or []
+        if not rows:
+            return None
+
+        row = rows[0] or {}
+        payload = row.get("payload") or {}
+        if not isinstance(payload, dict):
+            return None
+        if not isinstance(payload.get("subjects"), list):
+            return None
+        payload.setdefault("total_questions", int(row.get("total_questions") or 0))
+        return payload
+    except Exception as e:
+        meta_cache_logger.warning("[public-meta] feed db read failed error=%s", e)
+        return None
+
+
+def _get_public_catalog_summary() -> dict[str, Any]:
+    global _catalog_summary_cache, _catalog_summary_cache_ts
+
+    if _catalog_summary_cache is not None:
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary memory hit commissions=%d",
+            len(_catalog_summary_cache.get("commissions") or []),
+        )
+        return _catalog_summary_cache
+
+    catalog = _read_catalog_summary_from_db()
+    if catalog is not None:
+        _catalog_summary_cache = catalog
+        _catalog_summary_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary db hit commissions=%d total_questions=%d",
+            len(catalog.get("commissions") or []),
+            int(catalog.get("total_questions") or 0),
+        )
+        return catalog
+
+    catalog = _catalog_summary_from_full_catalog(_catalog_cache)
+    if catalog is not None:
+        _catalog_summary_cache = catalog
+        _catalog_summary_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary derived from memory snapshot commissions=%d total_questions=%d",
+            len(catalog.get("commissions") or []),
+            int(catalog.get("total_questions") or 0),
+        )
+        return catalog
+
+    persisted = _read_public_meta_snapshot(time.time())
+    catalog = _catalog_summary_from_full_catalog((persisted or {}).get("catalog"))
+    if catalog is not None:
+        _catalog_summary_cache = catalog
+        _catalog_summary_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] catalog_summary derived from persisted snapshot commissions=%d total_questions=%d",
+            len(catalog.get("commissions") or []),
+            int(catalog.get("total_questions") or 0),
+        )
+        return catalog
+
+    meta_cache_logger.warning(
+        "[public-meta] catalog_summary unavailable; serving lightweight fallback"
+    )
+    return _fallback_catalog_summary()
+
+
+def _get_public_feed_summary() -> dict[str, Any]:
+    """Return the premium PYQ feed payload without blocking behind startup warmup."""
+    global _feed_cache, _feed_cache_ts
+
+    if _feed_cache is not None:
+        meta_cache_logger.info(
+            "[public-meta] feed memory hit subjects=%d exams=%d",
+            len(_feed_cache.get("subjects") or []),
+            len(_feed_cache.get("exams") or []),
+        )
+        return _feed_cache
+
+    feed = _read_feed_summary_from_db()
+    if feed is not None:
+        _feed_cache = feed
+        _feed_cache_ts = time.time()
+        meta_cache_logger.info(
+            "[public-meta] feed db hit subjects=%d exams=%d",
+            len(feed.get("subjects") or []),
+            len(feed.get("exams") or []),
+        )
+        return feed
+
+    persisted = _read_public_meta_snapshot(time.time())
+    if persisted is not None:
+        _hydrate_public_meta_caches(persisted)
+        feed = persisted.get("feed") or {}
+        meta_cache_logger.info(
+            "[public-meta] feed disk snapshot hit subjects=%d exams=%d",
+            len(feed.get("subjects") or []),
+            len(feed.get("exams") or []),
+        )
+        return feed
+
+    if _meta_snapshot_lock.locked():
+        _schedule_public_meta_warm("feed-cache-miss")
+        meta_cache_logger.warning("[public-meta] feed requested while first snapshot is warming")
+        raise HTTPException(503, "PYQ Feed is warming. Please retry shortly.")
+
+    snapshot = _get_public_meta_snapshot()
+    return snapshot["feed"]
+
+
+def _get_public_commission_catalog(commission: str) -> dict[str, Any]:
+    requested = str(commission or "").strip().upper()
+    if not requested:
+        raise HTTPException(400, "Commission is required")
+
+    cached = _commission_catalog_detail_cache.get(requested)
+    if cached:
+        meta_cache_logger.info(
+            "[public-meta] commission detail memory hit commission=%s papers=%d",
+            requested,
+            int(cached.get("papers") or 0),
+        )
+        return cached
+
+    catalog = _read_commission_catalog_detail_from_db(requested)
+    if catalog is not None:
+        _commission_catalog_detail_cache[requested] = catalog
+        meta_cache_logger.info(
+            "[public-meta] commission detail db hit commission=%s papers=%d questions=%d",
+            requested,
+            int(catalog.get("papers") or 0),
+            int(catalog.get("questions") or 0),
+        )
+        return catalog
+
+    return _build_commission_catalog_from_meta(requested)
 
 
 def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
@@ -690,8 +1082,20 @@ def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
     if not requested:
         raise HTTPException(400, "Commission is required")
 
-    snapshot = _get_public_meta_snapshot()
-    catalog = snapshot.get("catalog") or {}
+    if _catalog_cache is not None:
+        catalog = _catalog_cache
+    else:
+        persisted = _read_public_meta_snapshot(time.time())
+        if persisted is not None:
+            _hydrate_public_meta_caches(persisted)
+            catalog = persisted.get("catalog") or {}
+        elif _meta_snapshot_lock.locked():
+            _schedule_public_meta_warm("commission-catalog-miss")
+            raise HTTPException(503, "Commission catalog is warming. Please retry shortly.")
+        else:
+            snapshot = _get_public_meta_snapshot()
+            catalog = snapshot.get("catalog") or {}
+
     commission_map = catalog.get("commission_map") or {}
     actual_key = next((key for key in commission_map.keys() if key.upper() == requested), requested)
     exam_map = commission_map.get(actual_key) or {}
@@ -715,7 +1119,7 @@ def _build_commission_catalog_from_meta(commission: str) -> dict[str, Any]:
 
 
 def _invalidate_meta_cache() -> None:
-    global _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache
+    global _admin_meta_cache, _admin_meta_cache_ts, _publish_gate_cache, _publish_gate_cache_ts, _topic_bucket_cache, _topic_first_page_cache, _publishable_paper_ids_cache, _publishable_paper_ids_cache_ts, _exam_qs_cache, _practice_ready_present_cache, _practice_ready_present_cache_ts, _stats_cache, _stats_cache_ts, _leaderboard_cache, _free_papers_cache, _free_papers_cache_ts, _exam_paper_manifest_cache, _catalog_summary_cache, _catalog_summary_cache_ts, _commission_catalog_detail_cache
     # Do NOT clear _meta_cache, _catalog_cache, or _feed_cache immediately.
     # Do NOT delete the cache file. This ensures stale reads are served instantly.
     with _meta_snapshot_lock:
@@ -736,6 +1140,9 @@ def _invalidate_meta_cache() -> None:
         _leaderboard_cache = {}
         _free_papers_cache = None
         _free_papers_cache_ts = 0.0
+        _catalog_summary_cache = None
+        _catalog_summary_cache_ts = 0.0
+        _commission_catalog_detail_cache = {}
     _schedule_public_meta_warm("invalidate", force_rebuild=True)
 
 
@@ -879,7 +1286,8 @@ def _get_public_meta_snapshot(force_rebuild: bool = False) -> dict[str, Any]:
 def _warm_public_meta_snapshot(force_rebuild: bool = False) -> None:
     try:
         _get_public_meta_snapshot(force_rebuild=force_rebuild)
-        print("[startup] Public metadata snapshot warmed")
+        update_catalog_summary_in_db()
+        print("[startup] Public metadata snapshot warmed and materialized")
     except Exception as exc:
         print(f"[startup] Public metadata warm failed: {exc}")
 
@@ -896,7 +1304,6 @@ def _schedule_public_meta_warm(reason: str = "manual", force_rebuild: bool = Fal
         try:
             _warm_public_meta_snapshot(force_rebuild=force_rebuild)
             print(f"[meta] Public metadata snapshot refreshed ({reason})")
-            update_catalog_summary_in_db()
         finally:
             _meta_warm_thread = None
 
@@ -2723,14 +3130,6 @@ try:
 except Exception as _e:
     print(f"[startup] Could not handle stuck jobs: {_e}")
 
-try:
-    # Background refresh of meta snapshot on startup (cache was already warmed
-    # synchronously in the ASGI startup event above before traffic was accepted).
-    _schedule_public_meta_warm("startup")
-except Exception as _e:
-    print(f"[startup] Could not schedule public metadata warm: {_e}")
-
-
 # ── Dependencies ─────────────────────────────────────────
 
 # Firebase token cache — avoids a Google network round-trip on every request.
@@ -3121,8 +3520,10 @@ async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
 # PUBLIC ENDPOINTS (No auth — questions are shared data)
 # ══════════════════════════════════════════════════════════
 
-@app.get("/livez")
-def livez():
+@app.api_route("/livez", methods=["GET", "HEAD"])
+def livez(response: Response):
+    # no-store ensures Cloudflare never caches this — keep-alive pings always reach Render
+    response.headers["Cache-Control"] = "no-store"
     return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
 
@@ -3135,9 +3536,9 @@ def readyz():
         raise HTTPException(503, "database unreachable")
 
 
-@app.get("/health")
-def health():
-    return livez()
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health(response: Response):
+    return livez(response)
 
 
 @app.get("/meta/warm")
@@ -3145,6 +3546,7 @@ def warm_public_meta(response: Response):
     """Warm the public catalog/feed/question metadata snapshot for cron jobs."""
     try:
         snapshot = _get_public_meta_snapshot()
+        update_catalog_summary_in_db()
         response.headers["Cache-Control"] = "no-store"
         questions = snapshot.get("questions_meta", {}).get("questions", [])
         catalog = snapshot.get("catalog", {})
@@ -3325,9 +3727,8 @@ async def get_questions_meta(response: Response):
 @app.get("/meta/catalog")
 async def get_catalog_summary(response: Response):
     try:
-        snapshot = _get_public_meta_snapshot()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return snapshot["catalog"]
+        return _get_public_catalog_summary()
     except Exception as e:
         print(f"[ERROR] Catalog summary error: {e}")
         raise HTTPException(500, "Catalog summary error")
@@ -3337,7 +3738,7 @@ async def get_catalog_summary(response: Response):
 async def get_commission_catalog(commission: str, response: Response):
     try:
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return _build_commission_catalog_from_meta(commission)
+        return _get_public_commission_catalog(commission)
     except HTTPException:
         raise
     except Exception as e:
@@ -3346,11 +3747,19 @@ async def get_commission_catalog(commission: str, response: Response):
 
 
 @app.get("/meta/feed")
-async def get_feed_summary(response: Response):
+async def get_feed_summary(
+    response: Response,
+    current_user: dict = Depends(get_current_user),
+):
     try:
-        snapshot = _get_public_meta_snapshot()
+        uid = current_user.get("uid") if isinstance(current_user, dict) else None
+        if not uid or not _get_subscription_cached(uid).get("is_premium"):
+            raise HTTPException(403, "PYQ Feed requires a premium subscription.")
+        feed = _get_public_feed_summary()
         response.headers["Cache-Control"] = _meta_cache_control_header()
-        return snapshot["feed"]
+        return feed
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[ERROR] Feed summary error: {e}")
         raise HTTPException(500, "Feed summary error")

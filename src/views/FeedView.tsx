@@ -10,6 +10,8 @@ interface FeedViewProps {
   startPractice?: (examName: string, year: number, subject?: string, topic?: string) => void;
   startTopicPractice?: (subject: string, topic: string) => void;
   initialSubject?: string;
+  feedLoading?: boolean;
+  onRetryLoad?: () => void;
 }
 
 type FeedTab = 'by-topic' | 'by-exam';
@@ -32,26 +34,26 @@ interface ExamEntry {
 }
 
 const SUBJECT_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
-  'Polity':                { bg: 'rgba(37,99,235,0.12)',   text: 'var(--blue)',  dot: '#2563eb' },
-  'History':               { bg: 'rgba(217,119,6,0.12)',   text: 'var(--warn)',  dot: '#d97706' },
-  'Geography':             { bg: 'rgba(5,150,105,0.12)',   text: 'var(--green)', dot: '#059669' },
-  'Economy':               { bg: 'rgba(124,58,237,0.12)',  text: '#7c3aed',      dot: '#7c3aed' },
-  'Environment':           { bg: 'rgba(22,163,74,0.12)',   text: 'var(--green)', dot: '#16a34a' },
-  'Science & Technology':  { bg: 'rgba(14,165,233,0.12)',  text: 'var(--blue)',  dot: '#0ea5e9' },
-  'Current Affairs':       { bg: 'rgba(236,72,153,0.12)',  text: '#ec4899',      dot: '#ec4899' },
-  'Logical Reasoning':     { bg: 'rgba(147,51,234,0.12)',  text: '#9333ea',      dot: '#9333ea' },
-  'Quantitative Aptitude': { bg: 'rgba(13,148,136,0.12)',  text: 'var(--green)', dot: '#0d9488' },
-  'English Language':      { bg: 'rgba(220,38,38,0.12)',   text: 'var(--red)',   dot: '#dc2626' },
-  'General Awareness':     { bg: 'rgba(34,197,94,0.12)',   text: 'var(--green)', dot: '#22c55e' },
+  'Polity': { bg: 'rgba(37,99,235,0.12)', text: 'var(--blue)', dot: '#2563eb' },
+  'History': { bg: 'rgba(217,119,6,0.12)', text: 'var(--warn)', dot: '#d97706' },
+  'Geography': { bg: 'rgba(5,150,105,0.12)', text: 'var(--green)', dot: '#059669' },
+  'Economy': { bg: 'rgba(124,58,237,0.12)', text: '#7c3aed', dot: '#7c3aed' },
+  'Environment': { bg: 'rgba(22,163,74,0.12)', text: 'var(--green)', dot: '#16a34a' },
+  'Science & Technology': { bg: 'rgba(14,165,233,0.12)', text: 'var(--blue)', dot: '#0ea5e9' },
+  'Current Affairs': { bg: 'rgba(236,72,153,0.12)', text: '#ec4899', dot: '#ec4899' },
+  'Logical Reasoning': { bg: 'rgba(147,51,234,0.12)', text: '#9333ea', dot: '#9333ea' },
+  'Quantitative Aptitude': { bg: 'rgba(13,148,136,0.12)', text: 'var(--green)', dot: '#0d9488' },
+  'English Language': { bg: 'rgba(220,38,38,0.12)', text: 'var(--red)', dot: '#dc2626' },
+  'General Awareness': { bg: 'rgba(34,197,94,0.12)', text: 'var(--green)', dot: '#22c55e' },
 };
 
 const COMMISSION_META: Record<string, { label: string; desc: string; category: string }> = {
-  'UPSC':    { label: 'UPSC',      desc: 'Union Public Service Commission',   category: 'Civil Services' },
-  'TSPSC':   { label: 'TSPSC',     desc: 'Telangana State PSC',               category: 'State PSC' },
-  'APPSC':   { label: 'APPSC',     desc: 'Andhra Pradesh PSC',                category: 'State PSC' },
-  'AP':      { label: 'AP Courts', desc: 'AP High Court & Subordinate Courts', category: 'Judiciary' },
-  'TSLPRB':  { label: 'TSLPRB',   desc: 'Telangana Police Recruitment',       category: 'State Police' },
-  'APSLPRB': { label: 'APSLPRB',  desc: 'AP Police Recruitment Board',        category: 'State Police' },
+  'UPSC': { label: 'UPSC', desc: 'Union Public Service Commission', category: 'Civil Services' },
+  'TSPSC': { label: 'TSPSC', desc: 'Telangana State PSC', category: 'State PSC' },
+  'APPSC': { label: 'APPSC', desc: 'Andhra Pradesh PSC', category: 'State PSC' },
+  'AP': { label: 'AP Courts', desc: 'AP High Court & Subordinate Courts', category: 'Judiciary' },
+  'TSLPRB': { label: 'TSLPRB', desc: 'Telangana Police Recruitment', category: 'State Police' },
+  'APSLPRB': { label: 'APSLPRB', desc: 'AP Police Recruitment Board', category: 'State Police' },
 };
 
 function getSubjectStyle(subject: string) {
@@ -468,7 +470,7 @@ function CommissionCard({ commission, examCount, topicCount, onPick }: {
           strokeLinecap="round" strokeLinejoin="round"
           style={{ transition: 'transform 0.15s', transform: hov ? 'translateX(3px)' : 'none' }}
         >
-          <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+          <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
         </svg>
       </div>
     </div>
@@ -515,7 +517,15 @@ function ExamRow({ exam, accentColor, onPick }: { exam: ExamEntry; accentColor: 
 }
 
 // ─── Main component ─────────────────────────────────────────────────────────
-export function FeedView({ subjects, exams = [], startPractice, startTopicPractice, initialSubject }: FeedViewProps) {
+export function FeedView({
+  subjects,
+  exams = [],
+  startPractice,
+  startTopicPractice,
+  initialSubject,
+  feedLoading = false,
+  onRetryLoad,
+}: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
 
@@ -556,170 +566,151 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
       .filter(g => filterSubject === 'All' || g.subject === filterSubject);
     return groups.sort((a, b) => b.totalQs - a.totalQs);
   }, [allTopics, filterSubject]);
+  return groups.sort((a, b) => b.totalQs - a.totalQs);
+}, [allTopics, filterSubject]);
 
 
-  // Build exam map from real per-exam coverage. Do not infer this from topic.latest_exam;
-  // latest_exam only means "newest paper where this topic appeared", not "all topics in that exam".
-  const examMap = useMemo(() => {
-    const map = new Map<string, ExamEntry>();
-    for (const exam of exams) {
-      const topics = (exam.topics || []).map((topic) => ({
-        subject: topic.subject,
-        topic: topic.topic,
-        yearCount: topic.year_count,
-        count: topic.count,
-        latestExam: exam.name,
-        latestYear: topic.latest_year || exam.latest_year,
-      }));
-      map.set(exam.name, {
-        name: exam.name,
-        topicCount: exam.topic_count || topics.length,
-        questionCount: exam.question_count || topics.reduce((sum, item) => sum + item.count, 0),
-        latestYear: exam.latest_year || Math.max(0, ...topics.map((item) => item.latestYear)),
-        topics,
-      });
-    }
-    return map;
-  }, [exams]);
+// Build exam map from real per-exam coverage. Do not infer this from topic.latest_exam;
+// latest_exam only means "newest paper where this topic appeared", not "all topics in that exam".
+const examMap = useMemo(() => {
+  const map = new Map<string, ExamEntry>();
+  for (const exam of exams) {
+    const topics = (exam.topics || []).map((topic) => ({
+      subject: topic.subject,
+      topic: topic.topic,
+      yearCount: topic.year_count,
+      count: topic.count,
+      latestExam: exam.name,
+      latestYear: topic.latest_year || exam.latest_year,
+    }));
+    map.set(exam.name, {
+      name: exam.name,
+      topicCount: exam.topic_count || topics.length,
+      questionCount: exam.question_count || topics.reduce((sum, item) => sum + item.count, 0),
+      latestYear: exam.latest_year || Math.max(0, ...topics.map((item) => item.latestYear)),
+      topics,
+    });
+  }
+  return map;
+}, [exams]);
 
-  // Commission list — show paper count and unique topic count
-  const commissions = useMemo(() => {
-    const cMap = new Map<string, { examCount: number; topicCount: number }>();
-    for (const [name, entry] of examMap) {
-      const key = commissionOf(name);
-      const c = cMap.get(key) ?? { examCount: 0, topicCount: 0 };
-      c.examCount += 1;
-      c.topicCount += entry.topicCount;
-      cMap.set(key, c);
-    }
-    return Array.from(cMap.entries())
-      .map(([key, data]) => ({ key, ...data }))
-      .sort((a, b) => b.topicCount - a.topicCount);
-  }, [examMap]);
+// Commission list — show paper count and unique topic count
+const commissions = useMemo(() => {
+  const cMap = new Map<string, { examCount: number; topicCount: number }>();
+  for (const [name, entry] of examMap) {
+    const key = commissionOf(name);
+    const c = cMap.get(key) ?? { examCount: 0, topicCount: 0 };
+    c.examCount += 1;
+    c.topicCount += entry.topicCount;
+    cMap.set(key, c);
+  }
+  return Array.from(cMap.entries())
+    .map(([key, data]) => ({ key, ...data }))
+    .sort((a, b) => b.topicCount - a.topicCount);
+}, [examMap]);
 
-  const commissionExams = useMemo(() => {
-    if (!selectedCommission) return [];
-    return Array.from(examMap.values())
-      .filter(e => commissionOf(e.name) === selectedCommission)
-      .sort((a, b) => b.latestYear - a.latestYear || b.topicCount - a.topicCount);
-  }, [examMap, selectedCommission]);
+const commissionExams = useMemo(() => {
+  if (!selectedCommission) return [];
+  return Array.from(examMap.values())
+    .filter(e => commissionOf(e.name) === selectedCommission)
+    .sort((a, b) => b.latestYear - a.latestYear || b.topicCount - a.topicCount);
+}, [examMap, selectedCommission]);
 
-  const examTopics = useMemo(() => {
-    if (!selectedExam) return [];
-    const examEntry = examMap.get(selectedExam);
-    let items = examEntry?.topics || [];
-    if (examSubject !== 'All') items = items.filter(i => i.subject === examSubject);
-    return [...items].sort((a, b) => b.count - a.count);
-  }, [examMap, selectedExam, examSubject]);
+const examTopics = useMemo(() => {
+  if (!selectedExam) return [];
+  const examEntry = examMap.get(selectedExam);
+  let items = examEntry?.topics || [];
+  if (examSubject !== 'All') items = items.filter(i => i.subject === examSubject);
+  return [...items].sort((a, b) => b.count - a.count);
+}, [examMap, selectedExam, examSubject]);
 
-  const examSubjectNames = useMemo(() => {
-    if (!selectedExam) return [];
-    const set = new Set((examMap.get(selectedExam)?.topics || []).map(i => i.subject));
-    return Array.from(set).sort();
-  }, [examMap, selectedExam]);
+const examSubjectNames = useMemo(() => {
+  if (!selectedExam) return [];
+  const set = new Set((examMap.get(selectedExam)?.topics || []).map(i => i.subject));
+  return Array.from(set).sort();
+}, [examMap, selectedExam]);
 
-  const totalQuestions = useMemo(() => allTopics.reduce((sum, item) => sum + item.count, 0), [allTopics]);
-  const highRepTopics = useMemo(() => allTopics.filter((item) => item.yearCount >= 5).length, [allTopics]);
+const totalQuestions = useMemo(() => allTopics.reduce((sum, item) => sum + item.count, 0), [allTopics]);
+const highRepTopics = useMemo(() => allTopics.filter((item) => item.yearCount >= 5).length, [allTopics]);
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '6px 18px', fontSize: 13,
-    fontWeight: active ? 600 : 400,
-    color: active ? 'var(--text)' : 'var(--text-tert)',
-    background: active ? 'var(--bg)' : 'transparent',
-    border: 'none',
-    borderRadius: 7,
-    cursor: 'pointer', fontFamily: 'inherit',
-    transition: 'all 0.15s',
-    whiteSpace: 'nowrap' as const,
-    boxShadow: active ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-  });
+const tabStyle = (active: boolean): React.CSSProperties => ({
+  padding: '6px 18px', fontSize: 13,
+  fontWeight: active ? 600 : 400,
+  color: active ? 'var(--text)' : 'var(--text-tert)',
+  background: active ? 'var(--bg)' : 'transparent',
+  border: 'none',
+  borderRadius: 7,
+  cursor: 'pointer', fontFamily: 'inherit',
+  transition: 'all 0.15s',
+  whiteSpace: 'nowrap' as const,
+  boxShadow: active ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+});
 
-  function renderByExam() {
-    // Step 3: topics for selected exam
-    if (selectedExam) {
-      const accentColor = COMMISSION_COLORS[selectedCommission ?? ''] || '#2563eb';
-      return (
-        <>
-          <div className="feed-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-            <BackButton label={COMMISSION_META[selectedCommission ?? '']?.label ?? 'Back'} onClick={() => { setSelectedExam(null); setExamSubject('All'); }} />
-            <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>›</span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedExam}</span>
-          </div>
-          {/* Context banner */}
-          <div className="feed-context-banner" style={{
-            background: accentColor + '0d', border: `1px solid ${accentColor}25`,
-            borderRadius: 9, padding: '10px 14px', marginBottom: 18,
-            display: 'flex', alignItems: 'center', gap: 10,
-          }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={accentColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <span style={{ fontSize: 12, color: 'var(--text-sec)' }}>
-              Showing the topics actually present in this exam's uploaded PYQs.
-            </span>
-          </div>
-          <SubjectPills subjects={examSubjectNames} selected={examSubject} onChange={setExamSubject} />
-          <div className="feed-result-note" style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 14 }}>
-            {examTopics.length} topic{examTopics.length !== 1 ? 's' : ''}{examSubject !== 'All' ? ` in ${examSubject}` : ''} from this exam
-          </div>
-          <div className="feed-topic-card-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {examTopics.length === 0
-              ? <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-tert)', fontSize: 13 }}>No topics found.</div>
-              : examTopics.map((item, i) => (
-                <TopicCard
-                  key={`${item.subject}::${item.topic}::${i}`}
-                  item={item}
-                  onClick={() => startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic)}
-                />
-              ))
-            }
-          </div>
-        </>
-      );
-    }
-
-    // Step 2: exam list for selected commission
-    if (selectedCommission) {
-      const accentColor = COMMISSION_COLORS[selectedCommission] || '#2563eb';
-      const commLabel = COMMISSION_META[selectedCommission]?.label ?? selectedCommission;
-      return (
-        <>
-          <div className="feed-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-            <BackButton label="All Commissions" onClick={() => setSelectedCommission(null)} />
-            <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>›</span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: accentColor }}>{commLabel}</span>
-          </div>
-          <div className="feed-result-note" style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 16 }}>
-            {commissionExams.length} paper{commissionExams.length !== 1 ? 's' : ''} — select one to see which topics it covers
-          </div>
-          <div className="feed-exam-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {commissionExams.map(exam => (
-              <ExamRow
-                key={exam.name}
-                exam={exam}
-                accentColor={accentColor}
-                onPick={() => { setSelectedExam(exam.name); setExamSubject('All'); }}
-              />
-            ))}
-          </div>
-        </>
-      );
-    }
-
-    // Step 1: commission grid
+function renderByExam() {
+  // Step 3: topics for selected exam
+  if (selectedExam) {
+    const accentColor = COMMISSION_COLORS[selectedCommission ?? ''] || '#2563eb';
     return (
       <>
-        <div className="feed-result-note" style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 20 }}>
-          Pick a commission to explore its exam papers and topic patterns.
+        <div className="feed-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+          <BackButton label={COMMISSION_META[selectedCommission ?? '']?.label ?? 'Back'} onClick={() => { setSelectedExam(null); setExamSubject('All'); }} />
+          <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>›</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', maxWidth: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedExam}</span>
         </div>
-        <div className="feed-commission-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 16 }}>
-          {commissions.map(c => (
-            <CommissionCard
-              key={c.key}
-              commission={c.key}
-              examCount={c.examCount}
-              topicCount={c.topicCount}
-              onPick={() => setSelectedCommission(c.key)}
+        {/* Context banner */}
+        <div className="feed-context-banner" style={{
+          background: accentColor + '0d', border: `1px solid ${accentColor}25`,
+          borderRadius: 9, padding: '10px 14px', marginBottom: 18,
+          display: 'flex', alignItems: 'center', gap: 10,
+        }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={accentColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span style={{ fontSize: 12, color: 'var(--text-sec)' }}>
+            Showing the topics actually present in this exam's uploaded PYQs.
+          </span>
+        </div>
+        <SubjectPills subjects={examSubjectNames} selected={examSubject} onChange={setExamSubject} />
+        <div className="feed-result-note" style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 14 }}>
+          {examTopics.length} topic{examTopics.length !== 1 ? 's' : ''}{examSubject !== 'All' ? ` in ${examSubject}` : ''} from this exam
+        </div>
+        <div className="feed-topic-card-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {examTopics.length === 0
+            ? <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-tert)', fontSize: 13 }}>No topics found.</div>
+            : examTopics.map((item, i) => (
+              <TopicCard
+                key={`${item.subject}::${item.topic}::${i}`}
+                item={item}
+                onClick={() => startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic)}
+              />
+            ))
+          }
+        </div>
+      </>
+    );
+  }
+
+  // Step 2: exam list for selected commission
+  if (selectedCommission) {
+    const accentColor = COMMISSION_COLORS[selectedCommission] || '#2563eb';
+    const commLabel = COMMISSION_META[selectedCommission]?.label ?? selectedCommission;
+    return (
+      <>
+        <div className="feed-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
+          <BackButton label="All Commissions" onClick={() => setSelectedCommission(null)} />
+          <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>›</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: accentColor }}>{commLabel}</span>
+        </div>
+        <div className="feed-result-note" style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 16 }}>
+          {commissionExams.length} paper{commissionExams.length !== 1 ? 's' : ''} — select one to see which topics it covers
+        </div>
+        <div className="feed-exam-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {commissionExams.map(exam => (
+            <ExamRow
+              key={exam.name}
+              exam={exam}
+              accentColor={accentColor}
+              onPick={() => { setSelectedExam(exam.name); setExamSubject('All'); }}
             />
           ))}
         </div>
@@ -727,83 +718,128 @@ export function FeedView({ subjects, exams = [], startPractice, startTopicPracti
     );
   }
 
+  // Step 1: commission grid
   return (
-    <div className="feed-shell android-feed-shell" style={{ fontFamily: "var(--font-sans)" }}>
-      <section className="feed-control-panel">
-        <div className="feed-page-heading" style={{ marginBottom: 20 }}>
-          <div className="feed-heading-kicker">Previous Year Intelligence</div>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
-            PYQ Feed
-          </h1>
-          <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: 0 }}>
-            Browse topics and patterns from previous year questions.
-          </p>
-        </div>
-
-        <div className="feed-stats-strip">
-          <div>
-            <strong>{subjects.length}</strong>
-            <span>Subjects</span>
-          </div>
-          <div>
-            <strong>{totalQuestions.toLocaleString()}</strong>
-            <span>Questions</span>
-          </div>
-          <div>
-            <strong>{highRepTopics}</strong>
-            <span>High-rep</span>
-          </div>
-        </div>
-
-        <div className="feed-tabs feed-mode-switch" style={{ display: 'flex', marginBottom: 24 }}>
-          <div className="feed-tabs-inner" style={{
-            display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
-            padding: 3, gap: 2, border: '1px solid var(--border)',
-          }}>
-            <button data-active={tab === 'by-topic'} style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
-              By Topic
-            </button>
-            <button data-active={tab === 'by-exam'} style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
-              By Exam
-            </button>
-          </div>
-        </div>
-
-        {tab === 'by-topic' && subjects.length > 0 && (
-          <div className="feed-toolbar feed-results-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-            <FeedSubjectDropdown subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
-          </div>
-        )}
-      </section>
-
-      {subjects.length === 0 ? (
-        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '60px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>
-          No question data yet. Add exams to see the PYQ feed.
-        </div>
-      ) : tab === 'by-topic' ? (
-        <>
-          {/* Subject accordion groups */}
-          {subjectGroups.length === 0
-            ? <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-tert)', fontSize: 13 }}>No topics found.</div>
-            : (
-              <div className="feed-subject-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {subjectGroups.map((group) => (
-                  <SubjectGroup
-                    key={group.subject}
-                    subject={group.subject}
-                    topics={group.topics}
-                    defaultOpen={false}
-                    onPractice={(item) => {
-                      if (startTopicPractice) startTopicPractice(item.subject, item.topic);
-                      else startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic);
-                    }}
-                  />
-                ))}
-              </div>
-            )
-          }
-        </>
-      ) : renderByExam()}
-    </div>
+    <>
+      <div className="feed-result-note" style={{ fontSize: 13, color: 'var(--text-sec)', marginBottom: 20 }}>
+        Pick a commission to explore its exam papers and topic patterns.
+      </div>
+      <div className="feed-commission-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 16 }}>
+        {commissions.map(c => (
+          <CommissionCard
+            key={c.key}
+            commission={c.key}
+            examCount={c.examCount}
+            topicCount={c.topicCount}
+            onPick={() => setSelectedCommission(c.key)}
+          />
+        ))}
+      </div>
+    </>
   );
+}
+
+return (
+  <div className="feed-shell android-feed-shell" style={{ fontFamily: "var(--font-sans)" }}>
+    <section className="feed-control-panel">
+      <div className="feed-page-heading" style={{ marginBottom: 20 }}>
+        <div className="feed-heading-kicker">Previous Year Intelligence</div>
+        <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
+          PYQ Feed
+        </h1>
+        <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: 0 }}>
+          Browse topics and patterns from previous year questions.
+        </p>
+      </div>
+
+      <div className="feed-stats-strip">
+        <div>
+          <strong>{subjects.length}</strong>
+          <span>Subjects</span>
+        </div>
+        <div>
+          <strong>{totalQuestions.toLocaleString()}</strong>
+          <span>Questions</span>
+        </div>
+        <div>
+          <strong>{highRepTopics}</strong>
+          <span>High-rep</span>
+        </div>
+      </div>
+
+      <div className="feed-tabs feed-mode-switch" style={{ display: 'flex', marginBottom: 24 }}>
+        <div className="feed-tabs-inner" style={{
+          display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
+          padding: 3, gap: 2, border: '1px solid var(--border)',
+        }}>
+          <button data-active={tab === 'by-topic'} style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
+            By Topic
+          </button>
+          <button data-active={tab === 'by-exam'} style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
+            By Exam
+          </button>
+        </div>
+      </div>
+
+      {tab === 'by-topic' && subjects.length > 0 && (
+        <div className="feed-toolbar feed-results-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+          <FeedSubjectDropdown subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
+        </div>
+      )}
+    </section>
+
+    {subjects.length === 0 ? (
+      <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '52px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>
+          {feedLoading ? 'Loading PYQ feed...' : 'PYQ feed is preparing'}
+        </div>
+        <div style={{ maxWidth: 420, margin: '0 auto 18px', lineHeight: 1.6 }}>
+          {feedLoading
+            ? 'We are loading the topic map for your premium feed.'
+            : 'The question data is available, but the feed snapshot is still warming. Retry in a moment.'}
+        </div>
+        {!feedLoading && onRetryLoad && (
+          <button
+            onClick={onRetryLoad}
+            style={{
+              border: '1px solid var(--border)',
+              background: 'var(--text)',
+              color: 'var(--bg)',
+              borderRadius: 10,
+              padding: '9px 16px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            Retry feed
+          </button>
+        )}
+      </div>
+    ) : tab === 'by-topic' ? (
+      <>
+        {/* Subject accordion groups */}
+        {subjectGroups.length === 0
+          ? <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-tert)', fontSize: 13 }}>No topics found.</div>
+          : (
+            <div className="feed-subject-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {subjectGroups.map((group) => (
+                <SubjectGroup
+                  key={group.subject}
+                  subject={group.subject}
+                  topics={group.topics}
+                  defaultOpen={false}
+                  onPractice={(item) => {
+                    if (startTopicPractice) startTopicPractice(item.subject, item.topic);
+                    else startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic);
+                  }}
+                />
+              ))}
+            </div>
+          )
+        }
+      </>
+    ) : renderByExam()}
+  </div>
+);
 }

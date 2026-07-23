@@ -1,6 +1,7 @@
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
 import { isMobileUI } from './lib/platform';
 
@@ -25,8 +26,8 @@ function isDynamicImportFetchError(reason: unknown): boolean {
     typeof reason === 'string'
       ? reason
       : reason && typeof reason === 'object' && 'message' in reason
-      ? String((reason as { message?: unknown }).message || '')
-      : '';
+        ? String((reason as { message?: unknown }).message || '')
+        : '';
 
   return (
     message.includes('Failed to fetch dynamically imported module') ||

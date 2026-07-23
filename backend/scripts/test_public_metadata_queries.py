@@ -2,11 +2,12 @@ import unittest
 import sys
 from pathlib import Path
 
-BACKEND_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from public_metadata_helpers import public_row_identity
+from public_metadata_helpers import build_catalog_from_meta
 from public_metadata_helpers import build_feed_from_meta
 from public_metadata_helpers import build_exam_paper_manifest_from_rows
 from public_metadata_helpers import prefer_current_public_manifest_rows
@@ -237,6 +238,32 @@ class PublicMetadataQueryTests(unittest.TestCase):
             {(item["subject"], item["topic"], item["count"]) for item in exam["topics"]},
             {("Polity", "Fundamental Rights", 1), ("Geography", "Rivers", 1)},
         )
+
+    def test_build_catalog_groups_upsc_family_exams_under_upsc(self):
+        catalog = build_catalog_from_meta([
+            {
+                "exam_name": "CISF AC(EXE) LDCE",
+                "exam_year": 2026,
+                "difficulty": "Medium",
+            },
+            {
+                "exam_name": "CAPF GS",
+                "exam_year": 2025,
+                "difficulty": "Easy",
+            },
+            {
+                "exam_name": "APPSC GROUP 1 PRELIMS",
+                "exam_year": 2025,
+                "difficulty": "Hard",
+            },
+        ])
+
+        self.assertIn("UPSC", catalog["commission_map"])
+        self.assertNotIn("CISF", catalog["commission_map"])
+        self.assertNotIn("CAPF", catalog["commission_map"])
+        self.assertIn("CISF AC(EXE) LDCE", catalog["commission_map"]["UPSC"])
+        self.assertIn("CAPF GS", catalog["commission_map"]["UPSC"])
+        self.assertIn("GROUP 1 PRELIMS", catalog["commission_map"]["APPSC"])
 
     def test_collect_public_exam_rows_dedupes_same_shift_row_and_keeps_other_shift(self):
         supabase = _FakeSupabase([

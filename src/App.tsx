@@ -221,6 +221,105 @@ function ViewLoadingFallback({
   );
 }
 
+function LeaveExamModal({
+  onStay,
+  onLeave,
+}: {
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  return (
+    <div
+      className="app-modal-backdrop"
+      onClick={onStay}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1100,
+        background: "rgba(15, 23, 42, 0.48)",
+        backdropFilter: "blur(8px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 20,
+      }}
+    >
+      <div
+        className="app-modal-panel"
+        onClick={(event) => event.stopPropagation()}
+        style={{
+          width: "min(420px, 100%)",
+          borderRadius: 18,
+          border: "1px solid var(--border)",
+          background: "var(--bg)",
+          boxShadow: "0 24px 70px rgba(15, 23, 42, 0.22)",
+          padding: "26px 26px 22px",
+        }}
+      >
+        <div
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 14,
+            display: "grid",
+            placeItems: "center",
+            background: "rgba(239, 68, 68, 0.1)",
+            color: "#dc2626",
+            marginBottom: 16,
+          }}
+        >
+          <AlertCircle size={22} />
+        </div>
+        <h3 style={{ margin: 0, color: "var(--text)", fontSize: 20, fontWeight: 850 }}>
+          Leave exam?
+        </h3>
+        <p
+          style={{
+            margin: "8px 0 22px",
+            color: "var(--text-sec)",
+            fontSize: 14,
+            lineHeight: 1.55,
+          }}
+        >
+          Your current exam progress has not been submitted yet. Stay on this page to finish, or leave and lose this attempt.
+        </p>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button
+            className="app-button"
+            onClick={onStay}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              borderRadius: 12,
+              border: "1px solid var(--border)",
+              background: "var(--bg-alt)",
+              color: "var(--text)",
+              fontWeight: 750,
+            }}
+          >
+            Stay
+          </button>
+          <button
+            className="app-button"
+            onClick={onLeave}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              borderRadius: 12,
+              border: "1px solid rgba(220, 38, 38, 0.22)",
+              background: "rgba(239, 68, 68, 0.1)",
+              color: "#dc2626",
+              fontWeight: 800,
+            }}
+          >
+            Leave
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AppBootFallback() {
   return (
     <div className="app-boot-screen" aria-live="polite" aria-busy="true">
@@ -370,7 +469,7 @@ function AppContent() {
   const [premiumModalPlan, setPremiumModalPlan] = useState<import('./lib/pricing').PremiumPlanKey>('yearly');
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
-  const { catalogSummary, commissionCatalogs, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
+  const { catalogSummary, commissionCatalogs, loadingCommissions, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
 
   // ── Exam (from context) ───────────────────────────────────────────────────────
   const {
@@ -466,6 +565,7 @@ function AppContent() {
   const [userStats, setUserStats] = useState<UserStats>(() =>
     getStats("")
   );
+  const serverStatsFetchKeyRef = useRef<string | null>(null);
 
   // Open upgrade modal if user clicked a pricing CTA on the landing page before logging in
   useEffect(() => {
@@ -499,7 +599,6 @@ function AppContent() {
       setShowOnboarding(true);
     }
 
-    let cancelled = false;
     (async () => {
       try {
         // Force-refresh: token from IndexedDB cache may be stale right after auth init
@@ -514,39 +613,15 @@ function AppContent() {
         setTimeout(() => {
           syncStatsToApi(user.uid, localStats, token).catch(() => { });
         }, 6000);
-        // Defer user/stats by 2s: the UI already shows from localStorage instantly.
-        // This ensures catalog, feed, and subscription get their slots first.
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        const ac = new AbortController();
-        setTimeout(() => ac.abort(), 10000);
-        const res = await fetch(`${API_BASE}/user/stats`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: ac.signal,
-        });
-        if (!res.ok) return;
-        const serverStats = await res.json();
-        if (!cancelled) {
-          const serverHasMoreData = serverStats.totalAnswered > localStats.totalAnswered;
-          const serverHasMoreHistory = (serverStats.recentAttempts?.length || 0) > (localStats.recentAttempts?.length || 0);
-
-          if (serverHasMoreData || serverHasMoreHistory) {
-            // Prefer server stats only when they have more data (cross-device)
-            const merged = { ...localStats, ...serverStats };
-            setUserStats(merged);
-            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch { }
-          }
-        }
       } catch {
         // Keep local fallback silently.
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [user?.uid]);
 
   // ── Navigation ──────────────────────────────────────────────────────────────
+  const examNavigationBypassRef = useRef(false);
+  const [pendingExamNavigation, setPendingExamNavigation] = useState<View | null>(null);
   const buildViewPath = (
     v: View, comm: string, examName: string, year: number, examType: string
   ): string => {
@@ -561,8 +636,80 @@ function AppContent() {
   const [view, setRawView] = useState<View>("home");
   const setView = (v: View | ((prev: View) => View)) => {
     const target = typeof v === 'function' ? v(view) : v;
+    if (
+      view === "mock" &&
+      examSession &&
+      !examSession.isFinished &&
+      target !== "mock" &&
+      !examNavigationBypassRef.current
+    ) {
+      setPendingExamNavigation(target);
+      const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
+      if (window.location.pathname !== currentPath) {
+        window.history.pushState({ view }, "", currentPath);
+      }
+      return;
+    }
     setRawView(target);
   };
+  const stayInExam = () => setPendingExamNavigation(null);
+  const leaveExam = () => {
+    if (!pendingExamNavigation) return;
+    const target = pendingExamNavigation;
+    setPendingExamNavigation(null);
+    examNavigationBypassRef.current = true;
+    setView(target);
+    examNavigationBypassRef.current = false;
+  };
+
+  useEffect(() => {
+    if (!user || view !== "dashboard") return;
+
+    const localStats = getStats(user.uid);
+    const requestKey = `${user.uid}:${localStats.totalAnswered}:${localStats.recentAttempts?.length || 0}`;
+    if (serverStatsFetchKeyRef.current === requestKey) return;
+    serverStatsFetchKeyRef.current = requestKey;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await Promise.race([
+          user.getIdToken(false),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("token timeout")), 8000)
+          ),
+        ]);
+        const ac = new AbortController();
+        const timeout = setTimeout(() => ac.abort(), 10000);
+        try {
+          const res = await fetch(`${API_BASE}/user/stats`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: ac.signal,
+          });
+          if (!res.ok) return;
+          const serverStats = await res.json();
+          if (cancelled) return;
+
+          const serverHasMoreData = serverStats.totalAnswered > localStats.totalAnswered;
+          const serverHasMoreHistory = (serverStats.recentAttempts?.length || 0) > (localStats.recentAttempts?.length || 0);
+
+          if (serverHasMoreData || serverHasMoreHistory) {
+            const merged = { ...localStats, ...serverStats };
+            setUserStats(merged);
+            try { localStorage.setItem(`pyq_stats_${user.uid}`, JSON.stringify(merged)); } catch { }
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch {
+        // Progress can still render from local stats.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, view]);
 
   const [feedInitialSubject, setFeedInitialSubject] = useState('All');
   const [selectedCommission, setSelectedCommission] = useState("");
@@ -831,7 +978,6 @@ function AppContent() {
 
   useEffect(() => {
     void fetchData({ background: Boolean(catalogSummary) });
-    void fetchFeedData({ background: Boolean(feedSummary) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -857,12 +1003,12 @@ function AppContent() {
       if (!catalogSummary) {
         void fetchData();
       }
-      if (!feedSummary) {
+      if (view === "feed" && subscriptionLoaded && hasPremiumAccess && !feedSummary) {
         void fetchFeedData();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, user]);
+  }, [view, user, subscriptionLoaded, hasPremiumAccess]);
 
   useEffect(() => {
     if (!examSession || examSession.isFinished || examTimer <= 0) return;
@@ -1754,6 +1900,7 @@ function AppContent() {
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(initialBatch, {
       sessionId,
+      limit: 12,
       onHydrate: (questionId, explanation) =>
         updateExamSessionQuestion(questionId, { explanation }),
     });
@@ -1814,11 +1961,14 @@ function AppContent() {
     const sessionId = ++mockPrefetchSessionRef.current;
     warmQuestionExplanations(finalSession.questions, {
       sessionId,
+      limit: 12,
       onHydrate: (questionId, explanation) =>
         updateExamSessionQuestion(questionId, { explanation }),
     });
     setExamSession(finalSession);
+    examNavigationBypassRef.current = true;
     setView("results");
+    examNavigationBypassRef.current = false;
   };
 
   const generateReport = async (examName: string, year: number) => {
@@ -1940,13 +2090,20 @@ function AppContent() {
       return;
     }
     setFeedInitialSubject(subject || "All");
+    if (!feedSummary) {
+      void fetchFeedData({ background: false });
+    }
     setView("feed");
   };
 
   const openCommission = (commission: string) => {
     setSelectedCommission(commission);
+    // Note: loadCommissionCatalog is NOT called here explicitly.
+    // The useEffect on selectedCommission (above) handles the fetch.
+    // Calling it here too was the root cause of duplicate concurrent requests.
     setView("commission");
   };
+
 
   const openExam = (
     examName: string,
@@ -2030,26 +2187,6 @@ function AppContent() {
 
   const commissionMap = useMemo<CommissionMap>(() => {
     const map: CommissionMap = {};
-
-    // 1. Pre-populate from catalogSummary.commissions summaries (which already has counts)
-    const summaries = catalogSummary?.commissions || [];
-    summaries.forEach((item) => {
-      const comm = item.commission;
-      const dummyExams: Record<string, any> = {};
-      const papers = item.papers || 0;
-      const questions = item.questions || 0;
-      for (let i = 0; i < papers; i++) {
-        dummyExams[`dummy_${i}`] = {
-          fullName: item.full_name,
-          years: [],
-          count: i === 0 ? questions - (papers - 1) : 1,
-          difficulty: { Easy: 0, Medium: 0, Hard: 0 }
-        };
-      }
-      map[comm] = dummyExams;
-    });
-
-    // 2. Overwrite with actual commission detail maps when they are loaded on-demand
     if (catalogSummary?.commission_map) {
       Object.assign(map, catalogSummary.commission_map);
     }
@@ -2327,7 +2464,7 @@ function AppContent() {
   // Avatar initials
   const avatarInitials = user.displayName
     ? user.displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
-    : "U";
+    : user.email?.[0]?.toUpperCase() ?? "A";
 
   const mobilePrimaryNav = [
     {
@@ -2380,6 +2517,12 @@ function AppContent() {
         style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
+        {pendingExamNavigation && (
+          <LeaveExamModal
+            onStay={stayInExam}
+            onLeave={leaveExam}
+          />
+        )}
         {editQuestion && (
           <EditQuestionModal
             question={editQuestion}
@@ -2396,11 +2539,6 @@ function AppContent() {
               try {
                 if (user?.uid) {
                   localStorage.setItem(`pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`, "1");
-                  const promptKey = `pyq_premium_prompted_${user.uid}`;
-                  if (!realIsPremium && !localStorage.getItem(promptKey)) {
-                    localStorage.setItem(promptKey, "1");
-                    setShowPremiumModal(true);
-                  }
                 }
               } catch { /* ignore quota errors */ }
               setShowOnboarding(false);
@@ -2519,7 +2657,7 @@ function AppContent() {
         {showMobileAppChrome && mobileNavOpen && (
           <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)}>
             <div className="nav-drawer-surface" onClick={(event) => event.stopPropagation()}>
-            <PlatformNavbar
+              <PlatformNavbar
                 user={user}
                 view={view}
                 commissionMap={commissionMap}
@@ -2581,7 +2719,7 @@ function AppContent() {
 
           {showDesktopSidebar && (
             <div className="nav-sidebar">
-            <PlatformNavbar
+              <PlatformNavbar
                 user={user}
                 view={view}
                 commissionMap={commissionMap}
@@ -2650,6 +2788,8 @@ function AppContent() {
                         startPractice={startPractice}
                         startTopicPractice={startTopicPractice}
                         initialSubject={feedInitialSubject}
+                        feedLoading={feedLoading}
+                        onRetryLoad={() => { void fetchFeedData({ background: false }); }}
                       />
                     </Suspense>
                   )}
@@ -2728,6 +2868,8 @@ function AppContent() {
                         setSelectedYear={setSelectedYear}
                         isLocked={isLocked}
                         onLockedClick={() => setView("premium")}
+                        isLoading={Boolean(loadingCommissions[selectedCommission])}
+                        onRetryLoad={() => { void loadCommissionCatalog(selectedCommission); }}
                       />
                     </Suspense>
                   )}
@@ -2863,6 +3005,7 @@ function AppContent() {
                         filterTopic={filterTopic}
                         filterSubtopic={filterSubtopic}
                         searchQuery={searchQuery}
+                        catalogSummary={catalogSummary}
                         setSearchQuery={setSearchQuery}
                         setFilterSubject={setFilterSubject}
                         setFilterTopic={setFilterTopic}

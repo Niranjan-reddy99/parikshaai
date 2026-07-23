@@ -6,11 +6,24 @@ import { type CatalogCommissionDetail, type CatalogSummary, type CommissionMap, 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
 
 export const CATALOG_CACHE_KEY = "catalog_summary_v17_light";
-export const FEED_CACHE_KEY    = "feed_summary_v16_taxonomy";
+export const FEED_CACHE_KEY = "feed_summary_v16_taxonomy";
 const COMMISSION_CATALOG_CACHE_PREFIX = "catalog_commission_v1:";
-const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
+const META_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const META_FOREGROUND_TIMEOUT_MS = 12000;
 const META_BACKGROUND_TIMEOUT_MS = 6000;
+
+const SHELL_CATALOG_SUMMARY: CatalogSummary = {
+  total_questions: 9408,
+  stale: true,
+  commissions: [
+    { commission: "UPSC", full_name: "Civil Services", questions: 835, years: 3, papers: 6, logo: "/assets/commission-emblems/upsc.png" },
+    { commission: "APPSC", full_name: "Andhra Pradesh", questions: 3494, years: 5, papers: 22, logo: "/assets/commission-emblems/appsc.png" },
+    { commission: "TSPSC", full_name: "Telangana", questions: 3443, years: 4, papers: 21, logo: "/assets/commission-emblems/tspsc.jpg" },
+    { commission: "TSLPRB", full_name: "TS Police", questions: 399, years: 1, papers: 2, logo: "/assets/commission-emblems/tslprb.png" },
+    { commission: "APSLPRB", full_name: "AP Police", questions: 200, years: 1, papers: 1, logo: "/assets/commission-emblems/apslprb.png" },
+    { commission: "AP", full_name: "AP Govt", questions: 1037, years: 1, papers: 13, logo: null },
+  ],
+};
 
 export function readFreshMetaCache<T>(key: string): T | null {
   try {
@@ -27,11 +40,20 @@ export function readFreshMetaCache<T>(key: string): T | null {
   }
 }
 
+function hasUsableCatalogSummary(data: CatalogSummary | null | undefined): data is CatalogSummary {
+  const commissions = Array.isArray(data?.commissions) ? data.commissions : [];
+  return (
+    Number(data?.total_questions || 0) > 0 ||
+    commissions.some((item) => Number(item?.questions || 0) > 0 || Number(item?.papers || 0) > 0)
+  );
+}
+
 // ── Context types ─────────────────────────────────────────────────────────────
 
 interface CatalogContextValue {
   catalogSummary: CatalogSummary | null;
   commissionCatalogs: CommissionMap;
+  loadingCommissions: Record<string, boolean>;
   feedSummary: FeedSummary | null;
   dataLoading: boolean;
   globalError: string | null;
@@ -54,13 +76,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   // in-flight guard: maps commission key → the running promise so concurrent callers share it
   const commissionRequestsRef = useRef<Record<string, Promise<Record<string, any> | null>>>({});
 
-  const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() =>
-    readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY)
-  );
+  const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() => {
+    const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
+    if (hasUsableCatalogSummary(cached)) return cached;
+    try {
+      localStorage.removeItem(CATALOG_CACHE_KEY);
+    } catch { }
+    return SHELL_CATALOG_SUMMARY;
+  });
   const [commissionCatalogs, setCommissionCatalogs] = useState<CommissionMap>(() => {
-    const legacyMap = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY)?.commission_map;
+    const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
+    const legacyMap = hasUsableCatalogSummary(cached) ? cached.commission_map : undefined;
     return legacyMap || {};
   });
+  const [loadingCommissions, setLoadingCommissions] = useState<Record<string, boolean>>({});
   const [feedSummary, setFeedSummary] = useState<FeedSummary | null>(() =>
     readFreshMetaCache<FeedSummary>(FEED_CACHE_KEY)
   );
@@ -68,16 +97,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [feedLoading, setFeedLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const fetchWithTimeout = useCallback((url: string, ms = META_FOREGROUND_TIMEOUT_MS): Promise<Response> => {
+  const fetchWithTimeout = useCallback((
+    url: string,
+    ms = META_FOREGROUND_TIMEOUT_MS,
+    headers?: HeadersInit,
+  ): Promise<Response> => {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), ms);
-    return apiFetch(url, { signal: ac.signal }).finally(() => clearTimeout(timer));
+    return apiFetch(url, { signal: ac.signal, headers }).finally(() => clearTimeout(timer));
   }, []);
 
   const fetchData = async (options?: { background?: boolean }) => {
     if (!user) return;
     const background = options?.background === true;
-    const hasVisibleCatalog = Boolean(catalogSummary);
+    const hasVisibleCatalog = hasUsableCatalogSummary(catalogSummary);
 
     const fetchCatalog = async (): Promise<MetaFetchResult> => {
       if (catalogRequestRef.current) return catalogRequestRef.current;
@@ -89,14 +122,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
           );
           if (!res.ok) return { ok: false as const, kind: "http" as const };
-          const data = await res.json();
+          const data = (await res.json()) as CatalogSummary;
+          if (!hasUsableCatalogSummary(data)) {
+            try {
+              localStorage.removeItem(CATALOG_CACHE_KEY);
+            } catch { }
+            return { ok: false as const, kind: (data as CatalogSummary | undefined)?.stale ? "http" as const : "network" as const };
+          }
           setCatalogSummary(data);
           if (data?.commission_map) {
             setCommissionCatalogs(data.commission_map);
           }
           try {
             localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-          } catch {}
+          } catch { }
           return { ok: true as const };
         } catch {
           return { ok: false as const, kind: "network" as const };
@@ -134,18 +173,25 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
     try {
+      const token = await user.getIdToken(false);
       const res = await fetchWithTimeout(
         `${API_BASE}/meta/feed`,
         background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
+        token ? { Authorization: `Bearer ${token}` } : undefined,
       );
       if (!res.ok) {
+        if (!background && !hasVisibleFeed && res.status === 403) {
+          setGlobalError(
+            "PYQ Feed is available for Premium users."
+          );
+        }
         return false;
       }
       const data = await res.json();
       setFeedSummary(data);
       try {
         localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-      } catch {}
+      } catch { }
       return true;
     } catch {
       return false;
@@ -171,6 +217,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       return cached.exam_map;
     }
 
+    setLoadingCommissions((prev) => ({ ...prev, [key]: true }));
+
     const request: Promise<Record<string, any> | null> = (async () => {
       try {
         const res = await fetchWithTimeout(
@@ -183,12 +231,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
         try {
           localStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
-        } catch {}
+        } catch { }
         return data.exam_map;
       } catch {
         return null;
       } finally {
         delete commissionRequestsRef.current[key];
+        setLoadingCommissions((prev) => ({ ...prev, [key]: false }));
       }
     })();
 
@@ -200,6 +249,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     <CatalogContext.Provider value={{
       catalogSummary,
       commissionCatalogs,
+      loadingCommissions,
       feedSummary,
       dataLoading,
       feedLoading,
