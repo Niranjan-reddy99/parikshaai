@@ -2567,11 +2567,11 @@ function AppContent() {
           <div className="app-topbar">
             <div
               style={{
-                minHeight: 64,
+                minHeight: 52,
                 display: "flex",
                 alignItems: "center",
                 gap: 18,
-                padding: "12px 16px",
+                padding: "8px 16px",
               }}
             >
               <div
