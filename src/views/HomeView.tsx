@@ -101,7 +101,7 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
     >
       <div
         onClick={e => e.stopPropagation()}
-        style={{ background: 'var(--bg)', borderRadius: 20, padding: 24, width: 320, boxShadow: '0 24px 48px -12px rgba(0,0,0,0.2)', border: '1px solid var(--border)' }}
+        style={{ background: 'var(--bg)', borderRadius: 20, padding: 24, width: 'min(320px, calc(100vw - 32px))', boxShadow: '0 24px 48px -12px rgba(0,0,0,0.2)', border: '1px solid var(--border)' }}
       >
         <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Update prep settings</div>
         <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 20 }}>Set your target commission and daily question goal.</div>

@@ -4,7 +4,6 @@ import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
 import { PracticeBottomDock } from './practice/PracticeBottomDock';
-import { isMobileUI } from '../lib/platform';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
 import { PracticeQuestionCard } from './practice/PracticeQuestionCard';
 import { PracticeSessionSidebar } from './practice/PracticeSessionSidebar';
@@ -64,10 +63,19 @@ export function PracticeView({
   // =========================
   const activeQRef = useRef<HTMLButtonElement>(null);
   const [showNavigator, setShowNavigator] = useState(false);
+  const [showBottomDock, setShowBottomDock] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 1100 : false
+  );
 
   // =========================
   // SECTION: Effects
   // =========================
+  useEffect(() => {
+    const handler = () => setShowBottomDock(window.innerWidth < 1100);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, []);
+
   useEffect(() => {
     activeQRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [practiceIndex]);
@@ -223,7 +231,7 @@ export function PracticeView({
         </div>
       )}
 
-      {isMobileUI && (
+      {showBottomDock && (
         <PracticeBottomDock
           currentIndex={practiceIndex}
           totalCount={practiceQueue.length}

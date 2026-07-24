@@ -6171,6 +6171,116 @@ html.capacitor-native .premium-modal-actions {
   }
 }
 
+/* Practice bottom dock — web/PWA (non-Capacitor) at ≤1100px where sidebar hides */
+@media (max-width: 1100px) {
+  html:not(.capacitor-native) .practice-bottom-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: 1fr 1.18fr 1fr;
+    align-items: end;
+    gap: 6px;
+    padding: 9px 18px 14px;
+    background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.96) 22%, #fff 100%);
+    border-top: 1px solid var(--border);
+  }
+
+  html[data-theme="dark"]:not(.capacitor-native) .practice-bottom-dock {
+    background: linear-gradient(180deg, rgba(15,23,42,0), rgba(15,23,42,0.96) 22%, rgb(15,23,42) 100%);
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action {
+    min-width: 0;
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    border: 0;
+    background: transparent;
+    color: var(--text-sec);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action > span {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action-center > span {
+    width: 58px;
+    background: var(--surface, var(--bg));
+    border: 1px solid var(--border);
+    color: var(--text);
+    box-shadow: 0 16px 34px -32px rgba(15, 23, 42, 0.45);
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action svg {
+    width: 23px;
+    height: 23px;
+    stroke-width: 2;
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action strong {
+    color: var(--text-sec);
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  html:not(.capacitor-native) .practice-bottom-action:disabled {
+    opacity: 0.42;
+  }
+
+  html:not(.capacitor-native) .practice-navigator-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 83;
+    border: 0;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(4px);
+  }
+
+  html:not(.capacitor-native) .practice-sidebar-card {
+    display: none;
+  }
+
+  html:not(.capacitor-native) .practice-sidebar-card-open {
+    display: block;
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(82vw, 320px);
+    z-index: 84;
+  }
+
+  html:not(.capacitor-native) .practice-sidebar-card-open > div {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 18px;
+    border-radius: 24px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    box-shadow: -22px 0 50px -32px rgba(15, 23, 42, 0.55);
+  }
+
+  html:not(.capacitor-native) .app-content-inner {
+    padding-bottom: 108px;
+  }
+}
+
 @media (max-width: 720px) {
   .app-section-title {
     font-size: 20px;
