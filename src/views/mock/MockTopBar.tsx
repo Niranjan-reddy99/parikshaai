@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react';
+import { ArrowLeft, Clock } from 'lucide-react';
 import { C } from '../../lib/tokens';
 import { formatTime } from '../../lib/utils';
 
@@ -7,6 +7,7 @@ interface MockTopBarProps {
   timerColor: string;
   timerCritical: boolean;
   onSubmit: () => void;
+  onBack?: () => void;
 }
 
 export function MockTopBar({
@@ -14,10 +15,26 @@ export function MockTopBar({
   timerColor,
   timerCritical,
   onSubmit,
+  onBack,
 }: MockTopBarProps) {
   return (
     <div className="glass-panel mock-topbar" style={{ borderRadius: 20, marginBottom: 20 }}>
       <div className="mock-topbar-main">
+        {onBack && (
+          <button
+            className="mock-topbar-back"
+            onClick={onBack}
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              width: 36, height: 36, padding: 0, border: `1px solid ${C.border}`,
+              borderRadius: 11, background: C.surface, color: C.text,
+              cursor: 'pointer', flexShrink: 0,
+            }}
+            aria-label="Exit exam"
+          >
+            <ArrowLeft style={{ width: 17, height: 17 }} />
+          </button>
+        )}
         <div className="mock-timer-card">
           <div className="mock-timer-ring">
             <Clock style={{ width: 18, height: 18, color: timerColor }} />

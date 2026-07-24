@@ -5,13 +5,16 @@
 
 @media (max-width: 720px) {
   html.capacitor-native .app-shell-exam-focus .app-content-scroll {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain !important;
     background:
       radial-gradient(circle at 20% 0%, rgba(37, 99, 235, 0.08), transparent 28rem),
       linear-gradient(180deg, #fff 0%, #f8fafc 52%, #fff 100%) !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .app-content-inner {
-    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 4px) 14px calc(108px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
+    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 4px) 14px var(--mobile-bottom-clearance, 144px) !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-exam-shell {
@@ -30,9 +33,28 @@
 
   html.capacitor-native .app-shell-exam-focus .mock-topbar-main {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
     align-items: center !important;
     gap: 10px !important;
+  }
+
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-back {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 36px !important;
+    height: 36px !important;
+    padding: 0 !important;
+    border-radius: 12px !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    box-shadow: 0 4px 12px -8px rgba(15, 23, 42, 0.18) !important;
+  }
+
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-back svg {
+    width: 17px !important;
+    height: 17px !important;
+    stroke-width: 2.2 !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-timer-card {

@@ -11,9 +11,10 @@
   }
 
   html.capacitor-native .app-shell {
-    --mobile-bottom-nav-gap: max(14px, var(--app-safe-bottom));
-    min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
-    height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+    --mobile-bottom-nav-gap: max(8px, var(--app-safe-bottom));
+    --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 16px);
+    min-height: calc(100dvh - var(--app-safe-top));
+    height: calc(100dvh - var(--app-safe-top));
   }
 
   .app-frame {
@@ -41,7 +42,7 @@
   }
 
   html.capacitor-native .mobile-bottom-nav {
-    bottom: var(--mobile-bottom-nav-gap) !important;
+    bottom: max(6px, calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) - 20px)) !important;
     margin-bottom: 0 !important;
   }
 

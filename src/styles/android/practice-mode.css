@@ -10,8 +10,14 @@
       linear-gradient(180deg, #fff 0%, #f8fafc 54%, #fff 100%) !important;
   }
 
+  html.capacitor-native .app-shell-practice-focus .app-content-scroll {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain !important;
+  }
+
   html.capacitor-native .app-shell-practice-focus .app-content-inner {
-    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px calc(108px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
+    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px var(--mobile-bottom-clearance, 144px) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-layout {
@@ -45,7 +51,28 @@
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child > div:first-child > button {
-    display: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 0 0 auto !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    border-radius: 12px !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    color: var(--text) !important;
+    box-shadow: 0 4px 12px -8px rgba(15, 23, 42, 0.18) !important;
+    cursor: pointer !important;
+  }
+
+  html.capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child > div:first-child > button svg {
+    width: 18px !important;
+    height: 18px !important;
+    stroke-width: 2.2 !important;
+    flex: 0 0 auto !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child > div:first-child > span:nth-of-type(1) {

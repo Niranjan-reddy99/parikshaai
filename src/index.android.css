@@ -6949,6 +6949,7 @@ html.capacitor-native .onboarding-shell {
   height: 100%;
   min-height: 100%;
   max-height: 100%;
+  padding-top: 0 !important;
 }
 
 html.capacitor-native .onboarding-footer {
