@@ -726,6 +726,22 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCommission]);
 
+  // Eagerly load all commission catalogs once the summary is available.
+  // Without this, commissionMap stays empty until the user navigates to a commission,
+  // causing the home screen chips and papers list to show nothing on first load.
+  const eagerLoadedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const commissions = catalogSummary?.commissions ?? [];
+    commissions.forEach(({ commission }) => {
+      if (!commission || eagerLoadedRef.current.has(commission)) return;
+      eagerLoadedRef.current.add(commission);
+      void loadCommissionCatalog(commission);
+    });
+    // loadCommissionCatalog omitted — rebuilds when commissionCatalogs changes;
+    // eagerLoadedRef guards against re-entry so the loop never forms.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogSummary]);
+
   useEffect(() => {
     setMobileNavOpen(false);
   }, [view]);

@@ -603,6 +603,20 @@ html.capacitor-native .app-topbar {
   position: relative;
   top: auto;
   flex: 0 0 auto;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Cover the home-indicator strip so content doesn't bleed behind the bottom nav */
+html.capacitor-native .app-shell::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+  background: var(--bg);
+  z-index: 45;
+  pointer-events: none;
 }
 
 html.capacitor-native .lp2-header {
