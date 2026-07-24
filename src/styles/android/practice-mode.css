@@ -4,10 +4,6 @@
 }
 
 @media (max-width: 720px) {
-  html.capacitor-native .app-shell-practice-focus {
-    --practice-dock-height: 92px;
-  }
-
   html.capacitor-native .app-shell-practice-focus .app-content-scroll {
     background:
       radial-gradient(circle at 16% 0%, rgba(20, 184, 166, 0.1), transparent 28rem),
@@ -17,12 +13,12 @@
   html.capacitor-native .app-shell-practice-focus .app-content-scroll {
     overflow-y: scroll !important;
     overscroll-behavior-y: contain !important;
-    -webkit-transform: translateZ(0) !important;
+    will-change: scroll-position !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .app-content-inner {
     padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px
-      calc(var(--practice-dock-height, 120px) + max(env(safe-area-inset-bottom, 0px), 0px) + 8px) !important;
+      calc(92px + max(env(safe-area-inset-bottom, 0px), 0px) + 12px) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-layout {
@@ -425,8 +421,9 @@
     align-items: end !important;
     gap: 6px !important;
     padding: 9px 18px max(16px, env(safe-area-inset-bottom, 0px)) !important;
-    background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.96) 22%, #fff 100%) !important;
-    border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+    background: #ffffff !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
+    box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.18) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action {
@@ -448,16 +445,16 @@
     display: grid !important;
     place-items: center !important;
     border-radius: 16px !important;
-    background: #ccfbf1 !important;
-    color: #0f766e !important;
+    background: #a7f3d0 !important;
+    color: #065f46 !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action-center > span {
     width: 58px !important;
     background: #fff !important;
-    border: 1px solid rgba(148, 163, 184, 0.24) !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.4) !important;
     color: var(--text) !important;
-    box-shadow: 0 16px 34px -32px rgba(15, 23, 42, 0.45) !important;
+    box-shadow: 0 4px 10px -6px rgba(15, 23, 42, 0.2) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action svg {
@@ -475,7 +472,7 @@
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action:disabled {
-    opacity: 0.42 !important;
+    opacity: 0.55 !important;
   }
 }
 

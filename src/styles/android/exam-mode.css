@@ -7,7 +7,7 @@
   html.capacitor-native .app-shell-exam-focus .app-content-scroll {
     overflow-y: scroll !important;
     overscroll-behavior-y: contain !important;
-    -webkit-transform: translateZ(0) !important;
+    will-change: scroll-position !important;
     background:
       radial-gradient(circle at 20% 0%, rgba(37, 99, 235, 0.08), transparent 28rem),
       linear-gradient(180deg, #fff 0%, #f8fafc 52%, #fff 100%) !important;
@@ -15,7 +15,7 @@
 
   html.capacitor-native .app-shell-exam-focus .app-content-inner {
     padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 4px) 14px
-      calc(100px + max(env(safe-area-inset-bottom, 0px), 0px)) !important;
+      calc(73px + max(env(safe-area-inset-bottom, 0px), 0px) + 12px) !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-exam-shell {
@@ -320,8 +320,9 @@
     align-items: end !important;
     gap: 6px !important;
     padding: 9px 18px max(16px, env(safe-area-inset-bottom, 0px)) !important;
-    background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.96) 22%, #fff 100%) !important;
-    border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+    background: #ffffff !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
+    box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.18) !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action {
@@ -343,16 +344,16 @@
     display: grid !important;
     place-items: center !important;
     border-radius: 16px !important;
-    background: #eaf2ff !important;
-    color: #1d4ed8 !important;
+    background: #bfdbfe !important;
+    color: #1e3a8a !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action-center > span {
     width: 58px !important;
     background: #fff !important;
-    border: 1px solid rgba(148, 163, 184, 0.24) !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.4) !important;
     color: var(--text) !important;
-    box-shadow: 0 16px 34px -32px rgba(15, 23, 42, 0.45) !important;
+    box-shadow: 0 4px 10px -6px rgba(15, 23, 42, 0.2) !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action svg {
@@ -370,7 +371,7 @@
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action:disabled {
-    opacity: 0.42 !important;
+    opacity: 0.55 !important;
   }
 }
 
