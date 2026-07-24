@@ -16,6 +16,7 @@ const config: CapacitorConfig = {
     FirebaseAuthentication: {
       skipNativeAuth: false,
       providers: ['google.com'],
+      webClientId: '457010037620-j9538hmcbqu96646vitidn5dldhvbmsu.apps.googleusercontent.com',
     },
     SystemBars: {
       insetsHandling: 'css',

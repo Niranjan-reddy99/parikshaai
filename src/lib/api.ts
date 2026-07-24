@@ -30,16 +30,31 @@ const runtimeApiUrl =
 // This ensures the correct backend is used even when the service worker
 // serves a cached JS bundle that predates the VITE_API_URL env var being set.
 const PRODUCTION_HOSTS = ['parikshagpt.in', 'www.parikshagpt.in', 'parikshaai.vercel.app'];
+// True only for Capacitor native runtime (Android/iOS WebView), not browser dev on localhost.
+const isNativeApp =
+  typeof window !== 'undefined' &&
+  (Boolean((window as any).Capacitor) ||
+    window.location.protocol === 'capacitor:');
+
 const hostnameApiUrl =
-  typeof window !== 'undefined' && PRODUCTION_HOSTS.includes(window.location.hostname)
+  typeof window !== 'undefined' &&
+  (PRODUCTION_HOSTS.includes(window.location.hostname) || isNativeApp)
     ? 'https://api.parikshagpt.in'
     : undefined;
+
+// In browser dev (localhost, not Capacitor), default to local backend so
+// localProxyUrl() rewrites calls to /api/... and Vite proxy handles them
+// — no direct hit to production, no CORS error.
+const isLocalBrowserDev =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+  !isNativeApp;
 
 export const API_BASE =
   runtimeApiUrl?.replace(/\/$/, '') ||
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
   hostnameApiUrl ||
-  'http://127.0.0.1:8000';
+  (isLocalBrowserDev ? 'http://localhost:8000' : 'https://api.parikshagpt.in');
 
 function localProxyUrl(input: string) {
   if (typeof window === 'undefined') return null;
@@ -54,20 +69,32 @@ function localProxyUrl(input: string) {
   }
 }
 
+import { auth } from '../firebase';
+
 export async function apiFetch(input: string, init: RequestInit = {}) {
+  const reqHeaders = new Headers(init.headers || {});
+  if (auth?.currentUser && !reqHeaders.has('Authorization')) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        reqHeaders.set('Authorization', `Bearer ${token}`);
+      }
+    } catch {}
+  }
+  const updatedInit = { ...init, headers: reqHeaders };
   const proxyUrl = localProxyUrl(input);
   try {
-    return await fetch(proxyUrl || input, init);
+    return await fetch(proxyUrl || input, updatedInit);
   } catch (error) {
     if (proxyUrl) {
       try {
-        return await fetch(input, init);
+        return await fetch(input, updatedInit);
       } catch {
         // Fall through to the localhost retry below.
       }
     }
     if (input.startsWith('http://localhost:8000')) {
-      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), init);
+      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), updatedInit);
     }
     throw error;
   }

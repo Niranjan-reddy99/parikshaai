@@ -1,14 +1,22 @@
-import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
-import { Capacitor } from '@capacitor/core';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
+import { isMobileUI } from './lib/platform';
 
-installSecureConsole();
-
-if (Capacitor.isNativePlatform()) {
+if (isMobileUI) {
   document.documentElement.classList.add('capacitor-native');
+  void import('./index.android.css')
+    .then(() => import('./styles/android/auth.css'))
+    .then(() => import('./styles/android/navigation.css'))
+    .then(() => import('./styles/android/onboarding.css'))
+    .then(() => import('./styles/android/home.css'))
+    .then(() => import('./styles/android/practice-mode.css'))
+    .then(() => import('./styles/android/exam-mode.css'))
+    .then(() => import('./styles/android/feed.css'))
+    .then(() => import('./styles/android/profile.css'))
+    .then(() => import('./styles/android/native-controls.css'));
 }
 
 const CHUNK_RELOAD_KEY = 'pariksha_chunk_reload_guard';
@@ -18,8 +26,8 @@ function isDynamicImportFetchError(reason: unknown): boolean {
     typeof reason === 'string'
       ? reason
       : reason && typeof reason === 'object' && 'message' in reason
-      ? String((reason as { message?: unknown }).message || '')
-      : '';
+        ? String((reason as { message?: unknown }).message || '')
+        : '';
 
   return (
     message.includes('Failed to fetch dynamically imported module') ||

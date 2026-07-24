@@ -17,6 +17,15 @@
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/pariksha_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/pariksha_splash_icon</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/pariksha_splash_background</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+        <item name="android:background">@drawable/pariksha_splash_screen</item>
+        <item name="android:statusBarColor">@color/pariksha_splash_background</item>
+        <item name="android:navigationBarColor">@color/pariksha_splash_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

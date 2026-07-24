@@ -6,9 +6,9 @@ import { type CatalogCommissionDetail, type CatalogSummary, type CommissionMap, 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
 
 export const CATALOG_CACHE_KEY = "catalog_summary_v17_light";
-export const FEED_CACHE_KEY    = "feed_summary_v16_taxonomy";
+export const FEED_CACHE_KEY = "feed_summary_v16_taxonomy";
 const COMMISSION_CATALOG_CACHE_PREFIX = "catalog_commission_v1:";
-const META_CACHE_MAX_AGE_MS    = 12 * 60 * 60 * 1000;
+const META_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const META_FOREGROUND_TIMEOUT_MS = 12000;
 const META_BACKGROUND_TIMEOUT_MS = 6000;
 
@@ -81,7 +81,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (hasUsableCatalogSummary(cached)) return cached;
     try {
       localStorage.removeItem(CATALOG_CACHE_KEY);
-    } catch {}
+    } catch { }
     return SHELL_CATALOG_SUMMARY;
   });
   const [commissionCatalogs, setCommissionCatalogs] = useState<CommissionMap>(() => {
@@ -126,7 +126,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           if (!hasUsableCatalogSummary(data)) {
             try {
               localStorage.removeItem(CATALOG_CACHE_KEY);
-            } catch {}
+            } catch { }
             return { ok: false as const, kind: (data as CatalogSummary | undefined)?.stale ? "http" as const : "network" as const };
           }
           setCatalogSummary(data);
@@ -135,7 +135,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           }
           try {
             localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-          } catch {}
+          } catch { }
           return { ok: true as const };
         } catch {
           return { ok: false as const, kind: "network" as const };
@@ -155,17 +155,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (!background && !hasVisibleCatalog) setDataLoading(false);
 
     if (catalogResult.ok) {
-      setGlobalError((current) =>
-        current === `Backend returned an error from ${API_BASE}.` ||
-        current === `Cannot reach backend at ${API_BASE}.`
-          ? null
-          : current
-      );
+      setGlobalError(null);
+    }
+    if (!catalogResult.ok) {
+      if (!hasVisibleCatalog) {
+        setGlobalError(
+          catalogResult.kind === "network"
+            ? `Cannot reach backend at ${API_BASE}.`
+            : `Backend returned an error from ${API_BASE}.`
+        );
+      }
     }
   };
 
   const fetchFeedData = useCallback(async (options?: { background?: boolean }): Promise<boolean> => {
-    if (!user) return false;
     const background = options?.background === true;
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
@@ -188,13 +191,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setFeedSummary(data);
       try {
         localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
-      } catch {}
-      setGlobalError((current) =>
-        current === `Backend returned an error from ${API_BASE}.` ||
-        current === `Cannot reach backend at ${API_BASE}.`
-          ? null
-          : current
-      );
+      } catch { }
       return true;
     } catch {
       return false;
@@ -234,7 +231,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
         try {
           localStorage.setItem(cacheKey, JSON.stringify({ data, ts: Date.now() }));
-        } catch {}
+        } catch { }
         return data.exam_map;
       } catch {
         return null;

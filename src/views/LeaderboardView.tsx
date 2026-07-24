@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
-import { Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Loader2 } from 'lucide-react';
 
 interface LeaderboardViewProps {
   stats: UserStats;
@@ -21,6 +21,12 @@ function getInitials(name: string) {
 }
 
 type TimeFilter = 'all-time' | 'monthly' | 'weekly';
+
+const TIME_FILTER_OPTIONS: Array<{ value: TimeFilter; label: string }> = [
+  { value: 'all-time', label: 'All Time' },
+  { value: 'monthly', label: 'This Month' },
+  { value: 'weekly', label: 'This Week' },
+];
 
 interface LeaderboardApiEntry {
   rank: number;
@@ -60,6 +66,44 @@ function formatUpdatedAt(value: string | null | undefined) {
   if (diffHours === 1) return '1 hour ago';
   if (diffHours < 24) return `${diffHours} hours ago`;
   return timestamp.toLocaleDateString();
+}
+
+function LeaderboardTimeFilter({
+  value,
+  onChange,
+}: {
+  value: TimeFilter;
+  onChange: (value: TimeFilter) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = TIME_FILTER_OPTIONS.find(option => option.value === value) ?? TIME_FILTER_OPTIONS[0];
+
+  return (
+    <div className="leaderboard-time-filter">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(item => !item)}>
+        <span>{active.label}</span>
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="leaderboard-time-menu">
+          {TIME_FILTER_OPTIONS.map(option => (
+            <button
+              type="button"
+              key={option.value}
+              data-active={option.value === value}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+              }}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
@@ -249,15 +293,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
               Overall Standings
             </div>
             <div className="leaderboard-toolbar" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <select
-                value={timeFilter}
-                onChange={e => setTimeFilter(e.target.value as TimeFilter)}
-                style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 7, fontSize: 12.5, color: 'var(--text)', background: 'var(--bg)', fontFamily: 'inherit', cursor: 'pointer', outline: 'none' }}
-              >
-                <option value="all-time">All Time</option>
-                <option value="monthly">This Month</option>
-                <option value="weekly">This Week</option>
-              </select>
+              <LeaderboardTimeFilter value={timeFilter} onChange={setTimeFilter} />
               <button
                 onClick={() => setRefreshNonce(v => v + 1)}
                 title="Refresh"

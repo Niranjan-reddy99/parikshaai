@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { Capacitor } from "@capacitor/core";
 import { API_BASE } from "./lib/api";
 import {
   getAcceptedAnswers,
@@ -28,21 +29,33 @@ import { auth, getDb } from "./firebase";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
 import { Navbar } from "./components/Navbar";
+import { Navbar as AndroidNavbar } from "./components/Navbar.android";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { OnboardingModal as AndroidOnboardingModal } from "./components/OnboardingModal.android";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
+import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
+import { PWAInstallBanner } from "./components/PWAInstallBanner";
+import { isNativeRuntime, isMobileUI } from "./lib/platform";
+
+const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
+const PlatformOnboardingModal = isMobileUI ? AndroidOnboardingModal : OnboardingModal;
+const PlatformPremiumGateModal = isMobileUI ? AndroidPremiumGateModal : PremiumGateModal;
 
 const DashboardView = lazy(() =>
-  import("./views/DashboardView").then((m) => ({ default: m.DashboardView }))
+  (isMobileUI ? import("./views/DashboardView.android") : import("./views/DashboardView"))
+    .then((m) => ({ default: m.DashboardView }))
 );
 const HomeView = lazy(() =>
-  import("./views/HomeView").then((m) => ({ default: m.HomeView }))
+  (isMobileUI ? import("./views/HomeView.android") : import("./views/HomeView"))
+    .then((m) => ({ default: m.HomeView }))
 );
 const CommissionView = lazy(() =>
-  import("./views/CommissionView").then((m) => ({ default: m.CommissionView }))
+  (isMobileUI ? import("./views/CommissionView.android") : import("./views/CommissionView"))
+    .then((m) => ({ default: m.CommissionView }))
 );
 const MockView = lazy(() =>
   import("./views/MockView").then((m) => ({ default: m.MockView }))
@@ -51,13 +64,17 @@ const ResultsView = lazy(() =>
   import("./views/ResultsView").then((m) => ({ default: m.ResultsView }))
 );
 const BrowseView = lazy(() =>
-  import("./views/BrowseView").then((m) => ({ default: m.BrowseView }))
+  (isMobileUI ? import("./views/BrowseView.android") : import("./views/BrowseView"))
+    .then((m) => ({ default: m.BrowseView }))
 );
 const LeaderboardView = lazy(() =>
   import("./views/LeaderboardView").then((m) => ({ default: m.LeaderboardView }))
 );
 const LandingPage = lazy(() =>
   import("./views/LandingPage").then((m) => ({ default: m.LandingPage }))
+);
+const AuthWelcomeAndroid = lazy(() =>
+  import("./views/AuthWelcome.android").then((m) => ({ default: m.AuthWelcomeAndroid }))
 );
 const FeedView = lazy(() =>
   import("./views/FeedView").then((m) => ({ default: m.FeedView }))
@@ -66,7 +83,8 @@ const BadgesView = lazy(() =>
   import("./views/BadgesView").then((m) => ({ default: m.BadgesView }))
 );
 const ExamDetailView = lazy(() =>
-  import("./views/ExamDetailView").then((m) => ({ default: m.ExamDetailView }))
+  (isMobileUI ? import("./views/ExamDetailView.android") : import("./views/ExamDetailView"))
+    .then((m) => ({ default: m.ExamDetailView }))
 );
 const PracticeView = lazy(() =>
   import("./views/PracticeView").then((m) => ({ default: m.PracticeView }))
@@ -80,7 +98,8 @@ const PatternPracticeView = lazy(() =>
   }))
 );
 const ProfileView = lazy(() =>
-  import("./views/ProfileView").then((m) => ({ default: m.ProfileView }))
+  (isMobileUI ? import("./views/ProfileView.android") : import("./views/ProfileView"))
+    .then((m) => ({ default: m.ProfileView }))
 );
 const BookmarksView = lazy(() =>
   import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView }))
@@ -92,7 +111,8 @@ const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
 const PremiumView = lazy(() =>
-  import("./views/PremiumView").then((m) => ({ default: m.PremiumView }))
+  (isMobileUI ? import("./views/PremiumView.android") : import("./views/PremiumView"))
+    .then((m) => ({ default: m.PremiumView }))
 );
 
 import {
@@ -437,7 +457,7 @@ function AppContent() {
     user, authLoading, isPremium: realIsPremium, subscriptionLoaded,
     showPremiumModal, setShowPremiumModal,
     showAuthModal, setShowAuthModal,
-    handleLogin, handleGoogleSignIn, handleLogout,
+    handleLogin, handleGoogleSignIn, handleDevLogin, handleLogout,
     getApiToken,
   } = useAuth();
 
@@ -446,6 +466,7 @@ function AppContent() {
     localStorage.getItem('pariksha_force_premium') === '1';
   const isPremium = realIsPremium || localPremiumOverride;
   const hasPremiumAccess = realIsPremium;
+  const [premiumModalPlan, setPremiumModalPlan] = useState<import('./lib/pricing').PremiumPlanKey>('yearly');
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, commissionCatalogs, loadingCommissions, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
@@ -708,6 +729,120 @@ function AppContent() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [view]);
+
+  const nativeBackStateRef = useRef({
+    view,
+    mobileNavOpen,
+    showAuthModal,
+    showPremiumModal,
+    showComingSoon,
+    showOnboarding,
+    practiceBackView,
+  });
+
+  useEffect(() => {
+    nativeBackStateRef.current = {
+      view,
+      mobileNavOpen,
+      showAuthModal,
+      showPremiumModal,
+      showComingSoon,
+      showOnboarding,
+      practiceBackView,
+    };
+  }, [
+    view,
+    mobileNavOpen,
+    showAuthModal,
+    showPremiumModal,
+    showComingSoon,
+    showOnboarding,
+    practiceBackView,
+  ]);
+
+  useEffect(() => {
+    if (!isNativeRuntime) return;
+
+    let cancelled = false;
+    let listenerHandle: { remove: () => Promise<void> } | undefined;
+
+    const routeBack = (currentView: View): View | null => {
+      if (currentView === "practice") {
+        const target = nativeBackStateRef.current.practiceBackView;
+        return target !== "practice" && target !== "mock" ? target : "exam-detail";
+      }
+      if (currentView === "results" || currentView === "report") return "exam-detail";
+      if (currentView === "exam-detail") return "commission";
+      if (
+        currentView === "commission" ||
+        currentView === "browse" ||
+        currentView === "dashboard" ||
+        currentView === "feed" ||
+        currentView === "bookmarks" ||
+        currentView === "badges" ||
+        currentView === "leaderboard" ||
+        currentView === "profile" ||
+        currentView === "pattern-practice" ||
+        currentView === "referral" ||
+        currentView === "premium" ||
+        currentView === "legal"
+      ) {
+        return "home";
+      }
+      return null;
+    };
+
+    void import("@capacitor/app").then(({ App: NativeApp }) => {
+      if (cancelled) return;
+      void NativeApp.addListener("backButton", () => {
+        const state = nativeBackStateRef.current;
+
+        if (state.showAuthModal) {
+          setShowAuthModal(false);
+          return;
+        }
+        if (state.showPremiumModal) {
+          setShowPremiumModal(false);
+          return;
+        }
+        if (state.showComingSoon) {
+          setShowComingSoon(false);
+          return;
+        }
+        if (state.showOnboarding) {
+          setShowOnboarding(false);
+          return;
+        }
+        if (state.mobileNavOpen) {
+          setMobileNavOpen(false);
+          return;
+        }
+        if (state.view === "mock") {
+          showToast("Submit the exam when you are ready.");
+          return;
+        }
+
+        const target = routeBack(state.view);
+        if (target) {
+          setRawView(target);
+          return;
+        }
+
+        void NativeApp.minimizeApp();
+      }).then((handle) => {
+        if (cancelled) {
+          void handle.remove();
+          return;
+        }
+        listenerHandle = handle;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (listenerHandle) void listenerHandle.remove();
+    };
+  }, [setShowAuthModal, setShowPremiumModal, showToast]);
 
   // ── History Router ───────────────────────────────────────────────────────────
   const prevViewRef = useRef<View>(view);
@@ -984,16 +1119,43 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      const [{ addDoc, collection }, firestoreDb] = await Promise.all([
+      const identity = [
+        auth.currentUser.uid,
+        session.examName,
+        session.year,
+        session.paperId || "default",
+        session.shiftLabel || "default",
+      ].join("::");
+      const sessionDocId = `latest_${btoa(unescape(encodeURIComponent(identity)))
+        .replace(/=+$/g, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")}`;
+      const submittedAt = new Date().toISOString();
+      const [{ collection, deleteDoc, doc, getDocs, query, setDoc, where }, firestoreDb] = await Promise.all([
         import("firebase/firestore"),
         getDb(),
       ]);
-      await addDoc(collection(firestoreDb, "exam_sessions"), cleanFirestorePayload({
+      const payload = cleanFirestorePayload({
         userId: auth.currentUser.uid,
         ...sessionPayload,
-        submittedAt: new Date().toISOString(),
+        submittedAt,
         storageFallback: "client-firestore",
-      }));
+      });
+      await setDoc(doc(firestoreDb, "exam_sessions", sessionDocId), payload);
+      const duplicateSnap = await getDocs(query(
+        collection(firestoreDb, "exam_sessions"),
+        where("userId", "==", auth.currentUser.uid),
+        where("examName", "==", session.examName),
+        where("year", "==", session.year),
+      ));
+      await Promise.all(duplicateSnap.docs
+        .filter((item) => {
+          if (item.id === sessionDocId) return false;
+          const data = item.data();
+          return (data.paperId || null) === (session.paperId || null) &&
+            (data.shiftLabel || null) === (session.shiftLabel || null);
+        })
+        .map((item) => deleteDoc(doc(firestoreDb, "exam_sessions", item.id))));
     } catch {
       // Saving attempt history should never interrupt the completed exam flow.
     }
@@ -2216,7 +2378,7 @@ function AppContent() {
   // for a split second to users who are already logged in.
   const isPublicPath = PUBLIC_LANDING_PATHS.has(window.location.pathname);
   const likelyLoggedIn = localStorage.getItem('hasLoggedInUser') === '1';
-  if (authLoading && isPublicPath && !likelyLoggedIn)
+  if (!isNativeRuntime && authLoading && isPublicPath && !likelyLoggedIn)
     return (
       <>
         <Suspense fallback={<AppBootFallback />}>
@@ -2262,6 +2424,19 @@ function AppContent() {
       </div>
     );
 
+  if (!user && isMobileUI)
+    return (
+      <Suspense fallback={<AppBootFallback />}>
+        <AuthWelcomeAndroid
+          onGoogleSignIn={handleGoogleSignIn}
+          onOpenLegal={() => {
+            window.history.pushState({}, "", "/legal");
+            window.location.reload();
+          }}
+        />
+      </Suspense>
+    );
+
   if (!user)
     return (
       <>
@@ -2294,14 +2469,14 @@ function AppContent() {
   const mobilePrimaryNav = [
     {
       id: "explore",
-      label: "Explore",
+      label: "Home",
       icon: "explore" as const,
       active: ["home", "commission", "exam-detail"].includes(view),
       onClick: () => setView("home"),
     },
     {
       id: "bank",
-      label: "Bank",
+      label: "Papers",
       icon: "bank" as const,
       active: view === "browse",
       onClick: () => openQuestionBankHome(),
@@ -2329,14 +2504,16 @@ function AppContent() {
     },
   ];
   const examFocusMode = view === "mock";
+  const practiceFocusMode = view === "practice";
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
-  const showMobileAppChrome = isMobileLayout && !examFocusMode;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding;
+  const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
     <ToastProvider>
       <div
-        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}`}
+        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}${practiceFocusMode ? " app-shell-practice-focus" : ""}`}
         style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
@@ -2356,7 +2533,7 @@ function AppContent() {
         )}
 
         {showOnboarding && user && (
-          <OnboardingModal
+          <PlatformOnboardingModal
             userName={user.displayName ?? "Aspirant"}
             onComplete={() => {
               try {
@@ -2480,7 +2657,7 @@ function AppContent() {
         {showMobileAppChrome && mobileNavOpen && (
           <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)}>
             <div className="nav-drawer-surface" onClick={(event) => event.stopPropagation()}>
-              <Navbar
+              <PlatformNavbar
                 user={user}
                 view={view}
                 commissionMap={commissionMap}
@@ -2542,7 +2719,7 @@ function AppContent() {
 
           {showDesktopSidebar && (
             <div className="nav-sidebar">
-              <Navbar
+              <PlatformNavbar
                 user={user}
                 view={view}
                 commissionMap={commissionMap}
@@ -2654,7 +2831,7 @@ function AppContent() {
                     <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
                       <PremiumView
                         isPremium={realIsPremium}
-                        onUpgrade={() => setShowPremiumModal(true)}
+                        onUpgrade={(plan) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
                       />
                     </Suspense>
                   )}
@@ -2976,7 +3153,7 @@ function AppContent() {
         </div>
         {/* end body grid */}
 
-        {showMobileAppChrome && (
+        {showMobileBottomNav && (
           <div className="mobile-bottom-nav">
             <div className="mobile-bottom-nav-grid">
               {mobilePrimaryNav.map((item) => (
@@ -3009,11 +3186,13 @@ function AppContent() {
           />
         )}
         {showPremiumModal && (
-          <PremiumGateModal
+          <PlatformPremiumGateModal
             freePaperLabel="one free paper per commission"
+            initialPlan={premiumModalPlan}
             onClose={() => setShowPremiumModal(false)}
           />
         )}
+        {!isNativeRuntime && <PWAInstallBanner />}
       </div>
     </ToastProvider>
   );

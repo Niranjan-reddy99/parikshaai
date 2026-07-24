@@ -90,8 +90,8 @@ export function PracticeQuestionCard({
 
   return (
     <div className="glass-panel practice-question-card">
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <div className="practice-question-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 18 }}>
+        <div className="practice-question-tags" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <span style={{ padding: '3px 10px', background: 'rgba(96,165,250,0.12)', color: C.blue, fontSize: 10, fontWeight: 700, borderRadius: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             {question.subject}
           </span>
@@ -110,7 +110,7 @@ export function PracticeQuestionCard({
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+        <div className="practice-question-actions" style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
           <button
             onClick={() => onToggleBookmark(question)}
             title={isBookmarked ? 'Remove bookmark' : 'Bookmark this question'}
@@ -168,10 +168,10 @@ export function PracticeQuestionCard({
         </div>
       )}
 
-      <div style={{ fontSize: 17, fontWeight: 500, color: C.text, marginBottom: 28 }}>
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
-            Question {practiceIndex + 1}
+      <div className="practice-question-body" style={{ fontSize: 17, fontWeight: 500, color: C.text, marginBottom: 28 }}>
+        <div className="practice-question-meta" style={{ marginBottom: 14 }}>
+          <div className="practice-question-number" style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
+            Q{practiceIndex + 1}
           </div>
           {question.topic && (
             <div style={{ fontSize: 11, color: C.textTert }}>
@@ -180,7 +180,7 @@ export function PracticeQuestionCard({
           )}
         </div>
         {showQuestionSource && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: `1px solid ${C.border}`, background: C.bg, color: C.textSec, fontSize: 11, fontWeight: 600, marginBottom: 12 }}>
+          <div className="practice-question-source" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: `1px solid ${C.border}`, background: C.bg, color: C.textSec, fontSize: 11, fontWeight: 600, marginBottom: 12 }}>
             <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Exam</span>
             <span style={{ width: 1, height: 12, background: C.border, flexShrink: 0 }} />
             <span>{sourceLabel}</span>
@@ -198,6 +198,7 @@ export function PracticeQuestionCard({
 
           return (
             <button
+              className="practice-option-button"
               key={optionKey}
               disabled={practiceAnswered || practiceAnswerLoading}
               onClick={() => handleAnswerSelect(optionKey)}
@@ -241,9 +242,9 @@ export function PracticeQuestionCard({
                   transition: 'all 0.15s',
                 }}
               >
-                {optionKey}
+                <span className="practice-option-key">{optionKey}</span>
               </div>
-              <span style={{ flex: 1, fontSize: 14, fontWeight: 300, color: styles.textColor, lineHeight: 1.6, paddingTop: 2 }}>{optionValue}</span>
+              <span className="practice-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 300, color: styles.textColor, lineHeight: 1.6, paddingTop: 2 }}>{optionValue}</span>
               {isAnswerKey && <span style={{ fontSize: 14, flexShrink: 0, paddingTop: 2 }}>✓</span>}
               {isWrongKey && <span style={{ fontSize: 14, flexShrink: 0, paddingTop: 2 }}>✗</span>}
             </button>
@@ -258,7 +259,7 @@ export function PracticeQuestionCard({
       )}
 
       {!practiceAnswered && !practiceAnswerLoading && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div className="practice-skip-row" style={{ display: 'flex', justifyContent: 'flex-end' }}>
           {practiceIndex < practiceQueueLength - 1 ? (
             <button
               onClick={nextPracticeQuestion}

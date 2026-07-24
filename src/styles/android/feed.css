@@ -1,0 +1,603 @@
+html.capacitor-native .android-feed-shell {
+  min-height: 100%;
+  padding: 18px 18px calc(var(--mobile-bottom-clearance, 124px) + 8px) !important;
+  color: var(--text);
+}
+
+html.capacitor-native .feed-control-panel {
+  margin: 0 0 16px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html.capacitor-native .android-feed-shell .feed-page-heading {
+  margin-bottom: 10px !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-heading-kicker {
+  width: fit-content;
+  margin-bottom: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--brand-teal) 84%, #0f172a);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+html.capacitor-native .android-feed-shell .feed-page-heading h1 {
+  margin: 0 !important;
+  color: var(--text) !important;
+  font-size: 27px !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0 !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-page-heading p {
+  max-width: 320px;
+  margin-top: 5px !important;
+  color: var(--text-sec) !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+}
+
+html.capacitor-native .feed-stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.capacitor-native .feed-stats-strip::-webkit-scrollbar {
+  display: none;
+}
+
+html.capacitor-native .feed-stats-strip > div {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(148, 163, 184, .18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .68);
+}
+
+html.capacitor-native .feed-stats-strip > div:last-child {
+  border-right: 0;
+}
+
+html.capacitor-native .feed-stats-strip strong,
+html.capacitor-native .feed-stats-strip span {
+  display: inline;
+}
+
+html.capacitor-native .feed-stats-strip strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+html.capacitor-native .feed-stats-strip span {
+  margin-top: 0;
+  color: var(--text-tert);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+html.capacitor-native .android-feed-shell .feed-mode-switch {
+  width: 100% !important;
+  margin: 0 0 10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-tabs-inner {
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 3px !important;
+  padding: 2px !important;
+  border: 1px solid rgba(148, 163, 184, .2) !important;
+  border-radius: 13px !important;
+  background: rgba(241, 245, 249, .54) !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-tabs-inner button {
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 11px !important;
+  color: var(--text-tert) !important;
+  background: transparent !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-tabs-inner button[data-active="true"] {
+  color: var(--text) !important;
+  background: var(--bg) !important;
+  box-shadow: 0 8px 18px -16px rgba(15, 23, 42, .28) !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-toolbar {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  align-items: start !important;
+  gap: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.feed-mobile-filter {
+  display: none;
+}
+
+html.capacitor-native .feed-control-panel .feed-subject-pills {
+  display: none !important;
+}
+
+html.capacitor-native .feed-mobile-filter {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+html.capacitor-native .feed-mobile-filter-trigger {
+  width: 100%;
+  min-height: 50px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 9px;
+  border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .72);
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+}
+
+html.capacitor-native .feed-mobile-filter-trigger[aria-expanded="true"] {
+  border-color: rgba(15, 159, 140, .42);
+  box-shadow: 0 0 0 3px rgba(15, 159, 140, .1);
+}
+
+html.capacitor-native .feed-mobile-filter-icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: rgba(15, 159, 140, .09);
+  color: var(--brand-teal);
+  font-size: 15px;
+  font-weight: 850;
+}
+
+html.capacitor-native .feed-mobile-filter-trigger small,
+html.capacitor-native .feed-mobile-filter-trigger strong {
+  display: block;
+  min-width: 0;
+}
+
+html.capacitor-native .feed-mobile-filter-trigger small {
+  margin-bottom: 1px;
+  color: var(--text-tert);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+html.capacitor-native .feed-mobile-filter-trigger strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 850;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.capacitor-native .feed-mobile-filter-menu {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 22px 48px -26px rgba(15, 23, 42, .38);
+}
+
+html.capacitor-native .feed-mobile-filter-menu button {
+  width: 100%;
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-sec);
+  font-family: var(--font-sans);
+  text-align: left;
+}
+
+html.capacitor-native .feed-mobile-filter-menu button[data-active="true"] {
+  background: rgba(15, 159, 140, .09);
+  color: var(--brand-teal);
+}
+
+html.capacitor-native .feed-mobile-filter-menu button strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.capacitor-native .android-feed-shell .feed-subject-pills {
+  display: flex !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 0 4px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex-wrap: nowrap !important;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.capacitor-native .android-feed-shell .feed-subject-pills::-webkit-scrollbar {
+  display: none;
+}
+
+html.capacitor-native .android-feed-shell .feed-subject-pill {
+  width: auto !important;
+  min-width: max-content !important;
+  min-height: 38px !important;
+  padding: 0 12px !important;
+  border-width: 1px !important;
+  border-radius: 999px !important;
+  background: var(--bg) !important;
+  color: var(--text-sec) !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+  box-shadow: 0 10px 22px -24px rgba(15, 23, 42, .36);
+}
+
+html.capacitor-native .android-feed-shell .feed-sort-control {
+  width: 100% !important;
+  height: 48px !important;
+  padding: 3px !important;
+  align-self: stretch !important;
+  border-color: rgba(148, 163, 184, .24) !important;
+  border-radius: 15px !important;
+  background: rgba(241, 245, 249, .68) !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-sort-control button {
+  flex: 1 1 0 !important;
+  min-height: 40px !important;
+  padding: 0 9px !important;
+  border-radius: 12px !important;
+  font-size: 10.5px !important;
+  font-weight: 850 !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-sort-control button[data-active="true"] {
+  color: var(--text) !important;
+  background: var(--bg) !important;
+}
+
+html.capacitor-native .feed-subject-list,
+html.capacitor-native .feed-topic-card-list,
+html.capacitor-native .feed-exam-list {
+  gap: 10px !important;
+}
+
+html.capacitor-native .feed-subject-group,
+html.capacitor-native .feed-topic-card,
+html.capacitor-native .feed-exam-row {
+  overflow: hidden !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 18px !important;
+  background: color-mix(in srgb, var(--bg) 96%, transparent) !important;
+  box-shadow: 0 18px 40px -34px rgba(15, 23, 42, .4) !important;
+}
+
+html.capacitor-native .feed-subject-group-button {
+  min-height: 82px !important;
+  padding: 15px 15px !important;
+  gap: 12px !important;
+}
+
+html.capacitor-native .feed-subject-group-icon,
+html.capacitor-native .feed-topic-card-icon,
+html.capacitor-native .feed-topic-icon {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 14px !important;
+}
+
+html.capacitor-native .feed-subject-group-title,
+html.capacitor-native .feed-topic-card-title,
+html.capacitor-native .feed-exam-title {
+  color: var(--text) !important;
+  font-size: 14.5px !important;
+  font-weight: 850 !important;
+  line-height: 1.32 !important;
+}
+
+html.capacitor-native .feed-subject-group-subtitle,
+html.capacitor-native .feed-topic-card-meta,
+html.capacitor-native .feed-exam-meta {
+  color: var(--text-tert) !important;
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+
+html.capacitor-native .feed-subject-count {
+  padding: 5px 9px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+}
+
+html.capacitor-native .feed-topic-list {
+  padding: 5px 6px 8px !important;
+  border-top: 1px solid var(--border) !important;
+}
+
+html.capacitor-native .feed-topic-row {
+  min-height: 58px !important;
+  padding: 10px 9px !important;
+  border-radius: 14px !important;
+  gap: 10px !important;
+}
+
+html.capacitor-native .feed-topic-title {
+  color: var(--text) !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+}
+
+html.capacitor-native .feed-topic-meta {
+  gap: 7px !important;
+}
+
+html.capacitor-native .feed-topic-card,
+html.capacitor-native .feed-exam-row {
+  min-height: 78px !important;
+  padding: 15px !important;
+}
+
+html.capacitor-native .feed-topic-card-copy,
+html.capacitor-native .feed-exam-copy {
+  min-width: 0 !important;
+}
+
+html.capacitor-native .feed-exam-action span {
+  border-radius: 11px !important;
+  font-size: 11px !important;
+}
+
+html.capacitor-native .feed-commission-grid {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+html.capacitor-native .feed-commission-card {
+  border-radius: 18px !important;
+  box-shadow: 0 22px 46px -34px rgba(15, 23, 42, .55) !important;
+}
+
+html.capacitor-native .feed-commission-card-main {
+  padding: 17px 17px 14px !important;
+}
+
+html.capacitor-native .feed-commission-mark {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 15px !important;
+}
+
+html.capacitor-native .feed-commission-title {
+  font-size: 24px !important;
+  line-height: 1.1 !important;
+  letter-spacing: 0 !important;
+}
+
+html.capacitor-native .feed-commission-desc {
+  max-width: 260px;
+  font-size: 12px !important;
+}
+
+html.capacitor-native .feed-commission-footer {
+  padding: 12px 17px !important;
+}
+
+html.capacitor-native .feed-breadcrumb {
+  margin-bottom: 14px !important;
+}
+
+html.capacitor-native .feed-breadcrumb button {
+  min-height: 38px !important;
+  border-radius: 12px !important;
+  background: var(--bg) !important;
+}
+
+html.capacitor-native .feed-context-banner {
+  align-items: flex-start !important;
+  margin-bottom: 14px !important;
+  padding: 12px 13px !important;
+  border-radius: 15px !important;
+}
+
+html.capacitor-native .feed-result-note {
+  margin-bottom: 14px !important;
+  color: var(--text-sec) !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+
+html.capacitor-native .android-feed-shell .feed-empty-state,
+html.capacitor-native .android-feed-shell [style*="No question data yet"] {
+  border-radius: 18px !important;
+}
+
+@media (max-width: 380px) {
+  html.capacitor-native .android-feed-shell {
+    padding-inline: 14px !important;
+  }
+
+  html.capacitor-native .feed-stats-strip strong {
+    font-size: 16px;
+  }
+
+  html.capacitor-native .feed-stats-strip span {
+    font-size: 9.5px;
+  }
+
+  html.capacitor-native .android-feed-shell .feed-toolbar {
+    grid-template-columns: 1fr !important;
+  }
+
+  html.capacitor-native .android-feed-shell .feed-sort-control {
+    justify-self: start;
+  }
+}
+
+html.capacitor-native[data-theme='dark'] .android-feed-shell,
+html[data-theme='dark'].capacitor-native .android-feed-shell {
+  color-scheme: dark;
+}
+
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-heading-kicker,
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-heading-kicker {
+  color: #5eead4;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-stats-strip > div,
+html[data-theme='dark'].capacitor-native .feed-stats-strip > div {
+  border-color: rgba(148, 163, 184, .16);
+  background: rgba(15, 23, 42, .72);
+}
+
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-tabs-inner,
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-tabs-inner {
+  border-color: rgba(148, 163, 184, .18) !important;
+  background: rgba(2, 6, 23, .32) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-tabs-inner button[data-active="true"],
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-tabs-inner button[data-active="true"],
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-sort-control button[data-active="true"],
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-sort-control button[data-active="true"] {
+  background: rgba(15, 23, 42, .92) !important;
+  color: var(--text) !important;
+  box-shadow: 0 10px 22px -18px rgba(0, 0, 0, .75) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-mobile-filter-trigger,
+html[data-theme='dark'].capacitor-native .feed-mobile-filter-trigger,
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-sort-control,
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-sort-control {
+  border-color: rgba(148, 163, 184, .18) !important;
+  background: rgba(15, 23, 42, .78) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-mobile-filter-trigger[aria-expanded="true"],
+html[data-theme='dark'].capacitor-native .feed-mobile-filter-trigger[aria-expanded="true"] {
+  border-color: rgba(45, 212, 191, .36);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, .14);
+}
+
+html.capacitor-native[data-theme='dark'] .feed-mobile-filter-icon,
+html[data-theme='dark'].capacitor-native .feed-mobile-filter-icon {
+  background: rgba(45, 212, 191, .11);
+  color: #5eead4;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-mobile-filter-menu,
+html[data-theme='dark'].capacitor-native .feed-mobile-filter-menu {
+  border-color: rgba(148, 163, 184, .18);
+  background: rgba(15, 23, 42, .98);
+  box-shadow: 0 24px 52px -24px rgba(0, 0, 0, .82);
+}
+
+html.capacitor-native[data-theme='dark'] .feed-mobile-filter-menu button[data-active="true"],
+html[data-theme='dark'].capacitor-native .feed-mobile-filter-menu button[data-active="true"] {
+  background: rgba(20, 184, 166, .14);
+  color: #5eead4;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-subject-group,
+html[data-theme='dark'].capacitor-native .feed-subject-group,
+html.capacitor-native[data-theme='dark'] .feed-topic-card,
+html[data-theme='dark'].capacitor-native .feed-topic-card,
+html.capacitor-native[data-theme='dark'] .feed-exam-row,
+html[data-theme='dark'].capacitor-native .feed-exam-row {
+  border-color: rgba(148, 163, 184, .16) !important;
+  background: rgba(15, 23, 42, .82) !important;
+  box-shadow: 0 18px 40px -30px rgba(0, 0, 0, .78) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-topic-list,
+html[data-theme='dark'].capacitor-native .feed-topic-list {
+  border-top-color: rgba(148, 163, 184, .14) !important;
+  background: rgba(2, 6, 23, .18);
+}
+
+html.capacitor-native[data-theme='dark'] .feed-topic-row,
+html[data-theme='dark'].capacitor-native .feed-topic-row {
+  background: transparent !important;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-topic-row:active,
+html[data-theme='dark'].capacitor-native .feed-topic-row:active {
+  background: rgba(30, 41, 59, .72) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .feed-breadcrumb button,
+html[data-theme='dark'].capacitor-native .feed-breadcrumb button,
+html.capacitor-native[data-theme='dark'] .feed-context-banner,
+html[data-theme='dark'].capacitor-native .feed-context-banner {
+  border-color: rgba(148, 163, 184, .16) !important;
+  background: rgba(15, 23, 42, .78) !important;
+}
+
+html.capacitor-native[data-theme='dark'] .android-feed-shell .feed-empty-state,
+html[data-theme='dark'].capacitor-native .android-feed-shell .feed-empty-state,
+html.capacitor-native[data-theme='dark'] .android-feed-shell [style*="No question data yet"],
+html[data-theme='dark'].capacitor-native .android-feed-shell [style*="No question data yet"] {
+  border-color: rgba(148, 163, 184, .16) !important;
+  background: rgba(15, 23, 42, .82) !important;
+}

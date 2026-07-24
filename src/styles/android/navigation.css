@@ -1,0 +1,112 @@
+@media (max-width: 1023px) {
+  .app-shell {
+    --mobile-bottom-nav-gap: max(14px, env(safe-area-inset-bottom, 0px));
+    --mobile-bottom-nav-height: 74px;
+    --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 36px);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  html.capacitor-native .app-shell {
+    --mobile-bottom-nav-gap: max(14px, var(--app-safe-bottom));
+    min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+    height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+  }
+
+  .app-frame {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .mobile-bottom-nav {
+    position: fixed !important;
+    left: 14px !important;
+    right: 14px !important;
+    bottom: var(--mobile-bottom-nav-gap) !important;
+    z-index: 70 !important;
+    display: flex !important;
+    min-height: var(--mobile-bottom-nav-height) !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 8px !important;
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent) !important;
+    border-radius: 24px !important;
+    background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
+    box-shadow: 0 24px 54px -32px rgba(15, 23, 42, .5) !important;
+    backdrop-filter: blur(22px) !important;
+  }
+
+  html.capacitor-native .mobile-bottom-nav {
+    bottom: var(--mobile-bottom-nav-gap) !important;
+    margin-bottom: 0 !important;
+  }
+
+  .mobile-bottom-nav-grid {
+    gap: 4px !important;
+  }
+
+  .mobile-nav-item {
+    min-width: 0 !important;
+    min-height: 50px !important;
+    gap: 4px !important;
+    padding: 7px 4px !important;
+    border-radius: 17px !important;
+    background: transparent !important;
+    color: var(--text-tert) !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    line-height: 1.1 !important;
+  }
+
+  .mobile-nav-item[data-active="true"] {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg)) !important;
+    color: var(--accent) !important;
+  }
+
+  .mobile-nav-item svg {
+    width: 19px !important;
+    height: 19px !important;
+    stroke-width: 2.3 !important;
+  }
+
+  .mobile-nav-item span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-content-scroll {
+    min-height: 0 !important;
+    height: 100% !important;
+    scroll-padding-bottom: var(--mobile-bottom-clearance);
+  }
+
+  .app-content-inner {
+    padding-bottom: var(--mobile-bottom-clearance) !important;
+  }
+
+  html.capacitor-native .app-content-inner {
+    padding-bottom: var(--mobile-bottom-clearance) !important;
+  }
+
+  .commission-clean-shell,
+  .premium-clean-shell,
+  .leaderboard-clean-shell,
+  .profile-clean-shell,
+  .progress-clean-shell,
+  .exam-detail-shell,
+  .browse-shell,
+  .bank-picker-shell {
+    padding-bottom: var(--mobile-bottom-clearance) !important;
+  }
+
+  .bank-picker-shell {
+    padding-bottom: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 14px) !important;
+  }
+}
+
