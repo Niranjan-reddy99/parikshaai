@@ -4,6 +4,10 @@
 }
 
 @media (max-width: 720px) {
+  html.capacitor-native .app-shell-practice-focus {
+    --practice-dock-height: 92px;
+  }
+
   html.capacitor-native .app-shell-practice-focus .app-content-scroll {
     background:
       radial-gradient(circle at 16% 0%, rgba(20, 184, 166, 0.1), transparent 28rem),
@@ -11,13 +15,14 @@
   }
 
   html.capacitor-native .app-shell-practice-focus .app-content-scroll {
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch !important;
+    overflow-y: scroll !important;
     overscroll-behavior-y: contain !important;
+    -webkit-transform: translateZ(0) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .app-content-inner {
-    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px var(--mobile-bottom-clearance, 144px) !important;
+    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px
+      calc(var(--practice-dock-height, 120px) + max(env(safe-area-inset-bottom, 0px), 0px) + 8px) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-layout {
@@ -419,7 +424,7 @@
     grid-template-columns: 1fr 1.18fr 1fr !important;
     align-items: end !important;
     gap: 6px !important;
-    padding: 9px 18px max(14px, calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) + 9px)) !important;
+    padding: 9px 18px max(16px, env(safe-area-inset-bottom, 0px)) !important;
     background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.96) 22%, #fff 100%) !important;
     border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
   }
