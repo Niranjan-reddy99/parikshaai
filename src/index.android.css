@@ -603,6 +603,9 @@ html.capacitor-native .app-topbar {
   position: relative;
   top: auto;
   flex: 0 0 auto;
+}
+
+html.capacitor-native .onboarding-shell {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -9584,6 +9587,8 @@ html[data-theme='dark'] .onboarding-visual { background: linear-gradient(145deg,
 .onboarding-footer { width:100%; }
 .onboarding-footer-actions { display:flex; align-items:center; gap:8px; }
 .onboarding-back { min-height:44px; display:flex; align-items:center; gap:5px; padding:0 11px; border:0; background:transparent; color:var(--text-tert); font:750 11px var(--font-sans); cursor:pointer; }
+.onboarding-mobile-icon,
+.onboarding-mobile-proof { display: none; }
 
 @media (max-width:720px) {
   .onboarding-shell > .onboarding-brand-row { top:14px; left:17px; font-size:13px; }

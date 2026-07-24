@@ -14,16 +14,13 @@ export function PWAInstallBanner() {
   const [installing, setInstalling] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
 
+  const isIOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   useEffect(() => {
-    // Don't show if already installed as standalone PWA
     if (window.matchMedia('(display-mode: standalone)').matches) return;
-    // Don't show if user dismissed it in this session/browser
     if (localStorage.getItem(DISMISSED_KEY)) return;
 
-    // Show banner after 1.5 seconds on web/mobile
-    const timer = setTimeout(() => {
-      setVisible(true);
-    }, 1500);
+    const timer = setTimeout(() => setVisible(true), 1500);
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -43,9 +40,7 @@ export function PWAInstallBanner() {
       try {
         await deferredPrompt.prompt();
         const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === 'accepted') {
-          setVisible(false);
-        }
+        if (outcome === 'accepted') setVisible(false);
       } catch (err) {
         console.error('PWA install prompt error:', err);
       } finally {
@@ -53,7 +48,6 @@ export function PWAInstallBanner() {
         setDeferredPrompt(null);
       }
     } else {
-      // Fallback: show instructions modal for iOS or browsers where prompt isn't directly triggerable
       setShowInstructions(true);
     }
   };
@@ -65,8 +59,32 @@ export function PWAInstallBanner() {
 
   if (!visible) return null;
 
-  const isIOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  // iOS Safari: can't trigger install programmatically — show inline step on the banner itself
+  if (isIOS) {
+    return (
+      <div className="pwa-install-banner" role="banner" aria-label="Install app">
+        <div className="pwa-install-banner-icon">
+          <img src="/pwa-192x192.png" alt="ParikshaGPT icon" width={36} height={36} />
+        </div>
+        <div className="pwa-install-banner-text">
+          <strong>Install ParikshaGPT</strong>
+          <span>
+            Tap <Share2 size={12} style={{ display: 'inline', verticalAlign: 'middle', margin: '0 2px -1px' }} /> then "Add to Home Screen"
+          </span>
+        </div>
+        <button
+          type="button"
+          className="pwa-install-banner-close"
+          onClick={handleDismiss}
+          aria-label="Dismiss banner"
+        >
+          <X size={16} />
+        </button>
+      </div>
+    );
+  }
 
+  // Chrome / Android / Desktop: direct install prompt, modal fallback for edge cases
   return (
     <>
       <div className="pwa-install-banner" role="banner" aria-label="Install app">
@@ -114,38 +132,20 @@ export function PWAInstallBanner() {
             </div>
             <div className="pwa-guide-body">
               <p>Add ParikshaGPT to your home screen for quick access without an app store.</p>
-              
-              {isIOS ? (
-                <ol className="pwa-guide-steps">
-                  <li>
-                    <span>1</span>
-                    <div>Tap the <strong>Share</strong> button <Share2 size={15} className="inline-icon" /> in Safari.</div>
-                  </li>
-                  <li>
-                    <span>2</span>
-                    <div>Scroll down and select <strong>Add to Home Screen</strong>.</div>
-                  </li>
-                  <li>
-                    <span>3</span>
-                    <div>Tap <strong>Add</strong> in the top right corner.</div>
-                  </li>
-                </ol>
-              ) : (
-                <ol className="pwa-guide-steps">
-                  <li>
-                    <span>1</span>
-                    <div>Tap the browser menu <MoreVertical size={15} className="inline-icon" /> (three dots).</div>
-                  </li>
-                  <li>
-                    <span>2</span>
-                    <div>Tap <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</div>
-                  </li>
-                  <li>
-                    <span>3</span>
-                    <div>Confirm by tapping <strong>Install</strong>.</div>
-                  </li>
-                </ol>
-              )}
+              <ol className="pwa-guide-steps">
+                <li>
+                  <span>1</span>
+                  <div>Tap the browser menu <MoreVertical size={15} className="inline-icon" /> (three dots).</div>
+                </li>
+                <li>
+                  <span>2</span>
+                  <div>Tap <strong>Install app</strong> or <strong>Add to Home Screen</strong>.</div>
+                </li>
+                <li>
+                  <span>3</span>
+                  <div>Confirm by tapping <strong>Install</strong>.</div>
+                </li>
+              </ol>
             </div>
             <div className="pwa-guide-footer">
               <button
