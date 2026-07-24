@@ -4,6 +4,7 @@ import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
 import { PracticeBottomDock } from './practice/PracticeBottomDock';
+import { isMobileUI } from '../lib/platform';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
 import { PracticeQuestionCard } from './practice/PracticeQuestionCard';
 import { PracticeSessionSidebar } from './practice/PracticeSessionSidebar';
@@ -222,15 +223,17 @@ export function PracticeView({
         </div>
       )}
 
-      <PracticeBottomDock
-        currentIndex={practiceIndex}
-        totalCount={practiceQueue.length}
-        hasMoreQuestions={hasMoreQuestions}
-        loadingMoreQuestions={loadingMoreQuestions}
-        onPrevious={prevPracticeQuestion}
-        onNext={goNext}
-        onToggleNavigator={() => setShowNavigator(prev => !prev)}
-      />
+      {isMobileUI && (
+        <PracticeBottomDock
+          currentIndex={practiceIndex}
+          totalCount={practiceQueue.length}
+          hasMoreQuestions={hasMoreQuestions}
+          loadingMoreQuestions={loadingMoreQuestions}
+          onPrevious={prevPracticeQuestion}
+          onNext={goNext}
+          onToggleNavigator={() => setShowNavigator(prev => !prev)}
+        />
+      )}
     </div>
   );
 }

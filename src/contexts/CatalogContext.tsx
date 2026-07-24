@@ -198,7 +198,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     } finally {
       if (!background && !hasVisibleFeed) setFeedLoading(false);
     }
-  }, [feedSummary, fetchWithTimeout]);
+  }, [feedSummary, fetchWithTimeout, user]);
 
   const loadCommissionCatalog = useCallback(async (commission: string): Promise<Record<string, any> | null> => {
     const key = (commission || '').trim().toUpperCase();

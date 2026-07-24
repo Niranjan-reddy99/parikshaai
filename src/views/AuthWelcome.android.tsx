@@ -4,11 +4,10 @@ import { PWAInstallBanner } from "../components/PWAInstallBanner";
 
 interface AuthWelcomeAndroidProps {
   onGoogleSignIn: () => Promise<void>;
-  onDevLogin?: () => Promise<void>;
   onOpenLegal: () => void;
 }
 
-export function AuthWelcomeAndroid({ onGoogleSignIn, onDevLogin, onOpenLegal }: AuthWelcomeAndroidProps) {
+export function AuthWelcomeAndroid({ onGoogleSignIn, onOpenLegal }: AuthWelcomeAndroidProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [error, setError] = useState("");
   const isLoading = status === "loading";
@@ -81,21 +80,6 @@ export function AuthWelcomeAndroid({ onGoogleSignIn, onDevLogin, onOpenLegal }: 
           <span>{isLoading ? "Opening Google..." : "Continue with Google"}</span>
         </button>
 
-        {onDevLogin && (
-          <button
-            type="button"
-            className="android-auth-google"
-            style={{ marginTop: 10, background: "rgba(15, 159, 140, 0.12)", color: "#0f9f8c", border: "1px solid rgba(15, 159, 140, 0.3)" }}
-            onClick={async () => {
-              setStatus("loading");
-              try { await onDevLogin(); } catch {}
-              setStatus("idle");
-            }}
-            disabled={isLoading}
-          >
-            <span>Explore App (Dev Guest Mode)</span>
-          </button>
-        )}
 
         {error && <div className="android-auth-error">{error}</div>}
 

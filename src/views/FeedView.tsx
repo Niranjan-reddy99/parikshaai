@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { type FeedExamSummary, type FeedSubjectSummary, type View } from '../types/index';
 import { CARD_GRADIENTS, COMMISSION_COLORS } from './browse/browseConfig';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji, getTopicEmoji } from '../lib/displayMeta';
+import { isMobileUI } from '../lib/platform';
 
 interface FeedViewProps {
   subjects: FeedSubjectSummary[];
@@ -278,30 +279,16 @@ function SubjectPills({ subjects, selected, onChange }: {
   subjects: string[]; selected: string; onChange: (s: string) => void;
 }) {
   return (
-    <div className="feed-subject-pills">
-      {['All', ...subjects].map(s => {
-        const active = s === selected;
-        const { text, dot } = getSubjectStyle(s);
-        return (
-          <button
-            className="feed-subject-pill"
-            key={s}
-            onClick={() => onChange(s)}
-            style={{
-              padding: '5px 14px', fontSize: 12,
-              fontWeight: active ? 600 : 400,
-              color: active ? (s === 'All' ? '#fff' : text) : 'var(--text-sec)',
-              background: active ? (s === 'All' ? '#1e293b' : dot + '22') : 'transparent',
-              border: active ? `1.5px solid ${s === 'All' ? '#1e293b' : dot + '55'}` : '1.5px solid var(--border)',
-              borderRadius: 99, cursor: 'pointer', fontFamily: 'inherit',
-              transition: 'all 0.14s',
-            }}
-          >
-            {s !== 'All' && <span style={{ marginRight: 6 }}>{getSubjectEmoji(s)}</span>}
-            {s}
-          </button>
-        );
-      })}
+    <div className="feed-subject-filter">
+      <label className="feed-subject-select">
+        <span>Subject</span>
+        <select value={selected} onChange={(e) => onChange(e.target.value)}>
+          <option value="All">All subjects</option>
+          {subjects.map(subject => (
+            <option key={subject} value={subject}>{subject}</option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
@@ -566,8 +553,6 @@ export function FeedView({
       .filter(g => filterSubject === 'All' || g.subject === filterSubject);
     return groups.sort((a, b) => b.totalQs - a.totalQs);
   }, [allTopics, filterSubject]);
-  return groups.sort((a, b) => b.totalQs - a.totalQs);
-}, [allTopics, filterSubject]);
 
 
 // Build exam map from real per-exam coverage. Do not infer this from topic.latest_exam;
@@ -740,53 +725,84 @@ function renderByExam() {
 }
 
 return (
-  <div className="feed-shell android-feed-shell" style={{ fontFamily: "var(--font-sans)" }}>
-    <section className="feed-control-panel">
-      <div className="feed-page-heading" style={{ marginBottom: 20 }}>
-        <div className="feed-heading-kicker">Previous Year Intelligence</div>
+  <div className={`feed-shell${isMobileUI ? ' android-feed-shell' : ''}`} style={{ fontFamily: "var(--font-sans)" }}>
+    {isMobileUI ? (
+      <section className="feed-control-panel">
+        <div className="feed-page-heading" style={{ marginBottom: 20 }}>
+          <div className="feed-heading-kicker">Previous Year Intelligence</div>
+          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
+            PYQ Feed
+          </h1>
+          <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: 0 }}>
+            Browse topics and patterns from previous year questions.
+          </p>
+        </div>
+
+        <div className="feed-stats-strip">
+          <div>
+            <strong>{subjects.length}</strong>
+            <span>Subjects</span>
+          </div>
+          <div>
+            <strong>{totalQuestions.toLocaleString()}</strong>
+            <span>Questions</span>
+          </div>
+          <div>
+            <strong>{highRepTopics}</strong>
+            <span>High-rep</span>
+          </div>
+        </div>
+
+        <div className="feed-tabs feed-mode-switch" style={{ display: 'flex', marginBottom: 24 }}>
+          <div className="feed-tabs-inner" style={{
+            display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
+            padding: 3, gap: 2, border: '1px solid var(--border)',
+          }}>
+            <button data-active={tab === 'by-topic'} style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
+              By Topic
+            </button>
+            <button data-active={tab === 'by-exam'} style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
+              By Exam
+            </button>
+          </div>
+        </div>
+
+        {tab === 'by-topic' && subjects.length > 0 && (
+          <div className="feed-toolbar feed-results-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+            <FeedSubjectDropdown subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
+          </div>
+        )}
+      </section>
+    ) : (
+      <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 2px', color: 'var(--text)', letterSpacing: '-0.2px' }}>
           PYQ Feed
         </h1>
         <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: 0 }}>
           Browse topics and patterns from previous year questions.
         </p>
-      </div>
 
-      <div className="feed-stats-strip">
-        <div>
-          <strong>{subjects.length}</strong>
-          <span>Subjects</span>
+        <div className="feed-tabs" style={{ display: 'flex', marginTop: 20, marginBottom: 24 }}>
+          <div style={{
+            display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
+            padding: 3, gap: 2, border: '1px solid var(--border)',
+          }}>
+            <button style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
+              By Topic
+            </button>
+            <button style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
+              By Exam
+            </button>
+          </div>
         </div>
-        <div>
-          <strong>{totalQuestions.toLocaleString()}</strong>
-          <span>Questions</span>
-        </div>
-        <div>
-          <strong>{highRepTopics}</strong>
-          <span>High-rep</span>
-        </div>
-      </div>
 
-      <div className="feed-tabs feed-mode-switch" style={{ display: 'flex', marginBottom: 24 }}>
-        <div className="feed-tabs-inner" style={{
-          display: 'inline-flex', background: 'var(--bg-alt)', borderRadius: 10,
-          padding: 3, gap: 2, border: '1px solid var(--border)',
-        }}>
-          <button data-active={tab === 'by-topic'} style={tabStyle(tab === 'by-topic')} onClick={() => { setTab('by-topic'); setFilterSubject('All'); }}>
-            By Topic
-          </button>
-          <button data-active={tab === 'by-exam'} style={tabStyle(tab === 'by-exam')} onClick={() => { setTab('by-exam'); setSelectedCommission(null); setSelectedExam(null); setExamSubject('All'); }}>
-            By Exam
-          </button>
-        </div>
+        {tab === 'by-topic' && subjects.length > 0 && (
+          <div className="feed-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+            <SubjectPills subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
+          </div>
+        )}
       </div>
-
-      {tab === 'by-topic' && subjects.length > 0 && (
-        <div className="feed-toolbar feed-results-toolbar" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-          <FeedSubjectDropdown subjects={subjectNames} selected={filterSubject} onChange={setFilterSubject} />
-        </div>
-      )}
-    </section>
+    )}
 
     {subjects.length === 0 ? (
       <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: '52px 32px', textAlign: 'center', color: 'var(--text-sec)', fontSize: 14 }}>

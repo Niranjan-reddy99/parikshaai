@@ -977,9 +977,10 @@ function AppContent() {
   }, [practiceQueue, practiceIndex]);
 
   useEffect(() => {
+    if (!user) return;
     void fetchData({ background: Boolean(catalogSummary) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user]);
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
   useEffect(() => {
@@ -2428,7 +2429,6 @@ function AppContent() {
       <Suspense fallback={<AppBootFallback />}>
         <AuthWelcomeAndroid
           onGoogleSignIn={handleGoogleSignIn}
-          onDevLogin={handleDevLogin}
           onOpenLegal={() => {
             window.history.pushState({}, "", "/legal");
             window.location.reload();
