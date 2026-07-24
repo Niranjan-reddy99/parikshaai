@@ -106,6 +106,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
         timerColor={timerColor}
         timerCritical={timerCritical}
         onSubmit={() => setShowSubmitConfirm(true)}
+        onBack={() => setShowSubmitConfirm(true)}
       />
 
       <div className="mock-navigator-control">

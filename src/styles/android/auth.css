@@ -199,6 +199,20 @@
   }
 }
 
+html.capacitor-native .android-auth-screen {
+  min-height: calc(100dvh - var(--app-safe-top, env(safe-area-inset-top, 24px)));
+  padding-top: 18px;
+}
+
+html.capacitor-native .android-auth-card {
+  min-height: 0;
+  justify-content: flex-start;
+}
+
+html.capacitor-native .android-auth-google {
+  margin-top: 24px;
+}
+
 @media (max-height: 760px) {
   .android-auth-card {
     gap: 18px;
