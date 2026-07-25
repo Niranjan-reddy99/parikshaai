@@ -2391,7 +2391,10 @@ function AppContent() {
     return (
       <div
         style={{
-          minHeight: "100vh",
+          position: "fixed",
+          inset: 0,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch" as any,
           background: "var(--c-bg)",
           padding: "28px 16px",
         }}
@@ -2534,20 +2537,20 @@ function AppContent() {
           <div className="app-topbar">
             <div
               style={{
-                minHeight: 52,
+                height: 48,
                 display: "flex",
                 alignItems: "center",
                 gap: 18,
-                padding: "8px 16px",
+                padding: "0 16px",
               }}
             >
               <div
                 onClick={() => setView("home")}
-                style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, fontSize: 14, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
+                style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, fontSize: 17, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
               >
-                <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
+                <img src="/pwa-192x192.png" alt="" width="36" height="36" aria-hidden="true" style={{ borderRadius: 10 }} />
                 <div>
-                  <div style={{ lineHeight: 1, letterSpacing: 0 }}>
+                  <div style={{ lineHeight: 1, letterSpacing: -0.3 }}>
                     Pariksha<span style={{ color: "#14b8a6" }}>GPT</span>
                   </div>
                 </div>
@@ -2563,9 +2566,9 @@ function AppContent() {
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
                   style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 14,
+                    width: 38,
+                    height: 38,
+                    borderRadius: 12,
                     border: "1px solid var(--border)",
                     background: "var(--bg-alt)",
                     display: "inline-flex",
@@ -2582,10 +2585,10 @@ function AppContent() {
                 <div
                   onClick={() => setView("profile")}
                   style={{
-                    width: 34, height: 34, borderRadius: "50%",
+                    width: 36, height: 36, borderRadius: "50%",
                     background: "linear-gradient(135deg, #0f6cbd, #3b82f6)",
                     color: "white", display: "flex", alignItems: "center",
-                    justifyContent: "center", fontWeight: 700, fontSize: 12,
+                    justifyContent: "center", fontWeight: 700, fontSize: 13,
                     overflow: "hidden", flexShrink: 0, cursor: "pointer",
                     boxShadow: "0 10px 24px -16px rgba(15,108,189,0.6)",
                   }}

@@ -2034,6 +2034,13 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+/* PWA standalone: page extends behind status bar — push topbar content below it */
+@media (display-mode: standalone) {
+  html:not(.capacitor-native) .app-topbar {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 .app-frame {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -2053,7 +2060,7 @@ body {
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  will-change: scroll-position;
   min-width: 0;
 }
 
@@ -6224,6 +6231,11 @@ html.capacitor-native .premium-modal-actions {
 
 /* Practice bottom dock — web/PWA (non-Capacitor) at ≤1100px where sidebar hides */
 @media (max-width: 1100px) {
+  /* Pad content so last option scrolls above the fixed dock */
+  html:not(.capacitor-native) .app-shell-practice-focus .app-content-inner {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+  }
+
   html:not(.capacitor-native) .practice-bottom-dock {
     position: fixed;
     left: 0;
@@ -6234,13 +6246,10 @@ html.capacitor-native .premium-modal-actions {
     grid-template-columns: 1fr 1.18fr 1fr;
     align-items: end;
     gap: 6px;
-    padding: 9px 18px 14px;
-    background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,0.96) 22%, #fff 100%);
+    padding: 9px 18px max(14px, env(safe-area-inset-bottom, 0px));
+    background: var(--bg, #fff);
     border-top: 1px solid var(--border);
-  }
-
-  html[data-theme="dark"]:not(.capacitor-native) .practice-bottom-dock {
-    background: linear-gradient(180deg, rgba(15,23,42,0), rgba(15,23,42,0.96) 22%, rgb(15,23,42) 100%);
+    box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.12);
   }
 
   html:not(.capacitor-native) .practice-bottom-action {
@@ -6272,7 +6281,6 @@ html.capacitor-native .premium-modal-actions {
     background: var(--surface, var(--bg));
     border: 1px solid var(--border);
     color: var(--text);
-    box-shadow: 0 16px 34px -32px rgba(15, 23, 42, 0.45);
   }
 
   html:not(.capacitor-native) .practice-bottom-action svg {
@@ -6290,7 +6298,7 @@ html.capacitor-native .premium-modal-actions {
   }
 
   html:not(.capacitor-native) .practice-bottom-action:disabled {
-    opacity: 0.42;
+    opacity: 0.55;
   }
 
   html:not(.capacitor-native) .practice-navigator-backdrop {

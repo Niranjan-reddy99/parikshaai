@@ -3169,6 +3169,12 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+@media (display-mode: standalone) {
+  html:not(.capacitor-native) .app-topbar {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 .app-frame {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);

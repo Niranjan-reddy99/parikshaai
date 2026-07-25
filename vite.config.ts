@@ -107,11 +107,13 @@ export default defineConfig(({ mode }) => {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify — file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
+      allowedHosts: ['.trycloudflare.com', '.ngrok-free.app', '.ngrok.io'],
       proxy: {
         '/api': {
-          // Falls back to production so local browser dev works without a running local backend.
-          // Set VITE_API_URL=http://localhost:8000 to point at a local FastAPI instance instead.
-          target: env.VITE_API_URL || env.BACKEND_URL || 'https://api.parikshagpt.in',
+          // BACKEND_URL takes priority so VITE_API_URL can be set to a relative path (/api)
+          // when tunneling — otherwise the two collide.
+          // Falls back to production when nothing is set.
+          target: env.BACKEND_URL || (env.VITE_API_URL?.startsWith('http') ? env.VITE_API_URL : null) || 'https://api.parikshagpt.in',
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api/, ''),
         },
