@@ -110,7 +110,6 @@ function GoalSheet({
 
 export function HomeView({
   commissionMap,
-  openCommission,
   openExam,
   startPractice,
   startCommissionPractice,
@@ -155,17 +154,28 @@ export function HomeView({
   const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
   const hasStarted = totals.total > 0;
 
+  const FLAGSHIP_KEYWORDS = ['prelims', 'group', 'cse', 'civil', 'cgl'];
+
   const freePaper = useMemo(() => {
     const exams = commissionMap[activeCommission] || {};
-    return Object.entries(exams)
+    const papers = Object.entries(exams)
       .flatMap(([examType, info]) => (info.years || []).map(year => ({
         examType,
         examName: info.fullName,
         year,
         count: info.yearCounts?.[String(year)] ?? info.count,
       })))
-      .filter(item => item.examName && item.year)
-      .sort((a, b) => b.year - a.year || a.examName.localeCompare(b.examName))[0] || null;
+      .filter(item => item.examName && item.year);
+
+    const isFlagship = (name: string) =>
+      FLAGSHIP_KEYWORDS.some(k => name.toLowerCase().includes(k));
+
+    return papers.sort((a, b) => {
+      const fa = isFlagship(a.examName) ? 0 : 1;
+      const fb = isFlagship(b.examName) ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      return b.year - a.year || a.examName.localeCompare(b.examName);
+    })[0] || null;
   }, [activeCommission, commissionMap]);
 
   const saveSettings = (commission: string, goal: number) => {
@@ -298,8 +308,8 @@ export function HomeView({
       <section className="home-clean-section home-paper-section">
         <div className="home-clean-section-head">
           <div>
-            <h2>{activeCommission} previous-year papers</h2>
-            <p>Official papers for your selected exam.</p>
+            <h2>Free paper · {activeCommission}</h2>
+            <p>One free paper included with your account.</p>
           </div>
           <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
         </div>
@@ -308,12 +318,14 @@ export function HomeView({
           className="home-paper-row"
           onClick={() => freePaper
             ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
-            : (openCommission ? openCommission(activeCommission) : openQuestionBankHome())}
+            : openQuestionBankHome()}
         >
-          <span className="home-paper-row-icon"><FileText size={20} /></span>
+          <span className="home-paper-row-icon" style={{ background: 'rgba(20,184,166,0.12)' }}>
+            <FileText size={20} style={{ color: '#14b8a6' }} />
+          </span>
           <span>
             <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
-            <small>{freePaper ? `${freePaper.count} questions` : 'View available papers'}</small>
+            <small>{freePaper ? `${freePaper.count} questions · Free` : 'View available papers'}</small>
           </span>
           <ChevronRight size={18} />
         </button>

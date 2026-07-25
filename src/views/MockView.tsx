@@ -155,7 +155,10 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             answered={answered}
             total={total}
             answers={examSession.answers}
+            hasMore={!!examSession.hasMore}
+            loadingMore={loadingMoreQuestions}
             onGoTo={goTo}
+            onLoadMore={loadMoreQuestions}
           />
         </div>
         )}
