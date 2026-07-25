@@ -8677,19 +8677,6 @@ def admin_answer_coverage():
 # EXAM SESSIONS (attempt saving / history)
 # ══════════════════════════════════════════════════════════
 
-class ExamSessionCreate(BaseModel):
-    examName: str = Field(..., min_length=1, max_length=160)
-    year: int = Field(..., ge=1900, le=2100)
-    paperId: Optional[str] = None
-    shiftLabel: Optional[str] = Field(None, max_length=80)
-    duration: int = Field(..., ge=0, le=86400)
-    startTime: int = Field(..., ge=0)
-    answers: dict
-    questions: list = Field(..., min_length=1, max_length=300)
-    score: int = Field(..., ge=0)
-    totalCount: int = Field(..., ge=1, le=300)
-
-
 def _firestore_db():
     from firebase_admin import firestore
     database_id = os.getenv("FIRESTORE_DATABASE_ID", "ai-studio-5cd61f3f-7182-4025-9aa7-b351b8650884")
@@ -8697,108 +8684,6 @@ def _firestore_db():
         return firestore.client(database_id=database_id)
     except TypeError:
         return firestore.client(database=database_id)
-
-
-@app.post("/exam-sessions")
-def save_exam_session(session: ExamSessionCreate, user: dict = Depends(get_current_user)):
-    uid = user.get("uid")
-    if not uid:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    if session.score > session.totalCount:
-        raise HTTPException(status_code=422, detail="Score cannot exceed totalCount")
-
-    db = _firestore_db()
-
-    session_data = session.dict()
-    session_data["userId"] = uid
-    session_data["submittedAt"] = datetime.now(timezone.utc).isoformat()
-    
-    try:
-        session_ref = db.collection("exam_sessions").document()
-        session_ref.set(session_data)
-        return {"id": session_ref.id, "status": "success"}
-    except Exception as e:
-        print(f"[ERROR] save_exam_session failed uid={uid}: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=503, detail="Exam session storage is unavailable")
-
-
-@app.get("/exam-sessions")
-def list_exam_sessions(
-    exam_name: Optional[str] = None,
-    year: Optional[int] = None,
-    paperId: Optional[str] = None,
-    shiftLabel: Optional[str] = None,
-    user: dict = Depends(get_current_user)
-):
-    uid = user.get("uid")
-    if not uid:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    try:
-        db = _firestore_db()
-        # Fetching documents for the user to query in memory (avoids composite index constraint)
-        docs = db.collection("exam_sessions").where("userId", "==", uid).stream()
-        
-        results = []
-        for d in docs:
-            data = d.to_dict()
-            
-            # Apply optional filters in Python
-            if exam_name and data.get("examName") != exam_name:
-                continue
-            if year is not None and data.get("year") != year:
-                continue
-            if paperId is not None and data.get("paperId") != paperId:
-                continue
-            if shiftLabel is not None and data.get("shiftLabel") != shiftLabel:
-                continue
-
-            results.append({
-                "id": d.id,
-                "examName": data.get("examName"),
-                "year": data.get("year"),
-                "paperId": data.get("paperId"),
-                "shiftLabel": data.get("shiftLabel"),
-                "submittedAt": data.get("submittedAt"),
-                "score": data.get("score"),
-                "totalCount": data.get("totalCount"),
-                "duration": data.get("duration"),
-                "startTime": data.get("startTime"),
-            })
-            
-        # Sort in memory descending by submittedAt
-        results.sort(key=lambda x: x.get("submittedAt", ""), reverse=True)
-        return results
-    except Exception as e:
-        print(f"[ERROR] list_exam_sessions failed uid={uid}: {type(e).__name__}: {e}")
-        return []
-
-
-@app.get("/exam-sessions/{session_id}")
-def get_exam_session(session_id: str, user: dict = Depends(get_current_user)):
-    uid = user.get("uid")
-    if not uid:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-
-    db = _firestore_db()
-
-    try:
-        doc_ref = db.collection("exam_sessions").document(session_id)
-        doc = doc_ref.get()
-        if not doc.exists:
-            raise HTTPException(status_code=404, detail="Exam session not found")
-            
-        data = doc.to_dict()
-        if data.get("userId") != uid:
-            raise HTTPException(status_code=403, detail="Forbidden")
-
-        data["id"] = doc.id
-        return data
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[ERROR] get_exam_session failed: {e}")
-        raise HTTPException(status_code=500, detail="Failed to retrieve exam session")
 
 
 # ── Run (modified to trigger reload) ──
