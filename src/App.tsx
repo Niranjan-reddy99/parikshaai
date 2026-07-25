@@ -2497,7 +2497,7 @@ function AppContent() {
     <ToastProvider>
       <div
         className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}${practiceFocusMode ? " app-shell-practice-focus" : ""}`}
-        style={{ display: "flex", flexDirection: "column", height: "100vh", minHeight: "100vh", overflow: "hidden", color: "var(--text)" }}
+        style={{ display: "flex", flexDirection: "column", height: "100dvh", minHeight: "100dvh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
         {pendingExamNavigation && (
