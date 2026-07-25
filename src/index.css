@@ -6015,6 +6015,52 @@ html.capacitor-native .premium-modal-actions {
   margin-left: auto;
 }
 
+/* MockTopBar horizontal layout — desktop default */
+.mock-topbar-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mock-timer-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mock-timer-ring {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, var(--bg) 0 42%, transparent 43%),
+    conic-gradient(var(--accent) 0 60%, color-mix(in srgb, var(--accent) 20%, transparent) 60% 100%);
+  flex-shrink: 0;
+}
+
+.mock-timer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mock-timer-copy > small {
+  font-size: 11px;
+  color: var(--text-tert);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mock-bottom-dock {
+  display: none;
+}
+
 /* PracticeFocusBar progress row base */
 .focus-bar-progress-row {
   display: flex;

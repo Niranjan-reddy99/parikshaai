@@ -178,6 +178,31 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
   return (
     <div className="results-shell" style={{ maxWidth: 900, margin: '0 auto', paddingBottom: 60 }}>
 
+      {/* ── Back to exam paper ─────────────────────────────────────────────── */}
+      <button
+        type="button"
+        onClick={() => { setExamSession(null); setView('exam-detail'); }}
+        className="results-back-button"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '8px 14px',
+          marginBottom: 14,
+          background: 'transparent',
+          border: `1px solid ${C.border}`,
+          borderRadius: 10,
+          color: C.textSec,
+          fontSize: 13,
+          fontWeight: 650,
+          fontFamily: 'inherit',
+          cursor: 'pointer',
+        }}
+      >
+        <ArrowLeft style={{ width: 14, height: 14 }} />
+        Back to {examName}
+      </button>
+
       {/* ── Time's up banner ────────────────────────────────────────────────── */}
       {examTimer === 0 && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw, X } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDb } from '../../firebase';
+import { API_BASE, apiFetch, readApiError } from '../../lib/api';
 import { type ExamSession, type Question, type View } from '../../types';
 
 interface ExamAttemptSummary {
@@ -61,25 +61,6 @@ function attemptHistoryErrorMessage(error: unknown) {
   return message || 'Failed to load attempts';
 }
 
-function normalizeStoredSession(id: string, data: any): StoredExamSession {
-  return {
-    id,
-    examName: data.examName,
-    year: data.year,
-    paperId: data.paperId ?? null,
-    shiftLabel: data.shiftLabel ?? null,
-    submittedAt: typeof data.submittedAt === 'string'
-      ? data.submittedAt
-      : data.submittedAt?.toDate?.()?.toISOString?.(),
-    score: data.score,
-    totalCount: data.totalCount,
-    duration: data.duration,
-    startTime: data.startTime,
-    answers: data.answers,
-    questions: data.questions,
-  };
-}
-
 interface ExamDetailAttemptHistoryProps {
   examName: string;
   year: number;
@@ -106,26 +87,6 @@ export function ExamDetailAttemptHistory({
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
-  const loadAttemptsFromClientFirestore = async () => {
-    if (!user) return [];
-    const [{ collection, getDocs, query, where }, db] = await Promise.all([
-      import('firebase/firestore'),
-      getDb(),
-    ]);
-    const snap = await getDocs(query(collection(db, 'exam_sessions'), where('userId', '==', user.uid)));
-    const rows = snap.docs
-      .map((item) => normalizeStoredSession(item.id, item.data()))
-      .filter((item) => {
-        if (examName && item.examName !== examName) return false;
-        if (year !== undefined && item.year !== year) return false;
-        if (paperId && item.paperId !== paperId) return false;
-        if (shiftLabel && item.shiftLabel !== shiftLabel) return false;
-        return true;
-      });
-    rows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
-    return rows.slice(0, 1);
-  };
-
   const loadAttempts = async () => {
     if (!user) {
       setAttempts([]);
@@ -135,13 +96,17 @@ export function ExamDetailAttemptHistory({
     setLoading(true);
     setError(null);
     try {
-      setAttempts(await loadAttemptsFromClientFirestore());
+      const params = new URLSearchParams();
+      if (examName) params.set('exam_name', examName);
+      if (year !== undefined) params.set('year', String(year));
+      if (paperId) params.set('paperId', paperId);
+      if (shiftLabel) params.set('shiftLabel', shiftLabel);
+      const res = await apiFetch(`${API_BASE}/exam-sessions?${params.toString()}`);
+      if (!res.ok) throw new Error(await readApiError(res, 'Failed to load attempts'));
+      const rows: ExamAttemptSummary[] = await res.json();
+      setAttempts(rows);
     } catch (err: any) {
-      try {
-        setAttempts(await loadAttemptsFromClientFirestore());
-      } catch {
-        setError(attemptHistoryErrorMessage(err));
-      }
+      setError(attemptHistoryErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -154,14 +119,9 @@ export function ExamDetailAttemptHistory({
   const handleAnalyze = async (sessionId: string) => {
     setLoadingSessionId(sessionId);
     try {
-      const [{ doc, getDoc }, db] = await Promise.all([
-        import('firebase/firestore'),
-        getDb(),
-      ]);
-      const snap = await getDoc(doc(db, 'exam_sessions', sessionId));
-      if (!snap.exists()) throw new Error('Failed to load session details (404: Not found)');
-      if (!user || snap.data()?.userId !== user.uid) throw new Error('Failed to load session details (403: Forbidden)');
-      const data = normalizeStoredSession(snap.id, snap.data());
+      const res = await apiFetch(`${API_BASE}/exam-sessions/${sessionId}`);
+      if (!res.ok) throw new Error(await readApiError(res, 'Failed to load session details'));
+      const data: StoredExamSession = await res.json();
       const duration = data.duration || 0;
       const elapsedSeconds = Math.min(duration, getElapsedSeconds(data.startTime, data.submittedAt, duration));
       setExamTimer(Math.max(0, duration - elapsedSeconds));

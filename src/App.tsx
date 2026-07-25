@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { Capacitor } from "@capacitor/core";
-import { API_BASE } from "./lib/api";
+import { API_BASE, apiFetch, readApiError } from "./lib/api";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -24,7 +24,7 @@ import {
   Menu,
   PanelLeftOpen,
 } from "lucide-react";
-import { auth, getDb } from "./firebase";
+import { auth } from "./firebase";
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
@@ -340,10 +340,6 @@ function AppBootFallback() {
       </div>
     </div>
   );
-}
-
-function cleanFirestorePayload<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value));
 }
 
 function withTimeout<T>(
@@ -1135,45 +1131,16 @@ function AppContent() {
         score,
         totalCount: session.totalCount || session.questions.length,
       };
-      const identity = [
-        auth.currentUser.uid,
-        session.examName,
-        session.year,
-        session.paperId || "default",
-        session.shiftLabel || "default",
-      ].join("::");
-      const sessionDocId = `latest_${btoa(unescape(encodeURIComponent(identity)))
-        .replace(/=+$/g, "")
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")}`;
-      const submittedAt = new Date().toISOString();
-      const [{ collection, deleteDoc, doc, getDocs, query, setDoc, where }, firestoreDb] = await Promise.all([
-        import("firebase/firestore"),
-        getDb(),
-      ]);
-      const payload = cleanFirestorePayload({
-        userId: auth.currentUser.uid,
-        ...sessionPayload,
-        submittedAt,
-        storageFallback: "client-firestore",
+      const res = await apiFetch(`${API_BASE}/exam-sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sessionPayload),
       });
-      await setDoc(doc(firestoreDb, "exam_sessions", sessionDocId), payload);
-      const duplicateSnap = await getDocs(query(
-        collection(firestoreDb, "exam_sessions"),
-        where("userId", "==", auth.currentUser.uid),
-        where("examName", "==", session.examName),
-        where("year", "==", session.year),
-      ));
-      await Promise.all(duplicateSnap.docs
-        .filter((item) => {
-          if (item.id === sessionDocId) return false;
-          const data = item.data();
-          return (data.paperId || null) === (session.paperId || null) &&
-            (data.shiftLabel || null) === (session.shiftLabel || null);
-        })
-        .map((item) => deleteDoc(doc(firestoreDb, "exam_sessions", item.id))));
-    } catch {
-      // Saving attempt history should never interrupt the completed exam flow.
+      if (!res.ok) {
+        console.error("saveExamSession failed:", await readApiError(res, "Failed to save session"));
+      }
+    } catch (err) {
+      console.error("saveExamSession error:", err);
     }
   };
 
