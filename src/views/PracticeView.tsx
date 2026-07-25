@@ -66,10 +66,15 @@ export function PracticeView({
   const [showBottomDock, setShowBottomDock] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 1100 : false
   );
+  const goNext = () => {
+    if (practiceIndex < practiceQueue.length - 1) { nextPracticeQuestion(); return; }
+    if (hasMoreQuestions && !loadingMoreQuestions) retryLoadMore();
+  };
 
   // =========================
   // SECTION: Effects
   // =========================
+
   useEffect(() => {
     const handler = () => setShowBottomDock(window.innerWidth < 1100);
     window.addEventListener('resize', handler);
@@ -142,15 +147,7 @@ export function PracticeView({
       setShowNavigator(false);
     }
   };
-  const goNext = () => {
-    if (practiceIndex < practiceQueue.length - 1) {
-      nextPracticeQuestion();
-      return;
-    }
-    if (hasMoreQuestions && !loadingMoreQuestions) {
-      retryLoadMore();
-    }
-  };
+
 
   // =========================
   // SECTION: Render Practice UI
@@ -186,20 +183,11 @@ export function PracticeView({
           practiceAnswerLoading={practiceAnswerLoading}
           practiceExplanationLoading={practiceExplanationLoading}
           bookmarkedIds={bookmarkedIds}
-          hasMoreQuestions={hasMoreQuestions}
-          loadingMoreQuestions={loadingMoreQuestions}
           onToggleBookmark={onToggleBookmark}
           onFlagQuestion={onFlagQuestion}
           handleAnswerSelect={handleAnswerSelect}
-          nextPracticeQuestion={nextPracticeQuestion}
-          prevPracticeQuestion={prevPracticeQuestion}
-          retryLoadMore={retryLoadMore}
-          startPractice={startPractice}
-          setView={setView}
           selectedExamName={selectedExamName}
           selectedYear={selectedYear}
-          practiceSubject={practiceSubject}
-          practiceTopic={practiceTopic}
         />
       {loadMoreError && (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.warn}40`, background: C.warnDim, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -242,6 +230,7 @@ export function PracticeView({
           onToggleNavigator={() => setShowNavigator(prev => !prev)}
         />
       )}
+
     </div>
   );
 }

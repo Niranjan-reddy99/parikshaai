@@ -39,7 +39,7 @@ export function PracticeBottomDock({
         onClick={onToggleNavigator}
       >
         <span><Grid3X3 /></span>
-        <strong>Question<br />Navigator</strong>
+        <strong>Questions</strong>
       </button>
       <button
         type="button"

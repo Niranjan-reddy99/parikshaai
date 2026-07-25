@@ -4,45 +4,20 @@
 }
 
 @media (max-width: 720px) {
-  /* Page-level scroll off — the question card owns the scroll instead */
   html.capacitor-native .app-shell-practice-focus .app-content-scroll {
-    overflow: hidden !important;
-    height: 100% !important;
     background:
       radial-gradient(circle at 16% 0%, rgba(20, 184, 166, 0.1), transparent 28rem),
       linear-gradient(180deg, #fff 0%, #f8fafc 54%, #fff 100%) !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .app-content-inner {
-    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px 0 !important;
-    height: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: hidden !important;
-    min-height: 0 !important;
+    padding: calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 6px) 14px calc(120px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: 100% !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-layout {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
     max-width: none !important;
     margin: 0 !important;
-    overflow: hidden !important;
-  }
-
-  html.capacitor-native .app-shell-practice-focus .practice-main-column {
-    min-width: 0 !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-
-  html.capacitor-native .app-shell-practice-focus .practice-navigator-backdrop,
-  html.capacitor-native .app-shell-practice-focus .practice-bottom-dock {
-    display: block !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child {
@@ -52,7 +27,6 @@
     background: rgba(255, 255, 255, 0.97) !important;
     border: 1px solid rgba(148, 163, 184, 0.22) !important;
     box-shadow: 0 14px 34px -32px rgba(15, 23, 42, 0.36) !important;
-    flex: 0 0 auto !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child > div:first-child {
@@ -217,16 +191,26 @@
 
   html.capacitor-native .app-shell-practice-focus .practice-question-card {
     margin: 0 !important;
-    padding: 15px 15px calc(120px + max(env(safe-area-inset-bottom, 0px), 0px)) !important;
+    padding: 15px !important;
     border-radius: 22px !important;
     background: rgba(255, 255, 255, 0.96) !important;
     border: 1px solid rgba(148, 163, 184, 0.22) !important;
     box-shadow: 0 18px 44px -38px rgba(15, 23, 42, 0.35) !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    overflow-y: auto !important;
-    overscroll-behavior-y: contain !important;
-    will-change: scroll-position !important;
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Prevent long unbreakable words / URLs from expanding the card */
+  html.capacitor-native .app-shell-practice-focus .practice-question-card * {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  html.capacitor-native .app-shell-practice-focus .practice-question-text,
+  html.capacitor-native .app-shell-practice-focus .practice-question-body {
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-question-header {
@@ -366,17 +350,9 @@
     font-weight: 800 !important;
   }
 
-  html.capacitor-native .app-shell-practice-focus .practice-nav-row {
-    display: none !important;
-  }
-
   html.capacitor-native .app-shell-practice-focus .practice-nav-row > button {
     flex: 1 1 0 !important;
     justify-content: center !important;
-  }
-
-  html.capacitor-native .app-shell-practice-focus .practice-skip-row {
-    display: none !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-navigator-backdrop {
@@ -435,7 +411,7 @@
     grid-template-columns: 1fr 1.18fr 1fr !important;
     align-items: end !important;
     gap: 6px !important;
-    padding: 9px 18px max(16px, env(safe-area-inset-bottom, 0px)) !important;
+    padding: 9px 18px max(14px, env(safe-area-inset-bottom, 0px)) !important;
     background: #ffffff !important;
     border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
     box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.18) !important;
@@ -452,6 +428,7 @@
     font-family: var(--font-sans) !important;
     font-size: 11.5px !important;
     font-weight: 700 !important;
+    cursor: pointer !important;
   }
 
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action > span {
@@ -489,6 +466,7 @@
   html.capacitor-native .app-shell-practice-focus .practice-bottom-action:disabled {
     opacity: 0.55 !important;
   }
+
 }
 
 @media (max-width: 380px), (max-width: 720px) and (max-height: 760px) {

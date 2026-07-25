@@ -1,5 +1,5 @@
 import React from 'react';
-import { Brain, ChevronRight, Flag, Loader2, RotateCcw } from 'lucide-react';
+import { Brain, Flag, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ExplanationSkeleton } from '../../components/skeletons/ExplanationSkeleton';
 import {
@@ -29,20 +29,11 @@ interface PracticeQuestionCardProps {
   practiceAnswerLoading: boolean;
   practiceExplanationLoading: boolean;
   bookmarkedIds: Set<string>;
-  hasMoreQuestions: boolean;
-  loadingMoreQuestions: boolean;
   onToggleBookmark: (question: Question) => void;
   onFlagQuestion: (question: Question) => void;
   handleAnswerSelect: (key: string) => void;
-  nextPracticeQuestion: () => void;
-  prevPracticeQuestion: () => void;
-  retryLoadMore: () => void;
-  startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
-  setView: (view: View) => void;
   selectedExamName: string;
   selectedYear: number;
-  practiceSubject: string;
-  practiceTopic: string;
 }
 
 export function PracticeQuestionCard({
@@ -54,20 +45,11 @@ export function PracticeQuestionCard({
   practiceAnswerLoading,
   practiceExplanationLoading,
   bookmarkedIds,
-  hasMoreQuestions,
-  loadingMoreQuestions,
   onToggleBookmark,
   onFlagQuestion,
   handleAnswerSelect,
-  nextPracticeQuestion,
-  prevPracticeQuestion,
-  retryLoadMore,
-  startPractice,
-  setView,
   selectedExamName,
   selectedYear,
-  practiceSubject,
-  practiceTopic,
 }: PracticeQuestionCardProps) {
   const optionStyles = getPracticeOptionStyles();
   const isBookmarked = bookmarkedIds.has(question.id);
@@ -258,58 +240,6 @@ export function PracticeQuestionCard({
         </div>
       )}
 
-      {!practiceAnswered && !practiceAnswerLoading && (
-        <div className="practice-skip-row" style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          {practiceIndex < practiceQueueLength - 1 ? (
-            <button
-              onClick={nextPracticeQuestion}
-              style={{ padding: '8px 16px', background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}
-            >
-              Skip <ChevronRight style={{ width: 14, height: 14 }} />
-            </button>
-          ) : (
-            hasMoreQuestions ? (
-              <button
-                onClick={retryLoadMore}
-                disabled={loadingMoreQuestions}
-                style={{
-                  minWidth: 142,
-                  padding: '8px 16px',
-                  background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 6,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: C.text,
-                  cursor: loadingMoreQuestions ? 'wait' : 'pointer',
-                  opacity: loadingMoreQuestions ? 0.72 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  fontFamily: 'inherit',
-                }}
-              >
-                {loadingMoreQuestions ? (
-                  <>
-                    <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} />
-                    Loading
-                  </>
-                ) : (
-                  'Load Next 20 →'
-                )}
-              </button>
-            ) : (
-              <button
-                onClick={() => setView('exam-detail')}
-                style={{ padding: '8px 16px', background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Done
-              </button>
-            )
-          )}
-        </div>
-      )}
 
       {practiceAnswered && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -452,70 +382,6 @@ export function PracticeQuestionCard({
             </div>
           )}
 
-          <div className="practice-nav-row">
-            <button
-              onClick={prevPracticeQuestion}
-              disabled={practiceIndex === 0}
-              style={{ padding: '8px 16px', background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: practiceIndex === 0 ? 'not-allowed' : 'pointer', opacity: practiceIndex === 0 ? 0.3 : 1, display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}
-            >
-              ← Prev
-            </button>
-
-            {practiceIndex < practiceQueueLength - 1 ? (
-              <button
-                onClick={nextPracticeQuestion}
-                style={{ padding: '9px 20px', background: '#2563eb', border: 'none', borderRadius: 6, fontSize: 13, fontWeight: 700, color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'inherit' }}
-              >
-                Next Question →
-              </button>
-            ) : hasMoreQuestions ? (
-              <button
-                onClick={retryLoadMore}
-                disabled={loadingMoreQuestions}
-                style={{
-                  minWidth: 142,
-                  padding: '9px 20px',
-                  background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 6,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: C.text,
-                  cursor: loadingMoreQuestions ? 'wait' : 'pointer',
-                  opacity: loadingMoreQuestions ? 0.72 : 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  fontFamily: 'inherit',
-                }}
-              >
-                {loadingMoreQuestions ? (
-                  <>
-                    <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} />
-                    Loading
-                  </>
-                ) : (
-                  'Load Next 20 →'
-                )}
-              </button>
-            ) : (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <button
-                  onClick={() => startPractice(selectedExamName, selectedYear, practiceSubject, practiceTopic)}
-                  style={{ padding: '8px 16px', background: 'var(--c-surface3)', border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 13, fontWeight: 500, color: C.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'inherit' }}
-                >
-                  <RotateCcw style={{ width: 13, height: 13 }} /> Restart
-                </button>
-                <button
-                  onClick={() => setView('exam-detail')}
-                  style={{ padding: '8px 16px', background: '#2563eb', border: 'none', borderRadius: 6, fontSize: 13, fontWeight: 700, color: 'white', cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                  Done
-                </button>
-              </div>
-            )}
-          </div>
         </motion.div>
       )}
     </div>
