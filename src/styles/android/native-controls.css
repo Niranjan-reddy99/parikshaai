@@ -324,4 +324,28 @@ html.capacitor-native .attempt-history-error button {
   cursor: pointer;
 }
 
+/* ─── Dark mode overrides (Capacitor native) ─── */
+html[data-theme="dark"].capacitor-native .leaderboard-time-filter > button {
+  background: rgba(30, 41, 59, 0.88) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"].capacitor-native .leaderboard-time-menu,
+html[data-theme="dark"].capacitor-native .pattern-filter-menu {
+  background: #1e293b !important;
+  border-color: rgba(148, 163, 184, 0.15) !important;
+}
+
+html[data-theme="dark"].capacitor-native .leaderboard-time-menu button,
+html[data-theme="dark"].capacitor-native .pattern-filter-menu button {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"].capacitor-native .leaderboard-time-menu button[data-active="true"],
+html[data-theme="dark"].capacitor-native .pattern-filter-menu button[data-active="true"] {
+  background: rgba(20, 184, 166, 0.15) !important;
+  color: #5eead4 !important;
+}
+
 

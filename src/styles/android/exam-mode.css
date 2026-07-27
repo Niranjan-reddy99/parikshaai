@@ -474,3 +474,67 @@
     font-size: 23px !important;
   }
 }
+
+/* ─── Dark mode overrides (Capacitor native) ─── */
+@media (max-width: 720px) {
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .app-content-scroll {
+    background:
+      radial-gradient(circle at 16% 0%, rgba(20, 184, 166, 0.06), transparent 28rem),
+      linear-gradient(180deg, #0f172a 0%, #111827 54%, #0f172a 100%) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-topbar {
+    background: rgba(15, 23, 42, 0.97) !important;
+    border-bottom-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-topbar-back {
+    background: rgba(30, 41, 59, 0.92) !important;
+    color: #94a3b8 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-timer-ring {
+    background: conic-gradient(#14b8a6 calc(var(--pct, 100) * 1%), rgba(148, 163, 184, 0.15) 0%) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-timer-ring::after,
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-timer-ring > div:first-child {
+    background: #111827 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-panel {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-question-card {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-option-button {
+    background: rgba(15, 23, 42, 0.82) !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-option-key {
+    background: #0f172a !important;
+    border-color: rgba(148, 163, 184, 0.2) !important;
+    color: #94a3b8 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-bottom-dock {
+    background: #0f172a !important;
+    border-top-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-bottom-action-center > span {
+    background: rgba(20, 184, 166, 0.15) !important;
+    color: #5eead4 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-bottom-action > span {
+    background: rgba(20, 184, 166, 0.15) !important;
+    color: #5eead4 !important;
+  }
+}

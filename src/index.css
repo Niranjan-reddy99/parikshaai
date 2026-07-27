@@ -7191,10 +7191,65 @@ html.capacitor-native .premium-modal-actions {
     min-height: 40px;
   }
 
-  .leaderboard-toolbar button {
+  /* only size the icon-only refresh button, not the time-filter dropdown trigger */
+  .leaderboard-toolbar > button {
     width: 40px !important;
     height: 40px !important;
     flex: 0 0 40px;
+  }
+
+  .leaderboard-time-filter > button {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text-sec);
+    font: 750 12px var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .leaderboard-time-menu {
+    position: absolute;
+    z-index: 95;
+    top: calc(100% + 7px);
+    right: 0;
+    min-width: 160px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow: 0 16px 40px -20px rgba(15, 23, 42, .28);
+  }
+
+  .leaderboard-time-menu button {
+    width: 100% !important;
+    min-height: 38px !important;
+    height: auto !important;
+    flex: none !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 10px !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: var(--text-sec) !important;
+    font: 750 12px var(--font-sans) !important;
+  }
+
+  .leaderboard-time-menu button[data-active='true'] {
+    background: var(--green-soft) !important;
+    color: var(--green) !important;
+  }
+
+  .leaderboard-time-filter {
+    position: relative;
   }
 
   .leaderboard-podium {
@@ -7577,5 +7632,48 @@ html.capacitor-native .premium-modal-actions {
 
 .pwa-guide-btn:hover {
   background: #0db39d;
+}
+
+html[data-theme="dark"] .pwa-guide-modal {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.15);
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="dark"] .pwa-guide-header {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(15, 23, 42, 0.05));
+  border-bottom-color: rgba(148, 163, 184, 0.12);
+}
+
+html[data-theme="dark"] .pwa-guide-body {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .pwa-guide-body p {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .pwa-guide-steps li {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.12);
+}
+
+html[data-theme="dark"] .pwa-guide-steps li div {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .pwa-guide-close {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .pwa-guide-close:hover {
+  background: rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .pwa-guide-footer {
+  background: #0f172a;
+  border-top-color: rgba(148, 163, 184, 0.12);
 }
 
