@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
 import {
@@ -568,6 +569,7 @@ function AppContent() {
     if (user && sessionStorage.getItem('pendingUpgrade') === '1') {
       sessionStorage.removeItem('pendingUpgrade');
       setShowPremiumModal(true);
+      phCapture('premium_modal_shown', { trigger: 'pending_upgrade' });
     }
   }, [user, setShowPremiumModal]);
 
@@ -1050,11 +1052,10 @@ function AppContent() {
     mode?: string;
     clientAttemptId?: string;
   }) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    if (!user) return;
 
     try {
-      const token = await currentUser.getIdToken(true);
+      const token = await getApiToken();
       await fetch(`${API_BASE}/attempt`, {
         method: "POST",
         headers: {
@@ -1081,36 +1082,45 @@ function AppContent() {
   };
 
   const persistMockAttempts = async (session: ExamSession) => {
-    if (!auth.currentUser) return;
+    if (!user) return;
 
     const entries = Object.entries(session.answers);
     if (!entries.length) return;
 
-    await Promise.allSettled(
-      entries.map(async ([index, selected]) => {
-        const question = session.questions[Number(index)];
-        if (!question?.id || !selected) return;
-        if (isDeletedQuestion(question)) return;
-        const isCorrect = isAcceptedAnswer(question, selected);
-        await saveAttempt({
-          questionId: question.id,
-          selectedAnswer: selected,
-          isCorrect,
-          timeTakenSeconds: null,
-          examName: session.examName,
-          subject: question.subject,
-          topic: question.topic,
-          subtopic: question.subtopic,
-          pattern_tag: question.pattern_tag,
-          mode: "mock",
-          clientAttemptId: `${session.examName}_${session.startTime}_${question.id}`,
-        });
-      })
-    );
+    const attempts = entries.flatMap(([index, selected]) => {
+      const question = session.questions[Number(index)];
+      if (!question?.id || !selected || isDeletedQuestion(question)) return [];
+      return [{
+        question_id: question.id,
+        selected_answer: selected,
+        is_correct: isAcceptedAnswer(question, selected),
+        time_taken_seconds: null,
+        exam_name: session.examName,
+        subject: question.subject,
+        topic: question.topic,
+        subtopic: question.subtopic,
+        pattern_tag: question.pattern_tag,
+        mode: "mock",
+        client_attempt_id: `${session.examName}_${session.startTime}_${question.id}`,
+      }];
+    });
+
+    if (!attempts.length) return;
+
+    try {
+      const token = await getApiToken();
+      await fetch(`${API_BASE}/attempts/bulk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ attempts }),
+      });
+    } catch {
+      // Non-critical — user can continue
+    }
   };
 
   const saveExamSession = async (session: ExamSession) => {
-    if (!auth.currentUser) return;
+    if (!user) return;
     try {
       let score = 0;
       session.questions.forEach((q, idx) => {
@@ -1188,6 +1198,7 @@ function AppContent() {
       return;
     }
 
+    phCapture('practice_started', { exam: examName, year, subject, topic });
     const requestId = ++topicPracticeRequestRef.current;
     setPracticeInitLoading(false);
     setPracticeInitMessage("");
@@ -1540,7 +1551,7 @@ function AppContent() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.status === 401) {
-        try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+        try { token = await getApiToken(); } catch { token = null; }
         res = await fetch(`${API_BASE}/practice?${params}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -1838,6 +1849,7 @@ function AppContent() {
       return;
     }
 
+    phCapture('mock_exam_started', { exam: examName, year });
     const selector = await resolvePaperSelector(examName, year);
     const outlinePromise = loadExamOutline(examName, year, false, selector);
     const firstPage = await requestExamPage(examName, year, {
@@ -1950,6 +1962,12 @@ function AppContent() {
         updateExamSessionQuestion(questionId, { explanation }),
     });
     setExamSession(finalSession);
+    phCapture('exam_finished', {
+      exam: finalSession.examName,
+      year: finalSession.year,
+      total: finalSession.questions.length,
+      answered: finalSession.questions.filter(q => finalSession.userAnswers?.[q.id ?? '']).length,
+    });
     examNavigationBypassRef.current = true;
     setView("results");
     examNavigationBypassRef.current = false;
@@ -1966,7 +1984,7 @@ function AppContent() {
     setReportData(null);
     setChatMessages([]);
     try {
-      const idToken = await auth.currentUser?.getIdToken() ?? "";
+      const idToken = await getApiToken() ?? "";
       const res = await fetch("/api/generate-report", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
@@ -2012,7 +2030,7 @@ function AppContent() {
         } Qs. Subjects: ${reportData.subjectDistribution
           ?.map((s: any) => `${s.subject}:${s.count}`)
           .join(", ")}. Key Insights: ${reportData.keyInsights?.join("; ")}`;
-      const chatToken = await auth.currentUser?.getIdToken() ?? "";
+      const chatToken = await getApiToken() ?? "";
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${chatToken}` },

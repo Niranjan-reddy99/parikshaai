@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
 import { useAuth } from '../../contexts/AuthContext';
@@ -86,8 +86,10 @@ export function ExamDetailAttemptHistory({
   const [error, setError] = useState<string | null>(null);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
 
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const loadAttempts = async () => {
-    if (!user) {
+    if (!user || !examName || !year) {
       setAttempts([]);
       setError(null);
       return;
@@ -96,8 +98,8 @@ export function ExamDetailAttemptHistory({
     setError(null);
     try {
       const params = new URLSearchParams();
-      if (examName) params.set('exam_name', examName);
-      if (year !== undefined) params.set('year', String(year));
+      params.set('exam_name', examName);
+      params.set('year', String(year));
       if (paperId) params.set('paperId', paperId);
       if (shiftLabel) params.set('shiftLabel', shiftLabel);
       const res = await apiFetch(`${API_BASE}/exam-sessions?${params.toString()}`);
@@ -112,7 +114,9 @@ export function ExamDetailAttemptHistory({
   };
 
   useEffect(() => {
-    void loadAttempts();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => { void loadAttempts(); }, 300);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [examName, year, paperId, shiftLabel, user?.uid]);
 
   const handleAnalyze = async (sessionId: string) => {

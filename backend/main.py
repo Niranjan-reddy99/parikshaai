@@ -569,6 +569,11 @@ _SUBSCRIPTION_CACHE_TTL = 300  # 5 min
 _user_stats_cache: dict[str, tuple[float, dict]] = {}
 _USER_STATS_CACHE_TTL = 60  # seconds
 
+# In-process explanation cache — keyed by question_id. Explanations never change once generated.
+# TTL=1h. Evicted on admin delete/repair. Eliminates DB hit for popular questions.
+_explanation_text_cache: dict[str, tuple[float, str, str]] = {}  # question_id → (ts, text, source)
+_EXPLANATION_CACHE_TTL = 3600  # 1 hour
+
 _REUPLOAD_STRUCTURAL_THRESHOLD_MIN = 3
 _REUPLOAD_STRUCTURAL_THRESHOLD_PCT = 0.05
 _question_supported_columns_cache: set[str] | None = None
@@ -3156,13 +3161,104 @@ def _verify_firebase_token_cached(token: str) -> dict:
     return claims
 
 
+# Supabase JWT cache — same TTL pattern as Firebase cache above.
+_sb_token_cache: dict[str, tuple[float, dict]] = {}
+_sb_token_cache_lock = threading.Lock()
+
+def _verify_supabase_token_cached(token: str) -> dict | None:
+    """Verify a Supabase JWT. Returns user dict on success, None on failure."""
+    now = time.time()
+    with _sb_token_cache_lock:
+        cached = _sb_token_cache.get(token)
+        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
+            return cached[1]
+    try:
+        resp = supabase.auth.get_user(token)
+        if not resp or not resp.user:
+            return None
+        u = resp.user
+        result = {
+            "uid": str(u.id),
+            "email": u.email or "",
+            "auth_provider": "supabase",
+        }
+        with _sb_token_cache_lock:
+            _sb_token_cache[token] = (now, result)
+            if len(_sb_token_cache) > 10000:
+                cutoff = now - _TOKEN_CACHE_TTL
+                stale = [k for k, v in _sb_token_cache.items() if v[0] < cutoff]
+                for k in stale:
+                    del _sb_token_cache[k]
+        return result
+    except Exception:
+        return None
+
+
+def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
+    """Upsert supabase_uid in user_id_mapping on every Supabase login.
+    - Firebase-exported users: updates supabase_uid on their existing row → OR query links old attempts.
+    - Missed/new users: inserts a row (firebase_uid = supabase_uid placeholder) so future attempts are tracked.
+    """
+    try:
+        clean_email = email.lower().strip()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        # Update any existing row for this email (idempotent — works whether supabase_uid was NULL or already set)
+        res = supabase.table("user_id_mapping").update({
+            "supabase_uid": supabase_uid,
+            "migrated_at": now_iso,
+        }).eq("email", clean_email).execute()
+        # No row existed for this email → insert so the user is tracked going forward
+        if not res.data:
+            supabase.table("user_id_mapping").insert({
+                "firebase_uid": supabase_uid,  # placeholder PK; real firebase_uid unknown
+                "email": clean_email,
+                "supabase_uid": supabase_uid,
+                "migrated_at": now_iso,
+            }).execute()
+    except Exception as e:
+        print(f"WARN _backfill_uid_mapping failed uid={supabase_uid}: {e}")
+
+
+def _resolve_uid_pair(user: dict) -> tuple[str, str | None]:
+    """For Supabase users: returns (supabase_uid, firebase_uid | None).
+    For Firebase users: returns (firebase_uid, firebase_uid).
+    Makes one DB lookup only for Supabase users to resolve the mapping."""
+    uid = user["uid"]
+    if user.get("auth_provider") != "supabase":
+        return uid, uid
+    try:
+        mapping = supabase.table("user_id_mapping").select("firebase_uid").eq("supabase_uid", uid).maybe_single().execute()
+        firebase_uid = mapping.data.get("firebase_uid") if mapping.data else None
+    except Exception:
+        firebase_uid = None
+    return uid, firebase_uid
+
+
 def get_current_user(authorization: str = Header(None)) -> dict:
-    """Verify Firebase ID token. Runs in threadpool (sync) to avoid blocking the event loop."""
+    """Verify token — tries Supabase JWT first, falls back to Firebase.
+    On first Supabase login, auto-fills supabase_uid in user_id_mapping."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing Authorization header")
     token = authorization.split("Bearer ")[1]
+
+    # Try Supabase JWT first (new auth path)
+    sb_user = _verify_supabase_token_cached(token)
+    if sb_user:
+        if uid := sb_user.get("uid"):
+            _check_uid_rate_limit(uid)
+        # Backfill mapping table on first Supabase login (no-op if already done)
+        if email := sb_user.get("email"):
+            threading.Thread(
+                target=_backfill_uid_mapping,
+                args=(sb_user["uid"], email),
+                daemon=True,
+            ).start()
+        return sb_user
+
+    # Fall back to Firebase JWT (existing users not yet migrated)
     try:
         user = _verify_firebase_token_cached(token)
+        user.setdefault("auth_provider", "firebase")
         if uid := user.get("uid"):
             _check_uid_rate_limit(uid)
         return user
@@ -3173,13 +3269,17 @@ def get_current_user(authorization: str = Header(None)) -> dict:
 
 
 def optional_user(authorization: str = Header(None)) -> dict:
-    """Like get_current_user but returns {} instead of 401 for missing/invalid tokens.
-    Use on endpoints that are public but benefit from knowing who the user is."""
+    """Like get_current_user but returns {} instead of 401 for missing/invalid tokens."""
     if not authorization or not authorization.startswith("Bearer "):
         return {}
     token = authorization.split("Bearer ")[1]
+    sb_user = _verify_supabase_token_cached(token)
+    if sb_user:
+        return sb_user
     try:
-        return _verify_firebase_token_cached(token)
+        user = _verify_firebase_token_cached(token)
+        user.setdefault("auth_provider", "firebase")
+        return user
     except ValueError:
         return {}
 
@@ -3966,11 +4066,17 @@ async def get_explanation(question_id: str, _current_user: dict = Depends(get_cu
 
         # Serve cached explanations directly. This keeps normal review fast and
         # avoids entering the LLM thread pool unless generation is truly needed.
-        try:
-            er = supabase.table("explanations").select("question_id, explanation, source").eq("question_id", question_id).limit(1).execute()
-            expl_data = (er.data or [None])[0]
-        except Exception:
-            expl_data = None
+        _cached_expl = _explanation_text_cache.get(question_id)
+        if _cached_expl and (time.time() - _cached_expl[0]) < _EXPLANATION_CACHE_TTL:
+            expl_data = {"explanation": _cached_expl[1], "source": _cached_expl[2]}
+        else:
+            try:
+                er = supabase.table("explanations").select("question_id, explanation, source").eq("question_id", question_id).limit(1).execute()
+                expl_data = (er.data or [None])[0]
+                if expl_data and expl_data.get("explanation"):
+                    _explanation_text_cache[question_id] = (time.time(), expl_data["explanation"], expl_data.get("source", ""))
+            except Exception:
+                expl_data = None
         if expl_data:
             existing_text = str(expl_data.get("explanation") or "").strip()
             existing_source = str(expl_data.get("source") or "")
@@ -3997,6 +4103,7 @@ async def get_explanation(question_id: str, _current_user: dict = Depends(get_cu
                 try:
                     supabase.table("explanations").delete().eq("question_id", question_id).execute()
                     supabase.table("questions").update({"explanation_status": "missing"}).eq("id", question_id).execute()
+                    _explanation_text_cache.pop(question_id, None)
                 except Exception:
                     pass
 
@@ -4839,9 +4946,12 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
         print(f"WARN record_attempt correctness check failed: {e}")
         server_is_correct = attempt.is_correct
 
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+
     try:
         insert_payload = {
-            "firebase_uid": uid,
+            "firebase_uid": firebase_uid_resolved if firebase_uid_resolved else uid,
             "question_id": attempt.question_id,
             "selected_answer": attempt.selected_answer,
             "is_correct": server_is_correct,
@@ -4854,6 +4964,8 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             "mode": attempt.mode or "practice",
             "attempted_at": attempted_at,
         }
+        if is_supabase:
+            insert_payload["user_id"] = uid
         if attempt.client_attempt_id:
             insert_payload["client_attempt_id"] = attempt.client_attempt_id
 
@@ -4884,23 +4996,6 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             print(f"WARN record_attempt supabase failed uid={uid}: {type(e).__name__}: {e}\n{_tb.format_exc()}")
             warning = "Attempt was not persisted to the leaderboard store."
 
-    try:
-        from firebase_admin import firestore
-        db = _firestore_db()
-        ref = db.collection("attempts").document()
-        ref.set({
-            "userId": uid,
-            "questionId": attempt.question_id,
-            "selectedAnswer": attempt.selected_answer,
-            "isCorrect": server_is_correct,
-            "timeTakenSeconds": attempt.time_taken_seconds,
-            "examName": attempt.exam_name,
-            "subject": attempt.subject,
-            "attemptedAt": firestore.SERVER_TIMESTAMP,
-        })
-    except BaseException as e:
-        print(f"WARN record_attempt firestore failed uid={uid}: {type(e).__name__}: {e}")
-
     if persisted:
         return {"status": "recorded", "attemptId": attempt_id, "isCorrect": server_is_correct}
 
@@ -4912,73 +5007,181 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
     }
 
 
+class BulkAttemptCreate(BaseModel):
+    attempts: list[AttemptCreate]
+
+
+@app.post("/attempts/bulk")
+def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_current_user)):
+    """Bulk insert mock exam attempts — single DB round trip instead of N parallel requests."""
+    if not payload.attempts:
+        return {"inserted": 0}
+
+    uid = user.get("uid", "unknown")
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+    effective_uid = firebase_uid_resolved if firebase_uid_resolved else uid
+    attempted_at = datetime.now(timezone.utc).isoformat()
+
+    # Batch-fetch correct answers for all questions in one query
+    question_ids = list({a.question_id for a in payload.attempts})
+    correct_answer_map: dict[str, str] = {}
+    correct_answers_map: dict[str, list] = {}
+    try:
+        for i in range(0, len(question_ids), 100):
+            chunk = question_ids[i:i + 100]
+            res = supabase.table("questions").select("id,correct_answer,correct_answers").in_("id", chunk).execute()
+            for row in (res.data or []):
+                qid = str(row["id"])
+                correct_answer_map[qid] = str(row.get("correct_answer") or "").strip().upper()
+                correct_answers_map[qid] = row.get("correct_answers") or []
+    except Exception as e:
+        print(f"WARN bulk_attempts correctness fetch failed: {e}")
+
+    rows = []
+    for a in payload.attempts:
+        sel = str(a.selected_answer).strip().upper()
+        multi = correct_answers_map.get(a.question_id, [])
+        if multi:
+            is_correct = sel in {str(x).strip().upper() for x in multi}
+        elif a.question_id in correct_answer_map:
+            is_correct = sel == correct_answer_map[a.question_id]
+        else:
+            is_correct = a.is_correct
+
+        row = {
+            "firebase_uid": effective_uid,
+            "question_id": a.question_id,
+            "selected_answer": a.selected_answer,
+            "is_correct": is_correct,
+            "time_taken_s": int(a.time_taken_seconds or 0),
+            "exam_name": a.exam_name,
+            "subject": a.subject,
+            "topic": a.topic,
+            "subtopic": a.subtopic,
+            "pattern_tag": a.pattern_tag,
+            "mode": a.mode or "mock",
+            "attempted_at": attempted_at,
+        }
+        if is_supabase:
+            row["user_id"] = uid
+        if a.client_attempt_id:
+            row["client_attempt_id"] = a.client_attempt_id
+        rows.append(row)
+
+    inserted = 0
+    try:
+        supabase.table("user_attempts").insert(rows, returning="minimal").execute()
+        inserted = len(rows)
+    except Exception as e:
+        error_msg = str(e)
+        if "23505" in error_msg or "duplicate key" in error_msg.lower():
+            # Some already inserted (re-submit) — upsert by client_attempt_id
+            try:
+                supabase.table("user_attempts").upsert(rows, on_conflict="client_attempt_id", returning="minimal").execute()
+                inserted = len(rows)
+            except Exception as e2:
+                print(f"WARN bulk_attempts upsert fallback failed uid={uid}: {e2}")
+        else:
+            print(f"WARN bulk_attempts insert failed uid={uid}: {e}")
+
+    print(f"[attempts/bulk] user={uid} inserted={inserted} total={len(rows)}")
+    return {"inserted": inserted}
+
+
 @app.get("/progress/me")
 def get_my_progress(user: dict = Depends(get_current_user)):
-    """Return dashboard-ready progress for the authenticated user."""
-    from firebase_admin import firestore
+    """Return dashboard-ready progress. Reads from Supabase user_attempts (no Firestore)."""
+    uid = user["uid"]
+    provider = user.get("auth_provider", "firebase")
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
 
     try:
-        db = _firestore_db()
-        docs = db.collection("attempts").where("userId", "==", user["uid"]).stream()
-        attempts = [doc.to_dict() or {} for doc in docs]
+        # Build query for both auth providers.
+        # Supabase users: match on user_id UUID.
+        # Firebase users: match on firebase_uid string.
+        # During dual-auth period a user may have rows under either column.
+        if provider == "supabase":
+            # Also fetch their firebase_uid via mapping so old rows are included.
+            firebase_uid: str | None = None
+            try:
+                m = supabase.table("user_id_mapping")\
+                    .select("firebase_uid")\
+                    .eq("supabase_uid", uid)\
+                    .maybe_single().execute()
+                if m.data:
+                    firebase_uid = m.data.get("firebase_uid")
+            except Exception:
+                pass
+
+            if firebase_uid:
+                res = supabase.table("user_attempts")\
+                    .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+                    .or_(f"user_id.eq.{uid},firebase_uid.eq.{firebase_uid}")\
+                    .gte("attempted_at", cutoff)\
+                    .order("attempted_at", desc=True)\
+                    .limit(1000)\
+                    .execute()
+            else:
+                res = supabase.table("user_attempts")\
+                    .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+                    .eq("user_id", uid)\
+                    .gte("attempted_at", cutoff)\
+                    .order("attempted_at", desc=True)\
+                    .limit(1000)\
+                    .execute()
+        else:
+            res = supabase.table("user_attempts")\
+                .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+                .eq("firebase_uid", uid)\
+                .gte("attempted_at", cutoff)\
+                .order("attempted_at", desc=True)\
+                .limit(1000)\
+                .execute()
+
+        rows: list[dict] = res.data or []
 
         by_subject: dict[str, dict[str, int]] = {}
+        daily_activity: dict[str, int] = {}
         total_answered = 0
         xp = 0
-        daily_activity: dict[str, int] = {}
-        recent_attempts: list[dict[str, object]] = []
 
-        def _attempt_date_str(item: dict) -> str:
-            stamp = item.get("attemptedAt")
-            if hasattr(stamp, "date"):
-                return stamp.date().isoformat()
-            return datetime.now(timezone.utc).date().isoformat()
-
-        def _attempt_sort_key(item: dict) -> datetime:
-            stamp = item.get("attemptedAt")
-            if hasattr(stamp, "astimezone"):
-                return stamp.astimezone(timezone.utc)
-            return datetime.now(timezone.utc)
-
-        attempts.sort(key=_attempt_sort_key, reverse=True)
-
-        for item in attempts:
-            subject = str(item.get("subject") or "Unknown")
-            is_correct = bool(item.get("isCorrect"))
+        for row in rows:
+            subject = str(row.get("subject") or "Unknown")
+            is_correct = bool(row.get("is_correct"))
             total_answered += 1
             xp += 10 if is_correct else 2
 
-            if subject not in by_subject:
-                by_subject[subject] = {"correct": 0, "total": 0}
-            by_subject[subject]["total"] += 1
+            s = by_subject.setdefault(subject, {"correct": 0, "total": 0})
+            s["total"] += 1
             if is_correct:
-                by_subject[subject]["correct"] += 1
+                s["correct"] += 1
 
-            date_key = _attempt_date_str(item)
-            daily_activity[date_key] = daily_activity.get(date_key, 0) + 1
+            date_key = str(row.get("attempted_at") or "")[:10]
+            if date_key:
+                daily_activity[date_key] = daily_activity.get(date_key, 0) + 1
 
-        for item in attempts[:20]:
-            recent_attempts.append({
-                "q": str(item.get("examName") or item.get("subject") or "Attempt"),
-                "correct": bool(item.get("isCorrect")),
-                "subject": str(item.get("subject") or "Unknown"),
-                "topic": str(item.get("examName") or ""),
-                "time": (
-                    f"{int(item.get('timeTakenSeconds') or 0)}s"
-                    if item.get("timeTakenSeconds") is not None
-                    else "saved"
-                ),
-            })
-
+        # Streak: consecutive days ending today
         streak = 0
-        active_dates = sorted(daily_activity.keys(), reverse=True)
         today = datetime.now(timezone.utc).date()
-        for idx, date_key in enumerate(active_dates):
-            expected = (today - timedelta(days=idx)).isoformat()
-            if date_key == expected:
+        for idx, date_key in enumerate(sorted(daily_activity.keys(), reverse=True)):
+            if date_key == (today - timedelta(days=idx)).isoformat():
                 streak += 1
             else:
                 break
+
+        active_dates = sorted(daily_activity.keys(), reverse=True)
+
+        recent_attempts = []
+        for row in rows[:20]:
+            secs = int(row.get("time_taken_s") or 0)
+            recent_attempts.append({
+                "q": str(row.get("exam_name") or row.get("subject") or "Attempt"),
+                "correct": bool(row.get("is_correct")),
+                "subject": str(row.get("subject") or "Unknown"),
+                "topic": str(row.get("topic") or ""),
+                "time": f"{secs}s" if secs else "saved",
+            })
 
         return {
             "bySubject": by_subject,
@@ -4990,7 +5193,7 @@ def get_my_progress(user: dict = Depends(get_current_user)):
             "dailyActivity": daily_activity,
         }
     except Exception as e:
-        print(f"[ERROR] Failed to load progress: {e}")
+        print(f"[ERROR] /progress/me failed uid={uid}: {e}")
         raise HTTPException(500, "Failed to load progress")
 
 
@@ -5009,10 +5212,23 @@ class SyncLocalPayload(BaseModel):
 
 # ── Subscription helpers ────────────────────────────────────────────────────────
 
+_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
+
+
 def _get_subscription(firebase_uid: str) -> dict:
-    """Fetch and auto-expire subscription row. Returns normalized dict."""
+    """Fetch and auto-expire subscription row. Returns normalized dict.
+    Accepts either a Firebase UID or a Supabase UUID — resolves mapping automatically."""
+    resolved_uid = firebase_uid
+    if _UUID_RE.match(firebase_uid):
+        # uid is a Supabase UUID — resolve to firebase_uid via mapping
+        try:
+            m = supabase.table("user_id_mapping").select("firebase_uid").eq("supabase_uid", firebase_uid).maybe_single().execute()
+            if m.data and m.data.get("firebase_uid"):
+                resolved_uid = m.data["firebase_uid"]
+        except Exception:
+            pass
     try:
-        r = supabase.table("user_subscriptions").select("*").eq("firebase_uid", firebase_uid).limit(1).execute()
+        r = supabase.table("user_subscriptions").select("*").eq("firebase_uid", resolved_uid).limit(1).execute()
         is_forced = os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
         if not r.data:
             plan = "free" if not is_forced else "pro"
@@ -5037,7 +5253,7 @@ def _get_subscription(firebase_uid: str) -> dict:
                     supabase.table("user_subscriptions").update({
                         "plan": "free", "status": "expired",
                         "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }).eq("firebase_uid", firebase_uid).execute()
+                    }).eq("firebase_uid", resolved_uid).execute()
                 except Exception:
                     pass
         is_premium = (plan != "free") and (status == "active")
@@ -5563,7 +5779,8 @@ async def razorpay_webhook(request: Request):
     if event == "payment.failed":
         try:
             order_id = data["payload"]["payment"]["entity"]["order_id"]
-            supabase.table("payments").update({"status": "failed"}).eq("razorpay_order_id", order_id).execute()
+            # Only mark failed if not already paid — prevents overwriting a successful /verify
+            supabase.table("payments").update({"status": "failed"}).eq("razorpay_order_id", order_id).neq("status", "paid").execute()
         except Exception as exc:
             print(f"WARN webhook payment.failed: {exc}")
 
@@ -5574,76 +5791,112 @@ async def razorpay_webhook(request: Request):
 
 @app.get("/user/stats")
 def get_user_stats(user: dict = Depends(get_current_user)):
-    """Return user stats with a 60-second in-process cache to avoid hitting Supabase on every page load."""
+    """Return user stats with a 60-second in-process cache.
+    totalAnswered, bySubject, dailyActivity, recentAttempts are computed live from
+    user_attempts so migrated users always see correct numbers regardless of cache state.
+    streak and xp are still read from user_stats_cache (complex to recompute).
+    """
     uid = user["uid"]
     global _user_stats_cache
 
-    # Serve from in-process cache if fresh (avoids 2 Supabase queries on every page load)
     now = time.time()
     cached = _user_stats_cache.get(uid)
     if cached and (now - cached[0]) < _USER_STATS_CACHE_TTL:
         return cached[1]
 
-    stats_data = {
-        "bySubject": {},
-        "streak": 0,
-        "lastActiveDate": "",
-        "xp": 0,
-        "totalAnswered": 0,
-        "dailyActivity": {},
-        "recentAttempts": [],
-    }
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid = _resolve_uid_pair(user)
+
+    def _apply_uid_filter(q):
+        if is_supabase:
+            if firebase_uid:
+                return q.or_(f"firebase_uid.eq.{firebase_uid},user_id.eq.{uid}")
+            return q.eq("user_id", uid)
+        return q.eq("firebase_uid", uid)
+
+    # streak + xp: still from cache (hard to compute from raw rows)
+    streak, xp, last_active_date = 0, 0, ""
     try:
-        row = supabase.table("user_stats_cache").select("*").eq("firebase_uid", uid).maybe_single().execute()
-        if row.data:
-            d = row.data
-            stats_data.update({
-                "bySubject": d.get("by_subject") or {},
-                "streak": d.get("streak", 0),
-                "lastActiveDate": str(d.get("last_active") or ""),
-                "xp": d.get("xp", 0),
-                "totalAnswered": d.get("total_answered", 0),
-                "dailyActivity": d.get("daily_activity") or {},
-            })
+        if is_supabase:
+            cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("user_id", uid).maybe_single().execute()
+            if not cache_row.data and firebase_uid:
+                cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("firebase_uid", firebase_uid).maybe_single().execute()
+        else:
+            cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("firebase_uid", uid).maybe_single().execute()
+        if cache_row.data:
+            streak = cache_row.data.get("streak", 0)
+            xp = cache_row.data.get("xp", 0)
+            last_active_date = str(cache_row.data.get("last_active") or "")
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
 
+    # totalAnswered: live COUNT — always accurate regardless of cache state
+    total_answered = 0
     try:
-        attempts_res = supabase.table("user_attempts")\
-            .select("is_correct, time_taken_s, subject, topic, subtopic, pattern_tag, attempted_at, questions!inner(question_text)")\
-            .eq("firebase_uid", uid)\
-            .order("attempted_at", desc=True)\
-            .limit(20)\
-            .execute()
-        if attempts_res.data:
-            recent = []
-            for a in attempts_res.data:
+        count_q = _apply_uid_filter(supabase.table("user_attempts").select("id", count="exact"))
+        total_answered = count_q.execute().count or 0
+    except Exception as e:
+        print(f"WARN /user/stats count failed: {e}")
+
+    # bySubject, dailyActivity, recentAttempts: last 500 attempts (covers ~90 days for active users)
+    by_subject: dict = {}
+    daily_activity: dict = {}
+    recent_attempts: list = []
+    try:
+        attempts_q = _apply_uid_filter(
+            supabase.table("user_attempts")
+            .select("is_correct,time_taken_s,subject,topic,subtopic,pattern_tag,attempted_at,questions!inner(question_text)")
+            .order("attempted_at", desc=True)
+            .limit(500)
+        )
+        rows = attempts_q.execute().data or []
+        for i, a in enumerate(rows):
+            correct = bool(a.get("is_correct"))
+            subject = str(a.get("subject") or "General")
+            day = str(a.get("attempted_at", ""))[:10]
+
+            s = by_subject.setdefault(subject, {"total": 0, "correct": 0})
+            s["total"] += 1
+            if correct:
+                s["correct"] += 1
+
+            if day:
+                daily_activity[day] = daily_activity.get(day, 0) + 1
+
+            if i < 20:
                 secs = a.get("time_taken_s") or 0
                 time_str = f"{secs // 60}m {secs % 60}s" if secs >= 60 else f"{secs}s"
                 q_text = ""
-                if a.get("questions") and isinstance(a["questions"], dict):
-                    q_text = str(a.get("questions", {}).get("question_text", ""))[:90]
-                elif a.get("questions") and isinstance(a["questions"], list) and len(a["questions"]) > 0:
+                if isinstance(a.get("questions"), dict):
+                    q_text = str(a["questions"].get("question_text", ""))[:90]
+                elif isinstance(a.get("questions"), list) and a["questions"]:
                     q_text = str(a["questions"][0].get("question_text", ""))[:90]
-                recent.append({
+                recent_attempts.append({
                     "q": q_text,
-                    "correct": bool(a.get("is_correct")),
-                    "subject": str(a.get("subject") or ""),
+                    "correct": correct,
+                    "subject": subject,
                     "topic": str(a.get("topic") or ""),
                     "subtopic": a.get("subtopic"),
                     "pattern_tag": a.get("pattern_tag"),
-                    "time": time_str
+                    "time": time_str,
                 })
-            stats_data["recentAttempts"] = recent
     except Exception as e:
         print(f"WARN /user/stats attempts fetch failed: {e}")
 
-    # Store in cache
+    stats_data = {
+        "bySubject": by_subject,
+        "streak": streak,
+        "lastActiveDate": last_active_date,
+        "xp": xp,
+        "totalAnswered": total_answered,
+        "dailyActivity": daily_activity,
+        "recentAttempts": recent_attempts,
+    }
+
     _user_stats_cache[uid] = (now, stats_data)
-    # Evict stale entries
     if len(_user_stats_cache) > 5000:
-        cutoff = now - _USER_STATS_CACHE_TTL
-        stale = [k for k, v in _user_stats_cache.items() if v[0] < cutoff]
+        evict_before = now - _USER_STATS_CACHE_TTL
+        stale = [k for k, v in _user_stats_cache.items() if v[0] < evict_before]
         for k in stale:
             del _user_stats_cache[k]
 
@@ -5655,6 +5908,10 @@ def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTask
     """Accept localStorage stats and persist them in the background.
     Returns 202 immediately so the client is never blocked waiting for Supabase."""
     uid = user["uid"]
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid = _resolve_uid_pair(user)
+    # For Supabase users without a mapping, use their UUID as the cache key (TEXT column accepts it)
+    cache_key = firebase_uid if firebase_uid else uid
 
     def _write_to_supabase():
         last_active = None
@@ -5665,8 +5922,8 @@ def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTask
             except Exception:
                 pass
         try:
-            supabase.table("user_stats_cache").upsert({
-                "firebase_uid": uid,
+            row = {
+                "firebase_uid": cache_key,
                 "by_subject": payload.by_subject,
                 "streak": payload.streak,
                 "last_active": last_active,
@@ -5674,7 +5931,10 @@ def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTask
                 "total_answered": payload.total_answered,
                 "daily_activity": payload.daily_activity,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
-            }, on_conflict="firebase_uid").execute()
+            }
+            if is_supabase:
+                row["user_id"] = uid
+            supabase.table("user_stats_cache").upsert(row, on_conflict="firebase_uid").execute()
         except Exception as e:
             print(f"[ERROR] Background sync-local failed for {uid}: {e}")
 
@@ -5690,15 +5950,23 @@ def get_weakness_report(user: dict = Depends(get_current_user)):
     for all attempts made before pattern tagging was introduced.
     """
     uid = user["uid"]
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid = _resolve_uid_pair(user)
 
     # Step 1: pull last 500 attempts (include question_id for tag resolution)
     try:
-        res = supabase.table("user_attempts") \
+        attempts_q = supabase.table("user_attempts") \
             .select("question_id, subject, topic, subtopic, pattern_tag, is_correct") \
-            .eq("firebase_uid", uid) \
             .order("attempted_at", desc=True) \
-            .limit(500) \
-            .execute()
+            .limit(500)
+        if is_supabase:
+            if firebase_uid:
+                attempts_q = attempts_q.or_(f"firebase_uid.eq.{firebase_uid},user_id.eq.{uid}")
+            else:
+                attempts_q = attempts_q.eq("user_id", uid)
+        else:
+            attempts_q = attempts_q.eq("firebase_uid", uid)
+        res = attempts_q.execute()
         rows: list[dict] = res.data or []
     except Exception:
         rows = []
@@ -5817,12 +6085,14 @@ def _sm2_next(interval: int, ease: float, reps: int, quality: int) -> tuple[int,
 def get_srs_queue(limit: int = 20, user: dict = Depends(get_current_user)):
     """Return questions due for SRS review today (due_date <= today)."""
     uid = user["uid"]
+    _, firebase_uid = _resolve_uid_pair(user)
+    key = firebase_uid if firebase_uid else uid
     today = datetime.now(timezone.utc).date().isoformat()
     try:
         rows = (
             supabase.table("srs_schedule")
             .select("question_id, due_date, interval_days, ease_factor, repetitions")
-            .eq("firebase_uid", uid)
+            .eq("firebase_uid", key)
             .lte("due_date", today)
             .order("due_date")
             .limit(limit)
@@ -5856,11 +6126,13 @@ def get_srs_queue(limit: int = 20, user: dict = Depends(get_current_user)):
 def submit_srs_review(payload: SrsReviewPayload, user: dict = Depends(get_current_user)):
     """Process an SRS review and schedule the next due date."""
     uid = user["uid"]
+    _, firebase_uid = _resolve_uid_pair(user)
+    key = firebase_uid if firebase_uid else uid
     try:
         row = (
             supabase.table("srs_schedule")
             .select("interval_days, ease_factor, repetitions")
-            .eq("firebase_uid", uid)
+            .eq("firebase_uid", key)
             .eq("question_id", payload.question_id)
             .maybe_single()
             .execute()
@@ -5877,7 +6149,7 @@ def submit_srs_review(payload: SrsReviewPayload, user: dict = Depends(get_curren
         due = (date.today() + timedelta(days=new_interval)).isoformat()
 
         supabase.table("srs_schedule").upsert({
-            "firebase_uid": uid,
+            "firebase_uid": key,
             "question_id": payload.question_id,
             "due_date": due,
             "interval_days": new_interval,
@@ -5904,11 +6176,13 @@ class BookmarkPayload(BaseModel):
 @app.post("/user/bookmark")
 def add_bookmark(payload: BookmarkPayload, user: dict = Depends(get_current_user)):
     uid = user["uid"]
+    _, firebase_uid = _resolve_uid_pair(user)
+    key = firebase_uid if firebase_uid else uid
     try:
         existing = (
             supabase.table("bookmarks")
             .select("question_id")
-            .eq("firebase_uid", uid)
+            .eq("firebase_uid", key)
             .eq("question_id", payload.question_id)
             .limit(1)
             .execute()
@@ -5918,7 +6192,7 @@ def add_bookmark(payload: BookmarkPayload, user: dict = Depends(get_current_user
             current = (
                 supabase.table("bookmarks")
                 .select("question_id")
-                .eq("firebase_uid", uid)
+                .eq("firebase_uid", key)
                 .limit(_FREE_BOOKMARK_LIMIT)
                 .execute()
             )
@@ -5928,7 +6202,7 @@ def add_bookmark(payload: BookmarkPayload, user: dict = Depends(get_current_user
                     f"Free plan supports up to {_FREE_BOOKMARK_LIMIT} bookmarks. Upgrade for unlimited bookmarks.",
                 )
         supabase.table("bookmarks").upsert(
-            {"firebase_uid": uid, "question_id": payload.question_id, "note": payload.note},
+            {"firebase_uid": key, "question_id": payload.question_id, "note": payload.note},
             on_conflict="firebase_uid,question_id",
         ).execute()
         return {"status": "bookmarked"}
@@ -5942,8 +6216,10 @@ def add_bookmark(payload: BookmarkPayload, user: dict = Depends(get_current_user
 @app.delete("/user/bookmark/{question_id}")
 def remove_bookmark(question_id: str, user: dict = Depends(get_current_user)):
     uid = user["uid"]
+    _, firebase_uid = _resolve_uid_pair(user)
+    key = firebase_uid if firebase_uid else uid
     try:
-        supabase.table("bookmarks").delete().eq("firebase_uid", uid).eq("question_id", question_id).execute()
+        supabase.table("bookmarks").delete().eq("firebase_uid", key).eq("question_id", question_id).execute()
         return {"status": "removed"}
     except Exception as e:
         print(f"[ERROR] Remove bookmark failed: {e}")
@@ -5953,11 +6229,13 @@ def remove_bookmark(question_id: str, user: dict = Depends(get_current_user)):
 @app.get("/user/bookmarks")
 def list_bookmarks(limit: int = 50, user: dict = Depends(get_current_user)):
     uid = user["uid"]
+    _, firebase_uid = _resolve_uid_pair(user)
+    key = firebase_uid if firebase_uid else uid
     try:
         rows = (
             supabase.table("bookmarks")
             .select("question_id, note, created_at")
-            .eq("firebase_uid", uid)
+            .eq("firebase_uid", key)
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
