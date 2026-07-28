@@ -25,7 +25,7 @@ import {
   Menu,
   PanelLeftOpen,
 } from "lucide-react";
-import { auth } from "./firebase";
+
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";

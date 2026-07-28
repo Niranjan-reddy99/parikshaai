@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { User } from 'firebase/auth';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
 import { Check, ChevronDown, Loader2 } from 'lucide-react';
+import type { AppUser } from '../types';
 
 interface LeaderboardViewProps {
   stats: UserStats;
-  user: Pick<User, 'uid' | 'displayName' | 'getIdToken'>;
+  user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'>;
 }
 
 const AV_COLORS = [

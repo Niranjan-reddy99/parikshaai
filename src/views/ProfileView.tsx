@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { User, updateProfile } from 'firebase/auth';
-import { type CommissionMap } from '../types';
+import { type AppUser, type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
+import { supabase } from '../supabase';
 
 interface ProfileViewProps {
-  user: User;
+  user: AppUser;
   stats: UserStats;
   commissionMap: CommissionMap;
   handleLogout: () => void;
@@ -162,20 +162,20 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   };
 
   const handleNameSave = async () => {
-    if (editingName.trim() === (user.displayName || '')) return;
+    const trimmed = editingName.trim();
+    if (trimmed === (user.displayName || '')) return;
     setIsSavingName(true);
     try {
-      await updateProfile(user, { displayName: editingName.trim() });
+      const { error } = await supabase.auth.updateUser({ data: { full_name: trimmed } });
+      if (error) throw error;
       try {
-        const token = await user.getIdToken(true);
+        const token = await user.getIdToken();
         await fetch(`${API_BASE}/me/profile-sync`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         });
         localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
-      } catch (err) {
-        console.warn('Backend profile sync failed after name update', err);
-      }
+      } catch {}
       flash('Name updated successfully');
     } catch (e: any) {
       flash('Error: ' + (e.message || 'Failed to update'));
@@ -190,9 +190,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
   const handle = user.email?.split('@')[0] ?? 'aspirant';
 
-  const joinDate = user.metadata?.creationTime
-    ? new Date(user.metadata.creationTime).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-    : 'Recently';
+  const joinDate = 'Recently';
 
   const levelColors: Record<number, { bg: string; text: string; bar: string }> = {
     1: { bg: 'var(--green-soft)', text: 'var(--green)',  bar: 'var(--green)'  },

@@ -1,22 +1,14 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
-import {
-  signInWithCredential,
-  signInAnonymously,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signOut,
-  type User,
-} from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
-import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
-import { auth } from '../firebase';
+import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
 import { API_BASE } from '../lib/api';
 import { phIdentify, phReset, phCapture } from '../lib/posthog';
 import type { Session } from '@supabase/supabase-js';
+import type { AppUser } from '../types';
 
 interface AuthContextValue {
-  user: User | null;
+  user: AppUser | null;
   authLoading: boolean;
   isPremium: boolean;
   subscriptionLoaded: boolean;
@@ -34,24 +26,10 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-// ── Token caches ────────────────────────────────────────────────────────────
-const _firebaseTokenCache = { token: null as string | null, expiresAt: 0 };
-const _TOKEN_TTL_MS = 55 * 60 * 1000;
-const _TOKEN_REFRESH_THRESHOLD_MS = 5 * 60 * 1000;
-
-function _clearFirebaseTokenCache() {
-  _firebaseTokenCache.token = null;
-  _firebaseTokenCache.expiresAt = 0;
-}
-
-// ── Supabase session (module-level, updated by onAuthStateChange) ─────────
-let _supabaseSession: Session | null = null;
-
 // ── Local storage keys ───────────────────────────────────────────────────────
 const _PREMIUM_HINT_KEY = 'pariksha_premium_hint_v1';
 const _PROFILE_SYNC_KEY = 'pariksha_profile_sync_v1';
 const _PROFILE_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
-const _AUTH_PROVIDER_KEY = 'pariksha_auth_provider_v1'; // 'supabase' | 'firebase'
 
 function _readPremiumHint(uid: string): boolean {
   try {
@@ -96,9 +74,8 @@ function _markProfileSynced(uid: string) {
   try { localStorage.setItem(_profileSyncKey(uid), String(Date.now())); } catch {}
 }
 
-// ── Adapt Supabase user → Firebase User shape ────────────────────────────────
-// Lets all existing components (Navbar, ProfileView, etc.) work unchanged.
-function _adaptSupabaseUser(session: Session): User {
+// ── Adapt Supabase session → AppUser ────────────────────────────────────────
+function _adaptSupabaseUser(session: Session): AppUser {
   const u = session.user;
   const meta = u.user_metadata || {};
   return {
@@ -108,24 +85,15 @@ function _adaptSupabaseUser(session: Session): User {
     photoURL: meta.avatar_url ?? meta.picture ?? null,
     emailVerified: !!u.email_confirmed_at,
     isAnonymous: false,
-    metadata: {
-      creationTime: u.created_at ? new Date(u.created_at).toUTCString() : undefined,
-      lastSignInTime: u.last_sign_in_at ? new Date(u.last_sign_in_at).toUTCString() : undefined,
+    getIdToken: async (_forceRefresh?: boolean) => {
+      const { data } = await supabase.auth.getSession();
+      return data.session?.access_token ?? session.access_token;
     },
-    providerData: [],
-    refreshToken: '',
-    tenantId: null,
-    phoneNumber: null,
-    getIdToken: async (_forceRefresh?: boolean) => session.access_token,
-    getIdTokenResult: async () => { throw new Error('not implemented'); },
-    reload: async () => {},
-    toJSON: () => ({}),
-    delete: async () => {},
-  } as unknown as User;
+  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isPremium, setIsPremium] = useState(false);
   const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
@@ -134,32 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // ── Shared helpers ──────────────────────────────────────────────────────
   const getApiToken = async (): Promise<string | null> => {
-    // Prefer Supabase session (new auth path)
-    if (_supabaseSession) {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) {
-        _supabaseSession = data.session;
-        return data.session.access_token;
-      }
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      return data.session.access_token;
     }
-    // Fall back to Firebase token
-    try {
-      const now = Date.now();
-      if (_firebaseTokenCache.token && now < _firebaseTokenCache.expiresAt - _TOKEN_REFRESH_THRESHOLD_MS) {
-        return _firebaseTokenCache.token;
-      }
-      const fresh = (await auth.currentUser?.getIdToken()) ?? null;
-      if (fresh) {
-        _firebaseTokenCache.token = fresh;
-        _firebaseTokenCache.expiresAt = now + _TOKEN_TTL_MS;
-      } else {
-        _clearFirebaseTokenCache();
-      }
-      return fresh;
-    } catch {
-      _clearFirebaseTokenCache();
-      return null;
-    }
+    return null;
   };
 
   const fetchSubscription = async (uid: string) => {
@@ -220,76 +167,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, 5000);
   };
 
-  // ── Auth init: Supabase first, Firebase fallback ────────────────────────
+  // ── Auth init ─────────────────────────────────────────────────────────────
   useEffect(() => {
-    let firebaseUnsub: (() => void) | null = null;
-
-    // Supabase onAuthStateChange fires immediately with existing session
-    // (including after OAuth redirect with ?code= in URL).
-    // We register this FIRST so it runs before Firebase listener.
     const { data: { subscription: sbSub } } = supabase.auth.onAuthStateChange(
-      (_event: string, session: Session | null) => {
-        _supabaseSession = session;
+      (event: string, session: Session | null) => {
         if (session) {
           const adapted = _adaptSupabaseUser(session);
           setUser(adapted);
           setAuthLoading(false);
-          localStorage.setItem(_AUTH_PROVIDER_KEY, 'supabase');
           localStorage.setItem('hasLoggedInUser', '1');
-          _onUserReady(adapted.uid, adapted);
-          phCapture('user_signed_in', { provider: 'supabase' });
-        } else if (localStorage.getItem(_AUTH_PROVIDER_KEY) === 'supabase') {
+          // Only run side effects on real sign-in, not TOKEN_REFRESHED (fires every hour).
+          if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+            _onUserReady(adapted.uid, adapted);
+            phCapture('user_signed_in', { provider: 'supabase' });
+          }
+        } else {
           setUser(null);
           setIsPremium(false);
           setSubscriptionLoaded(true);
           setAuthLoading(false);
           localStorage.removeItem('hasLoggedInUser');
-          localStorage.removeItem(_AUTH_PROVIDER_KEY);
         }
       }
     );
 
-    // After Supabase resolves, set up Firebase listener only if no Supabase session
+    // Warm the session immediately so authLoading resolves fast.
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) {
-        // Supabase session found — don't register Firebase listener at all
-        _supabaseSession = data.session;
-        return;
-      }
-
-      // No Supabase session — register Firebase listener for existing users
-      firebaseUnsub = onAuthStateChanged(auth, (u) => {
-        if (_supabaseSession) return; // Supabase signed in mid-session
-        _clearFirebaseTokenCache();
-        if (u) {
-          setUser(u);
-          setAuthLoading(false);
-          localStorage.setItem('hasLoggedInUser', '1');
-          localStorage.setItem(_AUTH_PROVIDER_KEY, 'firebase');
-          setSubscriptionLoaded(false);
-          phIdentify(u.uid, { email: u.email, name: u.displayName });
-          phCapture('user_signed_in', { provider: 'firebase' });
-          void fetchSubscription(u.uid);
-          setTimeout(() => {
-            u.getIdToken(false).then(token => syncProfile(u.uid, token)).catch(() => {});
-          }, 5000);
-        } else {
-          if (localStorage.getItem(_AUTH_PROVIDER_KEY) === 'firebase') {
-            setUser(null);
-            setIsPremium(false);
-            setSubscriptionLoaded(true);
-            localStorage.removeItem('hasLoggedInUser');
-            localStorage.removeItem(_AUTH_PROVIDER_KEY);
-          }
-          setAuthLoading(false);
-        }
-      });
+      if (!data.session) setAuthLoading(false);
     });
 
-    return () => {
-      sbSub.unsubscribe();
-      firebaseUnsub?.();
-    };
+    return () => { sbSub.unsubscribe(); };
   }, []);
 
   // ── Sign-in handlers ─────────────────────────────────────────────────────
@@ -297,22 +204,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleGoogleSignIn = async () => {
     if (Capacitor.isNativePlatform()) {
-      // Android: keep using Firebase + Capacitor plugin
-      let nativeResult: Awaited<ReturnType<typeof FirebaseAuthentication.signInWithGoogle>>;
-      try {
-        nativeResult = await FirebaseAuthentication.signInWithGoogle();
-      } catch (nativeError) {
-        const message = String(
-          nativeError instanceof Error ? nativeError.message : nativeError,
-        ).toLowerCase();
-        if (!message.includes('no credentials available')) throw nativeError;
-        nativeResult = await FirebaseAuthentication.signInWithGoogle({ useCredentialManager: false });
+      // Android: Supabase OAuth via system browser + deep link callback
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: 'in.parikshagpt.app://login',
+          skipBrowserRedirect: true,
+        },
+      });
+      if (error) throw error;
+      if (data.url) {
+        await Browser.open({ url: data.url, windowName: '_self' });
       }
-      const idToken = nativeResult.credential?.idToken;
-      if (!idToken) throw new Error('Native Google sign-in did not return an ID token.');
-      await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, nativeResult.credential?.accessToken || undefined));
     } else {
-      // Web: use Supabase OAuth (redirect flow)
+      // Web: Supabase OAuth redirect flow
       await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -325,35 +230,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const handleDevLogin = async () => {
-    try { await signInAnonymously(auth); } catch {}
-    const mockUser = {
+    const mockUser: AppUser = {
       uid: 'dev-guest-user-123',
       email: 'guest@parikshagpt.in',
       displayName: 'Guest Aspirant',
       photoURL: null,
       emailVerified: true,
       isAnonymous: true,
-    } as unknown as User;
+      getIdToken: async () => 'dev-token',
+    };
     setUser(mockUser);
     localStorage.setItem('hasLoggedInUser', '1');
     setShowAuthModal(false);
   };
 
   const handleLogout = async () => {
-    if (localStorage.getItem(_AUTH_PROVIDER_KEY) === 'supabase') {
-      await supabase.auth.signOut();
-      _supabaseSession = null;
-    } else {
-      if (Capacitor.isNativePlatform()) {
-        try { await FirebaseAuthentication.signOut(); } catch {}
-      }
-      try { await signOut(auth); } catch {}
-      _clearFirebaseTokenCache();
-    }
+    await supabase.auth.signOut();
     setUser(null);
     setIsPremium(false);
     setSubscriptionLoaded(false);
-    localStorage.removeItem(_AUTH_PROVIDER_KEY);
     localStorage.removeItem('hasLoggedInUser');
     phCapture('user_signed_out');
     phReset();

@@ -5,6 +5,21 @@ import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
 import { isMobileUI } from './lib/platform';
+import { Capacitor } from '@capacitor/core';
+import { supabase } from './supabase';
+
+// Handle Supabase OAuth deep link callback on Android.
+// After the system browser redirects to in.parikshagpt.app://login?code=...,
+// Capacitor fires appUrlOpen which completes the PKCE exchange.
+if (Capacitor.isNativePlatform()) {
+  import('@capacitor/app').then(({ App: NativeApp }) => {
+    NativeApp.addListener('appUrlOpen', async ({ url }) => {
+      if (url.startsWith('in.parikshagpt.app://')) {
+        await supabase.auth.exchangeCodeForSession(url);
+      }
+    });
+  });
+}
 
 initPostHog();
 
