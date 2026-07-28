@@ -3194,11 +3194,15 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
         return None
 
 
+_uid_backfill_done: set[str] = set()  # in-process skip set; reset on redeploy (acceptable)
+
 def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
-    """Upsert supabase_uid in user_id_mapping on every Supabase login.
+    """Upsert supabase_uid in user_id_mapping on first Supabase login per process lifetime.
     - Firebase-exported users: updates supabase_uid on their existing row → OR query links old attempts.
     - Missed/new users: inserts a row (firebase_uid = supabase_uid placeholder) so future attempts are tracked.
     """
+    if supabase_uid in _uid_backfill_done:
+        return
     try:
         clean_email = email.lower().strip()
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -3215,6 +3219,7 @@ def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
                 "supabase_uid": supabase_uid,
                 "migrated_at": now_iso,
             }).execute()
+        _uid_backfill_done.add(supabase_uid)
     except Exception as e:
         print(f"WARN _backfill_uid_mapping failed uid={supabase_uid}: {e}")
 
@@ -3222,16 +3227,28 @@ def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
 def _resolve_uid_pair(user: dict) -> tuple[str, str | None]:
     """For Supabase users: returns (supabase_uid, firebase_uid | None).
     For Firebase users: returns (firebase_uid, firebase_uid).
-    Makes one DB lookup only for Supabase users to resolve the mapping."""
+    Makes one DB lookup only for Supabase users to resolve the mapping.
+
+    Race condition safety: if _backfill_uid_mapping thread hasn't completed yet on
+    first Supabase login, falls back to email lookup so historical data is never lost.
+    """
     uid = user["uid"]
     if user.get("auth_provider") != "supabase":
         return uid, uid
     try:
         mapping = supabase.table("user_id_mapping").select("firebase_uid").eq("supabase_uid", uid).maybe_single().execute()
-        firebase_uid = mapping.data.get("firebase_uid") if mapping.data else None
+        if mapping.data:
+            return uid, mapping.data.get("firebase_uid")
+        # Backfill thread may not have finished yet — try resolving by email
+        email = (user.get("email") or "").lower().strip()
+        if email:
+            by_email = supabase.table("user_id_mapping").select("firebase_uid").eq("email", email).maybe_single().execute()
+            if by_email.data:
+                firebase_uid = by_email.data.get("firebase_uid")
+                return uid, firebase_uid
     except Exception:
-        firebase_uid = None
-    return uid, firebase_uid
+        pass
+    return uid, None
 
 
 def get_current_user(authorization: str = Header(None)) -> dict:
@@ -3302,10 +3319,15 @@ async def verify_admin(
         token = authorization.split("Bearer ", 1)[1].strip()
         if not token:
             raise HTTPException(403, "Missing admin bearer token")
-        try:
-            claims = verify_firebase_token(token)
-        except ValueError as e:
-            raise HTTPException(401, str(e))
+
+        # Try Supabase JWT first (web/PWA admin login via Supabase OAuth)
+        claims = _verify_supabase_token_cached(token)
+        if not claims:
+            # Fall back to Firebase JWT (legacy — old Android admin sessions)
+            try:
+                claims = verify_firebase_token(token)
+            except ValueError as e:
+                raise HTTPException(401, str(e))
 
         email = str(claims.get("email") or "").strip().lower()
         if not ADMIN_EMAILS:
