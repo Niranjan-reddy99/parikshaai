@@ -1,9 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
 import { isMobileUI } from './lib/platform';
+
+initPostHog();
 
 if (isMobileUI) {
   document.documentElement.classList.add('capacitor-native');
