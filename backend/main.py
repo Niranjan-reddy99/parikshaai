@@ -3285,11 +3285,17 @@ def optional_user(authorization: str = Header(None)) -> dict:
 
 
 async def verify_admin(
+    request: Request,
     x_admin_key: str = Header(None),
     authorization: str = Header(None),
 ):
     """Allow either backend-only API key auth or Firebase-authenticated admins."""
     if x_admin_key and ADMIN_API_KEY and secrets.compare_digest(x_admin_key, ADMIN_API_KEY):
+        # Key auth restricted to direct localhost connections only.
+        # request.client.host is the actual TCP peer — cannot be spoofed via headers.
+        direct_ip = request.client.host if request.client else "unknown"
+        if direct_ip not in {"127.0.0.1", "::1"}:
+            raise HTTPException(403, "API key auth is only permitted from localhost.")
         return {"auth_mode": "api_key"}
 
     if authorization and authorization.startswith("Bearer "):
@@ -4941,10 +4947,12 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             else:
                 server_is_correct = (sel == correct_answer)
         else:
-            server_is_correct = attempt.is_correct
+            # Question not found in DB (deleted or bad ID) — fail closed, no XP credit.
+            server_is_correct = False
     except Exception as e:
         print(f"WARN record_attempt correctness check failed: {e}")
-        server_is_correct = attempt.is_correct
+        # DB error — still record the attempt but don't trust client's claim.
+        server_is_correct = False
 
     is_supabase = user.get("auth_provider") == "supabase"
     _, firebase_uid_resolved = _resolve_uid_pair(user)
