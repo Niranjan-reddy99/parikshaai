@@ -5981,13 +5981,11 @@ def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTask
         try:
             row = {
                 "firebase_uid": cache_key,
-                "by_subject": payload.by_subject,
                 "streak": payload.streak,
                 "last_active": last_active,
-                "xp": payload.xp,
-                # total_answered intentionally excluded — maintained by DB trigger (+1 per INSERT).
-                # Client value is unreliable (stale localStorage can corrupt the authoritative count).
-                "daily_activity": payload.daily_activity,
+                # total_answered, xp, by_subject, daily_activity intentionally excluded.
+                # All maintained by DB trigger (authoritative). Client localStorage is stale
+                # on fresh sessions and would corrupt backfilled historical values.
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
             if is_supabase:
