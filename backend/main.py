@@ -4773,6 +4773,10 @@ def get_leaderboard(
     if not current_uid:
         raise HTTPException(401, "Invalid user")
 
+    # leaderboard_stats is keyed by firebase_uid — resolve for Supabase users
+    _, resolved_firebase_uid = _resolve_uid_pair(user)
+    leaderboard_uid = resolved_firebase_uid or current_uid
+
     selected_commissions = _parse_leaderboard_scope(commissions)
     
     # Map time_filter to database period_start date
@@ -4847,16 +4851,16 @@ def get_leaderboard(
     
     # Check if user is already in the top fetched results
     for agg in ranked_data:
-        if str(agg.get("firebase_uid") or "").strip() == current_uid:
+        if str(agg.get("firebase_uid") or "").strip() == leaderboard_uid:
             my_rank = int(agg.get("rank") or 0)
             my_agg = agg
             break
-            
+
     # If not in top list, query it separately
     if my_agg is None:
         try:
             my_rank_res = supabase.rpc("get_user_leaderboard_rank", {
-                "p_uid": current_uid,
+                "p_uid": leaderboard_uid,
                 "p_period_start": period_start,
                 "p_commissions": selected_commissions if selected_commissions else None
             }).execute()
@@ -4875,7 +4879,7 @@ def get_leaderboard(
     names_by_uid = _resolve_leaderboard_names(visible_user_ids)
     current_name = str(user.get("name") or user.get("displayName") or "").strip()
     if current_name:
-        names_by_uid[current_uid] = current_name
+        names_by_uid[leaderboard_uid] = current_name
 
     # Helper function to format entries
     def _fmt(agg):
@@ -4886,7 +4890,7 @@ def get_leaderboard(
         return {
             "uid": uid,
             "name": names_by_uid.get(uid, _fallback_leaderboard_name(uid)),
-            "is_me": uid == current_uid,
+            "is_me": uid == leaderboard_uid,
             "score": int(agg.get("score") or 0),
             "correct_count": corr,
             "attempted_count": att,
