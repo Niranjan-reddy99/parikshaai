@@ -7,9 +7,10 @@ export function initPostHog() {
   if (!POSTHOG_KEY || import.meta.env.DEV) return;
   posthog.init(POSTHOG_KEY, {
     api_host: POSTHOG_HOST || 'https://us.i.posthog.com',
-    autocapture: true,          // clicks, inputs, page views auto-tracked
+    autocapture: true,
     capture_pageview: true,
     capture_pageleave: true,
+    capture_exceptions: true,
     session_recording: {
       maskAllInputs: false,
     },

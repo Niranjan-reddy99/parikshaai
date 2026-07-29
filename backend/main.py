@@ -5119,112 +5119,106 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
     return {"inserted": inserted}
 
 
-@app.get("/progress/me")
-def get_my_progress(user: dict = Depends(get_current_user)):
-    """Return dashboard-ready progress. Reads from Supabase user_attempts (no Firestore)."""
-    uid = user["uid"]
-    provider = user.get("auth_provider", "firebase")
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-
-    try:
-        # Build query for both auth providers.
-        # Supabase users: match on user_id UUID.
-        # Firebase users: match on firebase_uid string.
-        # During dual-auth period a user may have rows under either column.
-        if provider == "supabase":
-            # Also fetch their firebase_uid via mapping so old rows are included.
-            firebase_uid: str | None = None
-            try:
-                m = supabase.table("user_id_mapping")\
-                    .select("firebase_uid")\
-                    .eq("supabase_uid", uid)\
-                    .maybe_single().execute()
-                if m.data:
-                    firebase_uid = m.data.get("firebase_uid")
-            except Exception:
-                pass
-
-            if firebase_uid:
-                res = supabase.table("user_attempts")\
-                    .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
-                    .or_(f"user_id.eq.{uid},firebase_uid.eq.{firebase_uid}")\
-                    .gte("attempted_at", cutoff)\
-                    .order("attempted_at", desc=True)\
-                    .limit(1000)\
-                    .execute()
-            else:
-                res = supabase.table("user_attempts")\
-                    .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
-                    .eq("user_id", uid)\
-                    .gte("attempted_at", cutoff)\
-                    .order("attempted_at", desc=True)\
-                    .limit(1000)\
-                    .execute()
-        else:
-            res = supabase.table("user_attempts")\
-                .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
-                .eq("firebase_uid", uid)\
-                .gte("attempted_at", cutoff)\
-                .order("attempted_at", desc=True)\
-                .limit(1000)\
-                .execute()
-
-        rows: list[dict] = res.data or []
-
-        by_subject: dict[str, dict[str, int]] = {}
-        daily_activity: dict[str, int] = {}
-        total_answered = 0
-        xp = 0
-
-        for row in rows:
-            subject = str(row.get("subject") or "Unknown")
-            is_correct = bool(row.get("is_correct"))
-            total_answered += 1
-            xp += 10 if is_correct else 2
-
-            s = by_subject.setdefault(subject, {"correct": 0, "total": 0})
-            s["total"] += 1
-            if is_correct:
-                s["correct"] += 1
-
-            date_key = str(row.get("attempted_at") or "")[:10]
-            if date_key:
-                daily_activity[date_key] = daily_activity.get(date_key, 0) + 1
-
-        # Streak: consecutive days ending today
-        streak = 0
-        today = datetime.now(timezone.utc).date()
-        for idx, date_key in enumerate(sorted(daily_activity.keys(), reverse=True)):
-            if date_key == (today - timedelta(days=idx)).isoformat():
-                streak += 1
-            else:
-                break
-
-        active_dates = sorted(daily_activity.keys(), reverse=True)
-
-        recent_attempts = []
-        for row in rows[:20]:
-            secs = int(row.get("time_taken_s") or 0)
-            recent_attempts.append({
-                "q": str(row.get("exam_name") or row.get("subject") or "Attempt"),
-                "correct": bool(row.get("is_correct")),
-                "subject": str(row.get("subject") or "Unknown"),
-                "topic": str(row.get("topic") or ""),
-                "time": f"{secs}s" if secs else "saved",
-            })
-
-        return {
-            "bySubject": by_subject,
-            "streak": streak,
-            "lastActiveDate": active_dates[0] if active_dates else "",
-            "xp": xp,
-            "totalAnswered": total_answered,
-            "recentAttempts": recent_attempts,
-            "dailyActivity": daily_activity,
-        }
-    except Exception as e:
-        print(f"[ERROR] /progress/me failed uid={uid}: {e}")
-        raise HTTPException(500, "Failed to load progress")
+# DEAD ENDPOINT — /progress/me is not called from the frontend.
+# Superseded by /user/stats which does the same thing with better caching.
+# Kept here for reference in case it's needed during debugging.
+#
+# @app.get("/progress/me")
+# def get_my_progress(user: dict = Depends(get_current_user)):
+#     """Return dashboard-ready progress. Reads from Supabase user_attempts (no Firestore)."""
+#     uid = user["uid"]
+#     provider = user.get("auth_provider", "firebase")
+#     cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+#
+#     try:
+#         if provider == "supabase":
+#             firebase_uid: str | None = None
+#             try:
+#                 m = supabase.table("user_id_mapping")\
+#                     .select("firebase_uid")\
+#                     .eq("supabase_uid", uid)\
+#                     .maybe_single().execute()
+#                 if m.data:
+#                     firebase_uid = m.data.get("firebase_uid")
+#             except Exception:
+#                 pass
+#
+#             if firebase_uid:
+#                 res = supabase.table("user_attempts")\
+#                     .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+#                     .or_(f"user_id.eq.{uid},firebase_uid.eq.{firebase_uid}")\
+#                     .gte("attempted_at", cutoff)\
+#                     .order("attempted_at", desc=True)\
+#                     .limit(1000)\
+#                     .execute()
+#             else:
+#                 res = supabase.table("user_attempts")\
+#                     .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+#                     .eq("user_id", uid)\
+#                     .gte("attempted_at", cutoff)\
+#                     .order("attempted_at", desc=True)\
+#                     .limit(1000)\
+#                     .execute()
+#         else:
+#             res = supabase.table("user_attempts")\
+#                 .select("is_correct, time_taken_s, subject, topic, attempted_at, exam_name")\
+#                 .eq("firebase_uid", uid)\
+#                 .gte("attempted_at", cutoff)\
+#                 .order("attempted_at", desc=True)\
+#                 .limit(1000)\
+#                 .execute()
+#
+#         rows: list[dict] = res.data or []
+#         by_subject: dict[str, dict[str, int]] = {}
+#         daily_activity: dict[str, int] = {}
+#         total_answered = 0
+#         xp = 0
+#
+#         for row in rows:
+#             subject = str(row.get("subject") or "Unknown")
+#             is_correct = bool(row.get("is_correct"))
+#             total_answered += 1
+#             xp += 10 if is_correct else 2
+#             s = by_subject.setdefault(subject, {"correct": 0, "total": 0})
+#             s["total"] += 1
+#             if is_correct:
+#                 s["correct"] += 1
+#             date_key = str(row.get("attempted_at") or "")[:10]
+#             if date_key:
+#                 daily_activity[date_key] = daily_activity.get(date_key, 0) + 1
+#
+#         streak = 0
+#         today = datetime.now(timezone.utc).date()
+#         for idx, date_key in enumerate(sorted(daily_activity.keys(), reverse=True)):
+#             if date_key == (today - timedelta(days=idx)).isoformat():
+#                 streak += 1
+#             else:
+#                 break
+#
+#         active_dates = sorted(daily_activity.keys(), reverse=True)
+#         recent_attempts = []
+#         for row in rows[:20]:
+#             secs = int(row.get("time_taken_s") or 0)
+#             recent_attempts.append({
+#                 "q": str(row.get("exam_name") or row.get("subject") or "Attempt"),
+#                 "correct": bool(row.get("is_correct")),
+#                 "subject": str(row.get("subject") or "Unknown"),
+#                 "topic": str(row.get("topic") or ""),
+#                 "time": f"{secs}s" if secs else "saved",
+#             })
+#
+#         return {
+#             "bySubject": by_subject,
+#             "streak": streak,
+#             "lastActiveDate": active_dates[0] if active_dates else "",
+#             "xp": xp,
+#             "totalAnswered": total_answered,
+#             "recentAttempts": recent_attempts,
+#             "dailyActivity": daily_activity,
+#         }
+#     except Exception as e:
+#         print(f"[ERROR] /progress/me failed uid={uid}: {e}")
+#         raise HTTPException(500, "Failed to load progress")
 
 
 # ══════════════════════════════════════════════════════════
@@ -5822,9 +5816,10 @@ async def razorpay_webhook(request: Request):
 @app.get("/user/stats")
 def get_user_stats(user: dict = Depends(get_current_user)):
     """Return user stats with a 60-second in-process cache.
-    totalAnswered, bySubject, dailyActivity, recentAttempts are computed live from
-    user_attempts so migrated users always see correct numbers regardless of cache state.
-    streak and xp are still read from user_stats_cache (complex to recompute).
+    Aggregates (totalAnswered, bySubject, dailyActivity, streak, xp) read from
+    user_stats_cache — maintained by DB trigger on every attempt insert.
+    recentAttempts fetches last 20 rows from user_attempts (with question text join).
+    3 DB queries (old) → 2 DB queries (new). 500-row fetch eliminated.
     """
     uid = user["uid"]
     global _user_stats_cache
@@ -5844,72 +5839,63 @@ def get_user_stats(user: dict = Depends(get_current_user)):
             return q.eq("user_id", uid)
         return q.eq("firebase_uid", uid)
 
-    # streak + xp: still from cache (hard to compute from raw rows)
+    # Query 1: all aggregates from user_stats_cache — single row lookup by primary key
     streak, xp, last_active_date = 0, 0, ""
+    total_answered = 0
+    by_subject: dict = {}
+    daily_activity: dict = {}
     try:
         if is_supabase:
-            cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("user_id", uid).maybe_single().execute()
+            cache_row = supabase.table("user_stats_cache") \
+                .select("streak,xp,last_active,total_answered,by_subject,daily_activity") \
+                .eq("user_id", uid).maybe_single().execute()
             if not cache_row.data and firebase_uid:
-                cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("firebase_uid", firebase_uid).maybe_single().execute()
+                cache_row = supabase.table("user_stats_cache") \
+                    .select("streak,xp,last_active,total_answered,by_subject,daily_activity") \
+                    .eq("firebase_uid", firebase_uid).maybe_single().execute()
         else:
-            cache_row = supabase.table("user_stats_cache").select("streak,xp,last_active").eq("firebase_uid", uid).maybe_single().execute()
+            cache_row = supabase.table("user_stats_cache") \
+                .select("streak,xp,last_active,total_answered,by_subject,daily_activity") \
+                .eq("firebase_uid", uid).maybe_single().execute()
         if cache_row.data:
-            streak = cache_row.data.get("streak", 0)
-            xp = cache_row.data.get("xp", 0)
+            streak = cache_row.data.get("streak") or 0
+            xp = cache_row.data.get("xp") or 0
             last_active_date = str(cache_row.data.get("last_active") or "")
+            total_answered = cache_row.data.get("total_answered") or 0
+            by_subject = cache_row.data.get("by_subject") or {}
+            daily_activity = cache_row.data.get("daily_activity") or {}
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
 
-    # totalAnswered: live COUNT — always accurate regardless of cache state
-    total_answered = 0
-    try:
-        count_q = _apply_uid_filter(supabase.table("user_attempts").select("id", count="exact"))
-        total_answered = count_q.execute().count or 0
-    except Exception as e:
-        print(f"WARN /user/stats count failed: {e}")
-
-    # bySubject, dailyActivity, recentAttempts: last 500 attempts (covers ~90 days for active users)
-    by_subject: dict = {}
-    daily_activity: dict = {}
+    # Query 2: last 20 attempts with question text for recentAttempts display
     recent_attempts: list = []
     try:
         attempts_q = _apply_uid_filter(
             supabase.table("user_attempts")
             .select("is_correct,time_taken_s,subject,topic,subtopic,pattern_tag,attempted_at,questions!inner(question_text)")
             .order("attempted_at", desc=True)
-            .limit(500)
+            .limit(20)
         )
         rows = attempts_q.execute().data or []
-        for i, a in enumerate(rows):
+        for a in rows:
             correct = bool(a.get("is_correct"))
             subject = str(a.get("subject") or "General")
-            day = str(a.get("attempted_at", ""))[:10]
-
-            s = by_subject.setdefault(subject, {"total": 0, "correct": 0})
-            s["total"] += 1
-            if correct:
-                s["correct"] += 1
-
-            if day:
-                daily_activity[day] = daily_activity.get(day, 0) + 1
-
-            if i < 20:
-                secs = a.get("time_taken_s") or 0
-                time_str = f"{secs // 60}m {secs % 60}s" if secs >= 60 else f"{secs}s"
-                q_text = ""
-                if isinstance(a.get("questions"), dict):
-                    q_text = str(a["questions"].get("question_text", ""))[:90]
-                elif isinstance(a.get("questions"), list) and a["questions"]:
-                    q_text = str(a["questions"][0].get("question_text", ""))[:90]
-                recent_attempts.append({
-                    "q": q_text,
-                    "correct": correct,
-                    "subject": subject,
-                    "topic": str(a.get("topic") or ""),
-                    "subtopic": a.get("subtopic"),
-                    "pattern_tag": a.get("pattern_tag"),
-                    "time": time_str,
-                })
+            secs = a.get("time_taken_s") or 0
+            time_str = f"{secs // 60}m {secs % 60}s" if secs >= 60 else f"{secs}s"
+            q_text = ""
+            if isinstance(a.get("questions"), dict):
+                q_text = str(a["questions"].get("question_text", ""))[:90]
+            elif isinstance(a.get("questions"), list) and a["questions"]:
+                q_text = str(a["questions"][0].get("question_text", ""))[:90]
+            recent_attempts.append({
+                "q": q_text,
+                "correct": correct,
+                "subject": subject,
+                "topic": str(a.get("topic") or ""),
+                "subtopic": a.get("subtopic"),
+                "pattern_tag": a.get("pattern_tag"),
+                "time": time_str,
+            })
     except Exception as e:
         print(f"WARN /user/stats attempts fetch failed: {e}")
 
@@ -5958,7 +5944,8 @@ def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTask
                 "streak": payload.streak,
                 "last_active": last_active,
                 "xp": payload.xp,
-                "total_answered": payload.total_answered,
+                # total_answered intentionally excluded — maintained by DB trigger (+1 per INSERT).
+                # Client value is unreliable (stale localStorage can corrupt the authoritative count).
                 "daily_activity": payload.daily_activity,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
