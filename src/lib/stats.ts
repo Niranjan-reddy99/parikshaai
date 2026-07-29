@@ -1,5 +1,3 @@
-import { API_BASE } from './api';
-
 export interface RecentAttempt {
   q: string;
   correct: boolean;
@@ -23,8 +21,6 @@ export interface UserStats {
 }
 
 const KEY = (uid: string) => `pyq_stats_${uid}`;
-const SYNC_KEY = (uid: string) => `pyq_stats_sync_fingerprint_${uid}`;
-const STATS_SYNC_TIMEOUT_MS = 8000;
 
 const EMPTY: UserStats = {
   bySubject: {}, byTopic: {}, byPattern: {}, streak: 0, lastActiveDate: '', xp: 0,
@@ -104,47 +100,6 @@ export function updateStats(
   return stats;
 }
 
-function buildSyncPayload(stats: UserStats) {
-  return {
-    by_subject: stats.bySubject,
-    streak: stats.streak,
-    last_active_date: stats.lastActiveDate,
-    xp: stats.xp,
-    total_answered: stats.totalAnswered,
-    daily_activity: stats.dailyActivity,
-  };
-}
-
-function getSyncFingerprint(payload: ReturnType<typeof buildSyncPayload>): string {
-  return JSON.stringify(payload);
-}
-
-/** Bulk-sync localStorage stats to Supabase on login or after each update. */
-export async function syncStatsToApi(uid: string, stats?: UserStats, token?: string): Promise<void> {
-  const s = stats ?? getStats(uid);
-  if (!s.totalAnswered || !token) return;
-  const payload = buildSyncPayload(s);
-  const fingerprint = getSyncFingerprint(payload);
-  try {
-    if (localStorage.getItem(SYNC_KEY(uid)) === fingerprint) return;
-  } catch {}
-
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  const ac = new AbortController();
-  const timeout = window.setTimeout(() => ac.abort(), STATS_SYNC_TIMEOUT_MS);
-  const res = await fetch(`${API_BASE}/user/sync-local`, {
-    method: 'POST',
-    headers,
-    credentials: 'include',
-    signal: ac.signal,
-    body: JSON.stringify(payload),
-  }).finally(() => window.clearTimeout(timeout));
-  if (res.ok) {
-    try { localStorage.setItem(SYNC_KEY(uid), fingerprint); } catch {}
-  }
-}
 
 export function xpToLevel(xp: number): { level: number; levelName: string; xpNext: number } {
   const thresholds = [0, 500, 1200, 2500, 5000, 10000, 20000];

@@ -5266,15 +5266,6 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
 # USER STATS — Supabase-backed (Priority 3)
 # ══════════════════════════════════════════════════════════
 
-class SyncLocalPayload(BaseModel):
-    by_subject: dict = {}
-    streak: int = 0
-    last_active_date: str = ""
-    xp: int = 0
-    total_answered: int = 0
-    daily_activity: dict = {}
-
-
 # ── Subscription helpers ────────────────────────────────────────────────────────
 
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
@@ -5852,6 +5843,26 @@ async def razorpay_webhook(request: Request):
     return {"status": "ok"}
 
 
+def _compute_streak(daily_activity: dict) -> int:
+    """Calculate current streak from daily_activity keys (YYYY-MM-DD strings)."""
+    if not daily_activity:
+        return 0
+    from datetime import date, timedelta
+    today = date.today()
+    days = sorted({date.fromisoformat(d) for d in daily_activity if d}, reverse=True)
+    if not days or days[0] < today - timedelta(days=1):
+        return 0
+    streak = 0
+    expected = days[0]
+    for d in days:
+        if d == expected:
+            streak += 1
+            expected -= timedelta(days=1)
+        else:
+            break
+    return streak
+
+
 # ── User stats ──────────────────────────────────────────────────────────────────
 
 @app.get("/user/stats")
@@ -5899,12 +5910,14 @@ def get_user_stats(user: dict = Depends(get_current_user)):
                 .select("streak,xp,last_active,total_answered,by_subject,daily_activity") \
                 .eq("firebase_uid", uid).maybe_single().execute()
         if cache_row.data:
-            streak = cache_row.data.get("streak") or 0
             xp = cache_row.data.get("xp") or 0
             last_active_date = str(cache_row.data.get("last_active") or "")
             total_answered = cache_row.data.get("total_answered") or 0
             by_subject = cache_row.data.get("by_subject") or {}
             daily_activity = cache_row.data.get("daily_activity") or {}
+            # Compute streak server-side from daily_activity — never trust client value.
+            # Client sends stale streak from empty localStorage on fresh sessions.
+            streak = _compute_streak(daily_activity)
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
 
@@ -5959,43 +5972,6 @@ def get_user_stats(user: dict = Depends(get_current_user)):
 
     return stats_data
 
-
-@app.post("/user/sync-local", status_code=202)
-def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
-    """Accept localStorage stats and persist them in the background.
-    Returns 202 immediately so the client is never blocked waiting for Supabase."""
-    uid = user["uid"]
-    is_supabase = user.get("auth_provider") == "supabase"
-    _, firebase_uid = _resolve_uid_pair(user)
-    # For Supabase users without a mapping, use their UUID as the cache key (TEXT column accepts it)
-    cache_key = firebase_uid if firebase_uid else uid
-
-    def _write_to_supabase():
-        last_active = None
-        if payload.last_active_date:
-            try:
-                from datetime import date
-                last_active = date.fromisoformat(payload.last_active_date).isoformat()
-            except Exception:
-                pass
-        try:
-            row = {
-                "firebase_uid": cache_key,
-                "streak": payload.streak,
-                "last_active": last_active,
-                # total_answered, xp, by_subject, daily_activity intentionally excluded.
-                # All maintained by DB trigger (authoritative). Client localStorage is stale
-                # on fresh sessions and would corrupt backfilled historical values.
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }
-            if is_supabase:
-                row["user_id"] = uid
-            supabase.table("user_stats_cache").upsert(row, on_conflict="firebase_uid").execute()
-        except Exception as e:
-            print(f"[ERROR] Background sync-local failed for {uid}: {e}")
-
-    background_tasks.add_task(_write_to_supabase)
-    return {"status": "queued"}
 
 
 @app.get("/user/weakness-report")
