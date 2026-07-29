@@ -51,6 +51,7 @@ import httpx
 from google import genai as _genai_main
 from google.genai import types as _gtypes
 from functools import lru_cache
+import jwt
 if not logging.getLogger().handlers:
     logging.basicConfig(
         level=getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO),
@@ -3165,21 +3166,55 @@ def _verify_firebase_token_cached(token: str) -> dict:
 _sb_token_cache: dict[str, tuple[float, dict]] = {}
 _sb_token_cache_lock = threading.Lock()
 
+# JWKS client for local Supabase JWT verification (avoids /auth/v1/user API call
+# which was returning 403 when gotrue sent the service key as Bearer instead of
+# the user's JWT). PyJWKClient fetches and caches keys from Supabase's JWKS endpoint.
+_sb_jwks_client: jwt.PyJWKClient | None = None
+_sb_jwks_lock = threading.Lock()
+
+def _get_sb_jwks_client() -> jwt.PyJWKClient:
+    global _sb_jwks_client
+    if _sb_jwks_client is None:
+        with _sb_jwks_lock:
+            if _sb_jwks_client is None:
+                from jwt import PyJWKClient
+                from config import SUPABASE_URL
+                _sb_jwks_client = PyJWKClient(
+                    f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json",
+                    cache_keys=True,
+                )
+    return _sb_jwks_client
+
+
 def _verify_supabase_token_cached(token: str) -> dict | None:
-    """Verify a Supabase JWT. Returns user dict on success, None on failure."""
+    """Verify a Supabase JWT locally via JWKS — no API call, no 403."""
     now = time.time()
     with _sb_token_cache_lock:
         cached = _sb_token_cache.get(token)
         if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
             return cached[1]
     try:
-        resp = supabase.auth.get_user(token)
-        if not resp or not resp.user:
+        jwks = _get_sb_jwks_client()
+        signing_key = jwks.get_signing_key_from_jwt(token)
+        payload = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["ES256", "RS256", "HS256"],
+            options={"verify_exp": True, "verify_aud": False},
+        )
+        uid = payload.get("sub")
+        if not uid:
             return None
-        u = resp.user
+        user_meta = payload.get("user_metadata") or {}
+        name = (
+            user_meta.get("full_name")
+            or user_meta.get("name")
+            or ""
+        ).strip()
         result = {
-            "uid": str(u.id),
-            "email": u.email or "",
+            "uid": uid,
+            "email": payload.get("email", ""),
+            "name": name,
             "auth_provider": "supabase",
         }
         with _sb_token_cache_lock:
@@ -3190,13 +3225,14 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
                 for k in stale:
                     del _sb_token_cache[k]
         return result
-    except Exception:
+    except Exception as e:
+        print(f"WARN _verify_supabase_token_cached failed: {type(e).__name__}: {e}")
         return None
 
 
 _uid_backfill_done: set[str] = set()  # in-process skip set; reset on redeploy (acceptable)
 
-def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
+def _backfill_uid_mapping(supabase_uid: str, email: str, display_name: str = "") -> None:
     """Upsert supabase_uid in user_id_mapping on first Supabase login per process lifetime.
     - Firebase-exported users: updates supabase_uid on their existing row → OR query links old attempts.
     - Missed/new users: inserts a row (firebase_uid = supabase_uid placeholder) so future attempts are tracked.
@@ -3206,17 +3242,18 @@ def _backfill_uid_mapping(supabase_uid: str, email: str) -> None:
     try:
         clean_email = email.lower().strip()
         now_iso = datetime.now(timezone.utc).isoformat()
+        update_data: dict = {"supabase_uid": supabase_uid, "migrated_at": now_iso}
+        if display_name:
+            update_data["display_name"] = display_name
         # Update any existing row for this email (idempotent — works whether supabase_uid was NULL or already set)
-        res = supabase.table("user_id_mapping").update({
-            "supabase_uid": supabase_uid,
-            "migrated_at": now_iso,
-        }).eq("email", clean_email).execute()
+        res = supabase.table("user_id_mapping").update(update_data).eq("email", clean_email).execute()
         # No row existed for this email → insert so the user is tracked going forward
         if not res.data:
             supabase.table("user_id_mapping").insert({
                 "firebase_uid": supabase_uid,  # placeholder PK; real firebase_uid unknown
                 "email": clean_email,
                 "supabase_uid": supabase_uid,
+                "display_name": display_name or None,
                 "migrated_at": now_iso,
             }).execute()
         _uid_backfill_done.add(supabase_uid)
@@ -3267,7 +3304,7 @@ def get_current_user(authorization: str = Header(None)) -> dict:
         if email := sb_user.get("email"):
             threading.Thread(
                 target=_backfill_uid_mapping,
-                args=(sb_user["uid"], email),
+                args=(sb_user["uid"], email, sb_user.get("name", "")),
                 daemon=True,
             ).start()
         return sb_user
@@ -4926,14 +4963,18 @@ async def sync_user_profile(
         display_name = email.split("@")[0].strip() if email else "Aspirant"
     photo_url = body.get("photo_url") or body.get("photoURL") or user.get("picture") or user.get("photo_url")
 
+    is_supabase_user = user.get("auth_provider") == "supabase"
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+    profile_firebase_uid = firebase_uid_resolved or uid
+
     def _write_profile():
         try:
             supabase.table("user_profiles").upsert({
-                "firebase_uid": uid,
+                "firebase_uid": profile_firebase_uid,
                 "display_name": display_name,
                 "email": email,
                 "photo_url": photo_url,
-                "auth_provider": "firebase",
+                "auth_provider": "supabase" if is_supabase_user else "firebase",
                 "last_seen_at": datetime.now(timezone.utc).isoformat(),
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }, on_conflict="firebase_uid").execute()
@@ -10003,13 +10044,18 @@ def list_exam_sessions(
     if not uid:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
+    is_supabase = user.get("auth_provider") == "supabase"
+    _, firebase_uid = _resolve_uid_pair(user)
+
     user_ref = _exam_session_user_ref(uid)
     try:
-        query = (
-            supabase.table("exam_sessions")
-            .select(_EXAM_SESSION_SUMMARY_FIELDS)
-            .eq("firebase_uid", uid)
-        )
+        base = supabase.table("exam_sessions").select(_EXAM_SESSION_SUMMARY_FIELDS)
+        if is_supabase and firebase_uid:
+            query = base.or_(f"firebase_uid.eq.{firebase_uid},user_id.eq.{uid}")
+        elif is_supabase:
+            query = base.eq("user_id", uid)
+        else:
+            query = base.eq("firebase_uid", uid)
         if exam_name:
             query = query.eq("exam_name", exam_name)
         if year is not None:
@@ -10060,7 +10106,15 @@ def get_exam_session(
         if not rows:
             raise HTTPException(status_code=404, detail="Exam session not found")
         row = rows[0]
-        if row.get("firebase_uid") != uid:
+        row_firebase_uid = row.get("firebase_uid")
+        row_user_id = row.get("user_id")
+        _, firebase_uid_resolved = _resolve_uid_pair(user)
+        owns = (
+            row_firebase_uid == uid
+            or row_user_id == uid
+            or (firebase_uid_resolved and row_firebase_uid == firebase_uid_resolved)
+        )
+        if not owns:
             raise HTTPException(status_code=403, detail="Forbidden")
         response.headers["X-Data-Source"] = "supabase"
         print(
