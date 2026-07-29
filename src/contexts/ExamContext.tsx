@@ -2,7 +2,6 @@ import { createContext, useContext, useState, useRef, type ReactNode } from 'rea
 import { useAuth } from './AuthContext';
 import { useCatalog } from './CatalogContext';
 import { API_BASE } from '../lib/api';
-import { auth } from '../firebase';
 import {
   getCachedExamManifest,
   getCachedExamOutline,
@@ -603,7 +602,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         'The server took too long to load questions. Please try again.'
       );
       if (res.status === 401) {
-        try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+        try { token = await getApiToken(); } catch { token = null; }
         res = await fetchWithTimeout(
           `${API_BASE}/questions?${params}`,
           {
@@ -821,7 +820,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         'The server took too long to load questions. Please try again.'
       );
       if (res.status === 401) {
-        try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+        try { token = await getApiToken(); } catch { token = null; }
         res = await fetchWithTimeout(
           `${API_BASE}/questions?${params}`,
           {
@@ -886,7 +885,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       clearTimeout(abortTimer);
     }
     if (res.status === 401) {
-      try { token = await auth.currentUser?.getIdToken(true) ?? null; } catch { token = null; }
+      try { token = await getApiToken(); } catch { token = null; }
       res = await fetch(`${API_BASE}/topic-questions?${params}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

@@ -1,3 +1,14 @@
+/** App-level user shape — replaces firebase/auth's User everywhere. */
+export interface AppUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  emailVerified: boolean;
+  isAnonymous: boolean;
+  getIdToken(forceRefresh?: boolean): Promise<string>;
+}
+
 /** Lightweight metadata — returned by /questions/meta. No question text or options. */
 export interface QuestionMeta {
   id: string;

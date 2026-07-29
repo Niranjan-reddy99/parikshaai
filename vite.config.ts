@@ -75,8 +75,6 @@ export default defineConfig(({ mode }) => {
             if (!id.includes('node_modules')) return;
 
             if (id.includes('/recharts/')) return 'charts-vendor';
-            if (id.includes('/@firebase/firestore/') || id.includes('/firebase/firestore/')) return 'firebase-firestore-vendor';
-            if (id.includes('/@firebase/') || id.includes('/firebase/')) return 'firebase-vendor';
             if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'motion-vendor';
             if (id.includes('/lucide-react/')) return 'icons-vendor';
             if (id.includes('/react/') || id.includes('/react-dom/')) return 'react-vendor';
@@ -98,9 +96,6 @@ export default defineConfig(({ mode }) => {
         'recharts',
         'lucide-react',
         'motion/react',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore'
       ],
     },
     server: {

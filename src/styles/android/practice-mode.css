@@ -485,3 +485,68 @@
     font-size: 16.5px !important;
   }
 }
+
+/* ─── Dark mode overrides (Capacitor native) ─── */
+@media (max-width: 720px) {
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .app-content-scroll {
+    background:
+      radial-gradient(circle at 16% 0%, rgba(20, 184, 166, 0.08), transparent 28rem),
+      linear-gradient(180deg, #0f172a 0%, #111827 54%, #0f172a 100%) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-main-column > div:first-child > div:first-child > button {
+    background: #0f172a !important;
+    color: #94a3b8 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-filter-trigger {
+    background: linear-gradient(180deg, #1e293b, #0f172a) !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+    color: #94a3b8 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-filter-menu {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-question-card {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-question-actions button {
+    background: #0f172a !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-option-button > div {
+    background: #0f172a !important;
+    border-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-sidebar-card-open > div {
+    background: #1e293b !important;
+    border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-bottom-dock {
+    background: #0f172a !important;
+    border-top-color: rgba(148, 163, 184, 0.15) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-bottom-action-center > span {
+    background: rgba(20, 184, 166, 0.15) !important;
+    color: #5eead4 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-practice-focus .practice-bottom-action > span {
+    background: rgba(20, 184, 166, 0.15) !important;
+    color: #5eead4 !important;
+  }
+}

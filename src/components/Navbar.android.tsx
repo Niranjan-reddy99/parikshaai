@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, LogOut, MessageSquare, PanelLeftClose, UserRound, X } from 'lucide-react';
-import { User } from 'firebase/auth';
-import { type View, type CommissionMap } from '../types/index';
+import { type AppUser, type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
 import { API_BASE, adminHeaders } from '../lib/adminApi';
 
 interface NavbarProps {
-  user: User;
+  user: AppUser;
   view: View;
   commissionMap: CommissionMap;
   dataLoading: boolean;

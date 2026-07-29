@@ -69,15 +69,15 @@ function localProxyUrl(input: string) {
   }
 }
 
-import { auth } from '../firebase';
+import { supabase } from '../supabase';
 
 export async function apiFetch(input: string, init: RequestInit = {}) {
   const reqHeaders = new Headers(init.headers || {});
-  if (auth?.currentUser && !reqHeaders.has('Authorization')) {
+  if (!reqHeaders.has('Authorization')) {
     try {
-      const token = await auth.currentUser.getIdToken();
-      if (token) {
-        reqHeaders.set('Authorization', `Bearer ${token}`);
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) {
+        reqHeaders.set('Authorization', `Bearer ${data.session.access_token}`);
       }
     } catch {}
   }

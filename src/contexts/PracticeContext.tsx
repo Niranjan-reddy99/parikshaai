@@ -201,8 +201,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       });
       if (res.status === 401) {
         try {
-          const { auth } = await import('../firebase');
-          token = await auth.currentUser?.getIdToken(true) ?? null;
+          token = await getApiToken();
         } catch {
           token = null;
         }
@@ -259,8 +258,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
       });
       if (res.status === 401) {
         try {
-          const { auth } = await import('../firebase');
-          token = await auth.currentUser?.getIdToken(true) ?? null;
+          token = await getApiToken();
         } catch {
           token = null;
         }
@@ -380,8 +378,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         });
         if (res.status === 401) {
           try {
-            const { auth } = await import('../firebase');
-            token = await auth.currentUser?.getIdToken(true) ?? null;
+            token = await getApiToken();
           } catch {
             token = null;
           }

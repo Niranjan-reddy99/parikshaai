@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
 import { BarChart3, Camera, Check, ChevronRight, Crown, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
-import { User, updateProfile } from 'firebase/auth';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { type CommissionMap } from '../types';
+import { type AppUser, type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
-import { getStorageInstance } from '../firebase';
 import { API_BASE } from '../lib/adminApi';
+import { supabase } from '../supabase';
 
 interface ProfileViewProps {
-  user: User;
+  user: AppUser;
   stats: UserStats;
   commissionMap: CommissionMap;
   handleLogout: () => void;
@@ -59,22 +57,17 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
   const syncProfile = async (profile?: { displayName?: string; photoURL?: string }) => {
     try {
-      const token = await user.getIdToken(true);
+      const token = await user.getIdToken();
       await fetch(`${API_BASE}/me/profile-sync`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           display_name: profile?.displayName ?? user.displayName ?? '',
           photo_url: profile?.photoURL ?? avatarUrl ?? user.photoURL ?? '',
         }),
       });
       localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
-    } catch {
-      // Profile sync is best-effort; Firebase Auth remains the source visible in-app.
-    }
+    } catch {}
   };
 
   const saveName = async () => {
@@ -85,7 +78,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     }
     setSaving(true);
     try {
-      await updateProfile(user, { displayName: trimmed });
+      const { error } = await supabase.auth.updateUser({ data: { full_name: trimmed } });
+      if (error) throw error;
       await syncProfile({ displayName: trimmed });
       setEditing(false);
       notify('Profile updated');
@@ -108,18 +102,16 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
     setPhotoUploading(true);
     try {
-      const storage = await getStorageInstance();
       const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-      const path = `profile-photos/${user.uid}/avatar-${Date.now()}.${extension}`;
-      const photoRef = ref(storage, path);
-      await uploadBytes(photoRef, file, {
-        contentType: file.type,
-        customMetadata: { uid: user.uid },
-      });
-      const photoURL = await getDownloadURL(photoRef);
-      await updateProfile(user, { photoURL });
-      setAvatarUrl(photoURL);
-      await syncProfile({ photoURL });
+      const path = `${user.uid}/avatar-${Date.now()}.${extension}`;
+      const { data, error } = await supabase.storage
+        .from('profile-photos')
+        .upload(path, file, { contentType: file.type, upsert: true });
+      if (error) throw error;
+      const { data: { publicUrl } } = supabase.storage.from('profile-photos').getPublicUrl(data.path);
+      await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+      setAvatarUrl(publicUrl);
+      await syncProfile({ photoURL: publicUrl });
       notify('Photo updated');
     } catch {
       notify('Could not upload photo');
