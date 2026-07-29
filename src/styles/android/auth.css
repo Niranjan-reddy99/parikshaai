@@ -213,6 +213,13 @@ html.capacitor-native .android-auth-google {
   margin-top: 24px;
 }
 
+/* Auth screen always has a light background — force light-mode text in dark theme */
+html[data-theme="dark"] .android-auth-screen {
+  --text:      #112032;
+  --text-sec:  #435266;
+  --text-tert: #728197;
+}
+
 @media (max-height: 760px) {
   .android-auth-card {
     gap: 18px;
