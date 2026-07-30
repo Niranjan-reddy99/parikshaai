@@ -368,9 +368,10 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
             )
         return response
 
-# Per-UID scraping detection: 200 requests per 10-minute window
+# Per-UID scraping detection: 1200 requests per 10-minute window
+# (legitimate heavy users do 120q practice = 300+ requests easily)
 _UID_WINDOW_SECONDS = 600
-_UID_MAX_REQUESTS = 200
+_UID_MAX_REQUESTS = 1200
 _uid_rate_store: dict[str, collections.deque] = {}
 _uid_rate_lock = threading.Lock()
 
