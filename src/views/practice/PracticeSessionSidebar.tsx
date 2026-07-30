@@ -5,42 +5,47 @@ import { getPracticeSessionStats } from './practiceUtils';
 interface PracticeSessionSidebarProps {
   practiceIndex: number;
   practiceQueueLength: number;
+  totalQuestionCount: number;
   sessionAnswers: (null | { selected: string; correct: boolean })[];
   activeQuestionRef: React.RefObject<HTMLButtonElement | null>;
   jumpToPracticeQuestion: (index: number) => void;
   hasMoreQuestions?: boolean;
+  loadingMoreQuestions?: boolean;
+  onLoadMore?: () => void;
 }
 
 export function PracticeSessionSidebar({
   practiceIndex,
   practiceQueueLength,
+  totalQuestionCount,
   sessionAnswers,
   activeQuestionRef,
   jumpToPracticeQuestion,
   hasMoreQuestions,
+  loadingMoreQuestions,
+  onLoadMore,
 }: PracticeSessionSidebarProps) {
   const sessionStats = getPracticeSessionStats(sessionAnswers);
-  const currentBatchNum = Math.floor(practiceIndex / 20) + 1;
-  const batchStartQ = (currentBatchNum - 1) * 20 + 1;
-  const batchEndQ = Math.min(currentBatchNum * 20, practiceQueueLength);
+  const totalCells = totalQuestionCount > practiceQueueLength ? totalQuestionCount : practiceQueueLength;
 
   return (
     <div className="surface-card" style={{ borderRadius: 18, padding: '20px 16px' }}>
       <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 4 }}>
         Session Navigator
       </div>
-      {hasMoreQuestions && (
-        <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--blue)', marginBottom: 12 }}>
-          Batch {currentBatchNum} (Questions {batchStartQ}–{batchEndQ}) · Auto-loads next set
-        </div>
-      )}
 
       <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>Questions</span>
         <span style={{ color: C.textTert }}>
-          {practiceIndex + 1}/{practiceQueueLength}{hasMoreQuestions ? '+' : ''}
+          {practiceIndex + 1}/{totalCells}{hasMoreQuestions && totalQuestionCount <= practiceQueueLength ? '+' : ''}
         </span>
       </div>
+
+      {hasMoreQuestions && totalCells > practiceQueueLength && (
+        <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--blue)', marginBottom: 8 }}>
+          Q1–{practiceQueueLength} loaded · tap grey to load more
+        </div>
+      )}
 
       <div
         style={{
@@ -55,13 +60,24 @@ export function PracticeSessionSidebar({
           scrollbarColor: 'var(--border) transparent',
         }}
       >
-        {Array.from({ length: practiceQueueLength }).map((_, index) => {
+        {Array.from({ length: totalCells }).map((_, index) => {
+          const isLoaded = index < practiceQueueLength;
           const answerState = sessionAnswers[index];
-          let background = 'var(--bg-alt)';
-          let color = C.textSec;
-          let border = '1px solid var(--border)';
+          const isCurrent = index === practiceIndex;
 
-          if (index === practiceIndex) {
+          let background: string;
+          let color: string;
+          let border: string;
+          let opacity = 1;
+          let cursor = 'pointer';
+
+          if (!isLoaded) {
+            background = 'var(--bg-alt)';
+            color = 'var(--text-tert, #94a3b8)';
+            border = '1px dashed var(--border)';
+            opacity = 0.45;
+            cursor = loadingMoreQuestions ? 'wait' : 'pointer';
+          } else if (isCurrent) {
             background = '#2563eb';
             color = 'white';
             border = '1px solid #2563eb';
@@ -73,14 +89,39 @@ export function PracticeSessionSidebar({
             background = 'rgba(248,113,113,0.12)';
             color = '#F43F5E';
             border = '1px solid rgba(248,113,113,0.25)';
+          } else {
+            background = 'var(--bg-alt)';
+            color = C.textSec;
+            border = '1px solid var(--border)';
           }
 
           return (
             <button
               key={index}
-              ref={index === practiceIndex ? activeQuestionRef : undefined}
-              onClick={() => jumpToPracticeQuestion(index)}
-              style={{ aspectRatio: '1', borderRadius: 6, background, border, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontFamily: "var(--font-mono)", color, cursor: 'pointer', transition: 'all 0.15s' }}
+              ref={isCurrent ? activeQuestionRef : undefined}
+              title={!isLoaded ? `Q${index + 1} — tap to load` : undefined}
+              onClick={() => {
+                if (isLoaded) {
+                  jumpToPracticeQuestion(index);
+                } else if (!loadingMoreQuestions && onLoadMore) {
+                  onLoadMore();
+                }
+              }}
+              style={{
+                aspectRatio: '1',
+                borderRadius: 6,
+                background,
+                border,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11,
+                fontFamily: "var(--font-mono)",
+                color,
+                cursor,
+                opacity,
+                transition: 'all 0.15s',
+              }}
             >
               {index + 1}
             </button>
@@ -88,7 +129,20 @@ export function PracticeSessionSidebar({
         })}
       </div>
 
-      <div style={{ height: 1, background: 'var(--border)', margin: '0 0 16px' }} />
+      <div style={{ height: 1, background: 'var(--border)', margin: '0 0 12px' }} />
+
+      {hasMoreQuestions && totalCells > practiceQueueLength && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 10.5 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--bg-alt)', border: '1px solid var(--border)', display: 'inline-block', opacity: 0.45 }} />
+            <span style={{ color: C.textTert }}>Not loaded ({totalCells - practiceQueueLength})</span>
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--bg-alt)', border: '1px solid var(--border)', display: 'inline-block' }} />
+            <span style={{ color: C.textTert }}>Unanswered ({practiceQueueLength - (sessionAnswers.filter(Boolean).length)})</span>
+          </span>
+        </div>
+      )}
 
       <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>
         Session

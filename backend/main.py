@@ -368,9 +368,10 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
             )
         return response
 
-# Per-UID scraping detection: 200 requests per 10-minute window
+# Per-UID scraping detection: 1200 requests per 10-minute window
+# (legitimate heavy users do 120q practice = 300+ requests easily)
 _UID_WINDOW_SECONDS = 600
-_UID_MAX_REQUESTS = 200
+_UID_MAX_REQUESTS = 1200
 _uid_rate_store: dict[str, collections.deque] = {}
 _uid_rate_lock = threading.Lock()
 
@@ -4773,6 +4774,10 @@ def get_leaderboard(
     if not current_uid:
         raise HTTPException(401, "Invalid user")
 
+    # leaderboard_stats is keyed by firebase_uid — resolve for Supabase users
+    _, resolved_firebase_uid = _resolve_uid_pair(user)
+    leaderboard_uid = resolved_firebase_uid or current_uid
+
     selected_commissions = _parse_leaderboard_scope(commissions)
     
     # Map time_filter to database period_start date
@@ -4847,16 +4852,16 @@ def get_leaderboard(
     
     # Check if user is already in the top fetched results
     for agg in ranked_data:
-        if str(agg.get("firebase_uid") or "").strip() == current_uid:
+        if str(agg.get("firebase_uid") or "").strip() == leaderboard_uid:
             my_rank = int(agg.get("rank") or 0)
             my_agg = agg
             break
-            
+
     # If not in top list, query it separately
     if my_agg is None:
         try:
             my_rank_res = supabase.rpc("get_user_leaderboard_rank", {
-                "p_uid": current_uid,
+                "p_uid": leaderboard_uid,
                 "p_period_start": period_start,
                 "p_commissions": selected_commissions if selected_commissions else None
             }).execute()
@@ -4875,7 +4880,7 @@ def get_leaderboard(
     names_by_uid = _resolve_leaderboard_names(visible_user_ids)
     current_name = str(user.get("name") or user.get("displayName") or "").strip()
     if current_name:
-        names_by_uid[current_uid] = current_name
+        names_by_uid[leaderboard_uid] = current_name
 
     # Helper function to format entries
     def _fmt(agg):
@@ -4886,7 +4891,7 @@ def get_leaderboard(
         return {
             "uid": uid,
             "name": names_by_uid.get(uid, _fallback_leaderboard_name(uid)),
-            "is_me": uid == current_uid,
+            "is_me": uid == leaderboard_uid,
             "score": int(agg.get("score") or 0),
             "correct_count": corr,
             "attempted_count": att,
@@ -5265,15 +5270,6 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
 # ══════════════════════════════════════════════════════════
 # USER STATS — Supabase-backed (Priority 3)
 # ══════════════════════════════════════════════════════════
-
-class SyncLocalPayload(BaseModel):
-    by_subject: dict = {}
-    streak: int = 0
-    last_active_date: str = ""
-    xp: int = 0
-    total_answered: int = 0
-    daily_activity: dict = {}
-
 
 # ── Subscription helpers ────────────────────────────────────────────────────────
 
@@ -5852,6 +5848,26 @@ async def razorpay_webhook(request: Request):
     return {"status": "ok"}
 
 
+def _compute_streak(daily_activity: dict) -> int:
+    """Calculate current streak from daily_activity keys (YYYY-MM-DD strings)."""
+    if not daily_activity:
+        return 0
+    from datetime import date, timedelta
+    today = date.today()
+    days = sorted({date.fromisoformat(d) for d in daily_activity if d}, reverse=True)
+    if not days or days[0] < today - timedelta(days=1):
+        return 0
+    streak = 0
+    expected = days[0]
+    for d in days:
+        if d == expected:
+            streak += 1
+            expected -= timedelta(days=1)
+        else:
+            break
+    return streak
+
+
 # ── User stats ──────────────────────────────────────────────────────────────────
 
 @app.get("/user/stats")
@@ -5899,12 +5915,14 @@ def get_user_stats(user: dict = Depends(get_current_user)):
                 .select("streak,xp,last_active,total_answered,by_subject,daily_activity") \
                 .eq("firebase_uid", uid).maybe_single().execute()
         if cache_row.data:
-            streak = cache_row.data.get("streak") or 0
             xp = cache_row.data.get("xp") or 0
             last_active_date = str(cache_row.data.get("last_active") or "")
             total_answered = cache_row.data.get("total_answered") or 0
             by_subject = cache_row.data.get("by_subject") or {}
             daily_activity = cache_row.data.get("daily_activity") or {}
+            # Compute streak server-side from daily_activity — never trust client value.
+            # Client sends stale streak from empty localStorage on fresh sessions.
+            streak = _compute_streak(daily_activity)
     except Exception as e:
         print(f"WARN /user/stats cache fetch failed: {e}")
 
@@ -5959,45 +5977,6 @@ def get_user_stats(user: dict = Depends(get_current_user)):
 
     return stats_data
 
-
-@app.post("/user/sync-local", status_code=202)
-def sync_local_stats(payload: SyncLocalPayload, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
-    """Accept localStorage stats and persist them in the background.
-    Returns 202 immediately so the client is never blocked waiting for Supabase."""
-    uid = user["uid"]
-    is_supabase = user.get("auth_provider") == "supabase"
-    _, firebase_uid = _resolve_uid_pair(user)
-    # For Supabase users without a mapping, use their UUID as the cache key (TEXT column accepts it)
-    cache_key = firebase_uid if firebase_uid else uid
-
-    def _write_to_supabase():
-        last_active = None
-        if payload.last_active_date:
-            try:
-                from datetime import date
-                last_active = date.fromisoformat(payload.last_active_date).isoformat()
-            except Exception:
-                pass
-        try:
-            row = {
-                "firebase_uid": cache_key,
-                "by_subject": payload.by_subject,
-                "streak": payload.streak,
-                "last_active": last_active,
-                "xp": payload.xp,
-                # total_answered intentionally excluded — maintained by DB trigger (+1 per INSERT).
-                # Client value is unreliable (stale localStorage can corrupt the authoritative count).
-                "daily_activity": payload.daily_activity,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }
-            if is_supabase:
-                row["user_id"] = uid
-            supabase.table("user_stats_cache").upsert(row, on_conflict="firebase_uid").execute()
-        except Exception as e:
-            print(f"[ERROR] Background sync-local failed for {uid}: {e}")
-
-    background_tasks.add_task(_write_to_supabase)
-    return {"status": "queued"}
 
 
 @app.get("/user/weakness-report")

@@ -1,39 +1,39 @@
-html.capacitor-native .home-goal-sheet {
+.home-goal-sheet {
   max-height: min(82dvh, 620px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-html.capacitor-native .home-goal-field {
+.home-goal-field {
   margin-top: 17px;
 }
 
-html.capacitor-native .home-goal-label strong,
-html.capacitor-native .home-goal-label span {
+.home-goal-label strong,
+.home-goal-label span {
   display: block;
 }
 
-html.capacitor-native .home-goal-label strong {
+.home-goal-label strong {
   color: var(--text);
   font-size: 13px;
   font-weight: 850;
 }
 
-html.capacitor-native .home-goal-label span {
+.home-goal-label span {
   margin-top: 3px;
   color: var(--text-tert);
   font-size: 10.5px;
   line-height: 1.35;
 }
 
-html.capacitor-native .home-goal-choice-list {
+.home-goal-choice-list {
   margin-top: 10px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-html.capacitor-native .home-goal-choice-list button {
+.home-goal-choice-list button {
   min-width: 0;
   min-height: 44px;
   display: flex;
@@ -47,32 +47,38 @@ html.capacitor-native .home-goal-choice-list button {
   color: var(--text-sec);
   font: 850 12px var(--font-sans);
   text-align: left;
+  cursor: pointer;
 }
 
-html.capacitor-native .home-goal-choice-list button span {
+html[data-theme="dark"] .home-goal-choice-list button {
+  background: rgba(30, 41, 59, .86);
+  border-color: rgba(255, 255, 255, .1);
+}
+
+.home-goal-choice-list button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-html.capacitor-native .home-goal-choice-list button[data-active='true'] {
+.home-goal-choice-list button[data-active='true'] {
   border-color: rgba(15, 159, 140, .38);
   background: rgba(15, 159, 140, .1);
   color: var(--brand-teal);
 }
 
-html.capacitor-native .home-goal-choice-list button svg {
+.home-goal-choice-list button svg {
   flex: 0 0 auto;
 }
 
-html.capacitor-native .home-goal-count-grid {
+.home-goal-count-grid {
   margin-top: 10px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-html.capacitor-native .home-goal-count-grid button {
+.home-goal-count-grid button {
   min-height: 58px;
   padding: 8px 4px;
   border: 1px solid rgba(148, 163, 184, .24);
@@ -80,43 +86,49 @@ html.capacitor-native .home-goal-count-grid button {
   background: rgba(248, 250, 252, .86);
   color: var(--text-sec);
   font-family: var(--font-sans);
+  cursor: pointer;
 }
 
-html.capacitor-native .home-goal-count-grid button strong,
-html.capacitor-native .home-goal-count-grid button span {
+html[data-theme="dark"] .home-goal-count-grid button {
+  background: rgba(30, 41, 59, .86);
+  border-color: rgba(255, 255, 255, .1);
+}
+
+.home-goal-count-grid button strong,
+.home-goal-count-grid button span {
   display: block;
 }
 
-html.capacitor-native .home-goal-count-grid button strong {
+.home-goal-count-grid button strong {
   color: var(--text);
   font-size: 16px;
   font-weight: 850;
   line-height: 1;
 }
 
-html.capacitor-native .home-goal-count-grid button span {
+.home-goal-count-grid button span {
   margin-top: 5px;
   color: var(--text-tert);
   font-size: 8.5px;
   font-weight: 750;
 }
 
-html.capacitor-native .home-goal-count-grid button[data-active='true'] {
+.home-goal-count-grid button[data-active='true'] {
   border-color: rgba(15, 159, 140, .38);
   background: rgba(15, 159, 140, .1);
 }
 
-html.capacitor-native .home-goal-count-grid button[data-active='true'] strong,
-html.capacitor-native .home-goal-count-grid button[data-active='true'] span {
+.home-goal-count-grid button[data-active='true'] strong,
+.home-goal-count-grid button[data-active='true'] span {
   color: var(--brand-teal);
 }
 
 @media (max-width: 380px) {
-  html.capacitor-native .home-goal-choice-list {
+  .home-goal-choice-list {
     grid-template-columns: 1fr;
   }
 
-  html.capacitor-native .home-goal-count-grid {
+  .home-goal-count-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

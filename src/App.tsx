@@ -140,7 +140,6 @@ import {
 import {
   getStats,
   updateStats,
-  syncStatsToApi,
   type UserStats,
 } from "./lib/stats";
 import { C } from "./lib/tokens";
@@ -597,24 +596,6 @@ function AppContent() {
       setShowOnboarding(true);
     }
 
-    (async () => {
-      try {
-        // Force-refresh: token from IndexedDB cache may be stale right after auth init
-        const token = await Promise.race([
-          user.getIdToken(true),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("token timeout")), 8000)
-          ),
-        ]);
-        // Defer sync-local by 6s (was 3s): it's non-critical and its 13+ second
-        // server response blocks TCP slots from subscription/catalog/feed.
-        setTimeout(() => {
-          syncStatsToApi(user.uid, localStats, token).catch(() => { });
-        }, 6000);
-      } catch {
-        // Keep local fallback silently.
-      }
-    })();
   }, [user?.uid]);
 
   // ── Navigation ──────────────────────────────────────────────────────────────

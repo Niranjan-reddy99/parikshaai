@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Grid3X3 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Grid3X3, Loader2 } from 'lucide-react';
 
 interface PracticeBottomDockProps {
   currentIndex: number;
@@ -44,10 +44,10 @@ export function PracticeBottomDock({
       <button
         type="button"
         className="practice-bottom-action"
-        disabled={loadingMoreQuestions || (isAtLoadedEnd && !hasMoreQuestions)}
+        disabled={isAtLoadedEnd && !hasMoreQuestions && !loadingMoreQuestions}
         onClick={onNext}
       >
-        <span><ArrowRight /></span>
+        <span>{loadingMoreQuestions && isAtLoadedEnd ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <ArrowRight />}</span>
         <strong>{isAtLoadedEnd && hasMoreQuestions ? 'Load' : 'Next'}</strong>
       </button>
     </div>

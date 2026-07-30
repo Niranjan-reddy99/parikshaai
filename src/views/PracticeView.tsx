@@ -211,10 +211,13 @@ export function PracticeView({
           <PracticeSessionSidebar
             practiceIndex={practiceIndex}
             practiceQueueLength={practiceQueue.length}
+            totalQuestionCount={practiceLoadProgress.total ?? practiceQueue.length}
             sessionAnswers={sessionAnswers}
             activeQuestionRef={activeQRef}
             jumpToPracticeQuestion={goToPracticeQuestion}
             hasMoreQuestions={hasMoreQuestions}
+            loadingMoreQuestions={loadingMoreQuestions}
+            onLoadMore={retryLoadMore}
           />
         </div>
       )}
