@@ -10,6 +10,7 @@ import {
 } from '../../lib/questionAnswers';
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { QuestionText } from '../../lib/QuestionText';
+import { OptionContent } from '../../lib/DiagramBlock';
 import { type Question, type View } from '../../types';
 import {
   BLOCKED_EXPLANATION,
@@ -226,7 +227,7 @@ export function PracticeQuestionCard({
               >
                 <span className="practice-option-key">{optionKey}</span>
               </div>
-              <span className="practice-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 300, color: styles.textColor, lineHeight: 1.6, paddingTop: 2 }}>{optionValue}</span>
+              <span className="practice-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 300, color: styles.textColor, lineHeight: 1.6, paddingTop: 2 }}><OptionContent value={optionValue} /></span>
               {isAnswerKey && <span style={{ fontSize: 14, flexShrink: 0, paddingTop: 2 }}>✓</span>}
               {isWrongKey && <span style={{ fontSize: 14, flexShrink: 0, paddingTop: 2 }}>✗</span>}
             </button>

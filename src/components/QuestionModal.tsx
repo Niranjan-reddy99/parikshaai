@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { X, Play, Brain } from 'lucide-react';
 import { C, diffColor, diffBg } from '../lib/tokens';
 import { QuestionText } from '../lib/QuestionText';
+import { OptionContent } from '../lib/DiagramBlock';
 import {
   formatAcceptedAnswerDetails,
   hasMultipleAcceptedAnswers,
@@ -81,7 +82,7 @@ export function QuestionModal({ question, onClose, onStartPractice }: QuestionMo
             {Object.entries(question.options).map(([key, val]) => (
               <div key={key} style={{ padding: '12px 14px', borderRadius: 12, border: `1px solid ${C.border}`, background: C.bg, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 32, height: 32, borderRadius: 8, background: C.surface, border: `1px solid ${C.borderLight}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, color: C.textSec, flexShrink: 0 }}>{key}</div>
-                <span style={{ fontSize: 14, color: C.text, lineHeight: 1.5 }}>{val}</span>
+                <span style={{ fontSize: 14, color: C.text, lineHeight: 1.5 }}><OptionContent value={val} /></span>
               </div>
             ))}
           </div>

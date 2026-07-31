@@ -9,6 +9,7 @@
  */
 import React from 'react';
 import { C } from './tokens';
+import { parseDiagramMarker, DiagramSVG } from './DiagramBlock';
 
 // ── Match data extraction ────────────────────────────────────────────────────
 
@@ -360,6 +361,23 @@ const defaultTextStyle: React.CSSProperties = {
 
 export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextProps) {
   const imageBlock = hasImage ? <ImageBlock url={imageUrl} /> : null;
+
+  // 0. Diagram marker — figure-based reasoning questions (venn, mirror-image,
+  // etc.) rendered as SVG instead of a raster image.
+  const diagramData = parseDiagramMarker(text);
+  if (diagramData) {
+    return (
+      <div>
+        {diagramData.intro && <p style={{ ...defaultTextStyle, ...style }}>{diagramData.intro}</p>}
+        <div style={{ marginTop: 10 }}>
+          <DiagramSVG spec={diagramData.spec} size={220} />
+          {diagramData.spec.type === 'venn' && diagramData.spec.caption && (
+            <p style={{ fontSize: 11, color: C.textTert, marginTop: 6 }}>{diagramData.spec.caption}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // 1. Match-the-following — try to render the structured table first.
   // For asymmetric matches (has_image=true), also show the image below the
