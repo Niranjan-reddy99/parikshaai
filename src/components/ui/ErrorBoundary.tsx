@@ -14,7 +14,7 @@ export class ErrorBoundary extends Component<{ children: React.ReactNode }, { ha
 
   render() {
     if (this.state.hasError) return (
-      <div className="min-h-screen flex items-center justify-center p-4" style={{ background: C.bg }}>
+      <div data-nosnippet className="min-h-screen flex items-center justify-center p-4" style={{ background: C.bg }}>
         <div className="max-w-md w-full glass-panel rounded-3xl p-8 text-center">
           <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-4" />
           <h1 className="text-xl font-bold mb-2" style={{ color: C.text }}>Something went wrong</h1>
