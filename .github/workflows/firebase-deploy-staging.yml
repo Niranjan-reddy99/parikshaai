@@ -1,0 +1,30 @@
+name: Deploy to Firebase Hosting (staging)
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
+          VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}
+
+      - name: Deploy to Firebase Hosting (staging)
+        run: npx firebase-tools deploy --only hosting:staging --token ${{ secrets.FIREBASE_TOKEN }} --project gen-lang-client-0575996387
