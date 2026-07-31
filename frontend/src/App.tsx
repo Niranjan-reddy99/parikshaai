@@ -25,6 +25,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import { API_BASE, adminHeaders, hasAdminAuth, setAdminAuthToken } from './lib/adminApi';
+import { DiagramAwareText } from './DiagramPreview';
 import { auth } from './firebase';
 
 type Phase = 'idle' | 'uploading' | 'processing' | 'done' | 'error';
@@ -2149,7 +2150,7 @@ export default function App() {
                               <span className="badge badge-warn">{q.difficulty}</span>
                               {q.needs_review && <span className="badge badge-danger">Review</span>}
                             </div>
-                            <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.4 }}>{q.question_text}</p>
+                            <DiagramAwareText text={q.question_text} style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.4 }} />
                             <small style={{ color: '#9ca3af', fontSize: 11.5 }}>{q.topic}{q.subtopic ? ` · ${q.subtopic}` : ''}</small>
                           </div>
                           {q.has_image && q.image_url ? (

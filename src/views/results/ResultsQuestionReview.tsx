@@ -2,6 +2,7 @@ import { BookOpen, CheckCircle2, Loader2, MinusCircle, XCircle } from 'lucide-re
 import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
 import { QuestionText } from '../../lib/QuestionText';
+import { diagramPlainLabel } from '../../lib/DiagramBlock';
 import {
   formatAcceptedAnswerDetails,
   getAcceptedAnswers,
@@ -111,7 +112,7 @@ export function ResultsQuestionReview({
                 }}>
                   <p style={{ fontSize: 9, fontWeight: 700, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>Your Answer</p>
                   <p style={{ fontSize: 12, fontWeight: 700, color: deleted ? C.blue : isCorrect ? '#00af9b' : isAttempted ? C.danger : C.textTert }}>
-                    {selectedAnswer ? `${selectedAnswer}: ${question.options[selectedAnswer as keyof typeof question.options]}` : 'Not attempted'}
+                    {selectedAnswer ? `${selectedAnswer}: ${diagramPlainLabel(question.options[selectedAnswer as keyof typeof question.options])}` : 'Not attempted'}
                   </p>
                 </div>
                 <div style={{ padding: '10px 12px', borderRadius: 10, background: deleted ? C.blueDim : C.successDim, border: deleted ? '1px solid rgba(37,99,235,0.2)' : '1px solid rgba(0,175,155,0.25)' }}>
@@ -124,7 +125,7 @@ export function ResultsQuestionReview({
                       : multipleAnswers
                         ? formatAcceptedAnswerDetails(question)
                         : question.answer
-                          ? `${question.answer}: ${question.options[question.answer as keyof typeof question.options]}`
+                          ? `${question.answer}: ${diagramPlainLabel(question.options[question.answer as keyof typeof question.options])}`
                           : '—'}
                   </p>
                 </div>

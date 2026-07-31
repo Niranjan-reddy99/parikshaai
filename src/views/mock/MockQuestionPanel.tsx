@@ -1,5 +1,6 @@
 import { ArrowLeft, Bookmark, ChevronRight } from 'lucide-react';
 import { QuestionText } from '../../lib/QuestionText';
+import { OptionContent } from '../../lib/DiagramBlock';
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { type Question } from '../../types';
 
@@ -108,7 +109,7 @@ export function MockQuestionPanel({
               <div className="mock-option-key" style={{ width: 32, height: 32, borderRadius: 8, background: isSelected ? `${C.blue}30` : C.surface3, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 12, color: isSelected ? C.blue : C.textSec, flexShrink: 0, fontFamily: "var(--font-mono)" }}>
                 {optionKey}
               </div>
-              <span className="mock-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 400, color: isSelected ? C.text : C.textSec, lineHeight: 1.5 }}>{optionValue}</span>
+              <span className="mock-option-copy" style={{ flex: 1, fontSize: 14, fontWeight: 400, color: isSelected ? C.text : C.textSec, lineHeight: 1.5 }}><OptionContent value={optionValue} /></span>
             </button>
           );
         })}

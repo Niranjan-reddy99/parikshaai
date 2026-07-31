@@ -642,7 +642,7 @@ function AppContent() {
   };
 
   useEffect(() => {
-    if (!user || view !== "dashboard") return;
+    if (!user || !["dashboard", "profile"].includes(view)) return;
 
     const localStats = getStats(user.uid);
     const requestKey = `${user.uid}:${localStats.totalAnswered}:${localStats.recentAttempts?.length || 0}`;
