@@ -2246,12 +2246,22 @@ def _repair_target_numbers_for_exam(
 
 def _count_explanations(question_ids: list[str]) -> int:
     total = 0
-    for i in range(0, len(question_ids), 50):
-        chunk = question_ids[i:i+50]
+    for i in range(0, len(question_ids), 150):
+        chunk = question_ids[i:i+150]
         if not chunk:
             continue
-        r = supabase.table("explanations").select("question_id", count="exact").in_("question_id", chunk).execute()
-        total += int(r.count or 0)
+        last_err: Exception | None = None
+        for attempt in range(2):
+            try:
+                r = supabase.table("explanations").select("question_id", count="exact").in_("question_id", chunk).execute()
+                total += int(r.count or 0)
+                last_err = None
+                break
+            except Exception as e:
+                last_err = e
+                time.sleep(0.3)
+        if last_err is not None:
+            raise last_err
     return total
 
 
@@ -7097,7 +7107,7 @@ def admin_publish_readiness():
 
 
 @app.get("/admin/repair-queue", dependencies=[Depends(verify_admin)])
-async def admin_repair_queue(
+def admin_repair_queue(
     exam_name: Optional[str] = Query(None),
     exam_year: Optional[int] = Query(None),
 ):
@@ -8638,7 +8648,7 @@ async def admin_list_all_questions(
 
 
 @app.get("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
-async def admin_get_question(question_id: str):
+def admin_get_question(question_id: str):
     """Admin view: fetch a single question even if it is blocked from public endpoints."""
     try:
         r = supabase.table("questions").select("*").eq("id", question_id).limit(1).execute()
