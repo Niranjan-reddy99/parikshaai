@@ -22,9 +22,7 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
 ```
 
 Previously deployed on Railway (backend) and Vercel (frontend) — both fully migrated
-away from. Some leftover files from those attempts still exist in the repo but are
-**not used by the live deploy**: `vercel.json`, `.vercel/`, `api/` (Vercel serverless
-functions), `Dockerfile.student`. See "Repository Structure" below.
+away from; no leftover config for either remains in this repo.
 
 ---
 
@@ -43,14 +41,8 @@ functions), `Dockerfile.student`. See "Repository Structure" below.
 │   ├── lib/                      # Utilities (api.ts, stats.ts, tokens.ts…)
 │   └── types/                    # Shared TypeScript types
 │
-├── api/                          # Vercel serverless functions
-│   ├── generate-report.ts        # POST /api/generate-report (Gemini)
-│   ├── chat.ts                   # POST /api/chat (Gemini)
-│   ├── health.ts                 # GET /api/health
-│   └── _lib/auth.ts              # Shared Firebase token verification
-│
 ├── backend/                      # FastAPI Python backend
-│   ├── main.py                   # All REST endpoints (~6000 lines)
+│   ├── main.py                   # All REST endpoints (~9200 lines)
 │   ├── pipeline.py               # PDF → questions extraction pipeline
 │   ├── config.py                 # Supabase + Firebase clients
 │   ├── models.py                 # Pydantic schemas
@@ -68,12 +60,7 @@ functions), `Dockerfile.student`. See "Repository Structure" below.
 ├── frontend/                     # Admin frontend (local only, port 4001)
 │   └── src/App.tsx               # Paper upload, job tracking, editing
 │
-├── server.ts                     # Legacy Express server (dev only — pre-Firebase Hosting)
-├── vercel.json                   # DEAD — leftover from abandoned Vercel migration
-├── .vercel/                      # DEAD — leftover Vercel CLI link
-├── api/                          # DEAD — Vercel serverless fns, superseded by server.ts's
-│                                  # /api/generate-report + /api/chat (also currently disabled)
-└── Dockerfile.student            # DEAD — leftover from abandoned Railway migration
+└── server.ts                     # Legacy Express server (local dev only)
 ```
 
 ---
@@ -88,7 +75,7 @@ functions), `Dockerfile.student`. See "Repository Structure" below.
 ### Frontend (student app)
 ```bash
 npm install
-npm run dev          # http://localhost:4000
+npm run dev          # http://localhost:4005
 ```
 
 ### Admin Frontend
@@ -113,6 +100,10 @@ uvicorn main:app --reload --port 8000
 | Student frontend | Firebase Hosting | parikshagpt.in | `.github/workflows/firebase-deploy.yml` on push to `main` |
 | FastAPI backend | Render.com (Docker Web Service) | api.parikshagpt.in | Manual Deploy / auto-deploy from `main`, via root `Dockerfile` |
 | Admin frontend | Localhost only | 127.0.0.1:4001 | not deployed |
+| Staging frontend | Firebase Hosting (2nd site, same project) | parikshagpt-staging.web.app | `.github/workflows/firebase-deploy-staging.yml` on push to `staging` |
+| Staging backend | Render.com (separate "Staging" environment) | parikshagpt-backend-staging.onrender.com | Same root `Dockerfile`, tracks `staging` branch |
+
+Staging uses a **separate Supabase project** — isolated from prod's real user/payment data, seeded with a copy of the real question/paper content so it's realistic to test against.
 
 ### Firebase Hosting build-time env vars (GitHub Secrets, consumed by the workflow)
 | Variable | Purpose |
@@ -149,7 +140,7 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 1. Start local backend:  cd backend && uvicorn main:app --reload --port 8000
 2. Start admin frontend: npm run dev:admin
 3. Open http://localhost:4001 → upload PDF → pipeline extracts questions → saved to Supabase
-4. Public users on Vercel see new questions automatically (no redeployment needed)
+4. Public users see new questions immediately — no redeploy needed, the frontend reads live from Supabase
 ```
 
 ---
@@ -159,5 +150,5 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 - All question endpoints require Firebase JWT (`Authorization: Bearer <token>`)
 - Admin endpoints require `X-Admin-Key` header (never deployed publicly)
 - Per-UID rate limiting: 200 requests / 10 min — scraper detection logged to stdout
-- CORS restricted to `*.vercel.app` and `*.onrender.com`
+- CORS: explicit `CORS_ORIGINS` allowlist (set per-environment via env var) plus a regex permitting any localhost/127.0.0.1 port for local dev
 - No secrets committed to git (see `.gitignore`)
