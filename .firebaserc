@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "gen-lang-client-0575996387"
-  }
+  },
+  "targets": {
+    "gen-lang-client-0575996387": {
+      "hosting": {
+        "prod": [
+          "gen-lang-client-0575996387"
+        ],
+        "staging": [
+          "parikshagpt-staging"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
