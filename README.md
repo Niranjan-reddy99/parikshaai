@@ -10,14 +10,21 @@ AI-powered exam preparation for UPSC, TSPSC, APPSC, and other Indian PSC exams. 
 
 ```
 Browser (React 19 + TypeScript + Vite + Tailwind)
+    │   served from Firebase Hosting, deployed via
+    │   .github/workflows/firebase-deploy.yml on push to `main`
     │
-    └── API_BASE ──► FastAPI Backend (Render.com)
-                     backend/main.py
+    └── API_BASE ──► FastAPI Backend (Render.com, Docker Web Service)
+                     backend/main.py — APP_ROLE=both (public + admin routes together)
                          │
                          ├── Supabase PostgreSQL  ← questions, papers, jobs
                          ├── Vertex AI            ← extraction, tagging, explanations
                          └── Firebase Auth        ← user identity, JWT verification
 ```
+
+Previously deployed on Railway (backend) and Vercel (frontend) — both fully migrated
+away from. Some leftover files from those attempts still exist in the repo but are
+**not used by the live deploy**: `vercel.json`, `.vercel/`, `api/` (Vercel serverless
+functions), `Dockerfile.student`. See "Repository Structure" below.
 
 ---
 
@@ -61,9 +68,12 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
 ├── frontend/                     # Admin frontend (local only, port 4001)
 │   └── src/App.tsx               # Paper upload, job tracking, editing
 │
-├── server.ts                     # Legacy Express server (dev only)
-├── vercel.json                   # Vercel deployment config
-└── render.yaml                   # Render.com deployment config
+├── server.ts                     # Legacy Express server (dev only — pre-Firebase Hosting)
+├── vercel.json                   # DEAD — leftover from abandoned Vercel migration
+├── .vercel/                      # DEAD — leftover Vercel CLI link
+├── api/                          # DEAD — Vercel serverless fns, superseded by server.ts's
+│                                  # /api/generate-report + /api/chat (also currently disabled)
+└── Dockerfile.student            # DEAD — leftover from abandoned Railway migration
 ```
 
 ---
@@ -98,17 +108,17 @@ uvicorn main:app --reload --port 8000
 
 ## Deployment
 
-| Service | Platform | URL |
-|---|---|---|
-| Student frontend | Render static site | parikshagpt.in |
-| FastAPI backend | Render.com | api.parikshagpt.in |
-| Admin frontend | Localhost only | 127.0.0.1:4001 |
+| Service | Platform | URL | Deploys via |
+|---|---|---|---|
+| Student frontend | Firebase Hosting | parikshagpt.in | `.github/workflows/firebase-deploy.yml` on push to `main` |
+| FastAPI backend | Render.com (Docker Web Service) | api.parikshagpt.in | Manual Deploy / auto-deploy from `main`, via root `Dockerfile` |
+| Admin frontend | Localhost only | 127.0.0.1:4001 | not deployed |
 
-### Render frontend environment variables
+### Firebase Hosting build-time env vars (GitHub Secrets, consumed by the workflow)
 | Variable | Purpose |
 |---|---|
-| `VITE_API_URL` | FastAPI backend URL |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase project |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | Supabase client |
+| `VITE_POSTHOG_KEY` / `VITE_POSTHOG_HOST` | Analytics |
 
 The static frontend must not receive service-account JSON or Gemini/Vertex credentials.
 
@@ -119,6 +129,8 @@ The static frontend must not receive service-account JSON or Gemini/Vertex crede
 | `SUPABASE_SERVICE_KEY` | Supabase service role key |
 | `FIREBASE_PROJECT_ID` | Firebase project ID |
 | `ADMIN_API_KEY` | Protects all `/admin/*` endpoints |
+| `ADMIN_EMAILS` | Allowlist for Bearer-JWT admin auth (comma-separated) |
+| `APP_ROLE` | `public` strips `/admin/*` routes entirely; `both` (current prod setting) keeps everything |
 | `GOOGLE_CLOUD_PROJECT` | GCP project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | GCP region (us-central1) |
 | `GOOGLE_GENAI_USE_VERTEXAI` | Must be `true`; AI Studio fallback is disabled |
