@@ -12,7 +12,6 @@ time, so no real credentials are needed just to import the app.
 import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -36,15 +35,69 @@ os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "us-central1")
 os.environ.setdefault("APP_ROLE", "both")
 
 
-@pytest.fixture
-def fake_supabase():
-    """Stand-in for the Supabase client's fluent query builder.
+class ExecuteResult:
+    """Stand-in for a supabase-py APIResponse — the only two attributes route
+    code actually reads off a query result."""
 
-    Every chained attribute/call on a MagicMock returns the same child mock
-    regardless of the arguments passed to it, which mirrors supabase-py's
-    builder shape closely enough to configure per-test, e.g.:
+    def __init__(self, data=None, count=None):
+        self.data = data
+        self.count = count
 
-        fake_supabase.table.return_value.select.return_value.eq.return_value \\
-            .execute.return_value.data = [{"id": 1}]
+
+class _FakeChain:
+    """A query-builder link that returns itself for every filter/method call
+    (.select/.eq/.or_/.order/.limit/.maybe_single/... — whatever the route
+    calls), so tests don't need to replicate the exact chain shape/depth.
+    Only `.execute()` is terminal."""
+
+    def __init__(self, client):
+        self._client = client
+
+    def __getattr__(self, _name):
+        def _chain(*_args, **_kwargs):
+            return self
+        return _chain
+
+    def execute(self):
+        return self._client._pop_result()
+
+
+class FakeSupabaseClient:
+    """Drop-in for `config.supabase` in route tests.
+
+    Queue exactly one result (or Exception) per `.execute()` call the route
+    under test will make, in the order it makes them:
+
+        fake_db.queue(ExecuteResult(data=[{"id": "abc"}]))
+        fake_db.queue(ExecuteResult(data=[]), RuntimeError("db down"))
+
+    Calling `.execute()` past the end of the queue raises AssertionError
+    rather than returning an empty result — a route calling `.execute()`
+    more times than the test expected is a test bug worth surfacing loudly,
+    not a silently-wrong mock.
     """
-    return MagicMock(name="fake_supabase")
+
+    def __init__(self):
+        self._queue: list = []
+
+    def queue(self, *results) -> None:
+        self._queue.extend(results)
+
+    def table(self, _name=None):
+        return _FakeChain(self)
+
+    def _pop_result(self):
+        if not self._queue:
+            raise AssertionError(
+                "FakeSupabaseClient.execute() called with no queued result — "
+                "the route made more .execute() calls than the test queued for."
+            )
+        item = self._queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+@pytest.fixture
+def fake_db():
+    return FakeSupabaseClient()
