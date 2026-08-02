@@ -58,6 +58,28 @@ from meta_cache import (
 router = APIRouter()
 
 
+class _FeedbackBody(BaseModel):
+    message: str
+    user_email: str = ""
+    user_uid: str = ""
+
+
+@router.post("/feedback")
+def submit_feedback(body: _FeedbackBody):
+    if not body.message.strip():
+        raise HTTPException(400, "message is required")
+    try:
+        supabase.table("feedback").insert({
+            "message": body.message.strip(),
+            "user_email": body.user_email or None,
+            "user_uid": body.user_uid or None,
+        }).execute()
+    except Exception as e:
+        # Table may not exist yet — log and return ok so the UI doesn't break
+        print(f"[FEEDBACK] insert failed (table missing?): {e}")
+    return {"status": "ok"}
+
+
 def _allow_lazy_explanation_generation() -> bool:
     """Whether student requests may create a new paid AI explanation.
 
