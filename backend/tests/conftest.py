@@ -11,6 +11,7 @@ time, so no real credentials are needed just to import the app.
 """
 import os
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -50,8 +51,9 @@ class _FakeChain:
     calls), so tests don't need to replicate the exact chain shape/depth.
     Only `.execute()` is terminal."""
 
-    def __init__(self, client):
+    def __init__(self, client, table_name=None):
         self._client = client
+        self._table_name = table_name
 
     def __getattr__(self, _name):
         def _chain(*_args, **_kwargs):
@@ -59,7 +61,7 @@ class _FakeChain:
         return _chain
 
     def execute(self):
-        return self._client._pop_result()
+        return self._client._pop_result(self._table_name)
 
 
 class FakeSupabaseClient:
@@ -75,27 +77,44 @@ class FakeSupabaseClient:
     rather than returning an empty result — a route calling `.execute()`
     more times than the test expected is a test bug worth surfacing loudly,
     not a silently-wrong mock.
+
+    Some routes fire multiple `.execute()` calls concurrently (dispatched to
+    a thread pool via `asyncio.gather`), where call order between tables
+    isn't guaranteed. For those, use `queue_for(table_name, ...)` instead —
+    it's matched by table name rather than by FIFO position, and is
+    thread-safe since the concurrent calls really do land from different
+    threads.
     """
 
     def __init__(self):
         self._queue: list = []
+        self._table_queues: dict[str, list] = {}
+        self._lock = threading.Lock()
 
     def queue(self, *results) -> None:
         self._queue.extend(results)
 
-    def table(self, _name=None):
-        return _FakeChain(self)
+    def queue_for(self, table_name: str, *results) -> None:
+        self._table_queues.setdefault(table_name, []).extend(results)
+
+    def table(self, name=None):
+        return _FakeChain(self, table_name=name)
 
     def rpc(self, _name=None, _params=None):
         return _FakeChain(self)
 
-    def _pop_result(self):
-        if not self._queue:
-            raise AssertionError(
-                "FakeSupabaseClient.execute() called with no queued result — "
-                "the route made more .execute() calls than the test queued for."
-            )
-        item = self._queue.pop(0)
+    def _pop_result(self, table_name=None):
+        with self._lock:
+            if table_name and self._table_queues.get(table_name):
+                item = self._table_queues[table_name].pop(0)
+            elif self._queue:
+                item = self._queue.pop(0)
+            else:
+                raise AssertionError(
+                    "FakeSupabaseClient.execute() called with no queued result "
+                    f"(table={table_name!r}) — the route made more .execute() "
+                    "calls than the test queued for."
+                )
         if isinstance(item, Exception):
             raise item
         return item
