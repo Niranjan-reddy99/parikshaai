@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { C } from '../lib/tokens';
-import { type CommissionMap, type Question, type View } from '../types';
+import { type CatalogSummary, type CommissionMap, type Question, type View } from '../types';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { BrowseExamPicker } from './browse/BrowseExamPicker.android';
 import { BrowseQuestionList } from './browse/BrowseQuestionList';
@@ -24,6 +24,7 @@ interface BrowseViewProps {
   filterTopic: string;
   filterSubtopic: string;
   searchQuery: string;
+  catalogSummary?: CatalogSummary | null;
   commissionMap: CommissionMap;
   examLoading: boolean;
   examIsLocked?: boolean;

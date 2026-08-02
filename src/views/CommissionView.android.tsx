@@ -17,6 +17,8 @@ interface CommissionViewProps {
   setSelectedYear: (value: number) => void;
   isLocked: (examName: string, year: number, commission?: string) => boolean;
   onLockedClick: () => void;
+  isLoading?: boolean;
+  onRetryLoad?: () => void;
 }
 
 const ACCENTS: Record<string, string> = {

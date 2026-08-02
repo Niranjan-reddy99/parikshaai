@@ -1947,7 +1947,7 @@ function AppContent() {
       exam: finalSession.examName,
       year: finalSession.year,
       total: finalSession.questions.length,
-      answered: finalSession.questions.filter(q => finalSession.userAnswers?.[q.id ?? '']).length,
+      answered: Object.keys(finalSession.answers || {}).length,
     });
     examNavigationBypassRef.current = true;
     setView("results");

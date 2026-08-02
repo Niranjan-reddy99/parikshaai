@@ -10,14 +10,19 @@ AI-powered exam preparation for UPSC, TSPSC, APPSC, and other Indian PSC exams. 
 
 ```
 Browser (React 19 + TypeScript + Vite + Tailwind)
+    │   served from Firebase Hosting, deployed via
+    │   .github/workflows/firebase-deploy.yml on push to `main`
     │
-    └── API_BASE ──► FastAPI Backend (Render.com)
-                     backend/main.py
+    └── API_BASE ──► FastAPI Backend (Render.com, Docker Web Service)
+                     backend/main.py — APP_ROLE=both (public + admin routes together)
                          │
                          ├── Supabase PostgreSQL  ← questions, papers, jobs
                          ├── Vertex AI            ← extraction, tagging, explanations
                          └── Firebase Auth        ← user identity, JWT verification
 ```
+
+Previously deployed on Railway (backend) and Vercel (frontend) — both fully migrated
+away from; no leftover config for either remains in this repo.
 
 ---
 
@@ -36,14 +41,8 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
 │   ├── lib/                      # Utilities (api.ts, stats.ts, tokens.ts…)
 │   └── types/                    # Shared TypeScript types
 │
-├── api/                          # Vercel serverless functions
-│   ├── generate-report.ts        # POST /api/generate-report (Gemini)
-│   ├── chat.ts                   # POST /api/chat (Gemini)
-│   ├── health.ts                 # GET /api/health
-│   └── _lib/auth.ts              # Shared Firebase token verification
-│
 ├── backend/                      # FastAPI Python backend
-│   ├── main.py                   # All REST endpoints (~6000 lines)
+│   ├── main.py                   # All REST endpoints (~9200 lines)
 │   ├── pipeline.py               # PDF → questions extraction pipeline
 │   ├── config.py                 # Supabase + Firebase clients
 │   ├── models.py                 # Pydantic schemas
@@ -61,9 +60,7 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
 ├── frontend/                     # Admin frontend (local only, port 4001)
 │   └── src/App.tsx               # Paper upload, job tracking, editing
 │
-├── server.ts                     # Legacy Express server (dev only)
-├── vercel.json                   # Vercel deployment config
-└── render.yaml                   # Render.com deployment config
+└── server.ts                     # Legacy Express server (local dev only)
 ```
 
 ---
@@ -78,7 +75,7 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
 ### Frontend (student app)
 ```bash
 npm install
-npm run dev          # http://localhost:4000
+npm run dev          # http://localhost:4005
 ```
 
 ### Admin Frontend
@@ -98,17 +95,21 @@ uvicorn main:app --reload --port 8000
 
 ## Deployment
 
-| Service | Platform | URL |
-|---|---|---|
-| Student frontend | Render static site | parikshagpt.in |
-| FastAPI backend | Render.com | api.parikshagpt.in |
-| Admin frontend | Localhost only | 127.0.0.1:4001 |
+| Service | Platform | URL | Deploys via |
+|---|---|---|---|
+| Student frontend | Firebase Hosting | parikshagpt.in | `.github/workflows/firebase-deploy.yml` on push to `main` |
+| FastAPI backend | Render.com (Docker Web Service) | api.parikshagpt.in | Manual Deploy / auto-deploy from `main`, via root `Dockerfile` |
+| Admin frontend | Localhost only | 127.0.0.1:4001 | not deployed |
+| Staging frontend | Firebase Hosting (2nd site, same project) | parikshagpt-staging.web.app | `.github/workflows/firebase-deploy-staging.yml` on push to `staging` |
+| Staging backend | Render.com (separate "Staging" environment) | parikshagpt-backend-staging.onrender.com | Same root `Dockerfile`, tracks `staging` branch |
 
-### Render frontend environment variables
+Staging uses a **separate Supabase project** — isolated from prod's real user/payment data, seeded with a copy of the real question/paper content so it's realistic to test against.
+
+### Firebase Hosting build-time env vars (GitHub Secrets, consumed by the workflow)
 | Variable | Purpose |
 |---|---|
-| `VITE_API_URL` | FastAPI backend URL |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase project |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | Supabase client |
+| `VITE_POSTHOG_KEY` / `VITE_POSTHOG_HOST` | Analytics |
 
 The static frontend must not receive service-account JSON or Gemini/Vertex credentials.
 
@@ -119,6 +120,8 @@ The static frontend must not receive service-account JSON or Gemini/Vertex crede
 | `SUPABASE_SERVICE_KEY` | Supabase service role key |
 | `FIREBASE_PROJECT_ID` | Firebase project ID |
 | `ADMIN_API_KEY` | Protects all `/admin/*` endpoints |
+| `ADMIN_EMAILS` | Allowlist for Bearer-JWT admin auth (comma-separated) |
+| `APP_ROLE` | `public` strips `/admin/*` routes entirely; `both` (current prod setting) keeps everything |
 | `GOOGLE_CLOUD_PROJECT` | GCP project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | GCP region (us-central1) |
 | `GOOGLE_GENAI_USE_VERTEXAI` | Must be `true`; AI Studio fallback is disabled |
@@ -137,7 +140,7 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 1. Start local backend:  cd backend && uvicorn main:app --reload --port 8000
 2. Start admin frontend: npm run dev:admin
 3. Open http://localhost:4001 → upload PDF → pipeline extracts questions → saved to Supabase
-4. Public users on Vercel see new questions automatically (no redeployment needed)
+4. Public users see new questions immediately — no redeploy needed, the frontend reads live from Supabase
 ```
 
 ---
@@ -147,5 +150,5 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 - All question endpoints require Firebase JWT (`Authorization: Bearer <token>`)
 - Admin endpoints require `X-Admin-Key` header (never deployed publicly)
 - Per-UID rate limiting: 200 requests / 10 min — scraper detection logged to stdout
-- CORS restricted to `*.vercel.app` and `*.onrender.com`
+- CORS: explicit `CORS_ORIGINS` allowlist (set per-environment via env var) plus a regex permitting any localhost/127.0.0.1 port for local dev
 - No secrets committed to git (see `.gitignore`)
