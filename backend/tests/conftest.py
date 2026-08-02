@@ -86,6 +86,9 @@ class FakeSupabaseClient:
     def table(self, _name=None):
         return _FakeChain(self)
 
+    def rpc(self, _name=None, _params=None):
+        return _FakeChain(self)
+
     def _pop_result(self):
         if not self._queue:
             raise AssertionError(
