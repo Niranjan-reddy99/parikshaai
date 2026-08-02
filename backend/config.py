@@ -180,3 +180,9 @@ def verify_firebase_token(token: str) -> dict:
         raise ValueError("Firebase token verification timed out")
     except Exception as sdk_err:
         raise ValueError(f"Invalid Firebase token: {sdk_err}") from sdk_err
+
+
+# Shared thread pool for Gemini/GenAI calls — used by routers/public.py
+# (lazy explanation generation) and main.py's remaining admin routes
+# (bulk explanation generation). One shared pool, not one per module.
+_GENAI_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="main-genai")
