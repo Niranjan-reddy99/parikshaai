@@ -1,0 +1,3063 @@
+"""
+Admin endpoints — extracted from main.py.
+
+Covers admin identity/metrics, pattern-book classify/extract/build/get
+routes, PDF upload/processing, question CRUD + repair, paper lifecycle,
+explanations, jobs, flags, catalog/meta admin views, answer-key tooling,
+and taxonomy normalization. All routes gated by verify_admin (auth.py) —
+either X-Admin-Key (localhost only) or Bearer JWT (ADMIN_EMAILS allowlist).
+"""
+import asyncio
+import concurrent.futures as _cf
+import hashlib
+import html
+import json
+import os
+import re
+import secrets
+import tempfile
+import threading
+import time
+from datetime import datetime, timezone, timedelta
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx
+from google import genai as _genai_main
+from google.genai import types as _gtypes
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Header, Query, Depends, UploadFile, File, Form, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from config import supabase, verify_firebase_token, _GENAI_EXECUTOR
+from auth import get_current_user, verify_admin, _resolve_uid_pair, _backfill_uid_mapping
+from subscriptions import (
+    _require_exam_access,
+    _get_subscription_cached,
+    _get_free_papers_set,
+    _infer_commission_from_exam_name,
+    invalidate_free_papers_cache,
+)
+from routers.public import _BatchExplRequest, _explanation_unavailable_payload
+from extractor.pattern_book_classifier import classify_pattern_book_pdf
+from extractor.pattern_book_gemini_pilot import extract_pattern_book_question_pages_with_gemini
+from extractor.pattern_book_gemini_stage12 import run_pattern_book_gemini_stage12
+from extractor.pattern_book_phase_c_drafts import build_pattern_book_normalized_draft
+from extractor.pattern_book_raw_blocks import build_phase_c_readiness_audit
+from extraction_cleanup import clean_extracted_question
+from canonical_taxonomy import derive_canonical_taxonomy
+from papers import (
+    ensure_paper_for_existing_exam,
+    ensure_paper_for_upload,
+    get_latest_paper_for_exam,
+    link_job_to_paper,
+    mark_paper_lifecycle,
+    normalize_exam_name,
+    recompute_practice_ready_for_all,
+    recompute_practice_ready_for_exam,
+    refresh_paper_publish_state,
+    resolve_paper_id,
+    sync_paper_question_counts,
+)
+from row_quality import merge_quality_fields
+from freeze_admin_catalog import freeze_current_admin_catalog
+from public_metadata_helpers import build_catalog_from_meta, build_feed_from_meta
+from meta_cache import (
+    _ADMIN_META_CACHE_TTL,
+    _EXAM_QS_CACHE_TTL_ADMIN,
+    _QUEUE_ISSUE_ORDER,
+    _admin_disable_paper_locks,
+    _build_exam_repair_queue,
+    _canonical_student_question_count,
+    _compute_publish_gate,
+    _contradiction_map,
+    _dedupe_admin_meta_rows,
+    _dedupe_exam_rows_for_admin_session,
+    _exam_quality_report,
+    _explanation_contradicts_answer,
+    _explanation_coverage_summary,
+    _filter_question_write_payload,
+    _find_explanation_answer_mismatches,
+    _invalidate_meta_cache,
+    _paper_publish_assessment,
+    _question_rows_for_exam,
+    _question_select_clause,
+    _question_supported_columns,
+    _repair_target_numbers_for_exam,
+    _resolve_admin_exam_name,
+    _topic_bucket_questions,
+    get_admin_meta_cache,
+    set_admin_meta_cache,
+)
+
+router = APIRouter()
+
+_UPLOAD_PDF_DIR = Path(__file__).parent.parent / "uploads" / "pdfs"
+_UPLOAD_PDF_DIR.mkdir(parents=True, exist_ok=True)
+
+_JOB_EXECUTOR = _cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="job")
+
+_MAX_ANSWER_KEY_BYTES = int(os.getenv("MAX_ANSWER_KEY_MB", "25")) * 1024 * 1024
+_MAX_PDF_UPLOAD_BYTES = int(os.getenv("MAX_PDF_UPLOAD_MB", "100")) * 1024 * 1024
+
+
+def _read_pdf_upload(file: UploadFile, *, label: str = "PDF", max_bytes: int = _MAX_PDF_UPLOAD_BYTES) -> bytes:
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(400, f"Only PDF files accepted for {label}")
+
+    content = file.file.read(max_bytes + 1)
+    if not content:
+        raise HTTPException(400, f"Uploaded {label} is empty")
+    if len(content) > max_bytes:
+        max_mb = max_bytes // 1024 // 1024
+        raise HTTPException(413, f"{label} too large ({len(content)//1024//1024} MB). Max allowed: {max_mb} MB.")
+    if content[:4] != b"%PDF":
+        raise HTTPException(400, f"Invalid {label} file")
+    return content
+
+@lru_cache(maxsize=1)
+def _get_main_genai_client():
+    use_vertex_value = (os.getenv("GOOGLE_GENAI_USE_VERTEXAI") or "").strip().lower()
+    force_vertex = use_vertex_value in {"1", "true", "yes"}
+    force_api_key = use_vertex_value in {"0", "false", "no"}
+    use_vertex = force_vertex or (bool(os.getenv("GOOGLE_CLOUD_PROJECT")) and not force_api_key)
+    if not use_vertex:
+        raise RuntimeError(
+            "Vertex AI is required; Google AI Studio API-key fallback is disabled"
+        )
+    if not os.getenv("GOOGLE_CLOUD_PROJECT"):
+        raise RuntimeError("GOOGLE_CLOUD_PROJECT is required for Vertex AI")
+    raw_credentials = (
+        os.getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON")
+        or os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+    )
+    if raw_credentials and not os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
+        import stat as _stat
+        fd, _cred_path = tempfile.mkstemp(suffix=".json")
+        os.fchmod(fd, _stat.S_IRUSR | _stat.S_IWUSR)  # 0o600 — owner only
+        with os.fdopen(fd, "w", encoding="utf-8") as _f:
+            _f.write(raw_credentials)
+        credentials_path = Path(_cred_path)
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(credentials_path)
+    return _genai_main.Client(
+        vertexai=True,
+        project=os.getenv("GOOGLE_CLOUD_PROJECT"),
+        location=os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"),
+    )
+
+
+def _persist_uploaded_pdf(content: bytes, storage_key: str, original_filename: str) -> str:
+    suffix = Path(original_filename or "upload.pdf").suffix.lower()
+    if suffix != ".pdf":
+        suffix = ".pdf"
+    safe_key = re.sub(r"[^a-zA-Z0-9_.-]", "_", storage_key)
+    target = _UPLOAD_PDF_DIR / f"{safe_key}{suffix}"
+    if not target.exists() or target.stat().st_size != len(content):
+        target.write_bytes(content)
+    return str(target.resolve())
+
+
+def _resolve_job_pdf_path(job_row: dict) -> str:
+    candidates: list[str] = []
+    direct = str(job_row.get("pdf_path") or "").strip()
+    if direct:
+        candidates.append(direct)
+
+    paper_id = job_row.get("paper_id")
+    if paper_id:
+        try:
+            paper_res = (
+                supabase.table("papers")
+                .select("source_pdf_path")
+                .eq("id", paper_id)
+                .limit(1)
+                .execute()
+            )
+            paper_rows = paper_res.data or []
+            if paper_rows:
+                source_pdf = str(paper_rows[0].get("source_pdf_path") or "").strip()
+                if source_pdf:
+                    candidates.append(source_pdf)
+        except Exception:
+            pass
+
+    for path in candidates:
+        if path and os.path.exists(path):
+            return path
+    return direct
+# verify_admin, _resolve_uid_pair, _backfill_uid_mapping.
+
+
+@router.post("/admin/pattern-book/classify-pages", dependencies=[Depends(verify_admin)])
+async def admin_classify_pattern_book_pages(
+    file: Optional[UploadFile] = File(None),
+    pdf_path: str = Form(""),
+):
+    """
+    Pilot-only page classification for pattern-book PDFs.
+    Produces a report artifact and returns per-page classification metadata.
+    """
+    tmp_path: str | None = None
+    target_path = pdf_path.strip()
+
+    if file is not None:
+        filename = (file.filename or "").lower()
+        if not filename.endswith(".pdf"):
+            raise HTTPException(400, "Only PDF files accepted")
+        content = await file.read()
+        if not content:
+            raise HTTPException(400, "Uploaded PDF is empty")
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(content)
+            tmp_path = tmp.name
+        target_path = tmp_path
+
+    if not target_path:
+        raise HTTPException(400, "Provide either a PDF upload or pdf_path")
+
+    _allowed_base = (Path(__file__).parent / "uploads").resolve()
+    path_obj = Path(target_path).resolve()
+    if not str(path_obj).startswith(str(_allowed_base)) and path_obj != Path(tmp_path or "").resolve():
+        raise HTTPException(400, "Invalid pdf_path")
+    if not path_obj.exists():
+        raise HTTPException(404, "PDF not found")
+
+    try:
+        report = classify_pattern_book_pdf(str(path_obj), write_report=True)
+        return {
+            "pdf_path": report["pdf_path"],
+            "page_count": report["page_count"],
+            "counts": report["counts"],
+            "report_path": report.get("report_path"),
+            "pages": report["pages"],
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[ERROR] Pattern-book page classification failed: {exc}")
+        raise HTTPException(500, "Pattern-book page classification failed")
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+@router.post("/admin/pattern-book/extract-raw-blocks", dependencies=[Depends(verify_admin)])
+async def admin_extract_pattern_book_raw_blocks(
+    file: Optional[UploadFile] = File(None),
+    pdf_path: str = Form(""),
+):
+    """
+    Phase B pilot: extract raw question/solution blocks only.
+    Never writes canonical questions.
+    """
+    tmp_path: str | None = None
+    target_path = pdf_path.strip()
+
+    if file is not None:
+        filename = (file.filename or "").lower()
+        if not filename.endswith(".pdf"):
+            raise HTTPException(400, "Only PDF files accepted")
+        content = await file.read()
+        if not content:
+            raise HTTPException(400, "Uploaded PDF is empty")
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(content)
+            tmp_path = tmp.name
+        target_path = tmp_path
+
+    if not target_path:
+        raise HTTPException(400, "Provide either a PDF upload or pdf_path")
+
+    _allowed_base = (Path(__file__).parent / "uploads").resolve()
+    path_obj = Path(target_path).resolve()
+    if not str(path_obj).startswith(str(_allowed_base)) and path_obj != Path(tmp_path or "").resolve():
+        raise HTTPException(400, "Invalid pdf_path")
+    if not path_obj.exists():
+        raise HTTPException(404, "PDF not found")
+
+    try:
+        from extractor.pattern_book_raw_blocks import extract_pattern_book_raw_blocks
+
+        report = extract_pattern_book_raw_blocks(str(path_obj), write_report=True)
+        return report
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"[ERROR] Pattern-book raw block extraction failed: {exc}")
+        raise HTTPException(500, "Pattern-book raw block extraction failed")
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+def _load_latest_or_named_json_artifact(directory: Path, filename: str = "") -> dict:
+    directory.mkdir(parents=True, exist_ok=True)
+    if filename:
+        target = directory / Path(filename).name
+        if not target.exists():
+            raise HTTPException(404, "Report not found")
+    else:
+        candidates = sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if not candidates:
+            raise HTTPException(404, f"No reports found in {directory.name}")
+        target = candidates[0]
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(500, f"Invalid report JSON: {target.name}") from exc
+
+
+@router.get("/admin/pattern-book/raw-report", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_raw_report(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
+    return _load_latest_or_named_json_artifact(report_dir, filename)
+
+
+@router.get("/admin/pattern-book/classification-report", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_classification_report(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_reports"
+    return _load_latest_or_named_json_artifact(report_dir, filename)
+
+
+@router.get("/admin/pattern-book/readiness-audit", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_readiness_audit(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
+    report = _load_latest_or_named_json_artifact(report_dir, filename)
+    audit = report.get("phase_c_readiness_audit")
+    if not audit:
+        audit = build_phase_c_readiness_audit(report)
+    return {
+        "report_path": report.get("report_path"),
+        "pdf_path": report.get("pdf_path"),
+        "page_count": report.get("page_count"),
+        "summary": report.get("summary", {}),
+        "phase_c_readiness_audit": audit,
+    }
+
+
+@router.post("/admin/pattern-book/build-normalized-draft", dependencies=[Depends(verify_admin)])
+async def admin_build_pattern_book_normalized_draft(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_raw_blocks"
+    report = _load_latest_or_named_json_artifact(report_dir, filename)
+    return build_pattern_book_normalized_draft(report, write_report=True)
+
+
+@router.get("/admin/pattern-book/normalized-draft", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_normalized_draft(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_normalized_drafts"
+    return _load_latest_or_named_json_artifact(report_dir, filename)
+
+
+@router.post("/admin/pattern-book/gemini-question-pilot", dependencies=[Depends(verify_admin)])
+async def admin_build_pattern_book_gemini_question_pilot(
+    pdf_path: str = Form(""),
+    file: UploadFile | None = File(default=None),
+):
+    target_path = pdf_path.strip()
+    tmp_path = None
+    try:
+        if file is not None:
+            if not (file.filename or "").lower().endswith(".pdf"):
+                raise HTTPException(400, "Only PDF files accepted")
+            content = await file.read()
+            if not content:
+                raise HTTPException(400, "Uploaded PDF is empty")
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+                tmp.write(content)
+                tmp_path = tmp.name
+            target_path = tmp_path
+
+        if not target_path:
+            raise HTTPException(400, "Provide either a PDF upload or pdf_path")
+
+        _allowed_base = (Path(__file__).parent / "uploads").resolve()
+        path_obj = Path(target_path).resolve()
+        if not path_obj.is_relative_to(_allowed_base) and path_obj != Path(tmp_path or "").resolve():
+            raise HTTPException(400, "Invalid pdf_path")
+        if not path_obj.exists():
+            raise HTTPException(404, "PDF not found")
+
+        return extract_pattern_book_question_pages_with_gemini(str(path_obj), write_report=True)
+    finally:
+        if tmp_path:
+            Path(tmp_path).unlink(missing_ok=True)
+
+
+@router.get("/admin/pattern-book/gemini-question-pilot", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_gemini_question_pilot(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_gemini_pilot"
+    return _load_latest_or_named_json_artifact(report_dir, filename)
+
+
+@router.post("/admin/pattern-book/gemini-stage12", dependencies=[Depends(verify_admin)])
+async def admin_build_pattern_book_gemini_stage12(
+    pdf_path: str = Form(""),
+    file: UploadFile | None = File(default=None),
+):
+    target_path = pdf_path.strip()
+    tmp_path = None
+    try:
+        if file is not None:
+            if not (file.filename or "").lower().endswith(".pdf"):
+                raise HTTPException(400, "Only PDF files accepted")
+            content = await file.read()
+            if not content:
+                raise HTTPException(400, "Uploaded PDF is empty")
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+                tmp.write(content)
+                tmp_path = tmp.name
+            target_path = tmp_path
+
+        if not target_path:
+            raise HTTPException(400, "Provide either a PDF upload or pdf_path")
+
+        _allowed_base = (Path(__file__).parent / "uploads").resolve()
+        path_obj = Path(target_path).resolve()
+        if not path_obj.is_relative_to(_allowed_base) and path_obj != Path(tmp_path or "").resolve():
+            raise HTTPException(400, "Invalid pdf_path")
+        if not path_obj.exists():
+            raise HTTPException(404, "PDF not found")
+
+        return run_pattern_book_gemini_stage12(str(path_obj), write_report=True)
+    finally:
+        if tmp_path:
+            Path(tmp_path).unlink(missing_ok=True)
+
+
+@router.get("/admin/pattern-book/gemini-stage12", dependencies=[Depends(verify_admin)])
+async def admin_get_pattern_book_gemini_stage12(filename: str = Query("")):
+    report_dir = Path(__file__).resolve().parent / "cache" / "pattern_book_gemini_stage12"
+    return _load_latest_or_named_json_artifact(report_dir, filename)
+
+
+# ══════════════════════════════════════════════════════════
+@router.post("/admin/explanations/batch", dependencies=[Depends(verify_admin)])
+async def admin_get_explanations_batch(body: _BatchExplRequest):
+    """Admin version — same as public batch but skips visibility checks."""
+    ids = list(dict.fromkeys(body.question_ids))[:50]
+    if not ids:
+        return {}
+    try:
+        # Run both Supabase queries concurrently — saves ~200ms per admin batch request.
+        loop = asyncio.get_event_loop()
+        rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("explanations").select("question_id, explanation, source").in_("question_id", ids).execute(),
+        )
+        q_rows_fut = loop.run_in_executor(
+            None,
+            lambda: supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute(),
+        )
+        rows, q_rows = await asyncio.gather(rows_fut, q_rows_fut)
+        q_map = {str(r["id"]): r for r in (q_rows.data or []) if r.get("id")}
+        safe: dict[str, str] = {}
+        for r in (rows.data or []):
+            qid = str(r.get("question_id") or "")
+            text = str(r.get("explanation") or "").strip()
+            if not qid or not text:
+                continue
+            q = q_map.get(qid) or {}
+            source = str(r.get("source") or "")
+            answer_now_verified = not bool(q.get("needs_review", False))
+            stale_unverified = answer_now_verified and "unverified-answer" in source
+            contradictory = bool(
+                q.get("correct_answer") and _explanation_contradicts_answer(text, str(q.get("correct_answer") or ""))
+            )
+            flagged = "[FLAG: verify answer]" in text
+            if stale_unverified or contradictory or flagged:
+                continue
+            safe[qid] = text
+        return safe
+    except Exception as e:
+        print(f"WARN admin_get_explanations_batch failed: {e}")
+        return {}
+
+
+
+
+# ══════════════════════════════════════════════════════════
+
+
+@router.get("/admin/pattern-tag-values", dependencies=[Depends(verify_admin)])
+def admin_get_pattern_tag_values():
+    return {
+        "pattern_tags": PATTERN_TAG_VALUES,
+        "trap_tags": TRAP_TAG_VALUES,
+        "skill_tags": SKILL_TAG_VALUES,
+        "question_styles": QUESTION_STYLE_VALUES,
+    }
+
+# ══════════════════════════════════════════════════════════
+
+@router.post("/admin/tag-patterns", dependencies=[Depends(verify_admin)])
+def admin_tag_patterns(
+    paper_id: Optional[str] = None,
+    limit: int = 500,
+):
+    """Run pattern intelligence tagging on untagged questions (synchronous, small batches)."""
+    from pattern_tagger import run_pattern_tagger
+    result = run_pattern_tagger(paper_id=paper_id, limit=limit)
+    return result
+
+
+# Global state for the background bulk tagger.
+_bulk_tag_job: dict = {
+    "running": False, "tagged": 0, "total": 0, "errors": 0,
+    "started_at": None, "finished_at": None, "error": None,
+}
+
+
+@router.post("/admin/tag-patterns-all", dependencies=[Depends(verify_admin)])
+def admin_tag_patterns_all(limit: int = 12000, force: bool = False):
+    """Kick off background pattern tagging for ALL untagged questions.
+    Returns immediately — poll GET /admin/tag-patterns-status for progress."""
+    from datetime import datetime, timezone
+    global _bulk_tag_job
+    if _bulk_tag_job.get("running"):
+        return {"status": "already_running", **_bulk_tag_job}
+
+    # Set running=True BEFORE starting the thread so the immediate fetchStatus
+    # poll from the frontend sees running=True with no race window.
+    _bulk_tag_job = {
+        "running": True, "tagged": 0, "total": 0, "errors": 0,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": None, "error": None,
+    }
+
+    def _run() -> None:
+        global _bulk_tag_job
+        import io
+        import traceback as _tb
+        import sys as _sys
+        from datetime import datetime, timezone
+        from pathlib import Path as _Path
+        
+        _scripts_dir = str(_Path(__file__).parent / "scripts")
+        if _scripts_dir not in _sys.path:
+            _sys.path.append(_scripts_dir)
+            
+        try:
+            from auto_tag_patterns import run as _tag_run
+        except Exception as e:
+            _bulk_tag_job.update({
+                "running": False,
+                "error": f"Import failed: {e}",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            })
+            return
+
+        # Route all print() output from the tagger to a log file so the background
+        # thread never writes to uvicorn's non-blocking stdout (which raises EAGAIN/
+        # BlockingIOError [Errno 35] on macOS when the pipe buffer is full).
+        _log_path = _Path(__file__).parent / "cache" / "pattern_tags" / "tagger_stdout.log"
+        _log_path.parent.mkdir(parents=True, exist_ok=True)
+        with _log_path.open("a", encoding="utf-8", buffering=1) as _log_f:
+            _old_stdout, _old_stderr = _sys.stdout, _sys.stderr
+            _sys.stdout = _log_f
+            _sys.stderr = _log_f
+            try:
+                result = _tag_run(
+                    exam_name=None, exam_year=None,
+                    limit=limit, force=force, dry_run=False, paper_id=None,
+                )
+                _bulk_tag_job.update({
+                    "running": False,
+                    "tagged": result.get("tagged", 0),
+                    "total": result.get("candidates", 0),
+                    "errors": result.get("errors", 0),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                })
+            except Exception as _e:
+                # Full traceback goes to the log file (stdout is redirected to _log_f)
+                print(f"[ERROR] bulk-pattern-tagger failed: {type(_e).__name__}: {_e}\n{_tb.format_exc()}")
+                _bulk_tag_job.update({
+                    "running": False,
+                    "error": f"{type(_e).__name__}: {_e}",
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                })
+            finally:
+                _sys.stdout = _old_stdout
+                _sys.stderr = _old_stderr
+
+    threading.Thread(target=_run, daemon=True, name="bulk-pattern-tagger").start()
+    return {"status": "started", **_bulk_tag_job}
+
+
+@router.get("/admin/tag-patterns-status", dependencies=[Depends(verify_admin)])
+def admin_tag_patterns_status():
+    """Return current status of the background bulk pattern tagger plus live untagged count."""
+    try:
+        r = supabase.table("questions").select("id", count="exact").eq("is_active", True).is_("pattern_tag", "null").execute()
+        untagged = r.count or 0
+    except Exception:
+        untagged = -1
+    return {**_bulk_tag_job, "untagged_remaining": untagged}
+
+
+@router.post("/admin/upload-pdf", dependencies=[Depends(verify_admin)])
+def admin_upload_pdf(
+    file: UploadFile = File(...),
+    exam_name: str = Form(...),
+    exam_year: int = Form(...),
+    series: str = Form(""),
+    use_vision: bool = Form(False),
+    is_cbt: bool = Form(False),
+    shift_label_override: str = Form(""),
+    answer_key_file: Optional[UploadFile] = File(None),
+    expected_count: int = Form(0),
+    force_replace: bool = Form(False),
+    clear_cache: bool = Form(False),
+    repair_missing_only: bool = Form(False),
+):
+    """
+    Admin uploads a PDF → Async Job is created and queued.
+    Uses threading.Thread instead of BackgroundTasks so tasks
+    survive uvicorn --reload restarts.
+    """
+    content = _read_pdf_upload(file, label="question paper")
+
+    # Normalize exam_name: collapse multiple spaces, strip edges, preserve original casing
+    exam_name = normalize_exam_name(exam_name)
+    existing_missing_numbers = _repair_target_numbers_for_exam(
+        exam_name,
+        exam_year,
+        expected_count=expected_count,
+    )
+    missing_reupload_mode = bool(repair_missing_only and existing_missing_numbers) and not force_replace
+
+    file_hash = hashlib.sha256(content).hexdigest()
+
+    # ── Multi-billion Dollar Deduction & Overwrite Intelligence ─────────────
+    # 1. File Hash Check (prevents same file twice)
+    existing_job = supabase.table("jobs").select("id, status, exam_name, exam_year").eq("file_hash", file_hash).execute()
+    if existing_job.data:
+        if not force_replace and not missing_reupload_mode:
+            job = existing_job.data[0]
+            # A job stuck in 'processing' almost certainly means the daemon thread
+            # was killed by a server reload (uvicorn --reload). Treat it the same
+            # as 'failed' so we can restart it — do NOT return 409.
+            # Only block genuinely running jobs (progress recently updated within 5 min).
+            import datetime as _dt
+            updated_at_str = job.get("updated_at") or ""
+            is_stale_processing = False
+            if job["status"] == "processing":
+                try:
+                    updated = _dt.datetime.fromisoformat(updated_at_str.replace("Z", "+00:00"))
+                    age_mins = (_dt.datetime.now(_dt.timezone.utc) - updated).total_seconds() / 60
+                    is_stale_processing = age_mins > 5  # no progress in 5+ minutes → thread is dead
+                except Exception:
+                    is_stale_processing = True  # assume stale if can't parse
+
+            if job["status"] in ["completed", "pending"] or (
+                job["status"] == "processing" and not is_stale_processing
+            ):
+                existing_exam = f"{job.get('exam_name', '')} {job.get('exam_year', '')}".strip()
+                return JSONResponse(status_code=409, content={
+                    "error": "duplicate_file",
+                    "message": f"This PDF was already uploaded as '{existing_exam}'. Re-processing it will create a new entry under '{exam_name} {exam_year}'.",
+                    "job_id": job["id"],
+                    "existing_exam_name": job.get("exam_name", ""),
+                    "existing_exam_year": job.get("exam_year", ""),
+                })
+            # Stale processing job — reset it so the update below can restart it
+            if is_stale_processing:
+                print(f"[upload] Stale processing job {job['id']} (last update {updated_at_str[:19]}), resetting to failed for restart")
+                supabase.table("jobs").update({
+                    "status": "failed",
+                    "error_log": "Thread died (server reload). Will be restarted."
+                }).eq("id", job["id"]).execute()
+        # If we ARE forcing replace, retrying a failed job, or running a missing-question repair,
+        # do NOT hard-delete the previous file-hash jobs. The frontend may still
+        # be polling them, and deleting the row causes fake 404 failures in the
+        # upload modal. Archive them instead so the poller can fail gracefully.
+        for job in existing_job.data:
+            try:
+                supabase.table("jobs").update({
+                    "status": "failed",
+                    "error_log": "Superseded by a newer upload for the same PDF/file hash.",
+                }).eq("id", job["id"]).execute()
+            except Exception:
+                pass
+
+    # 2. Exam Name + Year Check (prevents same exam with different PDF)
+    existing_q = supabase.table("questions").select("id").eq("exam_name", exam_name).eq("exam_year", exam_year).limit(1).execute()
+    if existing_q.data and not force_replace and not missing_reupload_mode:
+        return JSONResponse(status_code=409, content={
+            "error": "exam_exists",
+            "message": f"'{exam_name} {exam_year}' already exists in the database.",
+            "exam_name": exam_name,
+            "exam_year": exam_year
+        })
+
+    # A force-replace upload is staged alongside the current live paper. Do not
+    # archive the current questions before extraction succeeds: a partial or
+    # failed replacement must never remove already-published questions. The
+    # previous paper is retired atomically by refresh_paper_publish_state once
+    # the replacement is complete and publishable.
+
+    # Gap-repair uploads must bypass stale extraction caches; otherwise we can
+    # silently replay the same bad 143-question result without touching the
+    # broken pages again.
+    clear_cache = bool(clear_cache or missing_reupload_mode)
+
+    # If clear_cache is on, delete per-page / per-paper cache files for this PDF
+    # so it re-extracts fresh across universal, CBT, and regex/vision flows.
+    if clear_cache:
+        from pathlib import Path as _Path
+        cache_dir = _Path(__file__).parent / "cache"
+        patterns = [
+            f"univ_{file_hash[:16]}_p*.json",
+            f"univ_v*_{file_hash[:16]}_p*.json",
+            f"vision_{file_hash[:16]}_p*.json",
+            f"cbt_v*_ans_{file_hash[:16]}_p*.json",
+            f"tcsion_v*_{file_hash[:16]}_p*.json",
+            f"aphc_v*_{file_hash[:16]}_p*.json",   # AP High Court per-page vision cache
+            f"pages_v*_{file_hash}.json",
+            f"vision_qs_{file_hash}.json",
+            f"processed/{file_hash}.json",
+        ]
+        cleared = 0
+        for pattern in patterns:
+            for f in cache_dir.glob(pattern):
+                f.unlink()
+                cleared += 1
+        print(f"  🗑️  Cleared {cleared} cache pages for PDF {file_hash[:16]}")
+
+    # Persist upload to a durable app-managed path so retries and restarts can reopen it.
+    # Use a per-upload key, not just the content hash, so separate jobs never
+    # contend over the same on-disk artifact.
+    storage_key = f"{file_hash}_{int(time.time() * 1000)}"
+    tmp_path = _persist_uploaded_pdf(content, storage_key, file.filename)
+
+    try:
+        # Parse answer key synchronously if provided
+        answer_key_map: dict | None = None
+        if answer_key_file and answer_key_file.filename:
+            ak_content = _read_pdf_upload(answer_key_file, label="answer key", max_bytes=_MAX_ANSWER_KEY_BYTES)
+            if ak_content:
+                with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as ak_tmp:
+                    ak_tmp.write(ak_content)
+                    ak_tmp_path = ak_tmp.name
+                try:
+                    from extractor.answer_key_parser import parse_answer_key_multiset
+                    multi_key = parse_answer_key_multiset(ak_tmp_path, expected_count=expected_count)
+                    target_series = series.strip().upper() if series else "A"
+                    answer_key_map = multi_key.get(target_series, multi_key.get("A", {}))
+                    print(f"[upload] Answer key parsed for Set {target_series}: {len(answer_key_map)} answers")
+                except Exception as e:
+                    print(f"[upload] Answer key parse failed: {e}")
+                finally:
+                    os.unlink(ak_tmp_path)
+
+        # ── Smart Routing with explicit admin overrides ──
+        from extractor.router import detect_format, ExamFormat
+        detected_format = detect_format(tmp_path, source_filename=file.filename)
+        route_format = detected_format
+        if is_cbt:
+            route_format = ExamFormat.TCSION_CBT
+            print("  🧭 Admin override: forcing CBT pipeline")
+        elif use_vision:
+            route_format = ExamFormat.APPSC_BOXED
+            print("  🧭 Admin override: forcing visual/final-key pipeline")
+
+        print(f"  🧠 Smart Router detected format: {detected_format} | route={route_format}")
+
+        if missing_reupload_mode:
+            paper = ensure_paper_for_existing_exam(
+                exam_name,
+                exam_year,
+                source_filename=file.filename,
+                source_file_hash=file_hash,
+                source_pdf_path=tmp_path,
+                extractor_type=route_format,
+                sb=supabase,
+            )
+            if not paper:
+                raise HTTPException(500, "Could not find the existing paper to repair missing questions.")
+        else:
+            paper = ensure_paper_for_upload(
+                exam_name,
+                exam_year,
+                source_filename=file.filename,
+                source_file_hash=file_hash,
+                source_pdf_path=tmp_path,
+                extractor_type=route_format,
+                supersede_latest=force_replace,
+                sb=supabase,
+            )
+
+        # Create or reuse pending job in Supabase.
+        # jobs.file_hash is unique, so reuploads of the same PDF must reuse the
+        # existing row instead of trying to insert a second row with the same
+        # hash.
+        initial_status = "pending"
+        initial_progress = 1 if missing_reupload_mode else 0
+        initial_error_log = (
+            f"Repair queued for target numbers: {existing_missing_numbers[:20]}"
+            if missing_reupload_mode
+            else "Upload queued"
+        )
+        job_payload = {
+            "paper_id": paper["id"],
+            "filename": file.filename,
+            "file_hash": file_hash,
+            "exam_name": exam_name,
+            "exam_year": exam_year,
+            "status": initial_status,
+            "progress": initial_progress,
+            "error_log": initial_error_log,
+            "pdf_path": tmp_path,
+        }
+        existing_jobs = existing_job.data or []
+        if existing_jobs:
+            reusable_job = existing_jobs[0]
+            job_id = reusable_job["id"]
+            supabase.table("jobs").update(job_payload).eq("id", job_id).execute()
+        else:
+            job_res = supabase.table("jobs").insert(job_payload).execute()
+            if not job_res.data:
+                raise HTTPException(500, "Failed to create job in database")
+            job_id = job_res.data[0]["id"]
+
+        link_job_to_paper(paper["id"], job_id, sb=supabase)
+
+        if missing_reupload_mode:
+            if route_format in [ExamFormat.TCSION_CBT, ExamFormat.TELEGRAM_CBT]:
+                from extractor.cbt_pipeline import process_cbt_missing_questions_job_background
+                fn, fn_args = process_cbt_missing_questions_job_background, (job_id, tmp_path, exam_name, exam_year, existing_missing_numbers)
+            else:
+                from pipeline import process_missing_questions_job_background
+                fn, fn_args = process_missing_questions_job_background, (job_id, tmp_path, exam_name, exam_year, existing_missing_numbers, answer_key_map)
+        elif route_format in [ExamFormat.TCSION_CBT, ExamFormat.TELEGRAM_CBT]:
+            from extractor.cbt_pipeline import process_cbt_job_background
+            fn, fn_args = process_cbt_job_background, (job_id, tmp_path, exam_name, exam_year, shift_label_override or None, expected_count, force_replace)
+        elif route_format == ExamFormat.APPSC_BOXED:
+            from extractor.vision_extractor import process_vision_job_background
+            fn, fn_args = process_vision_job_background, (job_id, tmp_path, exam_name, exam_year, series)
+        else:
+            from extractor.universal_extractor import process_universal_job_background
+            fn, fn_args = process_universal_job_background, (
+                job_id,
+                tmp_path,
+                exam_name,
+                exam_year,
+                answer_key_map,
+                expected_count,
+                force_replace,
+            )
+
+        for _attempt in range(3):
+            try:
+                future = _JOB_EXECUTOR.submit(fn, *fn_args)
+                break
+            except OSError as _oe:
+                if _oe.errno == 35 and _attempt < 2:
+                    import time as _t; _t.sleep(0.5)
+                    continue
+                raise
+        # Capture locals for the closure — the answer key must be injected
+        # after the job completes regardless of which pipeline ran. Previously
+        # CBT and Vision pipelines never received answer_key_map, so any key
+        # uploaded alongside them was silently dropped. This callback is the
+        # single authoritative injection point for all pipeline types.
+        _ak_map = answer_key_map
+        _ak_exam = exam_name
+        _ak_year = exam_year
+        _ak_job = job_id
+        _ak_paper_id = paper["id"]
+
+        def _on_done(f):
+            exc = f.exception()
+            if exc:
+                print(f"[job {_ak_job[:8]}] crashed: {exc}")
+            elif _ak_map:
+                try:
+                    from pipeline import inject_answers as _inject, generate_explanations_bulk as _gen_expl
+                    _inject(_ak_map, _ak_exam, _ak_year)
+                    print(f"[job {_ak_job[:8]}] Post-job answer key injection complete")
+                    # Generate explanations for newly-answered questions so no user ever waits.
+                    _gen_expl(_ak_exam, _ak_year)
+                    print(f"[job {_ak_job[:8]}] Post-job explanation generation complete")
+                except Exception as _e:
+                    print(f"[job {_ak_job[:8]}] Post-job inject_answers/explanations failed: {_e}")
+            _invalidate_meta_cache()
+            # Auto-tag pattern intelligence for all questions in this new paper.
+            if not exc:
+                def _auto_tag():
+                    try:
+                        from auto_tag_patterns import run as _tag_run
+                        result = _tag_run(
+                            exam_name=None, exam_year=None,
+                            limit=500, force=False, dry_run=False, paper_id=_ak_paper_id,
+                        )
+                        print(f"[job {_ak_job[:8]}] Auto-tagged {result.get('tagged', 0)} pattern tags for paper {_ak_paper_id[:8]}")
+                    except Exception as _e2:
+                        print(f"[job {_ak_job[:8]}] Auto-tag patterns failed: {_e2}")
+                threading.Thread(target=_auto_tag, daemon=True, name=f"auto-tag-{_ak_job[:8]}").start()
+
+        future.add_done_callback(_on_done)
+        print(f"[upload] Submitted job {job_id[:8]} to pool (active workers ≤4)")
+
+        return {
+            "status": "queued",
+            "job_id": job_id,
+            "message": (
+                f"Gap repair queued for missing questions {existing_missing_numbers[:20]}"
+                if missing_reupload_mode
+                else "File uploaded successfully. Processing in background."
+            ),
+            "missing_reupload_mode": missing_reupload_mode,
+            "target_missing_numbers": existing_missing_numbers[:50] if missing_reupload_mode else [],
+            "clear_cache_applied": clear_cache,
+            "route_format": str(route_format),
+            "paper_id": paper["id"],
+        }
+    except Exception as e:
+        import traceback as _tb
+        print(f"[upload] ERROR queuing job: {e}")
+        print(_tb.format_exc())
+        if tmp_path.startswith(tempfile.gettempdir()) and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise HTTPException(500, "Error queuing job")
+
+
+@router.post("/admin/upload-pattern-book", dependencies=[Depends(verify_admin)])
+def admin_upload_pattern_book(
+    file: UploadFile = File(...),
+    exam_name: str = Form(...),
+    exam_year: int = Form(...),
+    series: str = Form(""),
+    force_replace: bool = Form(False),
+):
+    """
+    Admin uploads an SSC content / pattern-book PDF.
+    This route extracts practice questions into pattern_books + pattern_questions
+    instead of the public question-paper pipeline.
+    """
+    exam_name = normalize_exam_name(exam_name)
+    chapter = normalize_exam_name(series) or exam_name
+    book_title = (
+        f"{exam_name} — {chapter} ({exam_year})"
+        if chapter.lower() != exam_name.lower()
+        else f"{exam_name} ({exam_year})"
+    )
+    exam_target = "SSC CGL" if "ssc" in exam_name.lower() else exam_name
+
+    content = _read_pdf_upload(file, label="pattern book")
+    file_hash = hashlib.sha256(content).hexdigest()
+    existing_job = supabase.table("jobs").select("id, status, exam_name, exam_year").eq("file_hash", file_hash).execute()
+    if existing_job.data:
+        active = next((job for job in existing_job.data if str(job.get("status") or "") in {"pending", "processing", "completed"}), None)
+        if active and not force_replace:
+            existing_exam = f"{active.get('exam_name', '')} {active.get('exam_year', '')}".strip()
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "error": "duplicate_file",
+                    "message": f"This PDF was already uploaded as '{existing_exam}'. Re-upload only if you intend to replace that SSC content import.",
+                    "job_id": active["id"],
+                    "existing_exam_name": active.get("exam_name", ""),
+                    "existing_exam_year": active.get("exam_year", ""),
+                },
+            )
+        for job in existing_job.data:
+            try:
+                supabase.table("jobs").update({
+                    "status": "failed",
+                    "error_log": "Superseded by a newer SSC content import for the same PDF/file hash.",
+                }).eq("id", job["id"]).execute()
+            except Exception:
+                pass
+
+    tmp_path = _persist_uploaded_pdf(content, f"{file_hash}_{int(time.time() * 1000)}", file.filename)
+
+    try:
+        job_payload = {
+            "paper_id": None,
+            "filename": file.filename,
+            "file_hash": file_hash,
+            "exam_name": book_title,
+            "exam_year": exam_year,
+            "status": "pending",
+            "progress": 0,
+            "error_log": "SSC content import queued",
+            "pdf_path": tmp_path,
+        }
+        if existing_job.data:
+            job_id = existing_job.data[0]["id"]
+            supabase.table("jobs").update(job_payload).eq("id", job_id).execute()
+        else:
+            job_res = supabase.table("jobs").insert(job_payload).execute()
+            if not job_res.data:
+                raise HTTPException(500, "Failed to create pattern-book job in database")
+            job_id = job_res.data[0]["id"]
+
+        from extractor.pattern_book_pipeline import process_pattern_book_job_background
+
+        future = _JOB_EXECUTOR.submit(
+            process_pattern_book_job_background,
+            job_id,
+            tmp_path,
+            book_title,
+            exam_year,
+            chapter,
+            exam_target,
+            file.filename,
+        )
+
+        def _on_done(f):
+            if f.exception():
+                print(f"[pattern-book {job_id[:8]}] crashed: {f.exception()}")
+            _invalidate_meta_cache()
+
+        future.add_done_callback(_on_done)
+        print(f"[pattern-book] Submitted job {job_id[:8]} to pool")
+
+        return {
+            "status": "queued",
+            "job_id": job_id,
+            "message": "SSC content PDF uploaded successfully. Extracting questions for Pattern Practice in background.",
+            "route_format": "pattern_book",
+            "review_supported": False,
+            "book_title": book_title,
+            "chapter": chapter,
+        }
+    except Exception as e:
+        import traceback as _tb
+        print(f"[pattern-book] ERROR queuing job: {e}")
+        print(_tb.format_exc())
+        if tmp_path.startswith(tempfile.gettempdir()) and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise HTTPException(500, "Error queuing SSC content job")
+
+@router.post("/admin/inject-answers", dependencies=[Depends(verify_admin)])
+def admin_inject_answers(
+    exam_name: str = Form(...),
+    exam_year: int = Form(...),
+    answer_key_file: UploadFile = File(...),
+    expected_count: int = Form(150),
+):
+    """
+    Inject answers from a standalone answer key PDF into an already-uploaded exam.
+    Useful when the question paper was uploaded earlier without an answer key.
+    Matches by question_number within the given exam_name + exam_year.
+    """
+    ak_content = _read_pdf_upload(answer_key_file, label="answer key", max_bytes=_MAX_ANSWER_KEY_BYTES)
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as ak_tmp:
+        ak_tmp.write(ak_content)
+        ak_tmp_path = ak_tmp.name
+
+    try:
+        from extractor.answer_key_parser import parse_answer_key
+        from pipeline import inject_answers
+        answer_map = parse_answer_key(ak_tmp_path, expected_count=expected_count)
+        if not answer_map:
+            raise HTTPException(422, "Could not extract any answers from the PDF. Check the format.")
+        result = inject_answers(answer_map, exam_name.strip(), exam_year)
+        _invalidate_meta_cache()
+
+        # Kick off explanation generation for newly-answered questions in background.
+        # Without this, every user who opens the paper triggers slow on-demand AI generation.
+        _exam = exam_name.strip()
+        _year = exam_year
+        def _bg_generate():
+            try:
+                from pipeline import generate_explanations_bulk
+                generate_explanations_bulk(_exam, _year)
+            except Exception as _e:
+                print(f"[WARN] Background explanation generation failed for {_exam} {_year}: {_e}")
+        import threading
+        threading.Thread(target=_bg_generate, daemon=True).start()
+
+        return {
+            "status": "ok",
+            "answers_parsed": len(answer_map),
+            "questions_updated": result["updated"],
+            "exam": f"{exam_name} {exam_year}",
+            "note": "Explanation generation started in background — will be ready in ~1 min.",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Answer key injection failed: {e}")
+        raise HTTPException(500, "Answer key injection failed")
+    finally:
+        os.unlink(ak_tmp_path)
+
+
+@router.get("/admin/status", response_class=HTMLResponse, dependencies=[Depends(verify_admin)])
+def admin_status_page():
+    """Visual progress dashboard — open in browser, auto-refreshes every 5s."""
+    try:
+        r = supabase.table("jobs").select("*").order("created_at", desc=True).limit(20).execute()
+        jobs = r.data or []
+    except Exception as e:
+        jobs = []
+
+    rows = ""
+    for job in jobs:
+        prog = job.get("progress", 0)
+        status = job.get("status", "unknown")
+        color = {"completed": "#10b981", "processing": "#6366f1", "pending": "#f59e0b", "failed": "#ef4444"}.get(status, "#94a3b8")
+        bar_color = color
+        icon = {"completed": "✅", "processing": "⏳", "pending": "🕐", "failed": "❌"}.get(status, "•")
+        import html as _html
+        safe_log  = _html.escape(str(job.get("error_log") or ""))
+        safe_fn   = _html.escape(str(job.get("filename") or "?"))
+        safe_exam = _html.escape(str(job.get("exam_name") or ""))
+        safe_year = _html.escape(str(job.get("exam_year") or ""))
+        safe_id   = _html.escape(str(job.get("id") or ""))
+        safe_upd  = _html.escape(str(job.get("updated_at") or "")[:19].replace("T", " "))
+        error_row = f'<div style="color:#ef4444;font-size:12px;margin-top:4px;">⚠️ {safe_log}</div>' if job.get("error_log") else ""
+        rows += f"""
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div>
+              <span style="font-weight:700;font-size:15px;">{icon} {safe_fn}</span>
+              <span style="margin-left:12px;color:#64748b;font-size:13px;">{safe_exam} · {safe_year}</span>
+            </div>
+            <span style="background:{color};color:#fff;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;">{status.upper()}</span>
+          </div>
+          <div style="background:#f1f5f9;border-radius:99px;height:10px;overflow:hidden;">
+            <div style="background:{bar_color};width:{prog}%;height:100%;border-radius:99px;transition:width 0.5s;"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:#94a3b8;">
+            <span>Progress</span><span style="font-weight:700;color:{color};">{prog}%</span>
+          </div>
+          {error_row}
+          <div style="font-size:11px;color:#cbd5e1;margin-top:6px;">ID: {safe_id} · Updated: {safe_upd}</div>
+        </div>"""
+
+    if not rows:
+        rows = '<div style="text-align:center;color:#94a3b8;padding:40px;">No jobs yet. Upload a PDF from the docs page.</div>'
+
+    html = f"""<!DOCTYPE html>
+<html><head>
+  <title>Upload Status</title>
+  <meta http-equiv="refresh" content="5">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f8fafc;margin:0;padding:24px;}}
+  h1{{font-size:22px;font-weight:800;color:#0f172a;margin-bottom:4px;}}
+  p{{color:#64748b;font-size:13px;margin-bottom:24px;}}</style>
+</head><body>
+  <h1>📄 PDF Upload Status</h1>
+  <p>Auto-refreshes every 5 seconds · <a href="/docs" style="color:#6366f1;">Back to API Docs</a></p>
+  {rows}
+</body></html>"""
+    return HTMLResponse(content=html)
+
+
+@router.get("/admin/jobs", dependencies=[Depends(verify_admin)])
+def admin_list_jobs(
+    limit: int = Query(50, ge=1, le=100),
+    include_quality: bool = Query(False, description="Attach a lightweight quality summary for completed jobs"),
+):
+    """List all upload jobs and their statuses."""
+    try:
+        r = supabase.table("jobs").select("*").order("created_at", desc=True).limit(limit).execute()
+        jobs = r.data or []
+        if include_quality:
+            # Use the already-cached publish gate (one scan for ALL exams) instead of
+            # calling _exam_quality_report() per job (which triggers 4 DB queries per exam).
+            try:
+                gate = _compute_publish_gate()
+                gate_map = {(r["exam_name"], r["exam_year"]): r for r in gate.get("reports", [])}
+            except Exception:
+                gate_map = {}
+            for job in jobs:
+                if job.get("exam_name") and job.get("exam_year") and str(job.get("status")) in {"completed", "failed", "archived"}:
+                    key = (str(job["exam_name"]), int(job["exam_year"]))
+                    report = gate_map.get(key, {})
+                    job["quality_report"] = {
+                        "exam_name": job["exam_name"],
+                        "exam_year": int(job["exam_year"]),
+                        "publishable": bool(report.get("publishable")),
+                        "question_count": report.get("question_count", 0),
+                        "reasons": report.get("reasons", []),
+                        "samples": report.get("samples", []),
+                    }
+        return {"jobs": jobs}
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+@router.get("/admin/jobs/{job_id}", dependencies=[Depends(verify_admin)])
+def admin_get_job(
+    job_id: str,
+    include_quality: bool = Query(False, description="Attach the heavy exam quality report for completed jobs"),
+):
+    """Poll a specific job's real-time progress."""
+    try:
+        import time as _time
+        rows = None
+        for _attempt in range(3):
+            try:
+                rows = supabase.table("jobs").select("*").eq("id", job_id).limit(1).execute().data or []
+                break
+            except Exception:
+                if _attempt == 2:
+                    raise
+                _time.sleep(0.5)
+        if not rows:
+            raise HTTPException(404, "Job not found")
+        job = rows[0]
+        # Keep live polling lightweight. Computing a full quality report on every
+        # 1-second poll makes uploads appear stuck because the poll endpoint does
+        # heavy exam-wide analysis while the worker is trying to progress.
+        if (
+            include_quality
+            and
+            job.get("exam_name")
+            and job.get("exam_year")
+            and str(job.get("status")) in {"completed", "failed", "archived"}
+        ):
+            try:
+                job["quality_report"] = _exam_quality_report(job["exam_name"], int(job["exam_year"]))
+            except Exception:
+                job["quality_report"] = None
+        return job
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@router.get("/admin/exam-quality", dependencies=[Depends(verify_admin)])
+def admin_exam_quality(
+    exam_name: str = Query(..., description="Exact exam name as stored in DB"),
+    exam_year: int = Query(..., description="Exam year"),
+):
+    """Detailed quality report for a single exam upload."""
+    try:
+        return _exam_quality_report(exam_name, exam_year)
+    except Exception as e:
+        print(f"[ERROR] Quality report error: {e}")
+        raise HTTPException(500, "Quality report error")
+
+
+@router.get("/admin/publish-readiness", dependencies=[Depends(verify_admin)])
+def admin_publish_readiness():
+    """Exam-level publish gate report for admin review."""
+    try:
+        gate = _compute_publish_gate()
+        reports = []
+        publishable_with_hidden_rows = 0
+        for report in gate["reports"]:
+            exam_name = report["exam_name"]
+            exam_year = report["exam_year"]
+            rows = _question_rows_for_exam(exam_name, exam_year)
+            contradiction_by_qid = _contradiction_map(exam_name, exam_year)
+            queue = _build_exam_repair_queue(exam_name, exam_year, rows, contradiction_by_qid=contradiction_by_qid)
+            assessment = _paper_publish_assessment(rows, queue)
+            canonical_count = _canonical_student_question_count(exam_name, exam_year)
+            enriched = dict(report)
+            enriched.update({
+                "question_count": canonical_count or int(report.get("question_count") or 0),
+                "raw_question_count": int(report.get("question_count") or 0),
+                "canonical_student_question_count": canonical_count,
+                "likely_publishable_with_hidden_rows": assessment["likely_publishable_with_hidden_rows"],
+                "reupload_needed": assessment["reupload_needed"],
+                "visible_question_count": assessment["visible_question_count"],
+                "hidden_question_count": assessment["hidden_question_count"],
+                "paper_blocker_count": assessment["paper_blocker_count"],
+                "row_blocker_count": assessment["row_blocker_count"],
+            })
+            reports.append(enriched)
+            if assessment["likely_publishable_with_hidden_rows"]:
+                publishable_with_hidden_rows += 1
+        return {
+            "computed_at": gate["computed_at"],
+            "publishable_exams": sum(1 for r in reports if r["publishable"]),
+            "blocked_exams": sum(1 for r in reports if not r["publishable"]),
+            "likely_publishable_with_hidden_rows": publishable_with_hidden_rows,
+            "reupload_needed_exams": sum(1 for r in reports if r.get("reupload_needed")),
+            "reports": reports,
+        }
+    except Exception as e:
+        print(f"[ERROR] Publish readiness error: {e}")
+        raise HTTPException(500, "Publish readiness error")
+
+
+@router.get("/admin/repair-queue", dependencies=[Depends(verify_admin)])
+def admin_repair_queue(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+):
+    """Structured per-row repair queue with hide/block guidance."""
+    try:
+        if exam_name:
+            exam_name = _resolve_admin_exam_name(exam_name, int(exam_year or 0)) if exam_year is not None else normalize_exam_name(exam_name)
+        exam_scoped = bool(exam_name and exam_year is not None)
+        if exam_scoped:
+            exams = [(exam_name, exam_year)]
+        else:
+            gate = _compute_publish_gate()
+            exams = [(r["exam_name"], r["exam_year"]) for r in gate["reports"]]
+
+        items: list[dict] = []
+        exam_reports: list[dict] = []
+        for current_exam_name, current_exam_year in exams:
+            active_rows = _question_rows_for_exam(
+                current_exam_name,
+                current_exam_year,
+                is_active=True,
+                latest_only=exam_scoped,
+            )
+            audit_rows = _question_rows_for_exam(
+                current_exam_name,
+                current_exam_year,
+                is_active=None,
+                latest_only=exam_scoped,
+            )
+            if not active_rows and not audit_rows:
+                continue
+            # Content Audit for a specific paper should open quickly. Full
+            # contradiction scanning pulls explanations and is comparatively
+            # expensive; keep it for global audits, but skip it on single-paper
+            # admin views where structural/manual repair is the primary goal.
+            contradiction_by_qid = {} if exam_scoped else _contradiction_map(current_exam_name, current_exam_year)
+            queue = _build_exam_repair_queue(
+                current_exam_name,
+                current_exam_year,
+                audit_rows,
+                contradiction_by_qid=contradiction_by_qid,
+            )
+            assessment = _paper_publish_assessment(active_rows, queue)
+            explanation_summary = _explanation_coverage_summary(active_rows)
+            verified_answer_count = sum(1 for row in active_rows if not bool(row.get("needs_review")))
+            items.extend(queue)
+            exam_reports.append({
+                "exam": f"{current_exam_name} {current_exam_year}",
+                "exam_name": current_exam_name,
+                "exam_year": current_exam_year,
+                "verified_answer_count": verified_answer_count,
+                "explanations": explanation_summary,
+                **assessment,
+            })
+
+        items.sort(
+            key=lambda item: (
+                item["exam_year"],
+                item["exam_name"],
+                _QUEUE_ISSUE_ORDER.get(item["issue_type"], 99),
+                item["question_number"] is None,
+                item["question_number"] if isinstance(item["question_number"], int) else 10**9,
+            )
+        )
+        return {
+            "total": len(items),
+            "items": items,
+            "papers": exam_reports,
+        }
+    except Exception as e:
+        print(f"[ERROR] Repair queue error: {e}")
+        raise HTTPException(500, "Repair queue error")
+
+
+@router.post("/admin/retry-job/{job_id}", dependencies=[Depends(verify_admin)])
+def admin_retry_job(job_id: str):
+    """
+    Retry a stuck or failed universal-mode job without re-uploading the PDF.
+    Requires the original tmp PDF file to still exist on disk (it persists until server restart).
+    """
+    try:
+        r = supabase.table("jobs").select("*").eq("id", job_id).single().execute()
+        if not r.data:
+            raise HTTPException(404, "Job not found")
+        job = r.data
+        status = str(job.get("status") or "").strip().lower()
+        if status == "completed":
+            raise HTTPException(400, "Job already completed successfully")
+        if status.startswith("processing") or status in {"pending", "queued", "retrying"}:
+            raise HTTPException(
+                409,
+                "Job is still running. Retry is disabled for active jobs to prevent mixed pipeline corruption."
+            )
+        if status not in {"failed", "cancelled", "stopped"}:
+            raise HTTPException(400, f"Retry not allowed for job status '{job.get('status')}'")
+        pdf_path = _resolve_job_pdf_path(job)
+        if not pdf_path or not os.path.exists(pdf_path):
+            raise HTTPException(
+                400,
+                "Original PDF no longer on disk (server was restarted). "
+                "Please re-upload the file — all pages already cached will be free."
+            )
+        # Reset job state
+        supabase.table("jobs").update({
+            "status": "pending", "progress": 0, "error_log": None
+        }).eq("id", job_id).execute()
+        mark_paper_lifecycle(job.get("paper_id"), "processing", last_job_id=job_id, sb=supabase)
+
+        exam_name  = job["exam_name"]
+        exam_year  = job["exam_year"]
+        from extractor.router import detect_format, ExamFormat
+        detected = detect_format(pdf_path, source_filename=job.get("filename"))
+        if detected in (ExamFormat.TCSION_CBT, ExamFormat.TELEGRAM_CBT):
+            from extractor.cbt_pipeline import process_cbt_job_background
+            fn, fn_args = process_cbt_job_background, (job_id, pdf_path, exam_name, exam_year, None, 0)
+        elif detected == ExamFormat.APPSC_BOXED:
+            from extractor.vision_extractor import process_vision_job_background
+            fn, fn_args = process_vision_job_background, (job_id, pdf_path, exam_name, exam_year, "")
+        else:
+            from extractor.universal_extractor import process_universal_job_background
+            fn, fn_args = process_universal_job_background, (job_id, pdf_path, exam_name, exam_year, None, 0, False)
+        future = _JOB_EXECUTOR.submit(fn, *fn_args)
+        def _on_done(f):
+            if f.exception():
+                print(f"[retry {job_id[:8]}] crashed: {f.exception()}")
+            _invalidate_meta_cache()
+            
+        future.add_done_callback(_on_done)
+        return {"job_id": job_id, "status": "retrying", "message": "Job restarted — cached pages are free"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Retry failed: {e}")
+        raise HTTPException(500, "Retry failed")
+
+
+@router.post("/admin/practice-ready/rebuild", dependencies=[Depends(verify_admin)])
+def admin_rebuild_practice_ready(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+):
+    """Rebuild the canonical practice-ready question set."""
+    try:
+        if bool(exam_name) != bool(exam_year is not None):
+            raise HTTPException(400, "Provide both exam_name and exam_year, or neither.")
+        if exam_name and exam_year is not None:
+            result = recompute_practice_ready_for_exam(exam_name, exam_year, sb=supabase)
+        else:
+            result = recompute_practice_ready_for_all(sb=supabase)
+        _invalidate_meta_cache()
+        return {"status": "ok", **result}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Practice-ready rebuild failed: {e}")
+        raise HTTPException(500, "Practice-ready rebuild failed")
+
+
+@router.post("/admin/catalog/freeze-current", dependencies=[Depends(verify_admin)])
+def admin_freeze_current_catalog(label: Optional[str] = Query(None)):
+    """Freeze the current deduped Admin ON dataset as the public practice-ready set and save a snapshot."""
+    try:
+        result = freeze_current_admin_catalog(snapshot_label=label)
+        _invalidate_meta_cache()
+        return {"status": "ok", **result}
+    except Exception as e:
+        print(f"[ERROR] Catalog freeze failed: {e}")
+        raise HTTPException(500, "Catalog freeze failed")
+
+
+@router.post("/admin/jobs/{job_id}/reset", dependencies=[Depends(verify_admin)])
+def admin_reset_job(job_id: str):
+    """Force-reset a stuck/stale job to 'failed' so it can be re-uploaded."""
+    r = supabase.table("jobs").select("id,status,progress").eq("id", job_id).single().execute()
+    if not r.data:
+        raise HTTPException(404, "Job not found")
+    supabase.table("jobs").update({
+        "status": "failed",
+        "error_log": "Manually reset — please re-upload the PDF.",
+    }).eq("id", job_id).execute()
+    return {"job_id": job_id, "previous_status": r.data["status"], "reset_to": "failed"}
+
+
+PATTERN_TAG_VALUES = [
+    "statement-based", "assertion-reason", "chronology", "match-the-following",
+    "factual-recall", "concept-application", "elimination", "article-provision",
+    "committee-mapping", "statement-elimination", "grammar-error-detection",
+    "fill-in-the-blank", "para-jumble", "coding-decoding", "ranking-order",
+    "gcd-lcm-calculation", "arithmetic-calculation", "data-interpretation",
+    "map-location", "date-event-recall", "scheme-current-affairs",
+    "vocabulary-usage",
+]
+TRAP_TAG_VALUES = [
+    "absolute-wording", "negation", "except-not", "all-of-above", "double-negation",
+    "partial-truth", "close-dates", "similar-names", "formula-confusion",
+    "code-pair-confusion", "tense-agreement", "sequence-confusion",
+    "unit-conversion", "option-pairing",
+]
+SKILL_TAG_VALUES = [
+    "elimination", "recall", "inference", "application", "analysis",
+    "sequencing", "calculation", "language-usage", "pattern-recognition", "mapping",
+]
+QUESTION_STYLE_VALUES = [
+    "direct", "indirect", "analytical", "comparative", "definitional",
+    "language", "quantitative", "reasoning",
+]
+
+
+class QuestionUpdate(BaseModel):
+    is_active: Optional[bool] = None
+    needs_review: Optional[bool] = None
+    question_text: Optional[str] = None
+    option_a: Optional[str] = None
+    option_b: Optional[str] = None
+    option_c: Optional[str] = None
+    option_d: Optional[str] = None
+    subject: Optional[str] = None
+    topic: Optional[str] = None
+    subtopic: Optional[str] = None
+    difficulty: Optional[str] = None
+    correct_answer: Optional[str] = Field(None, pattern="^[A-D]$")
+    correct_answers: Optional[list[str]] = None
+    answer_status: Optional[str] = None
+    has_image: Optional[bool] = None
+    image_url: Optional[str] = None
+    pattern_tag: Optional[str] = None
+    trap_tag: Optional[str] = None
+    skill_tag: Optional[str] = None
+    question_style: Optional[str] = None
+    pattern_confidence: Optional[int] = None
+    pattern_reason: Optional[str] = None
+    solve_hint: Optional[str] = None
+
+
+@router.patch("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_update_question(question_id: str, update: QuestionUpdate, background_tasks: BackgroundTasks):
+    """Admin direct edit — update only the fields provided, return immediately."""
+    data = update.model_dump(exclude_none=True)
+    if not data:
+        raise HTTPException(400, "No fields to update")
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    # Derive canonical taxonomy fields from whatever subject/topic/subtopic was sent
+    if {"subject", "topic", "subtopic"} & set(data.keys()):
+        try:
+            supported_cols = _question_supported_columns()
+            canonical = derive_canonical_taxonomy(
+                data.get("subject", ""),
+                data.get("topic", ""),
+                data.get("subtopic", ""),
+            )
+            for key, value in canonical.items():
+                if key in supported_cols:
+                    data[key] = value
+        except Exception:
+            pass
+
+    try:
+        supabase.table("questions").update(data).eq("id", question_id).execute()
+    except Exception as e:
+        print(f"[ERROR] DB update failed: {e}")
+        raise HTTPException(500, "DB update failed")
+
+    # Manual edits can fix a row enough to make it publicly visible again.
+    # Recompute quality fields so `public_visibility` tracks the repaired state.
+    try:
+        current_res = supabase.table("questions").select("*").eq("id", question_id).limit(1).execute()
+        current_rows = current_res.data or []
+        if current_rows:
+            current_q = current_rows[0]
+            explanation_present = False
+            try:
+                exp_res = supabase.table("explanations").select("question_id").in_("question_id", [question_id]).execute()
+                explanation_present = bool(exp_res.data)
+            except Exception:
+                explanation_present = False
+
+            quality_merged = merge_quality_fields(
+                current_q,
+                explanation_present=explanation_present,
+                explanation_contradiction=False,
+            )
+            # If an admin has manually saved a complete row and explicitly cleared
+            # review, trust that approval over brittle shape heuristics (for
+            # example match-the-following rows without synthetic __MATCH__ payloads).
+            explicit_answer_status = str(current_q.get("answer_status") or "").strip().lower()
+            has_manual_answer_state = (
+                str(current_q.get("correct_answer") or "").strip().upper() in {"A", "B", "C", "D"}
+                or explicit_answer_status == "deleted"
+                or (
+                    explicit_answer_status == "multiple"
+                    and len(current_q.get("correct_answers") or []) >= 2
+                )
+            )
+            manual_publish_ready = (
+                current_q.get("is_active") is True
+                and current_q.get("needs_review") is not True
+                and len(str(current_q.get("question_text") or "").strip()) >= 15
+                and all(len(str(current_q.get(k) or "").strip()) > 0 for k in ("option_a", "option_b", "option_c", "option_d"))
+                and has_manual_answer_state
+            )
+            if manual_publish_ready:
+                answer_status = quality_merged.get("answer_status")
+                if explicit_answer_status in {"deleted", "multiple"}:
+                    answer_status = explicit_answer_status
+                quality_merged.update({
+                    "structural_status": "valid",
+                    "answer_status": answer_status or "verified",
+                    "review_required": False,
+                    "public_visibility": "visible",
+                })
+            quality_patch = _filter_question_write_payload({
+                "structural_status": quality_merged.get("structural_status"),
+                "answer_status": quality_merged.get("answer_status"),
+                "explanation_status": quality_merged.get("explanation_status"),
+                "tagging_status": quality_merged.get("tagging_status"),
+                "review_required": quality_merged.get("review_required"),
+                "confidence_score": quality_merged.get("confidence_score"),
+                "public_visibility": quality_merged.get("public_visibility"),
+                "primary_issue_code": quality_merged.get("primary_issue_code"),
+                "issue_codes": quality_merged.get("issue_codes"),
+            })
+            if quality_patch:
+                supabase.table("questions").update(quality_patch).eq("id", question_id).execute()
+    except Exception:
+        pass
+
+    # If the correct answer changed, the existing explanation is now wrong — delete it
+    # so it regenerates fresh on the next user access.
+    if {"correct_answer", "correct_answers", "answer_status"} & set(data.keys()):
+        try:
+            supabase.table("explanations").delete().eq("question_id", question_id).execute()
+        except Exception:
+            pass
+
+    _invalidate_meta_cache()
+    background_tasks.add_task(_bg_sync_question_paper, question_id)
+    return {"status": "updated", "question_id": question_id, "updated_fields": list(data.keys())}
+
+
+def _bg_sync_question_paper(question_id: str) -> None:
+    try:
+        res = supabase.table("questions").select("paper_id, exam_name, exam_year").eq("id", question_id).limit(1).execute()
+        current = (res.data or [{}])[0]
+        paper_id = current.get("paper_id")
+        if paper_id:
+            sync_paper_question_counts(paper_id, sb=supabase)
+        elif current.get("exam_name") and current.get("exam_year"):
+            recompute_practice_ready_for_exam(
+                str(current.get("exam_name") or ""),
+                int(current.get("exam_year") or 0),
+                sb=supabase,
+            )
+    except Exception:
+        pass
+
+
+class ImageUpload(BaseModel):
+    base64_image: str
+
+@router.post("/admin/questions/{question_id}/image", dependencies=[Depends(verify_admin)])
+def admin_upload_question_image(question_id: str, payload: ImageUpload):
+    """Admin endpoint to crop and upload an image for a question."""
+    import base64
+    import uuid
+    import time as _time
+
+    print(f"[admin-image] upload request for question {question_id}")
+
+    if not payload.base64_image:
+        raise HTTPException(400, "base64_image is required")
+
+    header, encoded = payload.base64_image.split(",", 1) if "," in payload.base64_image else ("", payload.base64_image)
+    try:
+        image_data = base64.b64decode(encoded)
+    except Exception:
+        raise HTTPException(400, "Invalid base64 image data")
+
+    file_ext = "jpeg" if ("jpeg" in header or "jpg" in header) else "png"
+    file_name = f"admin_crops/{question_id}_{uuid.uuid4().hex[:8]}.{file_ext}"
+    print(f"[admin-image] uploading {len(image_data)} bytes as {file_name}")
+
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            supabase.storage.from_("question-images").upload(
+                path=file_name,
+                file=image_data,
+                file_options={"content-type": f"image/{file_ext}", "upsert": "true"},
+            )
+            break
+        except Exception as e:
+            last_err = e
+            print(f"[admin-image] storage upload attempt {attempt+1} failed: {e}")
+            if attempt < 2:
+                _time.sleep(1.5 ** attempt)
+    else:
+        raise HTTPException(500, f"Storage upload failed after 3 attempts: {last_err}")
+
+    image_url = supabase.storage.from_("question-images").get_public_url(file_name)
+    # Strip trailing '?' that some Supabase SDK versions append (causes broken img src)
+    image_url = image_url.rstrip("?")
+    print(f"[admin-image] uploaded → {image_url}")
+
+    for attempt in range(3):
+        try:
+            supabase.table("questions").update({
+                "has_image": True,
+                "image_url": image_url,
+            }).eq("id", question_id).execute()
+            break
+        except Exception as e:
+            last_err = e
+            print(f"[admin-image] db update attempt {attempt+1} failed: {e}")
+            if attempt < 2:
+                _time.sleep(1.5 ** attempt)
+    else:
+        raise HTTPException(500, f"DB update failed after 3 attempts: {last_err}")
+
+    print(f"[admin-image] done for {question_id}")
+    return {"status": "success", "image_url": image_url}
+
+
+@router.delete("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
+async def admin_delete_question(question_id: str):
+    """Hard delete a question (prefer PATCH is_active=false instead)."""
+    try:
+        current_res = supabase.table("questions").select("paper_id, exam_name, exam_year").eq("id", question_id).single().execute()
+        current = current_res.data or {}
+        r = supabase.table("questions").delete().eq("id", question_id).execute()
+        if current.get("paper_id"):
+            sync_paper_question_counts(current.get("paper_id"), sb=supabase)
+        elif current.get("exam_name") and current.get("exam_year"):
+            recompute_practice_ready_for_exam(
+                str(current.get("exam_name") or ""),
+                int(current.get("exam_year") or 0),
+                sb=supabase,
+            )
+        _invalidate_meta_cache()
+        return {"status": "deleted", "question_id": question_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Delete error: {e}")
+        raise HTTPException(500, "Delete error")
+
+
+@router.patch("/admin/rename-exam", dependencies=[Depends(verify_admin)])
+def admin_rename_exam(
+    old_name: str = Query(..., description="Current exam_name"),
+    new_name: str = Query(..., description="New exam_name"),
+    exam_year: int = Query(..., description="Exam year"),
+    new_year: Optional[int] = Query(None, description="New exam year"),
+):
+    """Rename an exam — updates exam_name/exam_year on matching questions, papers, and jobs."""
+    new_name = new_name.strip()
+    if not new_name:
+        raise HTTPException(400, "new_name cannot be empty")
+    target_year = int(new_year or exam_year)
+    if target_year < 1900 or target_year > 2100:
+        raise HTTPException(400, "new_year must be a valid exam year")
+    try:
+        resolved_old_name = _resolve_admin_exam_name(old_name, exam_year)
+        if resolved_old_name == new_name and int(exam_year) == target_year:
+            return {
+                "status": "unchanged",
+                "updated": 0,
+                "old_name": resolved_old_name,
+                "old_year": exam_year,
+                "new_name": new_name,
+                "new_year": target_year,
+            }
+        old_question_papers = (
+            supabase.table("questions")
+            .select("paper_id")
+            .eq("exam_name", resolved_old_name)
+            .eq("exam_year", exam_year)
+            .not_.is_("paper_id", "null")
+            .execute()
+        )
+        linked_paper_ids = sorted({
+            str(row.get("paper_id"))
+            for row in (old_question_papers.data or [])
+            if row.get("paper_id")
+        })
+        r = (
+            supabase.table("questions")
+            .update({"exam_name": new_name, "exam_year": target_year})
+            .eq("exam_name", resolved_old_name)
+            .eq("exam_year", exam_year)
+            .execute()
+        )
+        paper_patch = {
+            "exam_name": new_name,
+            "exam_year": target_year,
+            "display_name": new_name,
+            "paper_key": f"{new_name.lower()}::{target_year}",
+        }
+        if linked_paper_ids:
+            supabase.table("papers").update(paper_patch).in_("id", linked_paper_ids).execute()
+        else:
+            supabase.table("papers").update(paper_patch).eq("exam_name", resolved_old_name).eq("exam_year", exam_year).execute()
+        supabase.table("jobs").update({
+            "exam_name": new_name,
+            "exam_year": target_year,
+        }).eq("exam_name", resolved_old_name).eq("exam_year", exam_year).execute()
+        _invalidate_meta_cache()
+        return {
+            "status": "renamed",
+            "updated": len(r.data or []),
+            "old_name": resolved_old_name,
+            "old_year": exam_year,
+            "new_name": new_name,
+            "new_year": target_year,
+        }
+    except Exception as e:
+        print(f"[ERROR] Rename error: {e}")
+        raise HTTPException(500, "Rename error")
+
+
+@router.post("/admin/publish-paper", dependencies=[Depends(verify_admin)])
+def admin_publish_paper(
+    exam_name: str = Query(..., description="Exact exam name as stored in DB"),
+    exam_year: int = Query(..., description="Exam year"),
+):
+    """Explicit admin publish action for the latest paper in an exam/year bucket."""
+    try:
+        target_exam_name = _resolve_admin_exam_name(exam_name, exam_year)
+        paper_id = resolve_paper_id(exam_name=target_exam_name, exam_year=exam_year, sb=supabase)
+        if not paper_id:
+            recovered_paper = ensure_paper_for_existing_exam(target_exam_name, exam_year, sb=supabase)
+            paper_id = recovered_paper.get("id") if recovered_paper else None
+            if paper_id:
+                try:
+                    supabase.table("questions").update({"paper_id": paper_id}).eq("exam_name", target_exam_name).eq("exam_year", exam_year).execute()
+                    supabase.table("jobs").update({"paper_id": paper_id}).eq("exam_name", target_exam_name).eq("exam_year", exam_year).execute()
+                except Exception as link_exc:
+                    print(f"WARN publish-paper could not relink recovered paper_id={paper_id}: {link_exc}")
+        if not paper_id:
+            raise HTTPException(404, "Could not find a paper for this exam.")
+
+        sync_paper_question_counts(paper_id, sb=supabase)
+
+        active_rows = _question_rows_for_exam(
+            target_exam_name,
+            exam_year,
+            is_active=True,
+            latest_only=True,
+        )
+        audit_rows = _question_rows_for_exam(
+            target_exam_name,
+            exam_year,
+            is_active=None,
+            latest_only=True,
+        )
+        queue = _build_exam_repair_queue(
+            target_exam_name,
+            exam_year,
+            audit_rows,
+            contradiction_by_qid={},
+        )
+        assessment = _paper_publish_assessment(active_rows, queue)
+        recomputed_publish_status = "blocked"
+        if assessment["reupload_needed"]:
+            recomputed_publish_status = "reupload_needed"
+        elif assessment["publishable"] and assessment["hidden_question_count"] > 0:
+            recomputed_publish_status = "publishable_with_hidden_rows"
+        elif assessment["publishable"]:
+            recomputed_publish_status = "publishable"
+
+        try:
+            supabase.table("papers").update({
+                "question_count": len(audit_rows),
+                "visible_question_count": assessment["visible_question_count"],
+                "hidden_question_count": assessment["hidden_question_count"],
+                "publish_status": recomputed_publish_status,
+                "lifecycle_status": "ingested" if audit_rows else "processing",
+            }).eq("id", paper_id).execute()
+        except Exception:
+            pass
+
+        paper_res = (
+            supabase.table("papers")
+            .select(
+                "id, exam_name, exam_year, publish_status, lifecycle_status, "
+                "visible_question_count, hidden_question_count, question_count"
+            )
+            .eq("id", paper_id)
+            .limit(1)
+            .execute()
+        )
+        rows = paper_res.data or []
+        if not rows:
+            raise HTTPException(404, "Paper not found after publish refresh.")
+
+        paper = rows[0]
+        publish_status = recomputed_publish_status or str(paper.get("publish_status") or "")
+        paper["publish_status"] = publish_status
+        paper["visible_question_count"] = assessment["visible_question_count"]
+        paper["hidden_question_count"] = assessment["hidden_question_count"]
+        paper["question_count"] = len(audit_rows)
+        lifecycle_status = str(paper.get("lifecycle_status") or "")
+
+        if publish_status not in {"publishable", "publishable_with_hidden_rows"}:
+            raise HTTPException(
+                409,
+                f"Paper is not ready for public publish yet (status: {publish_status or 'unknown'}).",
+            )
+
+        if lifecycle_status != "ingested":
+            mark_paper_lifecycle(paper_id, "ingested", publish_status=publish_status, sb=supabase)
+            paper["lifecycle_status"] = "ingested"
+
+        explanation_summary = _explanation_coverage_summary(
+            _question_rows_for_exam(target_exam_name, exam_year, is_active=True, latest_only=True)
+        )
+
+        _invalidate_meta_cache()
+        return {
+            "status": "published",
+            "paper": paper,
+            "explanations": explanation_summary,
+            "message": (
+                "Paper published to the learner app."
+                if publish_status == "publishable"
+                else "Paper published to the learner app with some rows still hidden."
+            ),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Publish error: {e}")
+        raise HTTPException(500, "Publish error")
+
+
+@router.post("/admin/add-blank-question", dependencies=[Depends(verify_admin)])
+async def admin_add_blank_question(req: dict):
+    """Add a blank question for manual correction of missing numbers."""
+    try:
+        supported_cols = _question_supported_columns()
+        target_paper_id = resolve_paper_id(exam_name=req.get("exam_name", ""), exam_year=req.get("exam_year", 2024), sb=supabase)
+        new_q = {
+            "exam_name": req.get("exam_name", ""),
+            "exam_year": req.get("exam_year", 2024),
+            "paper_id": target_paper_id,
+            "question_number": req.get("question_number", 1),
+            "question_text": req.get("question_text") or "New Blank Question",
+            "option_a": req.get("option_a") or "Option A",
+            "option_b": req.get("option_b") or "Option B",
+            "option_c": req.get("option_c") or "Option C",
+            "option_d": req.get("option_d") or "Option D",
+            "correct_answer": req.get("correct_answer") or "A",
+            "subject": req.get("subject") or "General Knowledge",
+            "topic": req.get("topic") or "General",
+            "subtopic": req.get("subtopic") or "",
+            "difficulty": req.get("difficulty") or "Medium",
+            "question_type": req.get("question_type") or "mcq",
+            "concept": req.get("concept") or "",
+            "passage": req.get("passage") or "",
+            "is_active": True,
+            "needs_review": bool(req.get("needs_review", True)),
+            "question_hash": f"manual_{int(time.time())}_{req.get('question_number', 1)}"
+        }
+        merged = merge_quality_fields(new_q, explanation_present=False)
+        new_q.update(_filter_question_write_payload(merged, supported_cols))
+        new_q = _filter_question_write_payload(new_q, supported_cols)
+        r = supabase.table("questions").insert([new_q]).execute()
+        sync_paper_question_counts(target_paper_id, sb=supabase)
+        _invalidate_meta_cache()
+        return {"status": "success", "data": r.data}
+    except Exception as e:
+        print(f"[ERROR] Error adding question: {e}")
+        raise HTTPException(500, "Error adding question")
+
+@router.delete("/admin/delete-exam", dependencies=[Depends(verify_admin)])
+def admin_delete_exam(
+    exam_name: str = Query(...),
+    exam_year: int = Query(...),
+    hard_delete: bool = Query(False, description="Set true to permanently delete. Default: soft-delete (is_active=False)."),
+):
+    """Soft-delete (default) or hard-delete all questions for an exam."""
+    try:
+        exam_name = normalize_exam_name(exam_name)
+        pr = supabase.table("papers").select("id").eq("exam_name", exam_name).eq("exam_year", exam_year).execute()
+        paper_ids = [row["id"] for row in (pr.data or [])]
+        if hard_delete:
+            r = supabase.table("questions").delete().eq("exam_name", exam_name).eq("exam_year", exam_year).execute()
+            affected = len(r.data or [])
+            action = "hard_deleted"
+        else:
+            from datetime import datetime, timezone as _tz
+            r = supabase.table("questions").update({
+                "is_active": False,
+                "updated_at": datetime.now(_tz.utc).isoformat(),
+            }).eq("exam_name", exam_name).eq("exam_year", exam_year).execute()
+            affected = len(r.data or [])
+            action = "soft_deleted"
+        for pid in paper_ids:
+            refresh_paper_publish_state(pid, sb=supabase)
+        _invalidate_meta_cache()
+        return {"status": action, "affected": affected, "exam_name": exam_name, "exam_year": exam_year}
+    except Exception as e:
+        print(f"[ERROR] Delete exam error: {e}")
+        raise HTTPException(500, "Delete exam failed")
+
+
+@router.post("/admin/retag", dependencies=[Depends(verify_admin)])
+def admin_retag(
+    exam_name: str = Query(..., description="Exact exam name as stored in DB"),
+    exam_year: int = Query(..., description="Exam year"),
+):
+    """
+    Re-run subject/topic/difficulty tagging for all questions in an exam.
+    Use when questions show as 'Unclassified' after upload.
+    Cost: ~₹0.20 per 150 questions (cached after first run, so repeat calls are free).
+    """
+    try:
+        from pipeline import retag_exam
+        result = retag_exam(exam_name, exam_year)
+        _invalidate_meta_cache()
+        return result
+    except Exception as e:
+        print(f"[ERROR] Retag error: {e}")
+        raise HTTPException(500, "Retag error")
+
+
+@router.post("/admin/retag-all", dependencies=[Depends(verify_admin)])
+def admin_retag_all():
+    """
+    Re-tag every active exam+year in the DB with the current canonical topic taxonomy.
+    First run costs AI tokens; subsequent runs hit the tag cache (free).
+    Run this after normalize-taxonomy to fix topic fragmentation.
+    """
+    try:
+        from pipeline import retag_all_exams
+        result = retag_all_exams()
+        _invalidate_meta_cache()
+        return result
+    except Exception as e:
+        print(f"[ERROR] Retag-all error: {e}")
+        raise HTTPException(500, "Retag-all error")
+
+
+@router.post("/admin/normalize-taxonomy", dependencies=[Depends(verify_admin)])
+def admin_normalize_taxonomy():
+    """
+    One-shot migration: renames legacy subject values across the entire DB to match
+    the v7 canonical taxonomy (e.g. 'General Science' → 'Science & Technology',
+    'Environment' → 'Environment & Ecology', 'Mental Ability' → 'Logical Reasoning').
+    Safe to run multiple times.
+    """
+    try:
+        from pipeline import normalize_subject_taxonomy
+        result = normalize_subject_taxonomy()
+        return result
+    except Exception as e:
+        print(f"[ERROR] Taxonomy normalization error: {e}")
+        raise HTTPException(500, "Taxonomy normalization error")
+
+
+@router.post("/admin/generate-explanations", dependencies=[Depends(verify_admin)])
+def admin_generate_explanations(
+    exam_name: str = Query(..., description="Exact exam name as stored in DB"),
+    exam_year: int = Query(..., description="Exam year"),
+):
+    """
+    Bulk-generate explanations for all questions in an exam that don't have one yet.
+    Only generates for questions that have a correct_answer set.
+    Cost: ~₹0.22 per 150 questions (cached after first run — repeat calls are free).
+    """
+    try:
+        from pipeline import generate_explanations_bulk
+        target_exam_name = _resolve_admin_exam_name(exam_name, exam_year)
+        result = generate_explanations_bulk(target_exam_name, exam_year)
+        coverage = _explanation_coverage_summary(
+            _question_rows_for_exam(target_exam_name, exam_year, is_active=True, latest_only=True)
+        )
+        _invalidate_meta_cache()
+        return {
+            **result,
+            "coverage": coverage,
+            "message": (
+                f"Generated {result.get('generated', 0)} explanation(s). "
+                f"{coverage['eligible_generated']}/{coverage['eligible_total']} verified questions now have explanations."
+            ),
+        }
+    except Exception as e:
+        print(f"[ERROR] Explanation generation error: {e}")
+        raise HTTPException(500, "Explanation generation error")
+
+
+@router.post("/admin/validate-answers", dependencies=[Depends(verify_admin)])
+def admin_validate_answers(
+    exam_name: str = Query(..., description="Exact exam name as stored in DB"),
+    exam_year: int = Query(..., description="Exam year"),
+):
+    """
+    Use gemini-2.5-flash (best model) to determine correct answers for all questions
+    with needs_review=True (AI-guessed or missing answers). Verified answer-key answers
+    (needs_review=False) are never touched.
+    Cost: ~₹2–5 per 125 questions — runs on GCP Vertex AI credits.
+    """
+    try:
+        from pipeline import validate_answers_bulk
+        result = validate_answers_bulk(exam_name, exam_year)
+        _invalidate_meta_cache()
+        return result
+    except Exception as e:
+        print(f"[ERROR] Answer validation error: {e}")
+        raise HTTPException(500, "Answer validation error")
+
+
+@router.post("/admin/fix-explanation-mismatches", dependencies=[Depends(verify_admin)])
+def admin_fix_explanation_mismatches(
+    exam_name: Optional[str] = Query(None, description="Filter by exam name (omit for all exams)"),
+    dry_run: bool = Query(False, description="If true, only count affected — do not delete"),
+):
+    """
+    Delete cached explanations for questions where correct_answer was overridden
+    by AI during bulk explanation generation (needs_review=true + has explanation).
+    After deletion, explanations regenerate lazily using the verified correct answer.
+    """
+    try:
+        q = supabase.table("questions").select("id, correct_answer, exam_name").eq("needs_review", True)
+        if exam_name:
+            q = q.eq("exam_name", exam_name)
+        qr = q.execute()
+        flagged_ids = [row["id"] for row in (qr.data or [])]
+
+        if not flagged_ids:
+            return {"deleted": 0, "dry_run": dry_run, "message": "No needs_review questions found"}
+
+        # Find which of those have cached explanations
+        expl_r = supabase.table("explanations").select("question_id").in_("question_id", flagged_ids).execute()
+        to_delete = [row["question_id"] for row in (expl_r.data or [])]
+
+        if dry_run:
+            return {
+                "dry_run": True,
+                "needs_review_questions": len(flagged_ids),
+                "explanations_to_delete": len(to_delete),
+                "message": "Run with dry_run=false to actually delete",
+            }
+
+        # Delete in chunks of 50 (Supabase IN filter limit)
+        deleted = 0
+        for i in range(0, len(to_delete), 50):
+            chunk = to_delete[i:i+50]
+            supabase.table("explanations").delete().in_("question_id", chunk).execute()
+            supabase.table("questions").update({"explanation_status": "missing"}).in_("id", chunk).execute()
+            deleted += len(chunk)
+
+        _invalidate_meta_cache()
+        return {
+            "deleted": deleted,
+            "dry_run": False,
+            "message": f"Deleted {deleted} stale explanations. They will regenerate correctly on next user access.",
+        }
+    except Exception as e:
+        print(f"[ERROR] Error: {e}")
+        raise HTTPException(500, "Error")
+
+
+def _is_cbt_answer_verification_candidate(row: dict, paper_by_id: dict[str, dict]) -> bool:
+    if row.get("needs_review") is not True:
+        return False
+    answer = str(row.get("correct_answer") or "").strip().upper()
+    if answer not in {"A", "B", "C", "D"}:
+        return False
+
+    paper = paper_by_id.get(str(row.get("paper_id") or ""))
+    extractor_type = str((paper or {}).get("extractor_type") or "").strip().lower()
+    shift_label = str(row.get("shift_label") or "").strip()
+    exam_name = str(row.get("exam_name") or "").strip().lower()
+
+    return (
+        extractor_type == "cbt"
+        or bool(shift_label)
+        or "cbt" in exam_name
+        or " shift " in f" {exam_name} "
+    )
+
+
+def _collect_cbt_answer_verification_candidates(
+    *,
+    exam_name: Optional[str] = None,
+    exam_year: Optional[int] = None,
+) -> tuple[list[dict], dict[str, dict]]:
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        query = (
+            supabase.table("questions")
+            .select(
+                "id, paper_id, exam_name, exam_year, shift_label, needs_review, "
+                "correct_answer, question_text, option_a, option_b, option_c, option_d, "
+                "question_type, question_number, subject, topic, subtopic, difficulty, "
+                "has_image, image_url, is_active, structural_status, answer_status, "
+                "explanation_status, tagging_status, review_required, confidence_score, "
+                "public_visibility, primary_issue_code, issue_codes"
+            )
+            .eq("is_active", True)
+            .eq("needs_review", True)
+        )
+        if exam_name:
+            query = query.eq("exam_name", exam_name)
+        if exam_year is not None:
+            query = query.eq("exam_year", int(exam_year))
+
+        batch = query.range(offset, offset + 999).execute().data or []
+        rows.extend(batch)
+        if len(batch) < 1000:
+            break
+        offset += 1000
+
+    paper_ids = sorted({str(row.get("paper_id") or "").strip() for row in rows if row.get("paper_id")})
+    paper_by_id: dict[str, dict] = {}
+    for i in range(0, len(paper_ids), 500):
+        chunk = paper_ids[i:i + 500]
+        paper_rows = (
+            supabase.table("papers")
+            .select("id, extractor_type")
+            .in_("id", chunk)
+            .execute()
+            .data
+            or []
+        )
+        for paper in paper_rows:
+            paper_by_id[str(paper.get("id") or "")] = paper
+
+    candidates = [row for row in rows if _is_cbt_answer_verification_candidate(row, paper_by_id)]
+    return candidates, paper_by_id
+
+
+@router.post("/admin/verify-cbt-answers", dependencies=[Depends(verify_admin)])
+def admin_verify_cbt_answers(
+    exam_name: Optional[str] = Query(None, description="Optional exact exam filter"),
+    exam_year: Optional[int] = Query(None, description="Optional exact year filter (requires exam_name)"),
+    dry_run: bool = Query(True, description="Preview matching rows without updating them"),
+):
+    """
+    Promote CBT/shift-based rows from needs_review=true to verified when the paper
+    already contains a concrete A/B/C/D answer. This intentionally skips the
+    broader non-CBT ai_inferred backlog.
+    """
+    try:
+        if exam_year is not None and not exam_name:
+            raise HTTPException(400, "Provide exam_name together with exam_year.")
+
+        candidates, paper_by_id = _collect_cbt_answer_verification_candidates(
+            exam_name=exam_name,
+            exam_year=exam_year,
+        )
+
+        from collections import Counter
+
+        by_exam = Counter(
+            (str(row.get("exam_name") or ""), int(row.get("exam_year") or 0))
+            for row in candidates
+        )
+        by_source = Counter()
+        for row in candidates:
+            paper = paper_by_id.get(str(row.get("paper_id") or ""))
+            extractor_type = str((paper or {}).get("extractor_type") or "").strip().lower()
+            if extractor_type == "cbt":
+                by_source["extractor_type=cbt"] += 1
+            elif str(row.get("shift_label") or "").strip():
+                by_source["shift_label"] += 1
+            else:
+                by_source["exam_name_marker"] += 1
+
+        preview = [
+            {"exam_name": exam, "exam_year": year, "count": count}
+            for (exam, year), count in sorted(
+                by_exam.items(),
+                key=lambda item: (-item[1], item[0][0], item[0][1]),
+            )
+        ]
+
+        if dry_run:
+            return {
+                "dry_run": True,
+                "candidate_count": len(candidates),
+                "candidate_sources": dict(by_source),
+                "exams": preview,
+            }
+
+        supported = _question_supported_columns()
+        touched_exam_keys: set[tuple[str, int]] = set()
+        updated = 0
+        for row in candidates:
+            quality_merged = merge_quality_fields(
+                row,
+                {"needs_review": False},
+                explanation_present=str(row.get("explanation_status") or "") == "generated",
+                explanation_contradiction=str(row.get("explanation_status") or "") == "contradiction",
+            )
+            patch = _filter_question_write_payload({
+                "needs_review": False,
+                "structural_status": quality_merged.get("structural_status"),
+                "answer_status": quality_merged.get("answer_status"),
+                "explanation_status": quality_merged.get("explanation_status"),
+                "tagging_status": quality_merged.get("tagging_status"),
+                "review_required": quality_merged.get("review_required"),
+                "confidence_score": quality_merged.get("confidence_score"),
+                "public_visibility": quality_merged.get("public_visibility"),
+                "primary_issue_code": quality_merged.get("primary_issue_code"),
+                "issue_codes": quality_merged.get("issue_codes"),
+            }, supported)
+            supabase.table("questions").update(patch).eq("id", row["id"]).execute()
+            touched_exam_keys.add((str(row.get("exam_name") or ""), int(row.get("exam_year") or 0)))
+            updated += 1
+
+        for current_exam_name, current_exam_year in sorted(touched_exam_keys):
+            if current_exam_name and current_exam_year > 0:
+                recompute_practice_ready_for_exam(current_exam_name, current_exam_year, sb=supabase)
+
+        _invalidate_meta_cache()
+        return {
+            "dry_run": False,
+            "updated": updated,
+            "candidate_sources": dict(by_source),
+            "exams": preview,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] CBT verification update failed: {e}")
+        raise HTTPException(500, "CBT verification update failed")
+
+
+@router.get("/admin/explanation-mismatches", dependencies=[Depends(verify_admin)])
+def admin_list_explanation_mismatches(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    """List rows where explanation text appears to contradict stored answer."""
+    try:
+        mismatches = _find_explanation_answer_mismatches(exam_name=exam_name, exam_year=exam_year)
+        return {
+            "total": len(mismatches),
+            "limit": limit,
+            "items": mismatches[:limit],
+        }
+    except Exception as e:
+        print(f"[ERROR] Explanation mismatch audit error: {e}")
+        raise HTTPException(500, "Explanation mismatch audit error")
+
+
+@router.post("/admin/repair-explanation-mismatches", dependencies=[Depends(verify_admin)])
+def admin_repair_explanation_mismatches(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    dry_run: bool = Query(False),
+):
+    """Force re-verification/regeneration for explanation-answer mismatch rows."""
+    try:
+        mismatches = _find_explanation_answer_mismatches(exam_name=exam_name, exam_year=exam_year)[:limit]
+        if dry_run:
+            return {"dry_run": True, "count": len(mismatches), "items": mismatches}
+        if not mismatches:
+            return {"repaired": 0, "attempted": 0, "failed": []}
+
+        from pipeline import generate_single_explanation
+        from question_repairs import apply_latest_answer_correction
+
+        repaired = 0
+        answer_repairs_applied = 0
+        failed: list[dict] = []
+        for item in mismatches:
+            qid = item["question_id"]
+            try:
+                supabase.table("explanations").delete().eq("question_id", qid).execute()
+                supabase.table("questions").update({"needs_review": True, "explanation_status": "missing"}).eq("id", qid).execute()
+                result = generate_single_explanation(qid)
+                if not result:
+                    failed.append({
+                        "question_id": qid,
+                        "question_number": item.get("question_number"),
+                    })
+                    continue
+
+                # If the explanation run proposed a corrected answer, apply it and
+                # regenerate once so the stored answer and explanation align.
+                try:
+                    answer_changed = apply_latest_answer_correction(qid, sb=supabase)
+                except Exception:
+                    answer_changed = False
+                if answer_changed:
+                    answer_repairs_applied += 1
+                    supabase.table("explanations").delete().eq("question_id", qid).execute()
+                    supabase.table("questions").update({"explanation_status": "missing"}).eq("id", qid).execute()
+                    second_pass = generate_single_explanation(qid)
+                    if not second_pass:
+                        failed.append({
+                            "question_id": qid,
+                            "question_number": item.get("question_number"),
+                        })
+                        continue
+                repaired += 1
+            except Exception:
+                failed.append({
+                    "question_id": qid,
+                    "question_number": item.get("question_number"),
+                })
+
+        _invalidate_meta_cache()
+        return {
+            "repaired": repaired,
+            "attempted": len(mismatches),
+            "answer_repairs_applied": answer_repairs_applied,
+            "failed": failed,
+        }
+    except Exception as e:
+        print(f"[ERROR] Repair explanation mismatch error: {e}")
+        raise HTTPException(500, "Repair explanation mismatch error")
+
+
+@router.get("/admin/question-repairs", dependencies=[Depends(verify_admin)])
+def admin_list_question_repairs(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    status: Optional[str] = Query("proposed"),
+    limit: int = Query(200, ge=1, le=1000),
+):
+    """List auditable repair proposals generated by explanation-time AI."""
+    try:
+        q = supabase.table("question_repairs").select("*")
+        if status:
+            q = q.eq("status", status)
+        repairs_res = q.order("created_at", desc=True).limit(limit).execute()
+        repairs = repairs_res.data or []
+
+        if exam_name or exam_year is not None:
+            question_ids = [item.get("question_id") for item in repairs if item.get("question_id")]
+            if question_ids:
+                qr = supabase.table("questions").select("id, exam_name, exam_year, question_number").in_("id", question_ids).execute()
+                qmap = {row["id"]: row for row in (qr.data or [])}
+                filtered = []
+                for item in repairs:
+                    qrow = qmap.get(item.get("question_id"))
+                    if not qrow:
+                        continue
+                    if exam_name and qrow.get("exam_name") != exam_name:
+                        continue
+                    if exam_year is not None and qrow.get("exam_year") != exam_year:
+                        continue
+                    enriched = dict(item)
+                    enriched["exam_name"] = qrow.get("exam_name")
+                    enriched["exam_year"] = qrow.get("exam_year")
+                    enriched["question_number"] = qrow.get("question_number")
+                    filtered.append(enriched)
+                repairs = filtered
+            else:
+                repairs = []
+
+        return {"total": len(repairs), "items": repairs[:limit]}
+    except Exception as e:
+        print(f"[ERROR] Question repair list error: {e}")
+        raise HTTPException(500, "Question repair list error")
+
+
+@router.post("/admin/apply-question-repair/{repair_id}", dependencies=[Depends(verify_admin)])
+def admin_apply_question_repair(repair_id: str):
+    """Explicitly apply a recorded question repair proposal."""
+    try:
+        rr = supabase.table("question_repairs").select("*").eq("id", repair_id).single().execute()
+        repair = rr.data
+        if not repair:
+            raise HTTPException(404, "Repair proposal not found")
+        if repair.get("status") == "applied":
+            return {"repair_id": repair_id, "status": "already_applied"}
+
+        from question_repairs import apply_question_repair
+
+        ok = apply_question_repair(repair, sb=supabase)
+        if not ok:
+            raise HTTPException(400, "Repair proposal could not be applied")
+        _invalidate_meta_cache()
+        return {"repair_id": repair_id, "status": "applied"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Apply question repair error: {e}")
+        raise HTTPException(500, "Apply question repair error")
+
+
+@router.post("/admin/ai-detect-answers", dependencies=[Depends(verify_admin)])
+def admin_ai_detect_answers(
+    exam_name: str = Query(...),
+    exam_year: Optional[int] = Query(None),
+    dry_run: bool = Query(False),
+):
+    """
+    Use Gemini to detect correct answers for questions that have no answer key.
+    Batches 25 questions per API call. Cost: ~₹0.10-0.20 per 100 questions.
+    Stores detected answers with needs_review=true for human spot-check.
+    """
+    import asyncio, time as _time
+
+    try:
+        q = supabase.table("questions").select(
+            "id, question_number, question_text, option_a, option_b, option_c, option_d, correct_answer"
+        ).eq("exam_name", exam_name).eq("is_active", True)
+        if exam_year:
+            q = q.eq("exam_year", exam_year)
+        qr = q.execute()
+        all_qs = qr.data or []
+
+        # Only process questions with missing/unknown answers
+        pending = [q for q in all_qs if (q.get("correct_answer") or "").strip().upper() not in ("A","B","C","D")]
+
+        if dry_run:
+            return {"total": len(all_qs), "missing_answers": len(pending), "dry_run": True,
+                    "estimated_cost_inr": round(len(pending) * 0.002, 3)}
+
+        if not pending:
+            return {"updated": 0, "message": "All questions already have answers"}
+
+        from google.genai import types as _gtypes
+        try:
+            genai_client = _get_main_genai_client()
+        except Exception as e:
+            print(f"[ERROR] AI client unavailable: {e}")
+            raise HTTPException(503, "AI client unavailable")
+
+        BATCH = 25
+        updated = 0
+        errors = 0
+
+        for i in range(0, len(pending), BATCH):
+            batch = pending[i:i+BATCH]
+            lines = []
+            for idx, q in enumerate(batch):
+                lines.append(
+                    f"{idx+1}. {q['question_text']}\n"
+                    f"   A) {q.get('option_a','')}  B) {q.get('option_b','')}  "
+                    f"C) {q.get('option_c','')}  D) {q.get('option_d','')}"
+                )
+            prompt = (
+                "You are an expert on Indian competitive exams (UPSC, SSC, State PSC).\n"
+                "For each question below, determine the single correct answer.\n"
+                "Return ONLY a JSON array: [{\"id\": 1, \"answer\": \"A\"}, ...]\n"
+                "No explanation. No markdown. Just the JSON array.\n\n"
+                + "\n\n".join(lines)
+            )
+
+            for attempt in range(3):
+                try:
+                    fut = _GENAI_EXECUTOR.submit(
+                        genai_client.models.generate_content,
+                        model="publishers/google/models/gemini-2.5-flash",
+                        contents=prompt,
+                        config=_gtypes.GenerateContentConfig(temperature=0.0, max_output_tokens=512),
+                    )
+                    try:
+                        resp = fut.result(timeout=45)
+                    except _cf.TimeoutError:
+                        if attempt == 2:
+                            errors += len(batch)
+                        else:
+                            _time.sleep(5)
+                        continue
+                    raw = (resp.text or "").strip()
+                    if raw.startswith("```"):
+                        import re as _re
+                        raw = _re.sub(r"```(?:json)?", "", raw).strip().rstrip("`").strip()
+                    items = json.loads(raw)
+                    for item in items:
+                        idx = int(item.get("id", 0)) - 1
+                        ans = str(item.get("answer", "")).strip().upper()[:1]
+                        if 0 <= idx < len(batch) and ans in "ABCD":
+                            q = batch[idx]
+                            supabase.table("questions").update(
+                                {"correct_answer": ans, "needs_review": True, "answer_status": "ai_inferred"}
+                            ).eq("id", q["id"]).execute()
+                            updated += 1
+                    break
+                except Exception as e:
+                    if attempt == 2:
+                        errors += len(batch)
+                    else:
+                        _time.sleep(5 * (attempt + 1))
+
+            _time.sleep(1)  # rate limit buffer between batches
+
+        _invalidate_meta_cache()
+        return {
+            "updated": updated,
+            "errors": errors,
+            "total_pending": len(pending),
+            "message": f"AI detected answers for {updated} questions (needs_review=true). Verify a sample before publishing.",
+        }
+    except Exception as e:
+        print(f"[ERROR] Error: {e}")
+        raise HTTPException(500, "Error")
+
+
+@router.delete("/admin/explanations", dependencies=[Depends(verify_admin)])
+def admin_delete_explanations(
+    exam_name: str = Query(..., description="Exam name to clear explanations for"),
+    dry_run: bool = Query(False),
+):
+    """
+    Delete ALL cached explanations for an exam so they regenerate lazily
+    with the verified correct answer. Use when answer key was injected after
+    explanations were already generated.
+    """
+    try:
+        # Get all question IDs for this exam
+        qr = supabase.table("questions").select("id").eq("exam_name", exam_name).eq("is_active", True).execute()
+        q_ids = [r["id"] for r in (qr.data or [])]
+        if not q_ids:
+            return {"deleted": 0, "message": f"No questions found for exam: {exam_name}"}
+
+        # Count existing explanations
+        count = 0
+        for i in range(0, len(q_ids), 50):
+            chunk = q_ids[i:i+50]
+            er = supabase.table("explanations").select("question_id", count="exact").in_("question_id", chunk).execute()
+            count += er.count or 0
+
+        if dry_run:
+            return {"dry_run": True, "questions": len(q_ids), "explanations_to_delete": count}
+
+        deleted = 0
+        supported = _question_supported_columns()
+        for i in range(0, len(q_ids), 50):
+            chunk = q_ids[i:i+50]
+            supabase.table("explanations").delete().in_("question_id", chunk).execute()
+            if "explanation_status" in supported:
+                supabase.table("questions").update({"explanation_status": "missing"}).in_("id", chunk).execute()
+            deleted += len(chunk)
+
+        _invalidate_meta_cache()
+        return {"deleted": deleted, "message": f"Cleared all explanations for '{exam_name}'. They regenerate on next user access."}
+    except Exception as e:
+        print(f"[ERROR] Error: {e}")
+        raise HTTPException(500, "Error")
+
+
+@router.post("/admin/explanations/fix-stale", dependencies=[Depends(verify_admin)])
+def admin_fix_stale_explanations(
+    exam_name: Optional[str] = Query(None, description="Limit to one exam (optional — omit to fix all)"),
+    dry_run: bool = Query(False),
+):
+    """
+    Find all explanations with 'unverified-answer' in source where the question now has
+    needs_review=False (answer verified). Delete them so generate_explanations_bulk
+    regenerates them with a clean source label. Optionally regenerate immediately.
+    """
+    try:
+        # Find all stale explanations: source contains 'unverified-answer'
+        # We can't filter by source in Supabase easily, so fetch in chunks and filter in Python
+        q_filter = supabase.table("questions").select("id, exam_name, exam_year, needs_review")
+        if exam_name:
+            q_filter = q_filter.eq("exam_name", exam_name)
+        q_filter = q_filter.eq("is_active", True).eq("needs_review", False)
+        qs_res = q_filter.execute()
+        verified_ids = [r["id"] for r in (qs_res.data or [])]
+
+        if not verified_ids:
+            return {"stale_found": 0, "message": "No verified questions found"}
+
+        stale_ids: list[str] = []
+        for i in range(0, len(verified_ids), 50):
+            chunk = verified_ids[i:i+50]
+            er = supabase.table("explanations").select("question_id, source").in_("question_id", chunk).execute()
+            for row in (er.data or []):
+                if "unverified-answer" in str(row.get("source") or ""):
+                    stale_ids.append(row["question_id"])
+
+        if dry_run:
+            return {"stale_found": len(stale_ids), "dry_run": True, "message": f"Would delete {len(stale_ids)} stale explanations"}
+
+        deleted = 0
+        for i in range(0, len(stale_ids), 50):
+            chunk = stale_ids[i:i+50]
+            supabase.table("explanations").delete().in_("question_id", chunk).execute()
+            deleted += len(chunk)
+
+        # Now regenerate for all affected exams
+        exam_years: set[tuple] = set()
+        for r in (qs_res.data or []):
+            if r["id"] in set(stale_ids):
+                exam_years.add((r["exam_name"], r["exam_year"]))
+
+        regenerated_total = 0
+        errors_total = 0
+        try:
+            from pipeline import generate_explanations_bulk
+            for en, ey in exam_years:
+                result = generate_explanations_bulk(en, ey)
+                regenerated_total += result.get("generated", 0)
+                errors_total += result.get("errors", 0)
+        except Exception as re:
+            print(f"[WARN] Regeneration failed: {re}")
+
+        _invalidate_meta_cache()
+        return {
+            "stale_deleted": deleted,
+            "exams_processed": len(exam_years),
+            "regenerated": regenerated_total,
+            "errors": errors_total,
+            "message": f"Deleted {deleted} stale explanations across {len(exam_years)} exam(s). Regenerated {regenerated_total}.",
+        }
+    except Exception as e:
+        print(f"[ERROR] fix-stale-explanations: {e}")
+        raise HTTPException(500, str(e))
+
+
+@router.get("/admin/cost-log", dependencies=[Depends(verify_admin)])
+def admin_cost_log():
+    """Return the full cost history from cache/cost_log.json."""
+    from pathlib import Path
+    log_path = Path(__file__).parent / "cache" / "cost_log.json"
+    if not log_path.exists():
+        return {"runs": [], "total_inr": 0}
+    try:
+        runs = json.loads(log_path.read_text())
+        total = round(sum(r.get("total_inr", 0) for r in runs), 4)
+        return {"runs": list(reversed(runs)), "total_inr": total}
+    except Exception as e:
+        print(f"[ERROR] Could not read cost log: {e}")
+        raise HTTPException(500, "Could not read cost log")
+
+
+@router.get("/admin/questions", dependencies=[Depends(verify_admin)])
+def admin_list_all_questions(
+    exam_name: Optional[str] = Query(None),
+    exam_year: Optional[int] = Query(None),
+    is_active: Optional[bool] = Query(None),
+    distinct_question_numbers: bool = Query(True),
+    latest_only: bool = Query(False),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=1000),
+    limit: int = Query(50, ge=1, le=10000),
+    offset: int = Query(0, ge=0),
+):
+    """Admin view: see ALL questions including deactivated ones."""
+    global _exam_qs_cache
+    try:
+        if exam_name:
+            exam_name = _resolve_admin_exam_name(exam_name, int(exam_year or 0)) if exam_year is not None else normalize_exam_name(exam_name)
+        page_size = page_size or limit
+        start = offset if offset > 0 else (page - 1) * page_size
+        fetch_size = page_size
+        selected_paper_ids: set[str] | None = None
+        if latest_only and exam_name and exam_year:
+            latest_paper = get_latest_paper_for_exam(exam_name, exam_year, sb=supabase)
+            if latest_paper and latest_paper.get("id"):
+                selected_paper_ids = {str(latest_paper["id"])}
+        # Per-exam cache: only when fetching a full exam at once (offset=0, limit large, is_active=True)
+        use_cache = (
+            exam_name and exam_year and start == 0 and fetch_size >= 1000 and is_active is not False and not latest_only
+        )
+        cache_key = (exam_name or "", exam_year or 0, True)
+        if use_cache:
+            cached_ts, cached_rows = _exam_qs_cache.get(cache_key, (0.0, []))
+            if cached_rows and (time.time() - cached_ts) < _EXAM_QS_CACHE_TTL_ADMIN:
+                page_rows = cached_rows[start: start + fetch_size]
+                return {
+                    "questions": page_rows,
+                    "total_count": len(cached_rows),
+                    "page": page,
+                    "page_size": page_size,
+                    "has_more": (start + len(page_rows)) < len(cached_rows),
+                    "limit": fetch_size,
+                    "offset": start,
+                    "total": len(cached_rows),
+                }
+
+        supported_cols = _question_supported_columns()
+        cols = _question_select_clause([
+            "id", "question_text", "question_number", "option_a", "option_b", "option_c", "option_d",
+            "correct_answer", "subject", "topic", "subtopic", "difficulty", "concept",
+            "question_type", "exam_year", "exam_name", "passage", "shift_label", "has_image", "image_url",
+            "is_active", "needs_review", "paper_id", "structural_status", "public_visibility",
+            "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
+            "created_at",
+        ], supported_cols)
+
+        # Fetch all rows so admin pagination can return an accurate total_count.
+        all_rows: list[dict] = []
+        scan_offset = 0
+        while True:
+            q = supabase.table("questions").select(cols)
+            if exam_name:
+                q = q.eq("exam_name", exam_name)
+            if exam_year:
+                q = q.eq("exam_year", exam_year)
+            if is_active is not None:
+                q = q.eq("is_active", is_active)
+            q = q.order("question_number", desc=False).order("created_at", desc=False)
+            q = q.range(scan_offset, scan_offset + 999)
+            result = q.execute()
+            raw_batch = result.data or []
+            batch = raw_batch
+            if selected_paper_ids is not None:
+                batch = [
+                    row for row in batch
+                    if row.get("paper_id") and str(row.get("paper_id")) in selected_paper_ids
+                ]
+            all_rows.extend(batch)
+            if len(raw_batch) < 1000:
+                break
+            scan_offset += 1000
+
+        should_dedupe = bool(
+            distinct_question_numbers
+            and exam_name
+            and exam_year
+            and is_active is not False
+        )
+        if should_dedupe:
+            all_rows = _dedupe_exam_rows_for_admin_session(all_rows, exam_name, exam_year)
+
+        if use_cache and all_rows:
+            _exam_qs_cache[cache_key] = (time.time(), all_rows)
+
+        total_count = len(all_rows)
+        page_rows = all_rows[start: start + fetch_size]
+        return {
+            "questions": page_rows,
+            "total_count": total_count,
+            "page": page,
+            "page_size": page_size,
+            "has_more": (start + len(page_rows)) < total_count,
+            "limit": fetch_size,
+            "offset": start,
+            "total": total_count,
+        }
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@router.get("/admin/questions/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_get_question(question_id: str):
+    """Admin view: fetch a single question even if it is blocked from public endpoints."""
+    try:
+        r = supabase.table("questions").select("*").eq("id", question_id).limit(1).execute()
+        rows = r.data or []
+        if not rows:
+            raise HTTPException(404, "Question not found")
+        return rows[0]
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@router.get("/admin/flags", dependencies=[Depends(verify_admin)])
+def admin_get_flags(min_flags: int = Query(1, ge=1), limit: int = Query(100, le=500)):
+    """Return questions with flags, sorted by flag_count descending, with all flag details."""
+    try:
+        # Fetch questions that have been flagged
+        flags_res = supabase.table("question_flags") \
+            .select("id, question_id, user_id, flag_type, note, created_at") \
+            .order("created_at", desc=True) \
+            .limit(limit * 5) \
+            .execute()
+        flags = flags_res.data or []
+
+        # Group by question_id
+        from collections import defaultdict
+        by_question: dict = defaultdict(list)
+        for f in flags:
+            by_question[f["question_id"]].append(f)
+
+        # Filter questions with enough flags
+        question_ids = [qid for qid, fs in by_question.items() if len(fs) >= min_flags]
+        if not question_ids:
+            return {"flags": [], "total": 0}
+
+        # Fetch question details
+        q_res = supabase.table("questions") \
+            .select("id, question_text, exam_name, exam_year, subject, topic, flag_count, is_active, needs_review") \
+            .in_("id", question_ids[:limit]) \
+            .execute()
+        q_rows = {r["id"]: r for r in (q_res.data or [])}
+
+        result = []
+        for qid in question_ids[:limit]:
+            q = q_rows.get(qid)
+            if not q:
+                continue
+            result.append({
+                "question_id": qid,
+                "question_text": (q.get("question_text") or "")[:200],
+                "exam_name": q.get("exam_name"),
+                "exam_year": q.get("exam_year"),
+                "subject": q.get("subject"),
+                "topic": q.get("topic"),
+                "flag_count": len(by_question[qid]),
+                "is_active": q.get("is_active"),
+                "needs_review": q.get("needs_review"),
+                "flags": by_question[qid],
+            })
+
+        result.sort(key=lambda x: x["flag_count"], reverse=True)
+        return {"flags": result, "total": len(result)}
+    except Exception as e:
+        print(f"[ERROR] Flags fetch error: {e}")
+        raise HTTPException(500, "Flags fetch error")
+
+
+@router.post("/admin/flags/{flag_id}/resolve", dependencies=[Depends(verify_admin)])
+def admin_resolve_flag(flag_id: str, action: str = Query(..., pattern=r"^(dismiss|hide)$")):
+    """
+    Resolve a flag.
+    action=dismiss: delete the flag, leave question visible.
+    action=hide:    delete the flag, soft-hide the question (is_active=False).
+    """
+    try:
+        flag_res = supabase.table("question_flags").select("question_id").eq("id", flag_id).limit(1).execute()
+        if not (flag_res.data or []):
+            raise HTTPException(404, "Flag not found")
+        question_id = flag_res.data[0]["question_id"]
+
+        supabase.table("question_flags").delete().eq("id", flag_id).execute()
+
+        if action == "hide":
+            supabase.table("questions").update({
+                "is_active": False,
+                "needs_review": True,
+            }).eq("id", question_id).execute()
+            try:
+                paper_res = supabase.table("questions").select("paper_id").eq("id", question_id).limit(1).execute()
+                if paper_res.data:
+                    refresh_paper_publish_state(paper_res.data[0].get("paper_id"), sb=supabase)
+            except Exception:
+                pass
+
+        # Recalculate flag_count
+        try:
+            remaining = supabase.table("question_flags").select("id", count="exact") \
+                .eq("question_id", question_id).execute()
+            new_count = remaining.count or 0
+            supabase.table("questions").update({"flag_count": new_count}).eq("id", question_id).execute()
+        except Exception:
+            pass
+
+        return {"status": "resolved", "action": action, "question_id": question_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Resolve error: {e}")
+        raise HTTPException(500, "Resolve error")
+
+
+@router.post("/admin/flags/dismiss-all/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_dismiss_all_flags(question_id: str):
+    """Dismiss all flags for a question (mark as reviewed, keep visible)."""
+    try:
+        supabase.table("question_flags").delete().eq("question_id", question_id).execute()
+        supabase.table("questions").update({
+            "flag_count": 0,
+            "needs_review": False,
+        }).eq("id", question_id).execute()
+        return {"status": "dismissed", "question_id": question_id}
+    except Exception as e:
+        print(f"[ERROR] Dismiss error: {e}")
+        raise HTTPException(500, "Dismiss error")
+
+
+@router.get("/admin/explanation/{question_id}", dependencies=[Depends(verify_admin)])
+def admin_get_explanation(question_id: str):
+    """Admin view: fetch or generate explanation for blocked/review papers."""
+    try:
+        qr = supabase.table("questions").select("id, correct_answer, needs_review").eq("id", question_id).eq("is_active", True).single().execute()
+        if not qr.data:
+            raise HTTPException(404, "Question not found")
+        result = None
+        try:
+            from pipeline import generate_single_explanation
+            result = generate_single_explanation(question_id)
+        except Exception as e:
+            print(f"WARN admin_get_explanation generation failed for {question_id}: {e}")
+            return _explanation_unavailable_payload(
+                question_id,
+                source="unavailable-error",
+                verified_answer=qr.data.get("correct_answer"),
+                needs_review=bool(qr.data.get("needs_review")),
+            )
+        if not result:
+            return _explanation_unavailable_payload(
+                question_id,
+                source="unavailable-error",
+                verified_answer=qr.data.get("correct_answer"),
+                needs_review=bool(qr.data.get("needs_review")),
+            )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"ERROR in admin_get_explanation({question_id}): {e}")
+        return _explanation_unavailable_payload(question_id, source="unavailable-error")
+
+
+@router.get("/admin/questions-meta", dependencies=[Depends(verify_admin)])
+@router.get("/admin/questions/meta", dependencies=[Depends(verify_admin)])
+def admin_questions_meta(is_active: Optional[bool] = Query(True)):
+    """Admin metadata view: includes blocked/review papers for audit and cleanup."""
+    cached_admin_meta, cached_admin_meta_ts = get_admin_meta_cache()
+    if is_active is True and cached_admin_meta is not None and (time.time() - cached_admin_meta_ts) < _ADMIN_META_CACHE_TTL:
+        return {"questions": cached_admin_meta, "total": len(cached_admin_meta)}
+    try:
+        all_data: list[dict] = []
+        offset = 0
+        while True:
+            q = supabase.table("questions").select(
+                "id, exam_name, exam_year, subject, topic, subtopic, difficulty, needs_review, is_active, paper_id, question_number"
+            )
+            if is_active is not None:
+                q = q.eq("is_active", is_active)
+            r = q.range(offset, offset + 999).execute()
+            raw_batch = r.data or []
+            batch = raw_batch
+            all_data.extend(batch)
+            if len(raw_batch) < 1000:
+                break
+            offset += 1000
+
+        if is_active is True:
+            set_admin_meta_cache(all_data, time.time())
+        return {"questions": all_data, "total": len(all_data)}
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
+@router.get("/admin/meta/catalog", dependencies=[Depends(verify_admin)])
+def admin_catalog_summary():
+    try:
+        meta = admin_questions_meta(is_active=True)
+        rows = _dedupe_admin_meta_rows(meta.get("questions", []))
+        return build_catalog_from_meta(rows)
+    except Exception as e:
+        print(f"[ERROR] Admin catalog summary error: {e}")
+        raise HTTPException(500, "Admin catalog summary error")
+
+
+@router.get("/admin/meta/feed", dependencies=[Depends(verify_admin)])
+def admin_feed_summary():
+    try:
+        meta = admin_questions_meta(is_active=True)
+        rows = _dedupe_admin_meta_rows(meta.get("questions", []))
+        return build_feed_from_meta(rows)
+    except Exception as e:
+        print(f"[ERROR] Admin feed summary error: {e}")
+        raise HTTPException(500, "Admin feed summary error")
+
+
+@router.get("/admin/topic-questions", dependencies=[Depends(verify_admin)])
+def admin_questions_by_topic(
+    subject: str = Query(...),
+    topic: str = Query(...),
+    limit: int = Query(500, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
+):
+    try:
+        return _topic_bucket_questions(
+            subject=subject,
+            topic=topic,
+            admin_mode=True,
+            limit=limit,
+            offset=offset,
+        )
+    except Exception as e:
+        print(f"[ERROR] Database error: {e}")
+        raise HTTPException(500, "Database error")
+
+
