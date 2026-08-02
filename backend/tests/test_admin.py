@@ -472,3 +472,704 @@ def test_upload_pdf_returns_500_when_paper_lookup_fails_in_repair_mode(client, m
 
     resp = client.post("/admin/upload-pdf", files=_pdf_upload_files(), data=_pdf_upload_form(repair_missing_only=True))
     assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/upload-pattern-book
+# ══════════════════════════════════════════════════════════
+
+def test_upload_pattern_book_rejects_non_pdf(client):
+    resp = client.post(
+        "/admin/upload-pattern-book",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+        data={"exam_name": "SSC CGL", "exam_year": "2023"},
+    )
+    assert resp.status_code == 400
+
+
+def test_upload_pattern_book_rejects_duplicate_active_job(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[{
+        "id": "job-existing", "status": "completed", "exam_name": "SSC CGL", "exam_year": 2023,
+    }]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post(
+        "/admin/upload-pattern-book",
+        files=_pdf_upload_files(), data={"exam_name": "SSC CGL", "exam_year": "2023"},
+    )
+    assert resp.status_code == 409
+    assert resp.json()["error"] == "duplicate_file"
+
+
+def test_upload_pattern_book_success(client, monkeypatch, fake_db, fake_job_executor):
+    fake_db.queue(
+        ExecuteResult(data=[]),                      # no existing job
+        ExecuteResult(data=[{"id": "pb-job-1"}]),     # job insert
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post(
+        "/admin/upload-pattern-book",
+        files=_pdf_upload_files(), data={"exam_name": "SSC CGL", "exam_year": "2023"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "queued"
+    assert body["job_id"] == "pb-job-1"
+    assert len(fake_job_executor.submissions) == 1
+    fn, fn_args = fake_job_executor.submissions[0]
+    from extractor.pattern_book_pipeline import process_pattern_book_job_background
+    assert fn is process_pattern_book_job_background
+
+
+def test_upload_pattern_book_force_replace_reuses_existing_job(client, monkeypatch, fake_db, fake_job_executor):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "job-old", "status": "completed", "exam_name": "SSC CGL", "exam_year": 2023}]),
+        ExecuteResult(data=None),          # superseded update in the for-loop
+        ExecuteResult(data=[{"id": "job-old"}]),  # reuse: update, not insert
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post(
+        "/admin/upload-pattern-book",
+        files=_pdf_upload_files(), data={"exam_name": "SSC CGL", "exam_year": "2023", "force_replace": "true"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["job_id"] == "job-old"
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/inject-answers
+# ══════════════════════════════════════════════════════════
+
+def test_inject_answers_422_when_nothing_parsed(client, monkeypatch):
+    import extractor.answer_key_parser as real_ak_parser
+    monkeypatch.setattr(real_ak_parser, "parse_answer_key", lambda pdf_path, expected_count: {})
+    resp = client.post(
+        "/admin/inject-answers",
+        files={"answer_key_file": _pdf_upload_files()["file"]},
+        data={"exam_name": "UPSC CSE", "exam_year": "2023"},
+    )
+    assert resp.status_code == 422
+
+
+def test_inject_answers_success(client, monkeypatch):
+    import extractor.answer_key_parser as real_ak_parser
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_ak_parser, "parse_answer_key", lambda pdf_path, expected_count: {1: "A", 2: "B"})
+    monkeypatch.setattr(real_pipeline, "inject_answers", lambda answer_map, exam_name, exam_year: {"updated": 2})
+    monkeypatch.setattr(real_pipeline, "generate_explanations_bulk", lambda exam_name, exam_year: {"generated": 0})
+    resp = client.post(
+        "/admin/inject-answers",
+        files={"answer_key_file": _pdf_upload_files()["file"]},
+        data={"exam_name": "UPSC CSE", "exam_year": "2023"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answers_parsed"] == 2
+    assert body["questions_updated"] == 2
+    time.sleep(0.05)  # let the background explanation-generation thread settle
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/status (HTML dashboard)
+# ══════════════════════════════════════════════════════════
+
+def test_status_page_empty(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/status")
+    assert resp.status_code == 200
+    assert "No jobs yet" in resp.text
+
+
+def test_status_page_escapes_job_fields(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[{
+        "id": "job-1", "filename": "<script>alert(1)</script>.pdf", "exam_name": "UPSC",
+        "exam_year": 2023, "status": "failed", "progress": 40,
+        "error_log": "<b>boom</b>", "updated_at": "2023-01-01T00:00:00",
+    }]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/status")
+    assert resp.status_code == 200
+    assert "<script>alert(1)</script>" not in resp.text
+    assert "&lt;script&gt;" in resp.text
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/jobs, /admin/jobs/{id}
+# ══════════════════════════════════════════════════════════
+
+def test_list_jobs_basic(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[{"id": "job-1", "status": "completed"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/jobs")
+    assert resp.status_code == 200
+    assert resp.json()["jobs"][0]["id"] == "job-1"
+
+
+def test_list_jobs_with_quality_attaches_report(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "job-1", "status": "completed", "exam_name": "UPSC CSE", "exam_year": 2023},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_compute_publish_gate", lambda: {"reports": [
+        {"exam_name": "UPSC CSE", "exam_year": 2023, "publishable": True, "question_count": 100, "reasons": [], "samples": []},
+    ]})
+    resp = client.get("/admin/jobs", params={"include_quality": True})
+    assert resp.status_code == 200
+    job = resp.json()["jobs"][0]
+    assert job["quality_report"]["publishable"] is True
+
+
+def test_get_job_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/jobs/missing")
+    assert resp.status_code == 404
+
+
+def test_get_job_success_with_quality(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "job-1", "status": "completed", "exam_name": "UPSC CSE", "exam_year": 2023},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_exam_quality_report", lambda exam_name, exam_year: {"ok": True})
+    resp = client.get("/admin/jobs/job-1", params={"include_quality": True})
+    assert resp.status_code == 200
+    assert resp.json()["quality_report"] == {"ok": True}
+
+
+def test_get_job_quality_failure_is_swallowed(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "job-1", "status": "completed", "exam_name": "UPSC CSE", "exam_year": 2023},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+
+    def _boom(exam_name, exam_year):
+        raise RuntimeError("quality report failed")
+
+    monkeypatch.setattr(router_mod, "_exam_quality_report", _boom)
+    resp = client.get("/admin/jobs/job-1", params={"include_quality": True})
+    assert resp.status_code == 200
+    assert resp.json()["quality_report"] is None
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/exam-quality, /admin/publish-readiness, /admin/repair-queue
+# ══════════════════════════════════════════════════════════
+
+def test_exam_quality_success(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_exam_quality_report", lambda exam_name, exam_year: {"ok": True})
+    resp = client.get("/admin/exam-quality", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True}
+
+
+def test_exam_quality_failure(client, monkeypatch):
+    def _boom(exam_name, exam_year):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(router_mod, "_exam_quality_report", _boom)
+    resp = client.get("/admin/exam-quality", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500
+
+
+def test_publish_readiness_aggregates_reports(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_compute_publish_gate", lambda: {
+        "computed_at": "2023-01-01T00:00:00Z",
+        "reports": [
+            {"exam_name": "UPSC CSE", "exam_year": 2023, "publishable": True, "question_count": 100},
+            {"exam_name": "SSC CGL", "exam_year": 2022, "publishable": False, "question_count": 50},
+        ],
+    })
+    monkeypatch.setattr(router_mod, "_question_rows_for_exam", lambda exam_name, exam_year: [])
+    monkeypatch.setattr(router_mod, "_contradiction_map", lambda exam_name, exam_year: {})
+    monkeypatch.setattr(router_mod, "_build_exam_repair_queue", lambda exam_name, exam_year, rows, contradiction_by_qid=None: [])
+    monkeypatch.setattr(router_mod, "_paper_publish_assessment", lambda rows, queue: {
+        "likely_publishable_with_hidden_rows": False, "reupload_needed": False,
+        "visible_question_count": 10, "hidden_question_count": 0,
+        "paper_blocker_count": 0, "row_blocker_count": 0,
+    })
+    monkeypatch.setattr(router_mod, "_canonical_student_question_count", lambda exam_name, exam_year: 10)
+    resp = client.get("/admin/publish-readiness")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["publishable_exams"] == 1
+    assert body["blocked_exams"] == 1
+    assert len(body["reports"]) == 2
+
+
+def test_publish_readiness_failure(client, monkeypatch):
+    def _boom():
+        raise RuntimeError("boom")
+    monkeypatch.setattr(router_mod, "_compute_publish_gate", _boom)
+    resp = client.get("/admin/publish-readiness")
+    assert resp.status_code == 500
+
+
+def test_repair_queue_scoped_to_one_exam(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: name)
+    monkeypatch.setattr(router_mod, "_question_rows_for_exam", lambda *a, **kw: [{"id": "q1"}])
+    monkeypatch.setattr(router_mod, "_build_exam_repair_queue", lambda exam_name, exam_year, rows, contradiction_by_qid=None: [
+        {"exam_year": exam_year, "exam_name": exam_name, "issue_type": "missing_answer", "question_number": 1},
+    ])
+    monkeypatch.setattr(router_mod, "_paper_publish_assessment", lambda active_rows, queue: {"publishable": True})
+    monkeypatch.setattr(router_mod, "_explanation_coverage_summary", lambda rows: {"eligible_total": 0, "eligible_generated": 0})
+    resp = client.get("/admin/repair-queue", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 1
+    assert body["papers"][0]["exam_name"] == "UPSC CSE"
+
+
+def test_repair_queue_global_scans_publish_gate(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_compute_publish_gate", lambda: {"reports": [
+        {"exam_name": "UPSC CSE", "exam_year": 2023},
+    ]})
+    monkeypatch.setattr(router_mod, "_question_rows_for_exam", lambda *a, **kw: [])
+    resp = client.get("/admin/repair-queue")
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 0
+
+
+def test_repair_queue_failure(client, monkeypatch):
+    def _boom():
+        raise RuntimeError("boom")
+    monkeypatch.setattr(router_mod, "_compute_publish_gate", _boom)
+    resp = client.get("/admin/repair-queue")
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/retry-job/{id}
+# ══════════════════════════════════════════════════════════
+
+def test_retry_job_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/retry-job/missing")
+    assert resp.status_code == 404
+
+
+def test_retry_job_rejects_completed(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"status": "completed"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/retry-job/job-1")
+    assert resp.status_code == 400
+
+
+def test_retry_job_rejects_still_running(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"status": "processing"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/retry-job/job-1")
+    assert resp.status_code == 409
+
+
+def test_retry_job_rejects_unretryable_status(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"status": "archived"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/retry-job/job-1")
+    assert resp.status_code == 400
+
+
+def test_retry_job_rejects_when_pdf_missing_from_disk(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"status": "failed", "pdf_path": "/nonexistent/path.pdf"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_resolve_job_pdf_path", lambda job: "/nonexistent/path.pdf")
+    resp = client.post("/admin/retry-job/job-1")
+    assert resp.status_code == 400
+
+
+def test_retry_job_success(client, monkeypatch, fake_db, fake_job_executor, tmp_path):
+    real_pdf = tmp_path / "existing.pdf"
+    real_pdf.write_bytes(b"%PDF-1.4 fake")
+    fake_db.queue(
+        ExecuteResult(data={"id": "job-1", "status": "failed", "exam_name": "UPSC CSE", "exam_year": 2023, "filename": "x.pdf"}),
+        ExecuteResult(data=None),  # status reset update
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_resolve_job_pdf_path", lambda job: str(real_pdf))
+    monkeypatch.setattr(router_mod, "mark_paper_lifecycle", lambda paper_id, status, last_job_id=None, sb=None: None)
+    import extractor.router as real_extractor_router
+    monkeypatch.setattr(real_extractor_router, "detect_format", lambda pdf_path, source_filename=None: real_extractor_router.ExamFormat.DIGITAL_MCQ)
+    resp = client.post("/admin/retry-job/job-1")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "retrying"
+    assert len(fake_job_executor.submissions) == 1
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/practice-ready/rebuild, /admin/catalog/freeze-current, /admin/jobs/{id}/reset
+# ══════════════════════════════════════════════════════════
+
+def test_rebuild_practice_ready_rejects_partial_params(client):
+    resp = client.post("/admin/practice-ready/rebuild", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 400
+
+
+def test_rebuild_practice_ready_scoped(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "recompute_practice_ready_for_exam", lambda exam_name, exam_year, sb: {"updated": 5})
+    resp = client.post("/admin/practice-ready/rebuild", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json()["updated"] == 5
+
+
+def test_rebuild_practice_ready_global(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "recompute_practice_ready_for_all", lambda sb: {"updated": 100})
+    resp = client.post("/admin/practice-ready/rebuild")
+    assert resp.status_code == 200
+    assert resp.json()["updated"] == 100
+
+
+def test_freeze_current_catalog_success(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "freeze_current_admin_catalog", lambda snapshot_label: {"frozen": 10})
+    resp = client.post("/admin/catalog/freeze-current")
+    assert resp.status_code == 200
+    assert resp.json()["frozen"] == 10
+
+
+def test_freeze_current_catalog_failure(client, monkeypatch):
+    def _boom(snapshot_label):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(router_mod, "freeze_current_admin_catalog", _boom)
+    resp = client.post("/admin/catalog/freeze-current")
+    assert resp.status_code == 500
+
+
+def test_reset_job_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/jobs/missing/reset")
+    assert resp.status_code == 404
+
+
+def test_reset_job_success(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data={"id": "job-1", "status": "processing", "progress": 40}),
+        ExecuteResult(data=None),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/jobs/job-1/reset")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["reset_to"] == "failed"
+    assert body["previous_status"] == "processing"
+
+
+# ══════════════════════════════════════════════════════════
+# PATCH /admin/questions/{id}
+# ══════════════════════════════════════════════════════════
+
+@pytest.fixture(autouse=True)
+def _noop_bg_sync(monkeypatch):
+    # Runs synchronously within TestClient's response cycle (BackgroundTasks
+    # execute before the client call returns) and has its own DB calls not
+    # relevant to what admin_update_question itself is being tested for.
+    monkeypatch.setattr(router_mod, "_bg_sync_question_paper", lambda question_id: None)
+
+
+def test_update_question_rejects_empty_body(client):
+    resp = client.patch("/admin/questions/q1", json={})
+    assert resp.status_code == 400
+
+
+def test_update_question_success_minimal_field(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    fake_db.queue(
+        ExecuteResult(data=None),                              # initial update
+        ExecuteResult(data=[{"id": "q1", "is_active": True, "needs_review": False,
+                              "question_text": "x" * 20,
+                              "option_a": "a", "option_b": "b", "option_c": "c", "option_d": "d",
+                              "correct_answer": "A"}]),          # select current
+        ExecuteResult(data=[]),                                # explanations select
+        ExecuteResult(data=None),                              # quality_patch update (always attempted)
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.patch("/admin/questions/q1", json={"is_active": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "updated"
+    assert "is_active" in body["updated_fields"]
+
+
+def test_update_question_derives_canonical_taxonomy(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    monkeypatch.setattr(router_mod, "derive_canonical_taxonomy", lambda subject, topic, subtopic: {"canonical_subject": "Polity & Governance"})
+    fake_db.queue(
+        ExecuteResult(data=None),
+        ExecuteResult(data=[{"id": "q1", "is_active": False}]),
+        ExecuteResult(data=[]),
+        ExecuteResult(data=None),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.patch("/admin/questions/q1", json={"subject": "Polity"})
+    assert resp.status_code == 200
+    assert "canonical_subject" in resp.json()["updated_fields"]
+
+
+def test_update_question_deletes_explanation_when_answer_changes(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    fake_db.queue(
+        ExecuteResult(data=None),           # initial update
+        ExecuteResult(data=[]),             # select current -> no row found, quality recompute skipped
+        ExecuteResult(data=None),           # explanations delete (answer field changed)
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.patch("/admin/questions/q1", json={"correct_answer": "B"})
+    assert resp.status_code == 200
+
+
+def test_update_question_returns_500_when_db_update_fails(client, monkeypatch, fake_db):
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.patch("/admin/questions/q1", json={"is_active": True})
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/questions/{id}/image
+# ══════════════════════════════════════════════════════════
+
+class _FakeStorageBucket:
+    def __init__(self, upload_exception=None, public_url="https://cdn.example.com/img.png?"):
+        self.uploaded = []
+        self._upload_exception = upload_exception
+        self._public_url = public_url
+
+    def upload(self, path, file, file_options=None):
+        if self._upload_exception:
+            raise self._upload_exception
+        self.uploaded.append((path, file, file_options))
+
+    def get_public_url(self, path):
+        return self._public_url
+
+
+class _FakeStorage:
+    def __init__(self, bucket):
+        self._bucket = bucket
+
+    def from_(self, name):
+        return self._bucket
+
+
+def _b64_image_payload():
+    import base64
+    return {"base64_image": "data:image/png;base64," + base64.b64encode(b"fake-image-bytes").decode()}
+
+
+def test_upload_question_image_requires_base64(client):
+    resp = client.post("/admin/questions/q1/image", json={"base64_image": ""})
+    assert resp.status_code == 400
+
+
+def test_upload_question_image_rejects_invalid_base64(client):
+    resp = client.post("/admin/questions/q1/image", json={"base64_image": "data:image/png;base64,not-valid-base64!!"})
+    assert resp.status_code == 400
+
+
+def test_upload_question_image_success(client, monkeypatch, fake_db):
+    bucket = _FakeStorageBucket()
+    fake_db.storage = _FakeStorage(bucket)
+    fake_db.queue(ExecuteResult(data=[{"id": "q1"}]))  # DB update after upload
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/questions/q1/image", json=_b64_image_payload())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["image_url"] == "https://cdn.example.com/img.png"  # trailing '?' stripped
+    assert len(bucket.uploaded) == 1
+
+
+def test_upload_question_image_storage_failure_returns_500(client, monkeypatch, fake_db):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    bucket = _FakeStorageBucket(upload_exception=RuntimeError("storage down"))
+    fake_db.storage = _FakeStorage(bucket)
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/questions/q1/image", json=_b64_image_payload())
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# DELETE /admin/questions/{id}
+# ══════════════════════════════════════════════════════════
+
+def test_delete_question_success_syncs_paper_counts(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data={"paper_id": "paper-1", "exam_name": "UPSC CSE", "exam_year": 2023}),
+        ExecuteResult(data=[{"id": "q1"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    called = {}
+    monkeypatch.setattr(router_mod, "sync_paper_question_counts", lambda paper_id, sb: called.setdefault("paper_id", paper_id))
+    resp = client.delete("/admin/questions/q1")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "deleted", "question_id": "q1"}
+    assert called["paper_id"] == "paper-1"
+
+
+def test_delete_question_failure_returns_500(client, monkeypatch, fake_db):
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/questions/q1")
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# PATCH /admin/rename-exam
+# ══════════════════════════════════════════════════════════
+
+def test_rename_exam_rejects_empty_new_name(client):
+    resp = client.patch("/admin/rename-exam", params={"old_name": "A", "new_name": "  ", "exam_year": 2023})
+    assert resp.status_code == 400
+
+
+def test_rename_exam_rejects_invalid_year(client):
+    resp = client.patch("/admin/rename-exam", params={"old_name": "A", "new_name": "B", "exam_year": 2023, "new_year": 1500})
+    assert resp.status_code == 400
+
+
+def test_rename_exam_noop_when_unchanged(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: "UPSC CSE")
+    resp = client.patch("/admin/rename-exam", params={"old_name": "UPSC CSE", "new_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "unchanged"
+
+
+def test_rename_exam_success(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: "UPSC CSE Old")
+    fake_db.queue(
+        ExecuteResult(data=[{"paper_id": "paper-1"}]),   # linked papers lookup
+        ExecuteResult(data=[{"id": "q1"}, {"id": "q2"}]),  # questions update
+        ExecuteResult(data=None),                        # papers update (by linked_paper_ids)
+        ExecuteResult(data=None),                        # jobs update
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.patch("/admin/rename-exam", params={"old_name": "UPSC CSE Old", "new_name": "UPSC CSE New", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "renamed"
+    assert body["updated"] == 2
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/publish-paper
+# ══════════════════════════════════════════════════════════
+
+def _mock_publish_assessment(monkeypatch, *, publishable, hidden=0, reupload_needed=False):
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: name)
+    monkeypatch.setattr(router_mod, "sync_paper_question_counts", lambda paper_id, sb: None)
+    monkeypatch.setattr(router_mod, "_question_rows_for_exam", lambda *a, **kw: [])
+    monkeypatch.setattr(router_mod, "_build_exam_repair_queue", lambda *a, **kw: [])
+    monkeypatch.setattr(router_mod, "_paper_publish_assessment", lambda active_rows, queue: {
+        "publishable": publishable, "reupload_needed": reupload_needed,
+        "visible_question_count": 10, "hidden_question_count": hidden,
+        "paper_blocker_count": 0, "row_blocker_count": 0,
+    })
+    monkeypatch.setattr(router_mod, "_explanation_coverage_summary", lambda rows: {"eligible_total": 0, "eligible_generated": 0})
+
+
+def test_publish_paper_not_found(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: name)
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: None)
+    monkeypatch.setattr(router_mod, "ensure_paper_for_existing_exam", lambda exam_name, exam_year, sb: None)
+    resp = client.post("/admin/publish-paper", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 404
+
+
+def test_publish_paper_blocked_when_not_ready(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: "paper-1")
+    _mock_publish_assessment(monkeypatch, publishable=False)
+    fake_db.queue(
+        ExecuteResult(data=None),  # papers update
+        ExecuteResult(data=[{"id": "paper-1", "lifecycle_status": "processing"}]),  # papers refetch
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/publish-paper", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 409
+
+
+def test_publish_paper_success(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: "paper-1")
+    _mock_publish_assessment(monkeypatch, publishable=True, hidden=0)
+    monkeypatch.setattr(router_mod, "mark_paper_lifecycle", lambda paper_id, status, publish_status=None, sb=None: None)
+    fake_db.queue(
+        ExecuteResult(data=None),  # papers update
+        ExecuteResult(data=[{"id": "paper-1", "lifecycle_status": "processing"}]),  # papers refetch
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/publish-paper", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "published"
+    assert body["paper"]["publish_status"] == "publishable"
+
+
+def test_publish_paper_publishable_with_hidden_rows(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: "paper-1")
+    _mock_publish_assessment(monkeypatch, publishable=True, hidden=3)
+    monkeypatch.setattr(router_mod, "mark_paper_lifecycle", lambda paper_id, status, publish_status=None, sb=None: None)
+    fake_db.queue(
+        ExecuteResult(data=None),
+        ExecuteResult(data=[{"id": "paper-1", "lifecycle_status": "ingested"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/publish-paper", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json()["paper"]["publish_status"] == "publishable_with_hidden_rows"
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/add-blank-question
+# ══════════════════════════════════════════════════════════
+
+def test_add_blank_question_success(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: "paper-1")
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    fake_db.queue(ExecuteResult(data=[{"id": "new-q"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "sync_paper_question_counts", lambda paper_id, sb: None)
+    resp = client.post("/admin/add-blank-question", json={"exam_name": "UPSC CSE", "exam_year": 2023, "question_number": 5})
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "success"
+
+
+def test_add_blank_question_failure_returns_500(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "resolve_paper_id", lambda exam_name, exam_year, sb: "paper-1")
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/add-blank-question", json={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# DELETE /admin/delete-exam
+# ══════════════════════════════════════════════════════════
+
+def test_delete_exam_soft_delete_default(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "paper-1"}]),
+        ExecuteResult(data=[{"id": "q1"}, {"id": "q2"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "refresh_paper_publish_state", lambda paper_id, sb: None)
+    resp = client.delete("/admin/delete-exam", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "soft_deleted"
+    assert body["affected"] == 2
+
+
+def test_delete_exam_hard_delete(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[]),
+        ExecuteResult(data=[{"id": "q1"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/delete-exam", params={"exam_name": "UPSC CSE", "exam_year": 2023, "hard_delete": True})
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "hard_deleted"
+
+
+def test_delete_exam_failure_returns_500(client, monkeypatch, fake_db):
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/delete-exam", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500

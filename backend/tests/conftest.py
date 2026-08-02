@@ -49,16 +49,23 @@ class _FakeChain:
     """A query-builder link that returns itself for every filter/method call
     (.select/.eq/.or_/.order/.limit/.maybe_single/... — whatever the route
     calls), so tests don't need to replicate the exact chain shape/depth.
-    Only `.execute()` is terminal."""
+    Only `.execute()` is terminal.
+
+    Handles both call-style chaining (`.eq("a", "b")`) and bare-attribute
+    chaining (`.not_.is_("col", "null")` — supabase-py's `.not_` is a
+    property, not a method) by being both attribute-accessible and callable,
+    always returning itself either way.
+    """
 
     def __init__(self, client, table_name=None):
         self._client = client
         self._table_name = table_name
 
     def __getattr__(self, _name):
-        def _chain(*_args, **_kwargs):
-            return self
-        return _chain
+        return self
+
+    def __call__(self, *_args, **_kwargs):
+        return self
 
     def execute(self):
         return self._client._pop_result(self._table_name)
