@@ -6,7 +6,13 @@ of the legacy `pattern_type/examiner_trap` columns.
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import Optional
+
+_SCRIPTS_DIR = str(Path(__file__).parent / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.append(_SCRIPTS_DIR)
 
 from auto_tag_patterns import run
 
