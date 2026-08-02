@@ -2579,6 +2579,8 @@ def admin_ai_detect_answers(
             "total_pending": len(pending),
             "message": f"AI detected answers for {updated} questions (needs_review=true). Verify a sample before publishing.",
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[ERROR] Error: {e}")
         raise HTTPException(500, "Error")

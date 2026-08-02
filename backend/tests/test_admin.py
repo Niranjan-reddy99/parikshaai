@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tests.conftest import ExecuteResult
@@ -1172,4 +1172,706 @@ def test_delete_exam_failure_returns_500(client, monkeypatch, fake_db):
     fake_db.queue(RuntimeError("db down"))
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     resp = client.delete("/admin/delete-exam", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500
+
+
+# ══════════════════════════════════════════════════════════
+# retag / retag-all / normalize-taxonomy / generate-explanations / validate-answers
+# ══════════════════════════════════════════════════════════
+
+def test_retag_success(client, monkeypatch):
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "retag_exam", lambda exam_name, exam_year: {"tagged": 10})
+    resp = client.post("/admin/retag", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json() == {"tagged": 10}
+
+
+def test_retag_failure(client, monkeypatch):
+    import pipeline as real_pipeline
+
+    def _boom(exam_name, exam_year):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(real_pipeline, "retag_exam", _boom)
+    resp = client.post("/admin/retag", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500
+
+
+def test_retag_all_success(client, monkeypatch):
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "retag_all_exams", lambda: {"tagged": 500})
+    resp = client.post("/admin/retag-all")
+    assert resp.status_code == 200
+    assert resp.json() == {"tagged": 500}
+
+
+def test_normalize_taxonomy_success(client, monkeypatch):
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "normalize_subject_taxonomy", lambda: {"renamed": 3})
+    resp = client.post("/admin/normalize-taxonomy")
+    assert resp.status_code == 200
+    assert resp.json() == {"renamed": 3}
+
+
+def test_generate_explanations_success(client, monkeypatch):
+    import pipeline as real_pipeline
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: name)
+    monkeypatch.setattr(real_pipeline, "generate_explanations_bulk", lambda exam_name, exam_year: {"generated": 5})
+    monkeypatch.setattr(router_mod, "_question_rows_for_exam", lambda *a, **kw: [])
+    monkeypatch.setattr(router_mod, "_explanation_coverage_summary", lambda rows: {"eligible_total": 10, "eligible_generated": 8})
+    resp = client.post("/admin/generate-explanations", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["generated"] == 5
+    assert body["coverage"]["eligible_generated"] == 8
+    assert "8/10" in body["message"]
+
+
+def test_generate_explanations_failure(client, monkeypatch):
+    import pipeline as real_pipeline
+
+    def _boom(exam_name, exam_year):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(router_mod, "_resolve_admin_exam_name", lambda name, year: name)
+    monkeypatch.setattr(real_pipeline, "generate_explanations_bulk", _boom)
+    resp = client.post("/admin/generate-explanations", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 500
+
+
+def test_validate_answers_success(client, monkeypatch):
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "validate_answers_bulk", lambda exam_name, exam_year: {"validated": 20})
+    resp = client.post("/admin/validate-answers", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    assert resp.json() == {"validated": 20}
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/fix-explanation-mismatches
+# ══════════════════════════════════════════════════════════
+
+def test_fix_explanation_mismatches_no_flagged_questions(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/fix-explanation-mismatches")
+    assert resp.status_code == 200
+    assert resp.json()["deleted"] == 0
+
+
+def test_fix_explanation_mismatches_dry_run(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1", "correct_answer": "A", "exam_name": "UPSC"}]),
+        ExecuteResult(data=[{"question_id": "q1"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/fix-explanation-mismatches", params={"dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["dry_run"] is True
+    assert body["explanations_to_delete"] == 1
+
+
+def test_fix_explanation_mismatches_deletes_and_regenerates_status(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1", "correct_answer": "A", "exam_name": "UPSC"}]),
+        ExecuteResult(data=[{"question_id": "q1"}]),
+        ExecuteResult(data=None),  # explanations delete
+        ExecuteResult(data=None),  # questions update explanation_status=missing
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/fix-explanation-mismatches", params={"dry_run": False})
+    assert resp.status_code == 200
+    assert resp.json()["deleted"] == 1
+
+
+# ══════════════════════════════════════════════════════════
+# _is_cbt_answer_verification_candidate (pure)
+# ══════════════════════════════════════════════════════════
+
+def test_is_cbt_candidate_requires_needs_review():
+    row = {"needs_review": False, "correct_answer": "A"}
+    assert router_mod._is_cbt_answer_verification_candidate(row, {}) is False
+
+
+def test_is_cbt_candidate_requires_valid_answer_letter():
+    row = {"needs_review": True, "correct_answer": "Z"}
+    assert router_mod._is_cbt_answer_verification_candidate(row, {}) is False
+
+
+def test_is_cbt_candidate_true_for_cbt_extractor_type():
+    row = {"needs_review": True, "correct_answer": "A", "paper_id": "p1", "exam_name": "X", "shift_label": ""}
+    paper_by_id = {"p1": {"extractor_type": "cbt"}}
+    assert router_mod._is_cbt_answer_verification_candidate(row, paper_by_id) is True
+
+
+def test_is_cbt_candidate_true_for_shift_label():
+    row = {"needs_review": True, "correct_answer": "A", "paper_id": "", "exam_name": "X", "shift_label": "Shift 1"}
+    assert router_mod._is_cbt_answer_verification_candidate(row, {}) is True
+
+
+def test_is_cbt_candidate_false_for_plain_exam():
+    row = {"needs_review": True, "correct_answer": "A", "paper_id": "", "exam_name": "UPSC CSE Prelims", "shift_label": ""}
+    assert router_mod._is_cbt_answer_verification_candidate(row, {}) is False
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/verify-cbt-answers
+# ══════════════════════════════════════════════════════════
+
+def test_verify_cbt_answers_requires_exam_name_with_year(client):
+    resp = client.post("/admin/verify-cbt-answers", params={"exam_year": 2023})
+    assert resp.status_code == 400
+
+
+def test_verify_cbt_answers_dry_run_preview(client, monkeypatch):
+    candidates = [
+        {"id": "q1", "exam_name": "UPSC CBT", "exam_year": 2023, "paper_id": "p1", "shift_label": ""},
+        {"id": "q2", "exam_name": "UPSC CBT", "exam_year": 2023, "paper_id": "p1", "shift_label": "Shift 2"},
+    ]
+    paper_by_id = {"p1": {"extractor_type": "cbt"}}
+    monkeypatch.setattr(router_mod, "_collect_cbt_answer_verification_candidates", lambda **kw: (candidates, paper_by_id))
+    resp = client.post("/admin/verify-cbt-answers", params={"dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["candidate_count"] == 2
+    assert body["exams"][0]["count"] == 2
+
+
+def test_verify_cbt_answers_applies_updates(client, monkeypatch, fake_db):
+    candidates = [{"id": "q1", "exam_name": "UPSC CBT", "exam_year": 2023, "paper_id": "p1",
+                   "shift_label": "", "explanation_status": ""}]
+    paper_by_id = {"p1": {"extractor_type": "cbt"}}
+    monkeypatch.setattr(router_mod, "_collect_cbt_answer_verification_candidates", lambda **kw: (candidates, paper_by_id))
+    monkeypatch.setattr(router_mod, "merge_quality_fields", lambda row, *a, **kw: {})
+    monkeypatch.setattr(router_mod, "recompute_practice_ready_for_exam", lambda exam_name, exam_year, sb: None)
+    fake_db.queue(ExecuteResult(data=None))  # questions.update(...).eq("id", "q1").execute()
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/verify-cbt-answers", params={"dry_run": False})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["updated"] == 1
+    assert body["dry_run"] is False
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/explanation-mismatches, POST /admin/repair-explanation-mismatches
+# ══════════════════════════════════════════════════════════
+
+def test_list_explanation_mismatches(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [
+        {"question_id": "q1"}, {"question_id": "q2"},
+    ])
+    resp = client.get("/admin/explanation-mismatches", params={"limit": 1})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 2
+    assert len(body["items"]) == 1
+
+
+def test_repair_explanation_mismatches_dry_run(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [
+        {"question_id": "q1", "question_number": 1},
+    ])
+    resp = client.post("/admin/repair-explanation-mismatches", params={"dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["dry_run"] is True
+    assert body["count"] == 1
+
+
+def test_repair_explanation_mismatches_none_found(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [])
+    resp = client.post("/admin/repair-explanation-mismatches")
+    assert resp.status_code == 200
+    assert resp.json() == {"repaired": 0, "attempted": 0, "failed": []}
+
+
+def test_repair_explanation_mismatches_success_without_answer_change(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [
+        {"question_id": "q1", "question_number": 1},
+    ])
+    import pipeline as real_pipeline
+    import question_repairs as real_question_repairs
+    monkeypatch.setattr(real_pipeline, "generate_single_explanation", lambda qid: {"explanation": "x"})
+    monkeypatch.setattr(real_question_repairs, "apply_latest_answer_correction", lambda qid, sb: False)
+    fake_db.queue(ExecuteResult(data=None), ExecuteResult(data=None))  # delete + status update
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/repair-explanation-mismatches")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["repaired"] == 1
+    assert body["answer_repairs_applied"] == 0
+
+
+def test_repair_explanation_mismatches_reruns_after_answer_correction(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [
+        {"question_id": "q1", "question_number": 1},
+    ])
+    import pipeline as real_pipeline
+    import question_repairs as real_question_repairs
+    monkeypatch.setattr(real_pipeline, "generate_single_explanation", lambda qid: {"explanation": "x"})
+    monkeypatch.setattr(real_question_repairs, "apply_latest_answer_correction", lambda qid, sb: True)
+    fake_db.queue(
+        ExecuteResult(data=None), ExecuteResult(data=None),  # first delete + status update
+        ExecuteResult(data=None), ExecuteResult(data=None),  # second pass delete + status update
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/repair-explanation-mismatches")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["repaired"] == 1
+    assert body["answer_repairs_applied"] == 1
+
+
+def test_repair_explanation_mismatches_generation_failure_recorded(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "_find_explanation_answer_mismatches", lambda exam_name, exam_year: [
+        {"question_id": "q1", "question_number": 1},
+    ])
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "generate_single_explanation", lambda qid: None)
+    fake_db.queue(ExecuteResult(data=None), ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/repair-explanation-mismatches")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["repaired"] == 0
+    assert body["failed"] == [{"question_id": "q1", "question_number": 1}]
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/question-repairs, POST /admin/apply-question-repair/{id}
+# ══════════════════════════════════════════════════════════
+
+def test_list_question_repairs_basic(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[{"id": "r1", "question_id": "q1", "status": "proposed"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/question-repairs")
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+
+
+def test_list_question_repairs_filtered_by_exam(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "r1", "question_id": "q1", "status": "proposed"},
+                            {"id": "r2", "question_id": "q2", "status": "proposed"}]),
+        ExecuteResult(data=[{"id": "q1", "exam_name": "UPSC CSE", "exam_year": 2023, "question_number": 1},
+                            {"id": "q2", "exam_name": "SSC CGL", "exam_year": 2022, "question_number": 5}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/question-repairs", params={"exam_name": "UPSC CSE", "exam_year": 2023})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 1
+    assert body["items"][0]["question_id"] == "q1"
+
+
+def test_apply_question_repair_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/apply-question-repair/missing")
+    assert resp.status_code == 404
+
+
+def test_apply_question_repair_already_applied(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"id": "r1", "status": "applied"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/apply-question-repair/r1")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "already_applied"
+
+
+def test_apply_question_repair_success(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"id": "r1", "status": "proposed"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    import question_repairs as real_question_repairs
+    monkeypatch.setattr(real_question_repairs, "apply_question_repair", lambda repair, sb: True)
+    resp = client.post("/admin/apply-question-repair/r1")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "applied"
+
+
+def test_apply_question_repair_rejected_by_helper(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"id": "r1", "status": "proposed"}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    import question_repairs as real_question_repairs
+    monkeypatch.setattr(real_question_repairs, "apply_question_repair", lambda repair, sb: False)
+    resp = client.post("/admin/apply-question-repair/r1")
+    assert resp.status_code == 400
+
+
+# ══════════════════════════════════════════════════════════
+# POST /admin/ai-detect-answers
+# ══════════════════════════════════════════════════════════
+
+def test_ai_detect_answers_dry_run(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "q1", "question_number": 1, "question_text": "Q1", "option_a": "a", "option_b": "b",
+         "option_c": "c", "option_d": "d", "correct_answer": ""},
+        {"id": "q2", "question_number": 2, "question_text": "Q2", "option_a": "a", "option_b": "b",
+         "option_c": "c", "option_d": "d", "correct_answer": "A"},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/ai-detect-answers", params={"exam_name": "UPSC CSE", "dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 2
+    assert body["missing_answers"] == 1
+
+
+def test_ai_detect_answers_nothing_pending(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "q1", "question_number": 1, "question_text": "Q1", "option_a": "a", "option_b": "b",
+         "option_c": "c", "option_d": "d", "correct_answer": "A"},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/ai-detect-answers", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 200
+    assert resp.json()["message"] == "All questions already have answers"
+
+
+class _FakeGenaiModels:
+    def __init__(self, response_text):
+        self._response_text = response_text
+
+    def generate_content(self, model, contents, config):
+        class _Resp:
+            text = self._response_text
+        return _Resp()
+
+
+class _FakeGenaiClient:
+    def __init__(self, response_text):
+        self.models = _FakeGenaiModels(response_text)
+
+
+def test_ai_detect_answers_applies_detected_answer(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[
+            {"id": "q1", "question_number": 1, "question_text": "Q1", "option_a": "a", "option_b": "b",
+             "option_c": "c", "option_d": "d", "correct_answer": ""},
+        ]),
+        ExecuteResult(data=None),  # per-question update after AI detection
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(
+        router_mod, "_get_main_genai_client",
+        lambda: _FakeGenaiClient('[{"id": 1, "answer": "A"}]'),
+    )
+    resp = client.post("/admin/ai-detect-answers", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["updated"] == 1
+    assert body["errors"] == 0
+
+
+def test_ai_detect_answers_503_when_client_unavailable(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "q1", "question_number": 1, "question_text": "Q1", "option_a": "a", "option_b": "b",
+         "option_c": "c", "option_d": "d", "correct_answer": ""},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+
+    def _boom():
+        raise RuntimeError("no credentials")
+
+    monkeypatch.setattr(router_mod, "_get_main_genai_client", _boom)
+    resp = client.post("/admin/ai-detect-answers", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 503
+
+
+# ══════════════════════════════════════════════════════════
+# DELETE /admin/explanations, POST /admin/explanations/fix-stale
+# ══════════════════════════════════════════════════════════
+
+def test_delete_explanations_no_questions(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/explanations", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 200
+    assert resp.json()["deleted"] == 0
+
+
+def test_delete_explanations_dry_run(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1"}, {"id": "q2"}]),
+        ExecuteResult(data=[{"question_id": "q1"}], count=1),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/explanations", params={"exam_name": "UPSC CSE", "dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["dry_run"] is True
+    assert body["questions"] == 2
+    assert body["explanations_to_delete"] == 1
+
+
+def test_delete_explanations_success(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1"}]),
+        ExecuteResult(data=[{"question_id": "q1"}], count=1),
+        ExecuteResult(data=None),  # explanations delete
+        ExecuteResult(data=None),  # questions update explanation_status
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.delete("/admin/explanations", params={"exam_name": "UPSC CSE"})
+    assert resp.status_code == 200
+    assert resp.json()["deleted"] == 1
+
+
+def test_fix_stale_explanations_no_verified_questions(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/explanations/fix-stale")
+    assert resp.status_code == 200
+    assert resp.json()["stale_found"] == 0
+
+
+def test_fix_stale_explanations_dry_run(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1", "exam_name": "UPSC CSE", "exam_year": 2023, "needs_review": False}]),
+        ExecuteResult(data=[{"question_id": "q1", "source": "generated-unverified-answer"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/explanations/fix-stale", params={"dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["stale_found"] == 1
+    assert body["dry_run"] is True
+
+
+def test_fix_stale_explanations_deletes_and_regenerates(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": "q1", "exam_name": "UPSC CSE", "exam_year": 2023, "needs_review": False}]),
+        ExecuteResult(data=[{"question_id": "q1", "source": "generated-unverified-answer"}]),
+        ExecuteResult(data=None),  # delete stale explanation
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "generate_explanations_bulk", lambda exam_name, exam_year: {"generated": 1, "errors": 0})
+    resp = client.post("/admin/explanations/fix-stale")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["stale_deleted"] == 1
+    assert body["regenerated"] == 1
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/cost-log
+# ══════════════════════════════════════════════════════════
+
+def test_cost_log_missing_file_returns_empty(client):
+    resp = client.get("/admin/cost-log")
+    assert resp.status_code == 200
+    assert resp.json() == {"runs": [], "total_inr": 0}
+
+
+def test_cost_log_reads_and_totals_runs(client):
+    cache_dir = Path(__file__).resolve().parent.parent / "routers" / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "cost_log.json").write_text(json.dumps([
+        {"run": 1, "total_inr": 1.5}, {"run": 2, "total_inr": 2.25},
+    ]))
+    resp = client.get("/admin/cost-log")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_inr"] == 3.75
+    assert body["runs"][0]["run"] == 2  # reversed — most recent first
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/questions, /admin/questions/{id}
+# ══════════════════════════════════════════════════════════
+
+def test_list_all_questions_basic(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[
+        {"id": "q1", "question_number": 1}, {"id": "q2", "question_number": 2},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/questions", params={"exam_name": "UPSC CSE", "exam_year": 2023, "distinct_question_numbers": False})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_count"] == 2
+    assert len(body["questions"]) == 2
+
+
+def test_get_admin_question_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/questions/missing")
+    assert resp.status_code == 404
+
+
+def test_get_admin_question_success(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[{"id": "q1", "is_active": False}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/questions/q1")
+    assert resp.status_code == 200
+    assert resp.json()["id"] == "q1"
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/flags, resolve, dismiss-all
+# ══════════════════════════════════════════════════════════
+
+def test_get_flags_none_meeting_threshold(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/flags")
+    assert resp.status_code == 200
+    assert resp.json() == {"flags": [], "total": 0}
+
+
+def test_get_flags_groups_and_sorts_by_count(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[
+            {"id": "f1", "question_id": "q1", "user_id": "u1", "flag_type": "wrong_answer", "note": None, "created_at": "t1"},
+            {"id": "f2", "question_id": "q2", "user_id": "u2", "flag_type": "poor_quality", "note": None, "created_at": "t2"},
+            {"id": "f3", "question_id": "q2", "user_id": "u3", "flag_type": "outdated", "note": None, "created_at": "t3"},
+        ]),
+        ExecuteResult(data=[
+            {"id": "q1", "question_text": "Q1?", "exam_name": "UPSC", "exam_year": 2023, "subject": "P", "topic": "T", "flag_count": 1, "is_active": True, "needs_review": False},
+            {"id": "q2", "question_text": "Q2?", "exam_name": "UPSC", "exam_year": 2023, "subject": "P", "topic": "T", "flag_count": 2, "is_active": True, "needs_review": False},
+        ]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/flags", params={"min_flags": 1})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 2
+    assert body["flags"][0]["question_id"] == "q2"  # 2 flags, sorted first
+
+
+def test_resolve_flag_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/flags/missing/resolve", params={"action": "dismiss"})
+    assert resp.status_code == 404
+
+
+def test_resolve_flag_dismiss(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"question_id": "q1"}]),  # flag lookup
+        ExecuteResult(data=None),                      # flag delete
+        ExecuteResult(data=[], count=0),                # recalculate remaining count
+        ExecuteResult(data=None),                       # flag_count update
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/flags/f1/resolve", params={"action": "dismiss"})
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "resolved", "action": "dismiss", "question_id": "q1"}
+
+
+def test_resolve_flag_hide(client, monkeypatch, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"question_id": "q1"}]),   # flag lookup
+        ExecuteResult(data=None),                       # flag delete
+        ExecuteResult(data=None),                       # is_active=False update
+        ExecuteResult(data=[{"paper_id": "p1"}]),       # paper_id lookup for refresh
+        ExecuteResult(data=[], count=0),                 # recalculate remaining count
+        ExecuteResult(data=None),                        # flag_count update
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "refresh_paper_publish_state", lambda paper_id, sb: None)
+    resp = client.post("/admin/flags/f1/resolve", params={"action": "hide"})
+    assert resp.status_code == 200
+    assert resp.json()["action"] == "hide"
+
+
+def test_dismiss_all_flags(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=None), ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/flags/dismiss-all/q1")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "dismissed", "question_id": "q1"}
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/explanation/{id} (admin variant — generates for blocked papers too)
+# ══════════════════════════════════════════════════════════
+
+def test_admin_get_explanation_not_found(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/explanation/missing")
+    assert resp.status_code == 404
+
+
+def test_admin_get_explanation_success(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"id": "q1", "correct_answer": "A", "needs_review": False}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    import pipeline as real_pipeline
+    monkeypatch.setattr(real_pipeline, "generate_single_explanation", lambda qid: {"question_id": qid, "explanation": "text"})
+    resp = client.get("/admin/explanation/q1")
+    assert resp.status_code == 200
+    assert resp.json()["explanation"] == "text"
+
+
+def test_admin_get_explanation_generation_failure(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data={"id": "q1", "correct_answer": "A", "needs_review": False}))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    import pipeline as real_pipeline
+
+    def _boom(qid):
+        raise RuntimeError("llm failed")
+
+    monkeypatch.setattr(real_pipeline, "generate_single_explanation", _boom)
+    resp = client.get("/admin/explanation/q1")
+    assert resp.status_code == 200
+    assert resp.json()["source"] == "unavailable-error"
+
+
+# ══════════════════════════════════════════════════════════
+# GET /admin/questions-meta, /admin/meta/catalog, /admin/meta/feed, /admin/topic-questions
+# ══════════════════════════════════════════════════════════
+
+def test_admin_questions_meta_cache_hit(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "get_admin_meta_cache", lambda: ([{"id": "q1"}], time.time()))
+    resp = client.get("/admin/questions-meta")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 1
+
+
+def test_admin_questions_meta_cache_miss_queries_db(client, monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "get_admin_meta_cache", lambda: (None, 0.0))
+    monkeypatch.setattr(router_mod, "set_admin_meta_cache", lambda value, ts: None)
+    fake_db.queue(ExecuteResult(data=[{"id": "q1"}, {"id": "q2"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.get("/admin/questions-meta")
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 2
+
+
+def test_admin_catalog_summary(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "get_admin_meta_cache", lambda: ([{"id": "q1", "exam_name": "UPSC", "exam_year": 2023}], time.time()))
+    monkeypatch.setattr(router_mod, "_dedupe_admin_meta_rows", lambda rows: rows)
+    monkeypatch.setattr(router_mod, "build_catalog_from_meta", lambda rows: {"commission_map": {"UPSC": {}}})
+    resp = client.get("/admin/meta/catalog")
+    assert resp.status_code == 200
+    assert resp.json() == {"commission_map": {"UPSC": {}}}
+
+
+def test_admin_feed_summary(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "get_admin_meta_cache", lambda: ([{"id": "q1"}], time.time()))
+    monkeypatch.setattr(router_mod, "_dedupe_admin_meta_rows", lambda rows: rows)
+    monkeypatch.setattr(router_mod, "build_feed_from_meta", lambda rows: {"subjects": []})
+    resp = client.get("/admin/meta/feed")
+    assert resp.status_code == 200
+    assert resp.json() == {"subjects": []}
+
+
+def test_admin_topic_questions(client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_topic_bucket_questions", lambda **kw: {"questions": [{"id": "q1"}]})
+    resp = client.get("/admin/topic-questions", params={"subject": "Polity", "topic": "T1"})
+    assert resp.status_code == 200
+    assert resp.json() == {"questions": [{"id": "q1"}]}
+
+
+def test_admin_topic_questions_failure(client, monkeypatch):
+    def _boom(**kw):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(router_mod, "_topic_bucket_questions", _boom)
+    resp = client.get("/admin/topic-questions", params={"subject": "Polity", "topic": "T1"})
     assert resp.status_code == 500
