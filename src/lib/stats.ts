@@ -22,17 +22,26 @@ export interface UserStats {
 
 const KEY = (uid: string) => `pyq_stats_${uid}`;
 
-const EMPTY: UserStats = {
-  bySubject: {}, byTopic: {}, byPattern: {}, streak: 0, lastActiveDate: '', xp: 0,
-  totalAnswered: 0, recentAttempts: [], dailyActivity: {},
-};
+// A function, not a shared constant object — `getStats` used to spread a
+// single module-level EMPTY object, which is only a *shallow* copy: the
+// nested collections (bySubject, byTopic, etc.) stayed the same object
+// reference across every call. Any updateStats() call mutated those nested
+// objects in place, permanently polluting the "empty" template for the rest
+// of the page's lifetime — including for a different, unrelated uid that
+// had never been saved before. Returning a fresh object per call fixes it.
+function emptyStats(): UserStats {
+  return {
+    bySubject: {}, byTopic: {}, byPattern: {}, streak: 0, lastActiveDate: '', xp: 0,
+    totalAnswered: 0, recentAttempts: [], dailyActivity: {},
+  };
+}
 
 export function getStats(uid: string): UserStats {
   try {
     const raw = localStorage.getItem(KEY(uid));
-    if (raw) return { ...EMPTY, ...JSON.parse(raw) };
+    if (raw) return { ...emptyStats(), ...JSON.parse(raw) };
   } catch {}
-  return { ...EMPTY };
+  return emptyStats();
 }
 
 export function updateStats(
@@ -105,7 +114,7 @@ export function xpToLevel(xp: number): { level: number; levelName: string; xpNex
   const thresholds = [0, 500, 1200, 2500, 5000, 10000, 20000];
   const names = ['Novice', 'Aspirant', 'Scholar', 'Expert', 'Master', 'Legend', 'Champion'];
   let level = 0;
-  for (let i = 0; i < thresholds.length - 1; i++) {
+  for (let i = 0; i < thresholds.length; i++) {
     if (xp >= thresholds[i]) level = i;
   }
   return { level: level + 1, levelName: names[level], xpNext: thresholds[level + 1] ?? xp + 1000 };
