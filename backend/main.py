@@ -145,6 +145,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from pydantic import BaseModel, Field
 
 from config import supabase, verify_firebase_token
+from auth import get_current_user, verify_admin, _resolve_uid_pair
 from extractor.pattern_book_classifier import classify_pattern_book_pdf
 from extractor.pattern_book_gemini_pilot import extract_pattern_book_question_pages_with_gemini
 from extractor.pattern_book_gemini_stage12 import run_pattern_book_gemini_stage12
@@ -368,12 +369,7 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
             )
         return response
 
-# Per-UID scraping detection: 1200 requests per 10-minute window
-# (legitimate heavy users do 120q practice = 300+ requests easily)
-_UID_WINDOW_SECONDS = 600
-_UID_MAX_REQUESTS = 1200
-_uid_rate_store: dict[str, collections.deque] = {}
-_uid_rate_lock = threading.Lock()
+# Per-UID scraping rate limit moved to auth.py (_check_uid_rate_limit).
 
 # Paid/slow AI generation gets a tighter bucket than normal browsing. This is
 # intentionally in-process for the current Render beta setup; move it to Redis
@@ -393,19 +389,6 @@ def _allow_lazy_explanation_generation() -> bool:
     return (os.getenv("ALLOW_LAZY_EXPLANATION_GENERATION") or "false").strip().lower() in {
         "1", "true", "yes", "on",
     }
-
-def _check_uid_rate_limit(uid: str) -> None:
-    now = time.time()
-    with _uid_rate_lock:
-        window = _uid_rate_store.setdefault(uid, collections.deque())
-        while window and window[0] < now - _UID_WINDOW_SECONDS:
-            window.popleft()
-        window.append(now)
-        count = len(window)
-    if count > _UID_MAX_REQUESTS:
-        print(f"[SCRAPER DETECTED] uid={uid} requests={count} window={_UID_WINDOW_SECONDS}s — blocked")
-        raise HTTPException(429, "Too many requests. Please slow down.")
-
 
 def _check_llm_generation_rate_limit(uid: str) -> None:
     if not uid:
@@ -494,17 +477,6 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
 app.add_middleware(_RateLimitMiddleware)
 app.add_middleware(_RequestMetricsMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-
-_raw_admin_key = os.getenv("ADMIN_API_KEY")
-if not _raw_admin_key:
-    raise RuntimeError("ADMIN_API_KEY env var is not set — refusing to start without it")
-ADMIN_API_KEY = _raw_admin_key
-ADMIN_EMAILS = {
-    email.strip().lower()
-    for email in os.getenv("ADMIN_EMAILS", "").split(",")
-    if email.strip()
-}
-
 
 def _admin_disable_paper_locks() -> bool:
     return os.getenv("ADMIN_DISABLE_PAPER_LOCKS", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -3148,246 +3120,8 @@ except Exception as _e:
     print(f"[startup] Could not handle stuck jobs: {_e}")
 
 # ── Dependencies ─────────────────────────────────────────
-
-# Firebase token cache — avoids a Google network round-trip on every request.
-# Tokens are valid for 1 hour; we cache decoded claims for 5 minutes.
-_token_cache: dict[str, tuple[float, dict]] = {}
-_TOKEN_CACHE_TTL = 300  # 5 minutes
-_token_cache_lock = threading.Lock()
-
-def _verify_firebase_token_cached(token: str) -> dict:
-    now = time.time()
-    with _token_cache_lock:
-        cached = _token_cache.get(token)
-        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
-            return cached[1]
-    claims = verify_firebase_token(token)  # network call to Google
-    with _token_cache_lock:
-        _token_cache[token] = (now, claims)
-        # Evict stale entries if cache grows too large
-        if len(_token_cache) > 10000:
-            cutoff = now - _TOKEN_CACHE_TTL
-            stale = [k for k, v in _token_cache.items() if v[0] < cutoff]
-            for k in stale:
-                del _token_cache[k]
-    return claims
-
-
-# Supabase JWT cache — same TTL pattern as Firebase cache above.
-_sb_token_cache: dict[str, tuple[float, dict]] = {}
-_sb_token_cache_lock = threading.Lock()
-
-# JWKS client for local Supabase JWT verification (avoids /auth/v1/user API call
-# which was returning 403 when gotrue sent the service key as Bearer instead of
-# the user's JWT). PyJWKClient fetches and caches keys from Supabase's JWKS endpoint.
-_sb_jwks_client: jwt.PyJWKClient | None = None
-_sb_jwks_lock = threading.Lock()
-
-def _get_sb_jwks_client() -> jwt.PyJWKClient:
-    global _sb_jwks_client
-    if _sb_jwks_client is None:
-        with _sb_jwks_lock:
-            if _sb_jwks_client is None:
-                from jwt import PyJWKClient
-                from config import SUPABASE_URL
-                _sb_jwks_client = PyJWKClient(
-                    f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json",
-                    cache_keys=True,
-                )
-    return _sb_jwks_client
-
-
-def _verify_supabase_token_cached(token: str) -> dict | None:
-    """Verify a Supabase JWT locally via JWKS — no API call, no 403."""
-    now = time.time()
-    with _sb_token_cache_lock:
-        cached = _sb_token_cache.get(token)
-        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
-            return cached[1]
-    try:
-        jwks = _get_sb_jwks_client()
-        signing_key = jwks.get_signing_key_from_jwt(token)
-        payload = jwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["ES256", "RS256", "HS256"],
-            options={"verify_exp": True, "verify_aud": False},
-        )
-        uid = payload.get("sub")
-        if not uid:
-            return None
-        user_meta = payload.get("user_metadata") or {}
-        name = (
-            user_meta.get("full_name")
-            or user_meta.get("name")
-            or ""
-        ).strip()
-        result = {
-            "uid": uid,
-            "email": payload.get("email", ""),
-            "name": name,
-            "auth_provider": "supabase",
-        }
-        with _sb_token_cache_lock:
-            _sb_token_cache[token] = (now, result)
-            if len(_sb_token_cache) > 10000:
-                cutoff = now - _TOKEN_CACHE_TTL
-                stale = [k for k, v in _sb_token_cache.items() if v[0] < cutoff]
-                for k in stale:
-                    del _sb_token_cache[k]
-        return result
-    except Exception as e:
-        print(f"WARN _verify_supabase_token_cached failed: {type(e).__name__}: {e}")
-        return None
-
-
-_uid_backfill_done: set[str] = set()  # in-process skip set; reset on redeploy (acceptable)
-
-def _backfill_uid_mapping(supabase_uid: str, email: str, display_name: str = "") -> None:
-    """Upsert supabase_uid in user_id_mapping on first Supabase login per process lifetime.
-    - Firebase-exported users: updates supabase_uid on their existing row → OR query links old attempts.
-    - Missed/new users: inserts a row (firebase_uid = supabase_uid placeholder) so future attempts are tracked.
-    """
-    if supabase_uid in _uid_backfill_done:
-        return
-    try:
-        clean_email = email.lower().strip()
-        now_iso = datetime.now(timezone.utc).isoformat()
-        update_data: dict = {"supabase_uid": supabase_uid, "migrated_at": now_iso}
-        if display_name:
-            update_data["display_name"] = display_name
-        # Update any existing row for this email (idempotent — works whether supabase_uid was NULL or already set)
-        res = supabase.table("user_id_mapping").update(update_data).eq("email", clean_email).execute()
-        # No row existed for this email → insert so the user is tracked going forward
-        if not res.data:
-            supabase.table("user_id_mapping").insert({
-                "firebase_uid": supabase_uid,  # placeholder PK; real firebase_uid unknown
-                "email": clean_email,
-                "supabase_uid": supabase_uid,
-                "display_name": display_name or None,
-                "migrated_at": now_iso,
-            }).execute()
-        _uid_backfill_done.add(supabase_uid)
-    except Exception as e:
-        print(f"WARN _backfill_uid_mapping failed uid={supabase_uid}: {e}")
-
-
-def _resolve_uid_pair(user: dict) -> tuple[str, str | None]:
-    """For Supabase users: returns (supabase_uid, firebase_uid | None).
-    For Firebase users: returns (firebase_uid, firebase_uid).
-    Makes one DB lookup only for Supabase users to resolve the mapping.
-
-    Race condition safety: if _backfill_uid_mapping thread hasn't completed yet on
-    first Supabase login, falls back to email lookup so historical data is never lost.
-    """
-    uid = user["uid"]
-    if user.get("auth_provider") != "supabase":
-        return uid, uid
-    try:
-        mapping = supabase.table("user_id_mapping").select("firebase_uid").eq("supabase_uid", uid).maybe_single().execute()
-        if mapping.data:
-            return uid, mapping.data.get("firebase_uid")
-        # Backfill thread may not have finished yet — try resolving by email
-        email = (user.get("email") or "").lower().strip()
-        if email:
-            by_email = supabase.table("user_id_mapping").select("firebase_uid").eq("email", email).maybe_single().execute()
-            if by_email.data:
-                firebase_uid = by_email.data.get("firebase_uid")
-                return uid, firebase_uid
-    except Exception:
-        pass
-    return uid, None
-
-
-def get_current_user(authorization: str = Header(None)) -> dict:
-    """Verify token — tries Supabase JWT first, falls back to Firebase.
-    On first Supabase login, auto-fills supabase_uid in user_id_mapping."""
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Missing Authorization header")
-    token = authorization.split("Bearer ")[1]
-
-    # Try Supabase JWT first (new auth path)
-    sb_user = _verify_supabase_token_cached(token)
-    if sb_user:
-        if uid := sb_user.get("uid"):
-            _check_uid_rate_limit(uid)
-        # Backfill mapping table on first Supabase login (no-op if already done)
-        if email := sb_user.get("email"):
-            threading.Thread(
-                target=_backfill_uid_mapping,
-                args=(sb_user["uid"], email, sb_user.get("name", "")),
-                daemon=True,
-            ).start()
-        return sb_user
-
-    # Fall back to Firebase JWT (existing users not yet migrated)
-    try:
-        user = _verify_firebase_token_cached(token)
-        user.setdefault("auth_provider", "firebase")
-        if uid := user.get("uid"):
-            _check_uid_rate_limit(uid)
-        return user
-    except HTTPException:
-        raise
-    except ValueError as e:
-        raise HTTPException(401, str(e))
-
-
-def optional_user(authorization: str = Header(None)) -> dict:
-    """Like get_current_user but returns {} instead of 401 for missing/invalid tokens."""
-    if not authorization or not authorization.startswith("Bearer "):
-        return {}
-    token = authorization.split("Bearer ")[1]
-    sb_user = _verify_supabase_token_cached(token)
-    if sb_user:
-        return sb_user
-    try:
-        user = _verify_firebase_token_cached(token)
-        user.setdefault("auth_provider", "firebase")
-        return user
-    except ValueError:
-        return {}
-
-
-async def verify_admin(
-    request: Request,
-    x_admin_key: str = Header(None),
-    authorization: str = Header(None),
-):
-    """Allow either backend-only API key auth or Firebase-authenticated admins."""
-    if x_admin_key and ADMIN_API_KEY and secrets.compare_digest(x_admin_key, ADMIN_API_KEY):
-        # Key auth restricted to direct localhost connections only.
-        # request.client.host is the actual TCP peer — cannot be spoofed via headers.
-        direct_ip = request.client.host if request.client else "unknown"
-        if direct_ip not in {"127.0.0.1", "::1"}:
-            raise HTTPException(403, "API key auth is only permitted from localhost.")
-        return {"auth_mode": "api_key"}
-
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.split("Bearer ", 1)[1].strip()
-        if not token:
-            raise HTTPException(403, "Missing admin bearer token")
-
-        # Try Supabase JWT first (web/PWA admin login via Supabase OAuth)
-        claims = _verify_supabase_token_cached(token)
-        if not claims:
-            # Fall back to Firebase JWT (legacy — old Android admin sessions)
-            try:
-                claims = verify_firebase_token(token)
-            except ValueError as e:
-                raise HTTPException(401, str(e))
-
-        email = str(claims.get("email") or "").strip().lower()
-        if not ADMIN_EMAILS:
-            raise HTTPException(
-                403,
-                "ADMIN_EMAILS is not configured on the backend.",
-            )
-        if not email or email not in ADMIN_EMAILS:
-            raise HTTPException(403, "Signed-in user is not allowed to access admin routes.")
-        return claims
-
-    raise HTTPException(403, "Invalid admin authentication")
+# Moved to auth.py: token caching, get_current_user, optional_user,
+# verify_admin, _resolve_uid_pair, _backfill_uid_mapping.
 
 
 @app.get("/admin/me")
