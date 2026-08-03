@@ -5705,6 +5705,13 @@ def create_payment_order(body: _CreateOrderBody, user: dict = Depends(get_curren
         raise HTTPException(503, "Payment gateway not configured.")
 
     uid = user["uid"]
+    # Resolve to the real firebase_uid before persisting anything — for a
+    # Supabase-authenticated user, uid is a Supabase UUID, not their real
+    # firebase_uid. Subscription lookups always resolve to the real
+    # firebase_uid (see _get_subscription), so writes must use the same
+    # identity or the payment becomes invisible to the premium check later.
+    _, resolved_uid = _resolve_uid_pair(user)
+    effective_uid = resolved_uid or uid
     amount_paise = _PLAN_AMOUNT_PAISE[plan]
     receipt = f"{uid[:10]}-{plan[:2]}-{int(time.time())}"
 
@@ -5713,14 +5720,14 @@ def create_payment_order(body: _CreateOrderBody, user: dict = Depends(get_curren
             "amount": amount_paise,
             "currency": "INR",
             "receipt": receipt,
-            "notes": {"plan": plan, "firebase_uid": uid},
+            "notes": {"plan": plan, "firebase_uid": effective_uid},
         })
     except Exception as exc:
         raise HTTPException(502, f"Order creation failed: {exc}")
 
     try:
         supabase.table("payments").insert({
-            "firebase_uid": uid,
+            "firebase_uid": effective_uid,
             "razorpay_order_id": order["id"],
             "amount_paise": amount_paise,
             "plan": plan,
@@ -5758,16 +5765,21 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
         raise HTTPException(400, "Payment signature verification failed.")
 
     uid = user["uid"]
+    # Same resolution as create_payment_order — must match what was stored
+    # there, since payment order ownership and subscription activation both
+    # need to key off the real firebase_uid, not the raw Supabase UUID.
+    _, resolved_uid = _resolve_uid_pair(user)
+    effective_uid = resolved_uid or uid
     order_context = _get_payment_order_context(body.order_id)
     order_uid = str(order_context.get("firebase_uid") or "")
-    if order_uid and order_uid != uid:
+    if order_uid and order_uid != effective_uid:
         raise HTTPException(403, "Payment order does not belong to this user.")
     plan = str(order_context["plan"])
     expected_amount = _PLAN_AMOUNT_PAISE[plan]
     order_amount = int(order_context.get("amount_paise") or 0)
     if order_amount and order_amount != expected_amount:
         raise HTTPException(400, "Payment amount does not match the selected plan.")
-    expires_at = _activate_premium_subscription(uid, plan)
+    expires_at = _activate_premium_subscription(effective_uid, plan)
 
     try:
         supabase.table("payments").update({

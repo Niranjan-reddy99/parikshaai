@@ -216,7 +216,13 @@ export function DashboardView({
 
   const readiness = useMemo(() => {
     const volumeScore = Math.min((totalAnswered / 500) * 100, 100);
-    const accuracyScore = overallAccuracy;
+    // Strong/weak subjects already require >=5 attempts before they count
+    // (below). Readiness' accuracy component had no such guard, so a handful
+    // of early answers could swing the whole score — shrink accuracy toward
+    // a neutral midpoint until there's enough volume to trust it.
+    const ACCURACY_CONFIDENCE_FLOOR = 20;
+    const accuracyConfidence = Math.min(totalAnswered / ACCURACY_CONFIDENCE_FLOOR, 1);
+    const accuracyScore = accuracyConfidence * overallAccuracy + (1 - accuracyConfidence) * 50;
     const consistencyScore = Math.min((stats.streak / 14) * 100, 100);
     const breadthTarget = Math.max(Math.min(availableSubjects.length || 6, 8), 4);
     const breadthScore = Math.min((subjectRows.length / breadthTarget) * 100, 100);
