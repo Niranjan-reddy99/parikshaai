@@ -16,7 +16,6 @@ interface MockQuestionPanelProps {
   onPrevious: () => void;
   onNext: () => void;
   onToggleMarkForReview: () => void;
-  onMarkForReviewAndNext: () => void;
   onLoadMoreQuestions: () => void;
 }
 
@@ -61,7 +60,6 @@ export function MockQuestionPanel({
   onPrevious,
   onNext,
   onToggleMarkForReview,
-  onMarkForReviewAndNext,
   onLoadMoreQuestions,
 }: MockQuestionPanelProps) {
   const questionText = stripEmbeddedOptions(question.question, question.options);
@@ -136,7 +134,6 @@ export function MockQuestionPanel({
 
       <div className="mock-nav-row" style={{ paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
         <button
-          className="mock-nav-prev-btn"
           disabled={currentIndex === 0}
           onClick={onPrevious}
           style={{ padding: '9px 18px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.textSec, cursor: currentIndex === 0 ? 'not-allowed' : 'pointer', opacity: currentIndex === 0 ? 0.4 : 1, display: 'flex', alignItems: 'center', gap: 8 }}
@@ -144,17 +141,8 @@ export function MockQuestionPanel({
           <ArrowLeft style={{ width: 14, height: 14 }} /> Previous
         </button>
 
-        <button
-          className="mock-nav-review-btn"
-          onClick={onMarkForReviewAndNext}
-          style={{ padding: '9px 18px', background: 'rgba(168,85,247,0.12)', border: '1px solid rgba(168,85,247,0.4)', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#a855f7', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
-        >
-          <Bookmark style={{ width: 14, height: 14 }} /> Mark for Review &amp; Next
-        </button>
-
         {currentIndex < loadedCount - 1 ? (
           <button
-            className="mock-nav-next-btn"
             onClick={onNext}
             style={{ padding: '9px 18px', background: C.accent, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#0a1a18', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
           >
@@ -162,7 +150,6 @@ export function MockQuestionPanel({
           </button>
         ) : hasMore ? (
           <button
-            className="mock-nav-next-btn"
             onClick={onLoadMoreQuestions}
             disabled={loadingMoreQuestions}
             style={{ padding: '9px 18px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 700, color: C.text, cursor: loadingMoreQuestions ? 'default' : 'pointer', opacity: loadingMoreQuestions ? 0.6 : 1, display: 'flex', alignItems: 'center', gap: 8 }}
@@ -171,7 +158,6 @@ export function MockQuestionPanel({
           </button>
         ) : (
           <button
-            className="mock-nav-next-btn"
             disabled
             style={{ padding: '9px 18px', background: C.accent, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#0a1a18', cursor: 'not-allowed', opacity: 0.4, display: 'flex', alignItems: 'center', gap: 8 }}
           >

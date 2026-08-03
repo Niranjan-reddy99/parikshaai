@@ -6138,26 +6138,16 @@ html[data-theme="dark"] .mock-bottom-dock {
 }
 
 /* Mock exam mobile layout: the fixed bottom dock takes over Previous/Next/
-   Navigator so they aren't duplicated in the in-card nav row. Mark for
-   Review stays in the card (not the dock) — it needs to stay a deliberate,
-   visible action next to the question, not a small icon in a compact bar. */
+   Navigator, so the in-card nav row (which only holds those two now) is
+   fully redundant here and hidden entirely. Mark for Review lives solely
+   in the bookmark icon at the top of the question card. */
 @media (max-width: 720px) {
   .mock-bottom-dock {
     display: flex;
   }
 
-  .mock-nav-prev-btn,
-  .mock-nav-next-btn {
-    display: none;
-  }
-
   .mock-nav-row {
-    justify-content: center;
-  }
-
-  .mock-nav-review-btn {
-    width: 100%;
-    justify-content: center;
+    display: none;
   }
 
   .mock-exam-shell {

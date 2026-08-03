@@ -21,7 +21,6 @@ vi.mock('./mock/MockQuestionPanel', () => ({
       <button onClick={() => props.onSelectAnswer('B')}>mock-select-b</button>
       <button onClick={props.onNext}>mock-panel-next</button>
       <button onClick={props.onToggleMarkForReview}>mock-toggle-mark</button>
-      <button onClick={props.onMarkForReviewAndNext}>mock-mark-and-next</button>
     </div>
   ),
 }));
@@ -224,28 +223,6 @@ describe('MockView mark for review', () => {
     expect(setExamSession).toHaveBeenCalledWith({ ...session, markedForReview: { 2: true } });
   });
 
-  it('"Mark for Review & Next" marks the current question and advances in a single update', async () => {
-    const setExamSession = vi.fn();
-    const session = makeSession({ currentIndex: 0, markedForReview: {} });
-    render(<MockView {...baseProps({ examSession: session, setExamSession })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'mock-mark-and-next' }));
-    expect(setExamSession).toHaveBeenCalledTimes(1);
-    expect(setExamSession).toHaveBeenCalledWith({
-      ...session,
-      markedForReview: { 0: true },
-      currentIndex: 1,
-    });
-  });
-
-  it('"Mark for Review & Next" at the loaded end triggers loadMoreQuestions instead of advancing past it', async () => {
-    const setExamSession = vi.fn();
-    const loadMoreQuestions = vi.fn();
-    const session = makeSession({ currentIndex: 2, hasMore: true });
-    render(<MockView {...baseProps({ examSession: session, setExamSession, loadMoreQuestions })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'mock-mark-and-next' }));
-    expect(setExamSession).toHaveBeenCalledWith({ ...session, markedForReview: { 2: true } });
-    expect(loadMoreQuestions).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('MockView navigator visibility', () => {

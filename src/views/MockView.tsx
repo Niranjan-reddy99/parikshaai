@@ -66,22 +66,6 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
     setExamSession({ ...examSession, markedForReview: nextMarked });
   };
 
-  // Marks the current question, then advances — computed as a single state
-  // update (not a separate mark call followed by goNext) so the navigation
-  // branch doesn't overwrite the mark with a stale pre-mark session object.
-  const markForReviewAndNext = () => {
-    const markedSession = {
-      ...examSession,
-      markedForReview: { ...(examSession.markedForReview || {}), [examSession.currentIndex]: true },
-    };
-    if (examSession.currentIndex < loaded - 1) {
-      setExamSession({ ...markedSession, currentIndex: examSession.currentIndex + 1 });
-    } else {
-      setExamSession(markedSession);
-      if (examSession.hasMore && !loadingMoreQuestions) loadMoreQuestions();
-    }
-  };
-
   const goTo = (i: number) => {
     setExamSession({ ...examSession, currentIndex: i });
     if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
@@ -170,7 +154,6 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             onPrevious={() => goTo(examSession.currentIndex - 1)}
             onNext={() => goTo(examSession.currentIndex + 1)}
             onToggleMarkForReview={toggleMarkForReview}
-            onMarkForReviewAndNext={markForReviewAndNext}
             onLoadMoreQuestions={loadMoreQuestions}
           />
         </div>
