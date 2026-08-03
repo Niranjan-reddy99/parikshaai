@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  RotateCcw, ArrowLeft, ArrowRight,
+  ArrowLeft, ArrowRight,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../lib/tokens';
@@ -16,12 +16,11 @@ import { type SubjectRow } from './results/resultsTypes';
 interface ResultsViewProps {
   examSession: ExamSession;
   examTimer: number;
-  startMockExam: (examName: string, year: number) => void;
   setExamSession: (s: ExamSession | null) => void;
   setView: (v: View) => void;
 }
 
-export function ResultsView({ examSession, examTimer, startMockExam, setExamSession, setView }: ResultsViewProps) {
+export function ResultsView({ examSession, examTimer, setExamSession, setView }: ResultsViewProps) {
   const { questions: qs, answers, examName, year, duration } = examSession;
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
 
@@ -145,18 +144,6 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
         View Full Question Review
         <ArrowRight style={{ width: 15, height: 15 }} />
       </button>
-
-      {/* ── Actions ─────────────────────────────────────────────────────────── */}
-      <div className="results-actions" style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 24 }}>
-        <button onClick={() => { setExamSession(null); startMockExam(examSession.examName, examSession.year); }}
-          style={{ padding: '10px 22px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <RotateCcw style={{ width: 14, height: 14 }} /> Retry
-        </button>
-        <button onClick={() => { setExamSession(null); setView('exam-detail'); }}
-          style={{ padding: '10px 22px', background: '#2563eb', border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ArrowLeft style={{ width: 14, height: 14 }} /> Back to Exam
-        </button>
-      </div>
     </div>
   );
 }

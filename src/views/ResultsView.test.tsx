@@ -40,7 +40,6 @@ function baseProps(overrides: Partial<ComponentProps<typeof ResultsView>> = {}) 
   return {
     examSession: makeSession(),
     examTimer: 1200,
-    startMockExam: vi.fn(),
     setExamSession: vi.fn(),
     setView: vi.fn(),
     ...overrides,
@@ -117,25 +116,6 @@ describe('ResultsView navigation actions', () => {
     await userEvent.click(screen.getByRole('button', { name: /back to upsc cse/i }));
     expect(setExamSession).toHaveBeenCalledWith(null);
     expect(setView).toHaveBeenCalledWith('exam-detail');
-  });
-
-  it('the footer "Back to Exam" button does the same thing', async () => {
-    const setExamSession = vi.fn();
-    const setView = vi.fn();
-    render(<ResultsView {...baseProps({ setExamSession, setView })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Back to Exam' }));
-    expect(setExamSession).toHaveBeenCalledWith(null);
-    expect(setView).toHaveBeenCalledWith('exam-detail');
-  });
-
-  it('the Retry button clears the session and restarts a mock exam for the same paper', async () => {
-    const setExamSession = vi.fn();
-    const startMockExam = vi.fn();
-    const session = makeSession({ examName: 'UPSC CSE', year: 2023 });
-    render(<ResultsView {...baseProps({ setExamSession, startMockExam, examSession: session })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(setExamSession).toHaveBeenCalledWith(null);
-    expect(startMockExam).toHaveBeenCalledWith('UPSC CSE', 2023);
   });
 
   it('"View Full Question Review" navigates to the dedicated review page without touching the session', async () => {

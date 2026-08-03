@@ -2957,7 +2957,6 @@ function AppContent() {
                       <ResultsView
                         examSession={examSession}
                         examTimer={examTimer}
-                        startMockExam={startMockExam}
                         setExamSession={setExamSession}
                         setView={setView}
                       />
