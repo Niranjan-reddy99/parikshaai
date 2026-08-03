@@ -101,17 +101,25 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
 }
 
 export async function readApiError(res: Response, fallback: string) {
+  // Read the body exactly once as text, then attempt to JSON.parse the
+  // string in memory. Calling res.json() first and falling back to
+  // res.text() on a parse failure doesn't work — Response bodies can only
+  // be read once, and .json() consumes the stream even when parsing fails,
+  // so the .text() fallback always throws "Body has already been read" and
+  // silently discards whatever diagnostic text the server actually sent
+  // (e.g. a plain-text or HTML error page instead of JSON).
+  let text = '';
   try {
-    const data = await res.json();
+    text = await res.text();
+  } catch {
+    return `${fallback} (${res.status})`;
+  }
+  try {
+    const data = JSON.parse(text);
     const detail = data?.detail || data?.message || data?.error;
     if (detail) return `${fallback} (${res.status}: ${detail})`;
   } catch {
-    try {
-      const text = await res.text();
-      if (text) return `${fallback} (${res.status}: ${text})`;
-    } catch {
-      // ignore
-    }
+    if (text) return `${fallback} (${res.status}: ${text})`;
   }
   return `${fallback} (${res.status})`;
 }
