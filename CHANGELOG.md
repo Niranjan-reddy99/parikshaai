@@ -6,6 +6,23 @@ is organized — not every commit.
 
 ## Unreleased — on branch `refactor/split-main-py`
 
+### Fixed
+- Payment endpoints (`routers/payments.py`) saved a Supabase-authenticated
+  user's subscription under their raw login ID instead of their real account
+  ID — same bug as the one found and fixed on the `fix/xp-streak-payment-integrity`
+  branch off `main`, reapplied here since this branch already split the
+  payment code into its own file.
+- The database trigger that updates everyone's stats on each attempt never
+  actually recalculated `streak` after someone's very first-ever attempt —
+  it was permanently frozen at 1 for every user, and could silently overwrite
+  a real streak when stats synced from the server on a new device.
+- All day-boundary math (streak, daily activity, leaderboard weekly/monthly
+  resets) used UTC instead of India time, which could put a late-night
+  practice session on the wrong calendar day for this app's India-based users.
+- The Progress page's "readiness" score had no minimum-sample guard on its
+  accuracy component, unlike strong/weak subjects which already require
+  5+ attempts — a couple of early answers could swing the whole score.
+
 ### Added
 - A `changelog` skill (this file's own upkeep) — from now on, real code changes get
   logged here automatically instead of only living in git history.
