@@ -18,7 +18,7 @@ export function normalizeLooseLabel(value: string): string {
 export function canonicalSubjectFamily(subject: string, topic: string, subtopic: string): string {
   const combined = `${subject} ${topic} ${subtopic}`.toLowerCase();
 
-  if (/\bindus|harapp|vedic|maurya|gupta|mughal|buddh|jain|gandhi|gandhian|telangana movement|social reform|temples? and architecture|festivals? of telangana|art and culture\b/.test(combined)) {
+  if (/\bindus\b|harapp|vedic|maurya|gupta|mughal|buddh|jain|gandhi|gandhian|telangana movement|social reform|temples? and architecture|festivals? of telangana|art and culture\b/.test(combined)) {
     return 'History';
   }
   if (/\bindustr(y|ies)|industrial|msme|trade|gdp|inflation|budget|fiscal|monetary|policy resolution\b/.test(combined)) {
@@ -49,7 +49,7 @@ export function canonicalConceptFamily(subject: string, topic: string, subtopic:
     [/\btelangana movement|formation of telangana|statehood movement\b/, 'Telangana Movement'],
     [/\btelangana history|social history of telangana|ancient and medieval history of telangana\b/, 'Telangana History'],
     [/\btelangana culture|arts and crafts|literary institutions|tribal culture|cultural aspects\b/, 'Telangana Culture'],
-    [/\bmौर?yan|ashoka|chandragupta maurya\b/, 'Mauryan Empire'],
+    [/\bmauryan?|ashoka|chandragupta maurya\b/, 'Mauryan Empire'],
     [/\bmughal|akbar|jahangir|shah jahan|aurangzeb\b/, 'Mughal Empire'],
     [/\bgupta\b/, 'Gupta Empire'],
     [/\bvedic|rig ved|sam ved|yajur ved|atharva ved\b/, 'Vedic Period'],
