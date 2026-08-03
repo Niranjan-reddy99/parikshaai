@@ -5,7 +5,7 @@ import { MockQuestionPalette } from './mock/MockQuestionPalette';
 import { MockQuestionPanel } from './mock/MockQuestionPanel';
 import { MockSubmitConfirmModal } from './mock/MockSubmitConfirmModal';
 import { MockTopBar } from './mock/MockTopBar';
-import { getMockAnsweredCount, getMockTimerState, getMockTotalCount } from './mock/mockUtils';
+import { getMockAnsweredCount, getMockMarkedCount, getMockTimerState, getMockTotalCount } from './mock/mockUtils';
 import { Grid3X3 } from 'lucide-react';
 
 interface MockViewProps {
@@ -50,12 +50,37 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
 
   const currentQuestion = examSession.questions[examSession.currentIndex];
   const answered = getMockAnsweredCount(examSession.answers);
+  const marked = getMockMarkedCount(examSession.markedForReview);
   const loaded = examSession.questions.length;
   const total = getMockTotalCount(examSession.totalCount, loaded);
   const { timerCritical, timerColor } = getMockTimerState(examTimer);
+  const isCurrentMarked = !!examSession.markedForReview?.[examSession.currentIndex];
 
   const selectAnswer = (key: string) =>
     setExamSession({ ...examSession, answers: { ...examSession.answers, [examSession.currentIndex]: key } });
+
+  const toggleMarkForReview = () => {
+    const nextMarked = { ...(examSession.markedForReview || {}) };
+    if (nextMarked[examSession.currentIndex]) delete nextMarked[examSession.currentIndex];
+    else nextMarked[examSession.currentIndex] = true;
+    setExamSession({ ...examSession, markedForReview: nextMarked });
+  };
+
+  // Marks the current question, then advances — computed as a single state
+  // update (not a separate mark call followed by goNext) so the navigation
+  // branch doesn't overwrite the mark with a stale pre-mark session object.
+  const markForReviewAndNext = () => {
+    const markedSession = {
+      ...examSession,
+      markedForReview: { ...(examSession.markedForReview || {}), [examSession.currentIndex]: true },
+    };
+    if (examSession.currentIndex < loaded - 1) {
+      setExamSession({ ...markedSession, currentIndex: examSession.currentIndex + 1 });
+    } else {
+      setExamSession(markedSession);
+      if (examSession.hasMore && !loadingMoreQuestions) loadMoreQuestions();
+    }
+  };
 
   const goTo = (i: number) => {
     setExamSession({ ...examSession, currentIndex: i });
@@ -140,9 +165,12 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             hasMore={!!examSession.hasMore}
             loadingMoreQuestions={loadingMoreQuestions}
             selectedAnswer={examSession.answers[examSession.currentIndex]}
+            isMarkedForReview={isCurrentMarked}
             onSelectAnswer={selectAnswer}
             onPrevious={() => goTo(examSession.currentIndex - 1)}
             onNext={() => goTo(examSession.currentIndex + 1)}
+            onToggleMarkForReview={toggleMarkForReview}
+            onMarkForReviewAndNext={markForReviewAndNext}
             onLoadMoreQuestions={loadMoreQuestions}
           />
         </div>
@@ -153,8 +181,10 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             loadedCount={examSession.questions.length}
             currentIndex={examSession.currentIndex}
             answered={answered}
+            marked={marked}
             total={total}
             answers={examSession.answers}
+            markedForReview={examSession.markedForReview}
             hasMore={!!examSession.hasMore}
             loadingMore={loadingMoreQuestions}
             onGoTo={goTo}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getMockAnsweredCount, getMockTotalCount, getMockTimerState } from './mockUtils';
+import { getMockAnsweredCount, getMockMarkedCount, getMockTotalCount, getMockTimerState } from './mockUtils';
 
 describe('getMockAnsweredCount', () => {
   it('counts the number of answered questions', () => {
@@ -8,6 +8,17 @@ describe('getMockAnsweredCount', () => {
 
   it('is zero for no answers', () => {
     expect(getMockAnsweredCount({})).toBe(0);
+  });
+});
+
+describe('getMockMarkedCount', () => {
+  it('counts only truthy marked entries', () => {
+    expect(getMockMarkedCount({ 0: true, 1: false, 3: true })).toBe(2);
+  });
+
+  it('is zero when undefined or empty', () => {
+    expect(getMockMarkedCount(undefined)).toBe(0);
+    expect(getMockMarkedCount({})).toBe(0);
   });
 });
 

@@ -177,6 +177,7 @@ export interface ExamSession {
   questions: Question[];
   currentIndex: number;
   answers: Record<number, string>;
+  markedForReview?: Record<number, boolean>;
   startTime: number;
   duration: number;
   isFinished: boolean;

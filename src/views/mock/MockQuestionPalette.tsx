@@ -5,20 +5,27 @@ interface MockQuestionPaletteProps {
   loadedCount: number;
   currentIndex: number;
   answered: number;
+  marked: number;
   total: number;
   answers: Record<number, string>;
+  markedForReview?: Record<number, boolean>;
   hasMore: boolean;
   loadingMore: boolean;
   onGoTo: (index: number) => void;
   onLoadMore: () => void;
 }
 
+const REVIEW_COLOR = '#a855f7';
+const REVIEW_BG = 'rgba(168,85,247,0.14)';
+
 export function MockQuestionPalette({
   loadedCount,
   currentIndex,
   answered,
+  marked,
   total,
   answers,
+  markedForReview,
   hasMore,
   loadingMore,
   onGoTo,
@@ -46,6 +53,7 @@ export function MockQuestionPalette({
             const isLoaded = index < loadedCount;
             const isCurrent = currentIndex === index;
             const isAnswered = !!answers[index];
+            const isMarked = !!markedForReview?.[index];
 
             if (!isLoaded) {
               return (
@@ -78,8 +86,10 @@ export function MockQuestionPalette({
                 className="mock-palette-button"
                 data-current={isCurrent ? 'true' : 'false'}
                 data-answered={isAnswered ? 'true' : 'false'}
+                data-marked={isMarked ? 'true' : 'false'}
                 onClick={() => onGoTo(index)}
                 style={{
+                  position: 'relative',
                   aspectRatio: '1',
                   borderRadius: 8,
                   fontSize: 11,
@@ -87,12 +97,21 @@ export function MockQuestionPalette({
                   cursor: 'pointer',
                   border: isCurrent ? `2px solid ${C.blue}` : '1px solid transparent',
                   transition: 'all 0.1s',
-                  background: isCurrent ? C.blueDim : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
-                  color: isCurrent ? C.blue : isAnswered ? '#34D399' : C.textTert,
+                  background: isCurrent ? C.blueDim : isMarked ? REVIEW_BG : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
+                  color: isCurrent ? C.blue : isMarked ? REVIEW_COLOR : isAnswered ? '#34D399' : C.textTert,
                   fontFamily: 'var(--font-mono)',
                 }}
               >
                 {index + 1}
+                {isMarked && isAnswered && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute', top: 2, right: 2, width: 6, height: 6,
+                      borderRadius: '50%', background: '#34D399',
+                    }}
+                  />
+                )}
               </button>
             );
           })}
@@ -103,6 +122,7 @@ export function MockQuestionPalette({
         {[
           { color: '#34d399', bg: 'rgba(52,211,153,0.12)', label: `Answered (${answered})` },
           { color: C.textTert, bg: 'var(--c-surface3)', label: `Unanswered (${loadedCount - answered})` },
+          { color: REVIEW_COLOR, bg: REVIEW_BG, label: `Marked for Review (${marked})` },
           ...(hasMore ? [{ color: 'rgba(148,163,184,0.5)', bg: 'transparent', label: `Not loaded (${total - loadedCount})`, dashed: true }] : []),
         ].map(({ color, bg, label, dashed }) => (
           <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 10, fontWeight: 600, color: C.textTert }}>

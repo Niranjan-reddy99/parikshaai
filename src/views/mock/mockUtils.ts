@@ -4,6 +4,11 @@ export function getMockAnsweredCount(answers: Record<number, string>) {
   return Object.keys(answers).length;
 }
 
+export function getMockMarkedCount(markedForReview: Record<number, boolean> | undefined) {
+  if (!markedForReview) return 0;
+  return Object.values(markedForReview).filter(Boolean).length;
+}
+
 export function getMockTotalCount(totalCount: number | undefined, loadedCount: number) {
   return totalCount || loadedCount;
 }

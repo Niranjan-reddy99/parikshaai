@@ -11,9 +11,12 @@ interface MockQuestionPanelProps {
   hasMore: boolean;
   loadingMoreQuestions: boolean;
   selectedAnswer: string | undefined;
+  isMarkedForReview: boolean;
   onSelectAnswer: (answerKey: string) => void;
   onPrevious: () => void;
   onNext: () => void;
+  onToggleMarkForReview: () => void;
+  onMarkForReviewAndNext: () => void;
   onLoadMoreQuestions: () => void;
 }
 
@@ -53,9 +56,12 @@ export function MockQuestionPanel({
   hasMore,
   loadingMoreQuestions,
   selectedAnswer,
+  isMarkedForReview,
   onSelectAnswer,
   onPrevious,
   onNext,
+  onToggleMarkForReview,
+  onMarkForReviewAndNext,
   onLoadMoreQuestions,
 }: MockQuestionPanelProps) {
   const questionText = stripEmbeddedOptions(question.question, question.options);
@@ -67,8 +73,21 @@ export function MockQuestionPanel({
         <span style={{ padding: '4px 12px', background: C.blueDim, color: C.blue, fontSize: 10, fontWeight: 700, borderRadius: 99, textTransform: 'uppercase' }}>{question.subject}</span>
         <span style={{ padding: '4px 12px', background: diffBg[question.difficulty] || C.bg, color: diffColor[question.difficulty] || C.textSec, fontSize: 10, fontWeight: 700, borderRadius: 99 }}>{question.difficulty}</span>
         {question.subtopic && <span style={{ padding: '4px 12px', background: C.bg, color: C.textTert, fontSize: 10, borderRadius: 99, border: `1px solid ${C.border}` }}>{question.subtopic}</span>}
-        <button type="button" className="mock-question-mark" aria-label="Mark question">
-          <Bookmark />
+        <button
+          type="button"
+          className="mock-question-mark"
+          aria-label={isMarkedForReview ? 'Unmark question for review' : 'Mark question for review'}
+          aria-pressed={isMarkedForReview}
+          onClick={onToggleMarkForReview}
+          style={{
+            marginLeft: 'auto',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            width: 32, height: 32, borderRadius: 8, border: `1px solid ${isMarkedForReview ? '#a855f7' : C.border}`,
+            background: isMarkedForReview ? 'rgba(168,85,247,0.14)' : 'transparent',
+            color: isMarkedForReview ? '#a855f7' : C.textTert, cursor: 'pointer',
+          }}
+        >
+          <Bookmark style={{ width: 16, height: 16 }} fill={isMarkedForReview ? 'currentColor' : 'none'} />
         </button>
       </div>
 
@@ -117,6 +136,7 @@ export function MockQuestionPanel({
 
       <div className="mock-nav-row" style={{ paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
         <button
+          className="mock-nav-prev-btn"
           disabled={currentIndex === 0}
           onClick={onPrevious}
           style={{ padding: '9px 18px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.textSec, cursor: currentIndex === 0 ? 'not-allowed' : 'pointer', opacity: currentIndex === 0 ? 0.4 : 1, display: 'flex', alignItems: 'center', gap: 8 }}
@@ -124,8 +144,17 @@ export function MockQuestionPanel({
           <ArrowLeft style={{ width: 14, height: 14 }} /> Previous
         </button>
 
+        <button
+          className="mock-nav-review-btn"
+          onClick={onMarkForReviewAndNext}
+          style={{ padding: '9px 18px', background: 'rgba(168,85,247,0.12)', border: '1px solid rgba(168,85,247,0.4)', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#a855f7', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
+        >
+          <Bookmark style={{ width: 14, height: 14 }} /> Mark for Review &amp; Next
+        </button>
+
         {currentIndex < loadedCount - 1 ? (
           <button
+            className="mock-nav-next-btn"
             onClick={onNext}
             style={{ padding: '9px 18px', background: C.accent, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#0a1a18', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
           >
@@ -133,6 +162,7 @@ export function MockQuestionPanel({
           </button>
         ) : hasMore ? (
           <button
+            className="mock-nav-next-btn"
             onClick={onLoadMoreQuestions}
             disabled={loadingMoreQuestions}
             style={{ padding: '9px 18px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 700, color: C.text, cursor: loadingMoreQuestions ? 'default' : 'pointer', opacity: loadingMoreQuestions ? 0.6 : 1, display: 'flex', alignItems: 'center', gap: 8 }}
@@ -141,6 +171,7 @@ export function MockQuestionPanel({
           </button>
         ) : (
           <button
+            className="mock-nav-next-btn"
             disabled
             style={{ padding: '9px 18px', background: C.accent, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#0a1a18', cursor: 'not-allowed', opacity: 0.4, display: 'flex', alignItems: 'center', gap: 8 }}
           >

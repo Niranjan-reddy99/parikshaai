@@ -6066,6 +6066,103 @@ html.capacitor-native .premium-modal-actions {
 
 .mock-bottom-dock {
   display: none;
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 50;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 20px 45px -28px rgba(15, 23, 42, 0.3);
+  backdrop-filter: blur(20px);
+}
+
+html.capacitor-native .mock-bottom-dock {
+  bottom: max(12px, var(--app-safe-bottom));
+}
+
+html[data-theme="dark"] .mock-bottom-dock {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 20px 45px -28px rgba(0, 0, 0, 0.6);
+}
+
+.mock-bottom-action {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-tert);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.mock-bottom-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mock-bottom-action:not(:disabled):active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.mock-bottom-action-center {
+  color: var(--text-sec);
+}
+
+.mock-bottom-action span {
+  display: flex;
+}
+
+.mock-bottom-action svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mock-bottom-action strong {
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* Mock exam mobile layout: the fixed bottom dock takes over Previous/Next/
+   Navigator so they aren't duplicated in the in-card nav row. Mark for
+   Review stays in the card (not the dock) — it needs to stay a deliberate,
+   visible action next to the question, not a small icon in a compact bar. */
+@media (max-width: 720px) {
+  .mock-bottom-dock {
+    display: flex;
+  }
+
+  .mock-nav-prev-btn,
+  .mock-nav-next-btn {
+    display: none;
+  }
+
+  .mock-nav-row {
+    justify-content: center;
+  }
+
+  .mock-nav-review-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mock-exam-shell {
+    padding-bottom: 96px;
+  }
 }
 
 /* PracticeFocusBar progress row base */
