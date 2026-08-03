@@ -23,6 +23,9 @@ jobs:
       - name: Type check
         run: npm run lint
 
+      - name: Run frontend tests
+        run: npm test
+
       - name: Build
         run: npm run build
         env:
