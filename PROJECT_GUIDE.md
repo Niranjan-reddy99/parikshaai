@@ -105,7 +105,7 @@ npx tsc --noEmit             # type-check (must be zero errors before commit)
 
 ## 4. Database Tables (Supabase)
 
-All schemas in `backend/schema.sql`. Migrations in `backend/migration*.sql`.
+All schemas in `backend/schema.sql`. Migrations in `backend/migrations/` (dated files, run manually in the Supabase SQL Editor in filename order).
 
 | Table | Purpose | Key columns |
 |---|---|---|
@@ -307,7 +307,7 @@ All in `backend/main.py`. Base URL: `http://localhost:8000` (dev) or Render URL 
 
 1. **`RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set in Render env** → Settings → Environment
 2. **`razorpay` in `backend/requirements.txt`** — was missing before, caused deploy crash
-3. **`migration_payments.sql` run in Supabase** — `payments` table must exist
+3. **`backend/migrations/20260524_add_payments_table.sql` run in Supabase** — `payments` table must exist
 
 **Full flow:**
 ```
@@ -497,8 +497,8 @@ cd backend && python -c "import main"   # quick import check
 
 ### Payment verify fails / user doesn't go premium after paying
 → Check `RAZORPAY_KEY_SECRET` — wrong secret = HMAC mismatch = 400 from `/payment/verify`  
-→ Check `payments` table exists in Supabase (run `migration_payments.sql`)  
-→ Check `user_subscriptions` table exists (run `add_user_subscriptions.sql`)
+→ Check `payments` table exists in Supabase (run `backend/migrations/20260524_add_payments_table.sql`)  
+→ Check `user_subscriptions` table exists (run `backend/migrations/20260516_add_user_subscriptions.sql`)
 
 ### Questions not showing after upload
 → Paper not published — Admin → Papers → publish the paper  

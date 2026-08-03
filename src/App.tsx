@@ -1887,7 +1887,7 @@ function AppContent() {
     if (!examSession) return;
 
     let finalQs = examSession.questions;
-    if (examSession.hasMore || finalQs.length < examSession.totalCount) {
+    if (examSession.hasMore || (typeof examSession.totalCount === 'number' && finalQs.length < examSession.totalCount)) {
       const allQs = await loadAllExamQuestions(examSession.examName, examSession.year, {
         paperId: examSession.paperId,
         shiftLabel: examSession.shiftLabel,
@@ -2816,7 +2816,7 @@ function AppContent() {
                     <Suspense fallback={<ViewLoadingFallback label="Loading premium..." />}>
                       <PremiumView
                         isPremium={realIsPremium}
-                        onUpgrade={(plan) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
+                        onUpgrade={(plan?: import('./lib/pricing').PremiumPlanKey) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
                       />
                     </Suspense>
                   )}

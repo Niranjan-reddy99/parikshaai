@@ -23,6 +23,9 @@ jobs:
       - name: Type check
         run: npm run lint
 
+      - name: Run frontend tests
+        run: npm test
+
       - name: Build
         run: npm run build
         env:
@@ -41,10 +44,10 @@ jobs:
         with:
           python-version: '3.13'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Verify backend imports cleanly
         env:
@@ -55,3 +58,6 @@ jobs:
           GOOGLE_CLOUD_PROJECT: ci-placeholder-gcp-project
           GOOGLE_CLOUD_LOCATION: us-central1
         run: python -c "import main"
+
+      - name: Run backend tests
+        run: pytest -q

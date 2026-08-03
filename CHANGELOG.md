@@ -1,0 +1,85 @@
+# Changelog
+
+Plain-language history of real changes to this project. Newest first. This only
+records changes that affect what the app does, how safe it is, or how the codebase
+is organized — not every commit.
+
+## Unreleased — on branch `refactor/split-main-py`
+
+### Fixed
+- Payment endpoints (`routers/payments.py`) saved a Supabase-authenticated
+  user's subscription under their raw login ID instead of their real account
+  ID — same bug as the one found and fixed on the `fix/xp-streak-payment-integrity`
+  branch off `main`, reapplied here since this branch already split the
+  payment code into its own file.
+- The database trigger that updates everyone's stats on each attempt never
+  actually recalculated `streak` after someone's very first-ever attempt —
+  it was permanently frozen at 1 for every user, and could silently overwrite
+  a real streak when stats synced from the server on a new device.
+- All day-boundary math (streak, daily activity, leaderboard weekly/monthly
+  resets) used UTC instead of India time, which could put a late-night
+  practice session on the wrong calendar day for this app's India-based users.
+- The Progress page's "readiness" score had no minimum-sample guard on its
+  accuracy component, unlike strong/weak subjects which already require
+  5+ attempts — a couple of early answers could swing the whole score.
+
+### Added
+- A `changelog` skill (this file's own upkeep) — from now on, real code changes get
+  logged here automatically instead of only living in git history.
+- Automated tests for the backend and frontend — 725 tests total. Before this, the
+  only way to know if a change broke something was clicking through the app by hand.
+- TypeScript strict mode turned on for the frontend — catches a category of bug
+  (using something that might not exist) before it ever reaches a user.
+
+### Changed
+- Split the old 9,248-line backend file (`backend/main.py`) into focused files by
+  responsibility — logins, payments, admin tools, leaderboard/stats, question-serving
+  — so each part can be read, tested, and fixed on its own. The main file is down to
+  622 lines and now just wires everything together.
+- Renamed and reorganized the database migration files so they're dated consistently
+  instead of scattered with inconsistent names.
+
+### Fixed
+- User stats/XP could leak between different users sharing a browser session.
+- The XP "level up" system had an off-by-one bug — the top tier was unreachable.
+- Two search-pattern typos were silently filing content under the wrong topic.
+- An admin tool crashed on a fresh server restart due to a missing import path.
+- An admin error was being downgraded to a generic failure, hiding the real cause.
+- Error messages from the server were sometimes silently discarded instead of shown.
+- Clicking "Upgrade to Premium" could pass along the wrong data instead of the plan
+  the user actually picked.
+
+## On branch `refactor/professional-org` (merged into `refactor/split-main-py`)
+
+### Fixed
+- A live bug: an 880-line block of code was accidentally duplicated inside
+  `main.py`, and the broken older copy — not the already-fixed one further down —
+  was the one actually running. It could freeze the whole server under load for
+  ~9 admin actions. Removed the dead duplicate.
+- 3 real, pre-existing type errors, found while wiring up the first automated
+  checks on pull requests — including an analytics count that was silently always
+  reporting 0 instead of the real number of questions answered.
+
+### Added
+- Automatic checks on every pull request: does the frontend type-check, does it
+  build, does the backend still start up. Nothing checked this before.
+- A full staging environment — its own website address, backend server, and
+  database — so new work can be tested safely before it reaches real users.
+- Migration files for 6 database tables that existed live in production but had
+  no record anywhere in the repo. If the database ever needed rebuilding from
+  scratch, those 6 tables would have simply been missing.
+
+### Removed
+- Leftover files from two hosting providers (Railway, Vercel) the project
+  migrated away from — unused code, config, and one unused dependency.
+
+## Investigated, not yet fixed
+
+- **Premium sign-up bug (2026-08-03)**: after moving to the new login system, a
+  customer who pays while logged in through it can have their payment saved under
+  the wrong internal ID, making them look unpaid later. Checked all current paying
+  customers — no one is affected yet, but the bug is still live in `main` and will
+  eventually catch a future payment. Fix is planned, not yet branched.
+- **3 unexplained premium accounts**: 3 accounts have full premium access with no
+  matching payment and no matching login account in Firebase at all — likely old
+  test/beta grants, not real customers. Harmless, but not yet cleaned up.

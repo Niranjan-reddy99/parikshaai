@@ -353,7 +353,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
 
             {/* Question text */}
             <div style={{ fontSize: 18, fontWeight: 400, color: C.text, marginBottom: 32, fontFamily: "var(--font-sans)", lineHeight: 1.7 }}>
-              <QuestionText text={q.question_text} hasImage={false} imageUrl={null}
+              <QuestionText text={q.question_text} hasImage={false}
                 style={{ fontSize: 18, fontWeight: 400, fontFamily: "var(--font-sans)" }} />
             </div>
 
@@ -424,7 +424,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                       <Brain style={{ width: 14, height: 14, color: C.accent }} /> Detailed Solution
                     </div>
                     <div style={{ fontSize: 14, lineHeight: 1.6, color: C.text, fontFamily: "var(--font-sans)" }}>
-                      <QuestionText text={q.explanation} hasImage={false} imageUrl={null} />
+                      <QuestionText text={q.explanation} hasImage={false} />
                     </div>
                   </div>
                 )}
