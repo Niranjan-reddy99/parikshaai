@@ -55,7 +55,8 @@ away from; no leftover config for either remains in this repo.
 │   ├── ai_models.py              # Vertex AI / Gemini client init
 │   ├── extractor/                # PDF extraction modules
 │   ├── scripts/                  # One-off repair, backfill, audit scripts
-│   └── schema.sql                # Supabase table definitions
+│   ├── schema.sql                # Supabase table definitions
+│   └── migrations/               # Dated DB migration scripts (run manually in Supabase SQL Editor)
 │
 ├── frontend/                     # Admin frontend (local only, port 4001)
 │   └── src/App.tsx               # Paper upload, job tracking, editing

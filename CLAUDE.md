@@ -72,7 +72,7 @@ Firebase Authentication                       ← Google OAuth, JWT verification
 │   ├── config.py                      # Supabase + Firebase clients
 │   ├── models.py                      # Pydantic schemas
 │   ├── schema.sql                     # Supabase table definitions
-│   ├── migration.sql                  # DB migrations
+│   ├── migrations/                    # Dated DB migration scripts (run manually in Supabase SQL Editor)
 │   ├── extractor/
 │   │   ├── universal_extractor.py     # PRIMARY: vision-based extractor (all exam types)
 │   │   ├── answer_key_parser.py       # Parse standalone answer key PDFs

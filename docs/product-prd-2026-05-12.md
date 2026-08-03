@@ -148,7 +148,7 @@ upsc-ai-strategy-engine/
 │  ├─ row_quality.py
 │  ├─ question_repairs.py
 │  ├─ pattern_tagger.py
-│  ├─ migration.sql
+│  ├─ migrations/
 │  ├─ schema.sql
 │  ├─ uploads/
 │  ├─ cache/
