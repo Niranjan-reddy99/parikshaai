@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import {
-  RotateCcw, ArrowLeft, Loader2,
+  RotateCcw, ArrowLeft, ArrowRight,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../lib/tokens';
@@ -8,17 +8,8 @@ import {
   isAcceptedAnswer,
   isDeletedQuestion,
 } from '../lib/questionAnswers';
-import { API_BASE } from '../lib/api';
-import {
-  BLOCKED_EXPLANATION,
-  UNAVAILABLE_EXPLANATION,
-  DELETED_QUESTION_NOTE,
-  MULTIPLE_ANSWERS_NOTE,
-} from './practice/practiceUtils';
-import { useAuth } from '../contexts/AuthContext';
 import { type ExamSession, type View } from '../types';
 import { ResultsBreakdown } from './results/ResultsBreakdown';
-import { ResultsQuestionReview } from './results/ResultsQuestionReview';
 import { ResultsScoreHero } from './results/ResultsScoreHero';
 import { type SubjectRow } from './results/resultsTypes';
 
@@ -27,69 +18,12 @@ interface ResultsViewProps {
   examTimer: number;
   startMockExam: (examName: string, year: number) => void;
   setExamSession: (s: ExamSession | null) => void;
-  loadMoreResults: () => Promise<void>;
   setView: (v: View) => void;
 }
 
-export function ResultsView({ examSession, examTimer, startMockExam, setExamSession, loadMoreResults, setView }: ResultsViewProps) {
+export function ResultsView({ examSession, examTimer, startMockExam, setExamSession, setView }: ResultsViewProps) {
   const { questions: qs, answers, examName, year, duration } = examSession;
-  const { getApiToken } = useAuth();
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
-  const [explanations, setExplanations] = useState<Record<string, string>>({});
-  const [loadingExp, setLoadingExp] = useState<Set<string>>(new Set());
-  const [visibleCount, setVisibleCount] = useState(20);
-  const [loadingMoreResults, setLoadingMoreResults] = useState(false);
-
-  useEffect(() => {
-    setVisibleCount((prev) => Math.min(Math.max(prev, 20), qs.length || 20));
-  }, [qs.length, examName, year]);
-
-  const fetchBatchExplanations = async (questionIds: string[], token: string | null) => {
-    const merged: Record<string, string> = {};
-    for (let i = 0; i < questionIds.length; i += 50) {
-      const chunk = questionIds.slice(i, i + 50);
-      if (!chunk.length) continue;
-      const res = await fetch(`${API_BASE}/explanations/batch`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ question_ids: chunk }),
-      });
-      if (!res.ok) continue;
-      const data: Record<string, string> = await res.json();
-      Object.assign(merged, data || {});
-    }
-    return merged;
-  };
-
-  // Hydrate only already-generated explanations on mount.
-  // Missing explanations stay lazy so a results screen never fans out paid AI
-  // calls for every question in the background.
-  const prefetchKeyRef = useRef('');
-  useEffect(() => {
-    const prefetchKey = `${examName}:${year}:${qs.length}`;
-    if (prefetchKeyRef.current === prefetchKey) return;
-    prefetchKeyRef.current = prefetchKey;
-    const work = qs
-      .filter(q => q.id && (!q.explanation || q.explanation.length <= 5))
-      .map(q => q.id!);
-    if (!work.length) return;
-    void (async () => {
-      const token = await getApiToken();
-      let cached: Record<string, string> = {};
-      try {
-        cached = await fetchBatchExplanations(work, token);
-        if (Object.keys(cached).length) {
-          setExplanations(prev => ({ ...prev, ...cached }));
-        }
-      } catch {
-        // Missing explanations are loaded only when the user opens one.
-        return;
-      }
-    })();
-  }, [getApiToken, qs]);
 
   // ── Core stats ──────────────────────────────────────────────────────────────
   const deletedQuestionCount = qs.filter((question) => isDeletedQuestion(question)).length;
@@ -107,7 +41,6 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
   const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
   const timeTaken = duration - examTimer;
   const scorePct = totalQuestions > 0 ? Math.round((correct / totalQuestions) * 100) : 0;
-  const visibleQs = qs.slice(0, visibleCount);
 
   // ── Build subject → topic breakdown ─────────────────────────────────────────
   const subjectMap: Record<string, SubjectRow> = {};
@@ -130,42 +63,6 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
   });
 
   const sortedSubjects = Object.values(subjectMap).sort((a, b) => b.total - a.total);
-
-  // ── Lazy explanation loader ──────────────────────────────────────────────────
-  const loadExplanation = async (qId: string) => {
-    if (!qId || loadingExp.has(qId)) return;
-    setLoadingExp(prev => new Set(prev).add(qId));
-    try {
-      const token = await getApiToken();
-      const res = await fetch(`${API_BASE}/explanation/${qId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (res.ok) {
-        const d = await res.json();
-        const source = (d.source || '').toString();
-        const expl = (d.explanation || '').trim();
-        setExplanations(prev => ({
-          ...prev,
-          [qId]:
-            source === 'blocked-unverified-answer'
-              ? BLOCKED_EXPLANATION
-              : source === 'deleted-question'
-              ? DELETED_QUESTION_NOTE
-              : source === 'multiple-correct-answers'
-              ? MULTIPLE_ANSWERS_NOTE
-              : source === 'hidden-contradiction'
-              ? UNAVAILABLE_EXPLANATION
-              : expl || UNAVAILABLE_EXPLANATION,
-        }));
-      } else {
-        setExplanations(prev => ({ ...prev, [qId]: 'failed' }));
-      }
-    } catch {
-      setExplanations(prev => ({ ...prev, [qId]: 'failed' }));
-    } finally {
-      setLoadingExp(prev => { const n = new Set(prev); n.delete(qId); return n; });
-    }
-  };
 
   const toggleSubject = (sub: string) => {
     setExpandedSubjects(prev => {
@@ -233,60 +130,21 @@ export function ResultsView({ examSession, examTimer, startMockExam, setExamSess
         onToggleSubject={toggleSubject}
       />
 
-      <ResultsQuestionReview
-        questions={visibleQs}
-        answers={answers}
-        explanations={explanations}
-        loadingExp={loadingExp}
-        onLoadExplanation={loadExplanation}
-        onResetExplanation={(questionId) => {
-          setExplanations(prev => {
-            const next = { ...prev };
-            delete next[questionId];
-            return next;
-          });
+      {/* ── Question review lives on its own page — nothing below loads or
+          renders every question up front on this summary screen. ────────── */}
+      <button
+        type="button"
+        onClick={() => setView('results-review')}
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          width: '100%', padding: '14px 18px', marginTop: 18,
+          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12,
+          fontSize: 14, fontWeight: 700, color: '#2563eb', fontFamily: 'inherit', cursor: 'pointer',
         }}
-      />
-
-      {(visibleCount < qs.length || examSession.hasMore) && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
-          <button
-            onClick={async () => {
-              if (visibleCount < qs.length) {
-                setVisibleCount((prev) => Math.min(prev + 20, qs.length));
-                return;
-              }
-              if (!examSession.hasMore || loadingMoreResults) return;
-              setLoadingMoreResults(true);
-              try {
-                const before = qs.length;
-                await loadMoreResults();
-                setVisibleCount((prev) => Math.max(prev, before + 20));
-              } finally {
-                setLoadingMoreResults(false);
-              }
-            }}
-            disabled={loadingMoreResults}
-            style={{
-              padding: '10px 18px',
-              background: C.surface,
-              border: `1px solid ${C.border}`,
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 600,
-              color: C.text,
-              cursor: loadingMoreResults ? 'default' : 'pointer',
-              opacity: loadingMoreResults ? 0.7 : 1,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            {loadingMoreResults ? <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} /> : null}
-            {visibleCount < qs.length ? 'Show Next 20 Questions' : 'Load Next 20 Questions'}
-          </button>
-        </div>
-      )}
+      >
+        View Full Question Review
+        <ArrowRight style={{ width: 15, height: 15 }} />
+      </button>
 
       {/* ── Actions ─────────────────────────────────────────────────────────── */}
       <div className="results-actions" style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 24 }}>

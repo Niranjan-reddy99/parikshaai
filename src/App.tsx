@@ -64,6 +64,9 @@ const MockView = lazy(() =>
 const ResultsView = lazy(() =>
   import("./views/ResultsView").then((m) => ({ default: m.ResultsView }))
 );
+const ResultsQuestionReviewPage = lazy(() =>
+  import("./views/ResultsQuestionReviewPage").then((m) => ({ default: m.ResultsQuestionReviewPage }))
+);
 const BrowseView = lazy(() =>
   (isMobileUI ? import("./views/BrowseView.android") : import("./views/BrowseView"))
     .then((m) => ({ default: m.BrowseView }))
@@ -979,7 +982,7 @@ function AppContent() {
 
   // Guard: if mock or results view is reached without an active session, redirect to home.
   useEffect(() => {
-    if ((view === 'mock' || view === 'results') && !examSession) {
+    if ((view === 'mock' || view === 'results' || view === 'results-review') && !examSession) {
       setView('home');
     }
   }, [view, examSession]);
@@ -2956,6 +2959,14 @@ function AppContent() {
                         examTimer={examTimer}
                         startMockExam={startMockExam}
                         setExamSession={setExamSession}
+                        setView={setView}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "results-review" && examSession && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading question review..." />}>
+                      <ResultsQuestionReviewPage
+                        examSession={examSession}
                         loadMoreResults={loadMoreResultQuestions}
                         setView={setView}
                       />
