@@ -73,8 +73,11 @@ type MetaFetchResult = { ok: true; kind?: undefined } | { ok: false; kind: 'http
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const catalogRequestRef = useRef<Promise<MetaFetchResult> | null>(null);
-  // in-flight guard: maps commission key → the running promise so concurrent callers share it
-  const commissionRequestsRef = useRef<Record<string, Promise<Record<string, any> | null>>>({});
+  // in-flight guard: maps commission key → the running promise so concurrent callers share it.
+  // Value type explicitly includes | undefined — a plain index signature claims every key maps
+  // to a defined Promise, which isn't true for a key that was never set (or was deleted after
+  // the request settled); the presence check below relies on that actually being undefined.
+  const commissionRequestsRef = useRef<Record<string, Promise<Record<string, any> | null> | undefined>>({});
 
   const [catalogSummary, setCatalogSummary] = useState<CatalogSummary | null>(() => {
     const cached = readFreshMetaCache<CatalogSummary>(CATALOG_CACHE_KEY);
@@ -169,6 +172,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchFeedData = useCallback(async (options?: { background?: boolean }): Promise<boolean> => {
+    if (!user) return false;
     const background = options?.background === true;
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);

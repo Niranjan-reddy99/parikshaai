@@ -7,11 +7,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // spies since installSecureConsole captures whatever console.log etc. are
 // bound to at install time as the "original" it forwards to.
 
-let originalLog: ReturnType<typeof vi.fn>;
+let originalLog: ReturnType<typeof vi.fn<(...args: any[]) => void>>;
 
 beforeEach(() => {
   vi.resetModules();
-  originalLog = vi.fn();
+  originalLog = vi.fn<(...args: any[]) => void>();
   console.log = originalLog;
 });
 

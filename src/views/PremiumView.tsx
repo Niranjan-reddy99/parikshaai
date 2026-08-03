@@ -116,7 +116,7 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
               Premium active on this account
             </div>
           ) : (
-            <button className="premium-pay-button" onClick={onUpgrade}>
+            <button className="premium-pay-button" onClick={() => onUpgrade()}>
               <CreditCard size={16} />
               Pay with Razorpay
             </button>
