@@ -45,3 +45,25 @@ for (const target of [globalThis, (globalThis as any).window].filter(Boolean)) {
     configurable: true,
   });
 }
+
+// jsdom does not implement window.matchMedia at all. Default to "no match"
+// (matches: false) so any code that queries a media feature at import time
+// (e.g. platform.ts's isMobileUI) doesn't crash before a test even starts.
+// Individual tests can still override this per-case with
+// vi.spyOn(window, 'matchMedia').
+if (typeof window !== 'undefined' && !window.matchMedia) {
+  Object.defineProperty(window, 'matchMedia', {
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+    writable: true,
+    configurable: true,
+  });
+}
