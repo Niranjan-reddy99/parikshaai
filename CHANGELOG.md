@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## Unreleased — on branch `staging`
+
+### Changed
+- The results page no longer loads and paginates the full per-question
+  review inline. It's now a separate page, reached via a "View Full
+  Question Review" button, so the summary screen doesn't fetch or render
+  every question's explanation up front.
+
 ## Unreleased — on branch `refactor/split-main-py`
 
 ### Fixed
