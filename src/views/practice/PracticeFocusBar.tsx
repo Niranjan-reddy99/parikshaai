@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
+import { Spinner } from '../../components/ui/Spinner';
 
 interface PracticeFocusBarProps {
   practiceIndex: number;
@@ -205,7 +206,7 @@ export function PracticeFocusBar({
             />
           </div>
           {practiceInitLoading && (
-            <Loader2 style={{ width: 12, height: 12, animation: 'spin 1s linear infinite', color: C.blue, flexShrink: 0 }} />
+            <Spinner size={12} color={C.blue} />
           )}
         </div>
         <div className="focus-bar-selects" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 'auto' }}>

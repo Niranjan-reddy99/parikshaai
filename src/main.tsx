@@ -4,7 +4,7 @@ import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
-import { isMobileUI } from './lib/platform';
+import { checkIsMobileUI, isMobileUI } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
 
@@ -73,6 +73,41 @@ window.addEventListener('vite:preloadError', (event) => {
   reloadOnceForChunkMismatch();
 });
 
+// `isMobileUI` is read once, synchronously, before this module finishes
+// evaluating — it decides the whole desktop-vs-android component/CSS split.
+// On a PWA cold launch, `display-mode: standalone` and `window.innerWidth`
+// can still be settling at that exact instant (browser-chrome-to-standalone
+// transition, viewport not yet applied), so the very first read can be wrong
+// and, since nothing rechecks it afterward, the wrong UI sticks for the
+// whole session. Recheck shortly after paint and whenever the app becomes
+// visible again, and self-correct with a single guarded reload if it
+// disagrees with what was actually used to pick the bundle.
+const MOBILE_UI_RELOAD_KEY = 'pariksha_mobile_ui_reload_guard';
+
+function reloadOnceForMobileUiMismatch() {
+  try {
+    const guard = sessionStorage.getItem(MOBILE_UI_RELOAD_KEY);
+    const currentTarget = window.location.href;
+    if (guard === currentTarget) return;
+    sessionStorage.setItem(MOBILE_UI_RELOAD_KEY, currentTarget);
+    window.location.reload();
+  } catch {
+    window.location.reload();
+  }
+}
+
+function verifyMobileUiDetection() {
+  if (checkIsMobileUI() !== isMobileUI) {
+    reloadOnceForMobileUiMismatch();
+  }
+}
+
+[0, 250, 1000].forEach((delay) => window.setTimeout(verifyMobileUiDetection, delay));
+window.addEventListener('pageshow', verifyMobileUiDetection);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') verifyMobileUiDetection();
+});
+
 window.addEventListener('unhandledrejection', (event) => {
   if (!isDynamicImportFetchError(event.reason)) return;
   event.preventDefault();
@@ -103,6 +138,7 @@ createRoot(document.getElementById('root')!).render(
 window.setTimeout(() => {
   try {
     sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+    sessionStorage.removeItem(MOBILE_UI_RELOAD_KEY);
   } catch {
     // ignore sessionStorage failures
   }

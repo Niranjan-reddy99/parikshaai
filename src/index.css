@@ -1973,6 +1973,149 @@ body {
   50% { opacity: 0.5; }
 }
 
+.ui-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0%, var(--ui-spinner-color, currentColor) 90%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-spinner-stroke, 2px)), #000 calc(100% - var(--ui-spinner-stroke, 2px)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-spinner-stroke, 2px)), #000 calc(100% - var(--ui-spinner-stroke, 2px)));
+  animation: spin 0.75s cubic-bezier(0.5, 0.05, 0.5, 0.95) infinite;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner { animation-duration: 1.6s; }
+}
+
+.ui-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ui-typing-dots > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-typing-color, currentColor);
+  animation: uiTypingBounce 1.1s ease-in-out infinite;
+}
+
+.ui-typing-dots > span:nth-child(2) { animation-delay: 0.15s; }
+.ui-typing-dots > span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes uiTypingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-typing-dots > span { animation: none; opacity: 0.8; }
+}
+
+.status-dot-live {
+  position: relative;
+}
+
+.status-dot-live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: statusDotPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes statusDotPing {
+  0% { transform: scale(1); opacity: 0.7; }
+  75%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot-live::after { animation: none; }
+}
+
+.exam-grading-overlay {
+  animation: examGradingOverlayIn 0.35s ease both;
+}
+
+@keyframes examGradingOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.exam-grading-badge {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.exam-grading-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: #5eead4;
+  border-right-color: rgba(94, 234, 212, 0.35);
+  animation: spin 1.4s linear infinite;
+}
+
+.exam-grading-phase-stack {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.exam-grading-phase {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  animation: examGradingTextIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes examGradingTextIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.exam-grading-progress-track {
+  position: relative;
+  width: 200px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.exam-grading-progress-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(94, 234, 212, 0), #5eead4, rgba(94, 234, 212, 0));
+  animation: examGradingBarSweep 1.3s ease-in-out infinite;
+}
+
+@keyframes examGradingBarSweep {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-grading-overlay,
+  .exam-grading-phase { animation-duration: 0.01ms !important; }
+  .exam-grading-ring,
+  .exam-grading-progress-bar { animation: none; }
+}
+
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -5746,6 +5889,60 @@ html.capacitor-native .premium-modal-actions {
   flex-wrap: wrap;
 }
 
+.leaderboard-time-filter {
+  position: relative;
+}
+
+.leaderboard-time-filter > button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-sec);
+  font: 750 12px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.leaderboard-time-menu {
+  position: absolute;
+  z-index: 95;
+  top: calc(100% + 7px);
+  right: 0;
+  min-width: 160px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 16px 40px -20px rgba(15, 23, 42, .28);
+}
+
+.leaderboard-time-menu button {
+  width: 100% !important;
+  min-height: 38px !important;
+  height: auto !important;
+  flex: none !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--text-sec) !important;
+  font: 750 12px var(--font-sans) !important;
+}
+
+.leaderboard-time-menu button[data-active='true'] {
+  background: var(--green-soft) !important;
+  color: var(--green) !important;
+}
+
 .dashboard-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -7283,60 +7480,6 @@ html[data-theme="dark"] .mock-bottom-dock {
     width: 40px !important;
     height: 40px !important;
     flex: 0 0 40px;
-  }
-
-  .leaderboard-time-filter > button {
-    min-height: 36px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--bg);
-    color: var(--text-sec);
-    font: 750 12px var(--font-sans);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .leaderboard-time-menu {
-    position: absolute;
-    z-index: 95;
-    top: calc(100% + 7px);
-    right: 0;
-    min-width: 160px;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    background: var(--bg);
-    box-shadow: 0 16px 40px -20px rgba(15, 23, 42, .28);
-  }
-
-  .leaderboard-time-menu button {
-    width: 100% !important;
-    min-height: 38px !important;
-    height: auto !important;
-    flex: none !important;
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0 10px !important;
-    border: 0 !important;
-    border-radius: 10px !important;
-    background: transparent !important;
-    color: var(--text-sec) !important;
-    font: 750 12px var(--font-sans) !important;
-  }
-
-  .leaderboard-time-menu button[data-active='true'] {
-    background: var(--green-soft) !important;
-    color: var(--green) !important;
-  }
-
-  .leaderboard-time-filter {
-    position: relative;
   }
 
   .leaderboard-podium {

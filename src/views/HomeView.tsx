@@ -545,7 +545,7 @@ export function HomeView({
               color: strongest ? 'var(--green)' : 'var(--warn)',
               whiteSpace: 'nowrap',
             }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: strongest ? 'var(--green)' : 'var(--warn)' }} />
+              <span className={strongest ? undefined : 'status-dot-live'} style={{ width: 6, height: 6, borderRadius: '50%', background: strongest ? 'var(--green)' : 'var(--warn)' }} />
               {strongest ? 'Personalized' : 'Set up'}
             </span>
           </div>

@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
+import { Spinner } from '../components/ui/Spinner';
 import { C } from '../lib/tokens';
 import { type ExamOutline, type Question, type View } from '../types';
 import { PracticeBottomDock } from './practice/PracticeBottomDock';
@@ -122,7 +123,7 @@ export function PracticeView({
 
   if (!currentPracticeQ) return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: '80px 16px', textAlign: 'center' }}>
-      <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: C.accent, animation: 'spin 1s linear infinite' }} />
+      <Spinner size={28} color={C.accent} style={{ margin: '0 auto 16px' }} />
       <h3 style={{ fontFamily: "var(--font-sans)", fontSize: 22, fontWeight: 400, color: C.text, marginBottom: 8 }}>Refreshing practice session</h3>
       <p style={{ fontSize: 13, color: C.textSec, marginBottom: 24 }}>
         The question set changed after your edit, so we’re re-aligning the current practice queue.

@@ -4,13 +4,15 @@ import {
 } from 'recharts';
 import {
   ArrowLeft, Sparkles, Brain, Zap, BarChart3, Lightbulb, TrendingUp,
-  Target, GraduationCap, CheckCircle2, MessageCircle, Send, Loader2, AlertCircle,
+  Target, GraduationCap, CheckCircle2, MessageCircle, Send, AlertCircle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { COLORS } from '../lib/examUtils';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
+import { Spinner } from '../components/ui/Spinner';
+import { TypingDots } from '../components/ui/TypingDots';
 import { C } from '../lib/tokens';
 import { type Question, type View } from '../types';
 
@@ -60,7 +62,7 @@ export function ReportView({
             <div className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-amber-400 flex items-center justify-center shadow-lg"><Zap className="w-4 h-4 text-white" /></div>
           </div>
           <div><h3 className="text-xl font-bold" style={{ color: C.text }}>Analysing exam paper...</h3><p className="text-sm mt-1" style={{ color: C.textSec }}>Extracting patterns, computing insights, building predictions.</p></div>
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-600 mx-auto" />
+          <Spinner size={24} color="#4f46e5" style={{ margin: '0 auto' }} />
         </div>
       )}
 
@@ -173,7 +175,7 @@ export function ReportView({
                   <div className={cn("max-w-[80%] p-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap", msg.role === 'user' ? "bg-indigo-600 text-white rounded-br-md" : "rounded-bl-md")} style={msg.role === 'user' ? undefined : { background: C.surface2, color: C.text }}>{msg.text}</div>
                 </div>
               ))}
-              {chatLoading && <div className="flex justify-start"><div className="p-3 rounded-2xl" style={{ background: C.surface2 }}><Loader2 className="w-4 h-4 animate-spin text-indigo-600" /></div></div>}
+              {chatLoading && <div className="flex justify-start"><div className="p-3 rounded-2xl" style={{ background: C.surface2 }}><TypingDots color="#4f46e5" /></div></div>}
             </div>
             <div className="flex gap-2">
               <input type="text" value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendChatMessage()} placeholder="Ask about subjects, strategy, predictions..." className="flex-1 px-4 py-3 rounded-xl text-sm focus:outline-none" style={{ border: `1px solid ${C.border}`, background: C.surface2, color: C.text }} disabled={chatLoading} />

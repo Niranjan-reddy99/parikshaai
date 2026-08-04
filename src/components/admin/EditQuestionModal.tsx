@@ -1,9 +1,10 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import { X, Save, Loader2, Crop as CropIcon, Trash, Upload } from 'lucide-react';
+import { X, Save, Crop as CropIcon, Trash, Upload } from 'lucide-react';
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { C } from '../../lib/tokens';
+import { Spinner } from '../ui/Spinner';
 import { API_BASE, adminHeaders } from '../../lib/adminApi';
 import { type Question } from '../../types';
 
@@ -355,7 +356,7 @@ export function EditQuestionModal({ question, onClose, onSaved, onDeleted }: Edi
                      <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'flex-end' }}>
                        <button onClick={() => setCropMode(false)} style={{ padding: '6px 12px', background: 'transparent', color: C.textSec, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Cancel</button>
                        <button onClick={handleApplyCrop} disabled={savingImage || !completedCrop?.width} style={{ padding: '6px 12px', background: C.accent, color: '#000', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
-                         {savingImage ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />} Apply Crop
+                         {savingImage ? <Spinner size={12} /> : <Upload size={12} />} Apply Crop
                        </button>
                      </div>
                    </div>
@@ -465,7 +466,7 @@ export function EditQuestionModal({ question, onClose, onSaved, onDeleted }: Edi
             </button>
             <button onClick={handleSave} disabled={saving || deleting}
               style={{ padding: '9px 22px', background: saving ? C.border : C.accent, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: saving ? C.textSec : '#000', cursor: saving ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-              {saving ? <><Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} /> Saving...</> : <><Save style={{ width: 14, height: 14 }} /> Save Changes</>}
+              {saving ? <><Spinner size={14} /> Saving...</> : <><Save style={{ width: 14, height: 14 }} /> Save Changes</>}
             </button>
           </div>
         </div>

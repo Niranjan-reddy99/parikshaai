@@ -1,6 +1,7 @@
 import React from 'react';
-import { Loader2, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { C } from '../../lib/tokens';
+import { Spinner } from '../ui/Spinner';
 
 interface CostModalProps {
   costLog: { runs: any[]; total_inr: number } | null;
@@ -29,7 +30,7 @@ export function CostModal({ costLog, costExpanded, setCostExpanded, onClose }: C
         <div className="overflow-y-auto flex-1 p-4 space-y-3">
           {!costLog && (
             <div className="flex items-center justify-center py-12" style={{ color: C.textTert }}>
-              <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading…
+              <Spinner size={20} style={{ marginRight: 8 }} /> Loading…
             </div>
           )}
           {costLog && costLog.runs.length === 0 && (

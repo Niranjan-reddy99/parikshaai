@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Grid3X3, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Grid3X3 } from 'lucide-react';
+import { Spinner } from '../../components/ui/Spinner';
 
 interface PracticeBottomDockProps {
   currentIndex: number;
@@ -47,7 +48,7 @@ export function PracticeBottomDock({
         disabled={isAtLoadedEnd && !hasMoreQuestions && !loadingMoreQuestions}
         onClick={onNext}
       >
-        <span>{loadingMoreQuestions && isAtLoadedEnd ? <Loader2 style={{ width: 18, height: 18, animation: 'spin 1s linear infinite' }} /> : <ArrowRight />}</span>
+        <span>{loadingMoreQuestions && isAtLoadedEnd ? <Spinner size={18} /> : <ArrowRight />}</span>
         <strong>{isAtLoadedEnd && hasMoreQuestions ? 'Load' : 'Next'}</strong>
       </button>
     </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { BookOpenCheck, Loader2, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { BookOpenCheck, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import { PWAInstallBanner } from "../components/PWAInstallBanner";
+import { Spinner } from "../components/ui/Spinner";
 
 interface AuthWelcomeAndroidProps {
   onGoogleSignIn: () => Promise<void>;
@@ -73,7 +74,7 @@ export function AuthWelcomeAndroid({ onGoogleSignIn, onOpenLegal }: AuthWelcomeA
           disabled={isLoading}
         >
           {isLoading ? (
-            <Loader2 size={19} className="android-auth-spinner" />
+            <Spinner size={19} />
           ) : (
             <GoogleIcon />
           )}

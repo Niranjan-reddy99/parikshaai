@@ -1,8 +1,9 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { X, Upload, FileText, Loader2, CheckCircle2, AlertCircle, Key } from 'lucide-react';
+import { X, Upload, FileText, CheckCircle2, AlertCircle, Key } from 'lucide-react';
 import { C } from '../../lib/tokens';
 import { API_BASE, adminHeaders } from '../../lib/adminApi';
+import { Spinner } from '../ui/Spinner';
 
 interface UploadPaperModalProps {
   onClose: () => void;
@@ -601,7 +602,7 @@ export function UploadPaperModal({ onClose, onComplete, prefill }: UploadPaperMo
           {(phase === 'uploading' || phase === 'processing') && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 12, color: C.blue }}>
-                <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} />
+                <Spinner size={14} color={C.blue} />
                 {statusMsg}
               </div>
               <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: 'hidden' }}>

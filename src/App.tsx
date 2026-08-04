@@ -19,7 +19,6 @@ import { MockProvider, useMock } from "./contexts/MockContext";
 import {
   LogIn,
   AlertCircle,
-  Loader2,
   RotateCcw,
   X,
   Menu,
@@ -39,6 +38,8 @@ import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
+import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
+import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import { isNativeRuntime, isMobileUI } from "./lib/platform";
 
@@ -604,6 +605,7 @@ function AppContent() {
   // ── Navigation ──────────────────────────────────────────────────────────────
   const examNavigationBypassRef = useRef(false);
   const [pendingExamNavigation, setPendingExamNavigation] = useState<View | null>(null);
+  const [examSubmitting, setExamSubmitting] = useState(false);
   const buildViewPath = (
     v: View, comm: string, examName: string, year: number, examType: string
   ): string => {
@@ -1888,73 +1890,78 @@ function AppContent() {
 
   const finishExam = async () => {
     if (!examSession) return;
+    setExamSubmitting(true);
 
-    let finalQs = examSession.questions;
-    if (examSession.hasMore || (typeof examSession.totalCount === 'number' && finalQs.length < examSession.totalCount)) {
-      const allQs = await loadAllExamQuestions(examSession.examName, examSession.year, {
-        paperId: examSession.paperId,
-        shiftLabel: examSession.shiftLabel,
-      });
-      if (allQs.length > 0) finalQs = allQs;
-    }
-
-    let finalSession = { ...examSession, questions: finalQs, isFinished: true, hasMore: false };
-
-    // Batch-fetch correct answers (stripped from bulk load for security)
-    const ids = finalSession.questions.map(q => q.id).filter(Boolean);
-    if (ids.length > 0) {
-      try {
-        const revealToken = await getApiToken();
-        const res = await fetch(`${API_BASE}/reveal-answers`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(revealToken ? { Authorization: `Bearer ${revealToken}` } : {}),
-          },
-          body: JSON.stringify({ question_ids: ids }),
+    try {
+      let finalQs = examSession.questions;
+      if (examSession.hasMore || (typeof examSession.totalCount === 'number' && finalQs.length < examSession.totalCount)) {
+        const allQs = await loadAllExamQuestions(examSession.examName, examSession.year, {
+          paperId: examSession.paperId,
+          shiftLabel: examSession.shiftLabel,
         });
-        if (res.ok) {
-          const data = await res.json();
-          const answerMap: Record<string, { correct_answer: string | null; correct_answers: string[]; answer_status: string; needs_review: boolean }> = data.answers || {};
-          finalSession = {
-            ...finalSession,
-            questions: finalSession.questions.map(q => {
-              const ans = answerMap[q.id];
-              if (!ans) return q;
-              const primary = ans.correct_answer ?? "";
-              return {
-                ...q,
-                answer: primary,
-                answers: ans.correct_answers?.length ? ans.correct_answers : (primary ? [primary] : []),
-                answerStatus: ans.answer_status as any,
-              };
-            }),
-          };
-        }
-      } catch {
-        // Keep session without answers — ResultsView handles missing answers gracefully
+        if (allQs.length > 0) finalQs = allQs;
       }
-    }
 
-    void persistMockAttempts(finalSession);
-    void saveExamSession(finalSession);
-    const sessionId = ++mockPrefetchSessionRef.current;
-    warmQuestionExplanations(finalSession.questions, {
-      sessionId,
-      limit: 12,
-      onHydrate: (questionId, explanation) =>
-        updateExamSessionQuestion(questionId, { explanation }),
-    });
-    setExamSession(finalSession);
-    phCapture('exam_finished', {
-      exam: finalSession.examName,
-      year: finalSession.year,
-      total: finalSession.questions.length,
-      answered: Object.keys(finalSession.answers || {}).length,
-    });
-    examNavigationBypassRef.current = true;
-    setView("results");
-    examNavigationBypassRef.current = false;
+      let finalSession = { ...examSession, questions: finalQs, isFinished: true, hasMore: false };
+
+      // Batch-fetch correct answers (stripped from bulk load for security)
+      const ids = finalSession.questions.map(q => q.id).filter(Boolean);
+      if (ids.length > 0) {
+        try {
+          const revealToken = await getApiToken();
+          const res = await fetch(`${API_BASE}/reveal-answers`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(revealToken ? { Authorization: `Bearer ${revealToken}` } : {}),
+            },
+            body: JSON.stringify({ question_ids: ids }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const answerMap: Record<string, { correct_answer: string | null; correct_answers: string[]; answer_status: string; needs_review: boolean }> = data.answers || {};
+            finalSession = {
+              ...finalSession,
+              questions: finalSession.questions.map(q => {
+                const ans = answerMap[q.id];
+                if (!ans) return q;
+                const primary = ans.correct_answer ?? "";
+                return {
+                  ...q,
+                  answer: primary,
+                  answers: ans.correct_answers?.length ? ans.correct_answers : (primary ? [primary] : []),
+                  answerStatus: ans.answer_status as any,
+                };
+              }),
+            };
+          }
+        } catch {
+          // Keep session without answers — ResultsView handles missing answers gracefully
+        }
+      }
+
+      void persistMockAttempts(finalSession);
+      void saveExamSession(finalSession);
+      const sessionId = ++mockPrefetchSessionRef.current;
+      warmQuestionExplanations(finalSession.questions, {
+        sessionId,
+        limit: 12,
+        onHydrate: (questionId, explanation) =>
+          updateExamSessionQuestion(questionId, { explanation }),
+      });
+      setExamSession(finalSession);
+      phCapture('exam_finished', {
+        exam: finalSession.examName,
+        year: finalSession.year,
+        total: finalSession.questions.length,
+        answered: Object.keys(finalSession.answers || {}).length,
+      });
+      examNavigationBypassRef.current = true;
+      setView("results");
+      examNavigationBypassRef.current = false;
+    } finally {
+      setExamSubmitting(false);
+    }
   };
 
   const generateReport = async (examName: string, year: number) => {
@@ -2505,6 +2512,9 @@ function AppContent() {
         style={{ display: "flex", flexDirection: "column", height: "100dvh", minHeight: "100dvh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
+        {examSubmitting && (
+          <ExamGradingOverlay questionCount={examSession?.totalCount ?? examSession?.questions.length ?? 0} />
+        )}
         {pendingExamNavigation && (
           <LeaveExamModal
             onStay={stayInExam}
@@ -2561,7 +2571,7 @@ function AppContent() {
               <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
 
                 {dataLoading && (
-                  <Loader2 style={{ width: 15, height: 15, color: C.accent }} className="animate-spin" />
+                  <Spinner size={15} color={C.accent} />
                 )}
 
                 <button
@@ -3110,7 +3120,7 @@ function AppContent() {
                           className="px-3 py-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
                         >
                           {dataLoading ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <Spinner size={12} />
                           ) : (
                             <RotateCcw className="w-3 h-3" />
                           )}{" "}

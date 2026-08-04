@@ -1,7 +1,8 @@
 import React from 'react';
-import { Brain, Flag, Loader2 } from 'lucide-react';
+import { Brain, Flag } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ExplanationSkeleton } from '../../components/skeletons/ExplanationSkeleton';
+import { Spinner } from '../../components/ui/Spinner';
 import {
   formatAcceptedAnswerDetails,
   hasMultipleAcceptedAnswers,
@@ -237,7 +238,7 @@ export function PracticeQuestionCard({
 
       {practiceAnswerLoading && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.blue, fontSize: 13, marginBottom: 16 }}>
-          <Loader2 style={{ width: 16, height: 16, animation: 'spin 1s linear infinite' }} /> Verifying answer...
+          <Spinner size={16} /> Verifying answer...
         </div>
       )}
 

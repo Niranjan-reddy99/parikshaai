@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, RotateCcw, Loader2, Brain, Trophy, TrendingUp } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, RotateCcw, Brain, Trophy, TrendingUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { C } from '../lib/tokens';
+import { Spinner } from '../components/ui/Spinner';
 import { QuestionText } from '../lib/QuestionText';
 import { API_BASE } from '../lib/api';
 import { type View } from '../types';
@@ -537,7 +538,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
 
       {loadingBooks ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.textSec, fontSize: 13 }}>
-          <Loader2 style={{ width: 16, height: 16, animation: 'spin 1s linear infinite' }} /> Loading chapters...
+          <Spinner size={16} /> Loading chapters...
         </div>
       ) : books.length === 0 ? (
         <div className="glass-panel" style={{ borderRadius: 16, padding: 40, textAlign: 'center' }}>
@@ -572,7 +573,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                 </span>
                 {loadingQs && selectedBook?.id === book.id ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.accent, fontWeight: 600 }}>
-                    <Loader2 style={{ width: 13, height: 13, animation: 'spin 1s linear infinite' }} /> Loading
+                    <Spinner size={13} color={C.accent} /> Loading
                   </span>
                 ) : (
                   <span style={{ fontSize: 12, color: C.accent, fontWeight: 600 }}>Start →</span>

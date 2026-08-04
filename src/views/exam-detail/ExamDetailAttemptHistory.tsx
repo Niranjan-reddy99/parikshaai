@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Clock, Award, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
+import { Calendar, Clock, Award, ArrowRight, RefreshCw } from 'lucide-react';
 import { C, accuracyColor } from '../../lib/tokens';
+import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_BASE, apiFetch, readApiError } from '../../lib/api';
 import { type ExamSession, type Question, type View } from '../../types';
@@ -264,7 +265,7 @@ export function ExamDetailAttemptHistory({
                 >
                   {isAnalyzing ? (
                     <>
-                      <Loader2 size={12} className="animate-spin" style={{ marginRight: 4 }} /> Analyzing...
+                      <Spinner size={12} style={{ marginRight: 4 }} /> Analyzing...
                     </>
                   ) : (
                     <>

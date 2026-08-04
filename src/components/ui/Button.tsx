@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Spinner } from './Spinner';
 
 type Variant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 
@@ -53,7 +53,7 @@ export function Button({
         ...style,
       }}
     >
-      {loading ? <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} /> : Icon && <Icon style={{ width: 14, height: 14 }} />}
+      {loading ? <Spinner size={14} /> : Icon && <Icon style={{ width: 14, height: 14 }} />}
       {children}
     </button>
   );

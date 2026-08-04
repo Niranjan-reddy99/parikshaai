@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, Flag, Loader2, CheckCircle2, EyeOff, ChevronDown, ChevronRight } from 'lucide-react';
+import { X, Flag, CheckCircle2, EyeOff, ChevronDown, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
 import { API_BASE, adminHeaders } from '../../lib/adminApi';
+import { Spinner } from '../ui/Spinner';
 
 interface FlagEntry {
   id: string;
@@ -113,7 +114,7 @@ export function AdminFlagsModal({ onClose }: AdminFlagsModalProps) {
         <div style={{ maxHeight: '70vh', overflowY: 'auto', padding: '16px 24px' }}>
           {loading ? (
             <div style={{ textAlign: 'center', padding: '40px 0', color: C.textSec }}>
-              <Loader2 style={{ width: 24, height: 24, margin: '0 auto 12px', animation: 'spin 1s linear infinite', color: C.accent }} />
+              <Spinner size={24} color={C.accent} style={{ margin: '0 auto 12px' }} />
               <div style={{ fontSize: 13 }}>Loading flagged questions...</div>
             </div>
           ) : data.length === 0 ? (

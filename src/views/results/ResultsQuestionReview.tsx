@@ -1,6 +1,7 @@
-import { BookOpen, CheckCircle2, Loader2, MinusCircle, XCircle } from 'lucide-react';
+import { BookOpen, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
+import { Spinner } from '../../components/ui/Spinner';
 import { QuestionText } from '../../lib/QuestionText';
 import { diagramPlainLabel } from '../../lib/DiagramBlock';
 import {
@@ -177,7 +178,7 @@ export function ResultsQuestionReview({
                     }}
                   >
                     {isLoadingThisExp
-                      ? <><Loader2 style={{ width: 11, height: 11, animation: 'spin 1s linear infinite' }} /> Generating...</>
+                      ? <><Spinner size={11} /> Generating...</>
                       : <><BookOpen style={{ width: 11, height: 11 }} /> {expText === 'failed' ? 'Retry Explanation' : 'Show Explanation'}</>}
                   </button>
                   {expText === 'failed' && <span style={{ fontSize: 11, color: C.danger }}>Failed to load</span>}

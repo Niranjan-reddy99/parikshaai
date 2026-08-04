@@ -1,5 +1,5 @@
 import { C } from '../../lib/tokens';
-import { Loader2 } from 'lucide-react';
+import { Spinner } from '../../components/ui/Spinner';
 
 interface MockQuestionPaletteProps {
   loadedCount: number;
@@ -43,7 +43,7 @@ export function MockQuestionPalette({
       {hasMore && (
         <div style={{ fontSize: 10.5, color: C.textTert, marginBottom: 10 }}>
           Q1–Q{loadedCount} loaded · tap grey to load more
-          {loadingMore && <Loader2 style={{ width: 11, height: 11, marginLeft: 6, animation: 'spin 1s linear infinite', display: 'inline-block', verticalAlign: 'middle' }} />}
+          {loadingMore && <Spinner size={11} style={{ marginLeft: 6 }} />}
         </div>
       )}
 

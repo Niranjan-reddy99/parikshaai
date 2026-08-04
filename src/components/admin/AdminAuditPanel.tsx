@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, EyeOff, Image as ImageIcon, Info, LayoutGrid, RefreshCw, ShieldAlert, Tag, UploadCloud, Wrench, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { API_BASE, adminHeaders } from '../../lib/adminApi';
+import { Spinner } from '../ui/Spinner';
 import { C } from '../../lib/tokens';
 import { type Question, type RepairQueueItem, type RepairQueuePaper } from '../../types';
 import { UploadPaperModal } from './UploadPaperModal';
@@ -97,7 +98,7 @@ function PatternTagPanel() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {isRunning ? (
             <span style={{ fontSize: 12, color: C.accent, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} />
+              <Spinner size={13} />
               Running — {status?.tagged ?? 0} tagged so far…
             </span>
           ) : status?.finished_at ? (
@@ -251,7 +252,7 @@ function FixStaleExplanationsPanel({ examName, year }: { examName?: string; year
           >
             {state === 'running' ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fixing…
+                <Spinner size={12} /> Fixing…
               </span>
             ) : 'Fix Stale'}
           </button>

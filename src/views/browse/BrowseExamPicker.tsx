@@ -175,7 +175,7 @@ function CommissionCard({
               flexShrink: 0,
             }}
           >
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#16a34a' }} />
+            <span className="status-dot-live" style={{ width: 6, height: 6, borderRadius: '50%', background: '#16a34a' }} />
             Active
           </div>
         </div>

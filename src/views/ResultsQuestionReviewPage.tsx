@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { Spinner } from '../components/ui/Spinner';
 import { C } from '../lib/tokens';
 import { API_BASE } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -153,7 +154,7 @@ export function ResultsQuestionReviewPage({ examSession, loadMoreResults, setVie
               display: 'inline-flex', alignItems: 'center', gap: 8,
             }}
           >
-            {loadingMoreResults ? <Loader2 style={{ width: 14, height: 14, animation: 'spin 1s linear infinite' }} /> : null}
+            {loadingMoreResults ? <Spinner size={14} /> : null}
             {visibleCount < qs.length ? 'Show Next 20 Questions' : 'Load Next 20 Questions'}
           </button>
         </div>

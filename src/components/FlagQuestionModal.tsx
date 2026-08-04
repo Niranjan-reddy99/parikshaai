@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { X, Flag, Loader2 } from 'lucide-react';
+import { X, Flag } from 'lucide-react';
 import { motion } from 'motion/react';
 import { C } from '../lib/tokens';
+import { Spinner } from './ui/Spinner';
 import { API_BASE, apiFetch } from '../lib/api';
 import { type Question } from '../types';
 
@@ -139,7 +140,7 @@ export function FlagQuestionModal({ question, userId, onClose }: FlagQuestionMod
                 style={{ padding: '9px 20px', background: flagType ? C.warn : C.surface3, border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 700,
                   color: flagType ? '#fff' : C.textTert, cursor: flagType ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', gap: 8,
                   opacity: status === 'loading' ? 0.7 : 1, transition: 'all 0.15s' }}>
-                {status === 'loading' && <Loader2 style={{ width: 13, height: 13, animation: 'spin 1s linear infinite' }} />}
+                {status === 'loading' && <Spinner size={13} />}
                 Submit flag
               </button>
             </div>

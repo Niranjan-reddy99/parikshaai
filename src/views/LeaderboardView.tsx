@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
-import { Check, ChevronDown, Loader2 } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
+import { Spinner } from '../components/ui/Spinner';
 import type { AppUser } from '../types';
 
 interface LeaderboardViewProps {
@@ -266,7 +267,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   if (loading && !leaderboard) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '120px 16px', textAlign: 'center' }}>
-        <Loader2 style={{ width: 28, height: 28, margin: '0 auto 16px', color: '#2563eb', animation: 'spin 1s linear infinite' }} />
+        <Spinner size={28} color="#2563eb" style={{ margin: '0 auto 16px' }} />
         <div style={{ fontSize: 13, color: 'var(--text-sec)' }}>Loading leaderboard…</div>
       </div>
     );
