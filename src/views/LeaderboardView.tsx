@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
+import { withTimeout } from '../lib/utils';
 import { Check, ChevronDown } from 'lucide-react';
 import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
@@ -161,12 +162,20 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
         }
         const url = `${API_BASE}/leaderboard?${params.toString()}`;
 
-        // Force-refresh token to avoid 401s from stale cached tokens
-        const token = await user.getIdToken(true);
-        let res = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` },
-          credentials: 'include',
-        });
+        // Force-refresh token to avoid 401s from stale cached tokens. Both
+        // steps are wrapped in a timeout — an auth-token refresh or fetch
+        // that never settles (seen in practice, likely a Supabase session
+        // lock stuck across tabs) would otherwise leave `loading` stuck
+        // forever with no way for the user to recover except reloading.
+        const token = await withTimeout(user.getIdToken(true), 10000, 'Timed out refreshing your login token');
+        const res = await withTimeout(
+          fetch(url, {
+            headers: { Authorization: `Bearer ${token}` },
+            credentials: 'include',
+          }),
+          10000,
+          'Leaderboard request timed out',
+        );
         if (!res.ok) {
           throw new Error(`Leaderboard request failed (${res.status})`);
         }

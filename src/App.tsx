@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } 
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
+import { withTimeout } from "./lib/utils";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -352,20 +353,6 @@ function AppBootFallback() {
       </div>
     </div>
   );
-}
-
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  message: string,
-): Promise<T> {
-  let timer: number | null = null;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  return Promise.race([promise, timeout]).finally(() => {
-    if (timer !== null) window.clearTimeout(timer);
-  }) as Promise<T>;
 }
 
 function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
