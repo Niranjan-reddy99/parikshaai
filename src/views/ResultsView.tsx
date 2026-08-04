@@ -12,6 +12,7 @@ import { type ExamSession, type View } from '../types';
 import { ResultsBreakdown } from './results/ResultsBreakdown';
 import { ResultsScoreHero } from './results/ResultsScoreHero';
 import { type SubjectRow } from './results/resultsTypes';
+import { Confetti } from '../components/ui/Confetti';
 
 interface ResultsViewProps {
   examSession: ExamSession;
@@ -20,9 +21,23 @@ interface ResultsViewProps {
   setView: (v: View) => void;
 }
 
+// Module-scoped, not state: ResultsView remounts every time you navigate back
+// to it (e.g. from the question-review page), and re-bursting confetti on
+// every one of those visits for the same finished exam would get old fast.
+// Keyed off `startTime`, which is unique per attempt, so a genuinely new
+// exam submission still celebrates.
+let lastCelebratedExamStartTime: number | null = null;
+
 export function ResultsView({ examSession, examTimer, setExamSession, setView }: ResultsViewProps) {
   const { questions: qs, answers, examName, year, duration } = examSession;
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
+  const [celebrate, setCelebrate] = useState(() => {
+    if (examSession.startTime !== lastCelebratedExamStartTime) {
+      lastCelebratedExamStartTime = examSession.startTime;
+      return true;
+    }
+    return false;
+  });
 
   // ── Core stats ──────────────────────────────────────────────────────────────
   const deletedQuestionCount = qs.filter((question) => isDeletedQuestion(question)).length;
@@ -73,6 +88,7 @@ export function ResultsView({ examSession, examTimer, setExamSession, setView }:
 
   return (
     <div className="results-shell" style={{ maxWidth: 900, margin: '0 auto', paddingBottom: 60 }}>
+      {celebrate && <Confetti onDone={() => setCelebrate(false)} />}
 
       {/* ── Back to exam paper ─────────────────────────────────────────────── */}
       <button

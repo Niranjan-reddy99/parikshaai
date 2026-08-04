@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
@@ -28,6 +28,8 @@ import {
 
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { StableLoadingPanel } from "./components/skeletons/StableLoadingPanel";
+import { ProgressPageSkeleton } from "./components/skeletons/ProgressPageSkeleton";
+import { LeaderboardSkeleton } from "./components/skeletons/LeaderboardSkeleton";
 import { Navbar } from "./components/Navbar";
 import { Navbar as AndroidNavbar } from "./components/Navbar.android";
 import { OnboardingModal } from "./components/OnboardingModal";
@@ -205,9 +207,15 @@ export default function App() {
 
 function ViewLoadingFallback({
   label = "Loading view...",
+  skeleton,
 }: {
   label?: string;
+  skeleton?: ReactNode;
 }) {
+  if (skeleton) {
+    return <div style={{ padding: "0 16px" }}>{skeleton}</div>;
+  }
+
   return (
     <div
       style={{
@@ -2759,7 +2767,7 @@ function AppContent() {
                   transition={{ duration: 0.15 }}
                 >
                   {view === "dashboard" && (
-                    <Suspense fallback={<ViewLoadingFallback label="Loading progress..." />}>
+                    <Suspense fallback={<ViewLoadingFallback label="Loading progress..." skeleton={<ProgressPageSkeleton />} />}>
                       <DashboardView
                         user={user}
                         availableSubjects={availableSubjects}
@@ -2801,7 +2809,7 @@ function AppContent() {
                   {view === "leaderboard" && (
                     <Suspense
                       fallback={
-                        <ViewLoadingFallback label="Loading leaderboard..." />
+                        <ViewLoadingFallback label="Loading leaderboard..." skeleton={<LeaderboardSkeleton />} />
                       }
                     >
                       <LeaderboardView stats={userStats} user={user} />

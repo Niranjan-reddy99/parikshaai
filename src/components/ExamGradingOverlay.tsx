@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ClipboardCheck } from 'lucide-react';
 
 interface ExamGradingOverlayProps {
   questionCount: number;
@@ -41,18 +40,17 @@ export function ExamGradingOverlay({ questionCount }: ExamGradingOverlayProps) {
         justifyContent: 'center',
         gap: 22,
         padding: 24,
-        background: 'linear-gradient(160deg,#0f172a 0%,#1e3a8a 100%)',
       }}
     >
-      <div className="exam-grading-badge">
-        <span className="exam-grading-ring" />
-        <ClipboardCheck size={32} color="#fff" strokeWidth={2.25} />
+      <div className="app-boot-logo-wrapper" style={{ marginBottom: 0 }}>
+        <img src="/pwa-192x192.png" alt="" aria-hidden="true" className="app-boot-logo" />
+        <div className="app-loader-mark app-loader-mark-lg" aria-hidden="true">
+          <span />
+        </div>
       </div>
 
       <div style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: 19, fontWeight: 800, color: '#fff', letterSpacing: '-0.02em', marginBottom: 6 }}>
-          Grading your paper
-        </div>
+        <div className="exam-grading-title">Grading your paper</div>
         <div className="exam-grading-phase-stack">
           <span key={phaseIndex} className="exam-grading-phase">
             {phases[phaseIndex]}
@@ -64,9 +62,7 @@ export function ExamGradingOverlay({ questionCount }: ExamGradingOverlayProps) {
         <span className="exam-grading-progress-bar" />
       </div>
 
-      <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.02em' }}>
-        Hang tight — almost there
-      </div>
+      <div className="exam-grading-caption">Hang tight — almost there</div>
     </div>
   );
 }

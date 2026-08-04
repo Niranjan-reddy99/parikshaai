@@ -3,6 +3,8 @@ import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucid
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
+import { Confetti } from '../components/ui/Confetti';
+import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 
 interface HomeViewProps {
   catalogSummary: CatalogSummary | null;
@@ -157,6 +159,7 @@ export function HomeView({
   const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
   const [hoveredSubject, setHoveredSubject] = useState<number | null>(null);
   const [showGoals, setShowGoals] = useState(false);
+  const celebrateOpen = useDailyOpenCelebration(userId);
 
   const firstName = userDisplayName?.split(' ')[0] || 'Aspirant';
 
@@ -270,6 +273,7 @@ export function HomeView({
 
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
+      {celebrateOpen && <Confetti />}
       {showGoals && (
         <GoalsModal
           dailyGoal={dailyGoal}

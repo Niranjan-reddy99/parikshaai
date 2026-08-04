@@ -3,7 +3,7 @@ import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
 import { Check, ChevronDown } from 'lucide-react';
-import { Spinner } from '../components/ui/Spinner';
+import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
 
 interface LeaderboardViewProps {
@@ -265,12 +265,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const top3 = entries.filter(e => (e.rank || 0) <= 3).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   if (loading && !leaderboard) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '120px 16px', textAlign: 'center' }}>
-        <Spinner size={28} color="#2563eb" style={{ margin: '0 auto 16px' }} />
-        <div style={{ fontSize: 13, color: 'var(--text-sec)' }}>Loading leaderboard…</div>
-      </div>
-    );
+    return <LeaderboardSkeleton />;
   }
 
   return (

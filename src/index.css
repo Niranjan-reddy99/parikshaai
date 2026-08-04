@@ -1437,6 +1437,16 @@ button:disabled {
   100% { background-position: -120% 0; }
 }
 
+.ui-skeleton-pulse {
+  background: linear-gradient(90deg, var(--bg-alt), rgba(148, 163, 184, 0.16), var(--bg-alt));
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton-pulse { animation: none; background-position: 0 0; }
+}
+
 .progress-section-title {
   margin-bottom: 16px;
 }
@@ -2038,6 +2048,10 @@ body {
 
 .exam-grading-overlay {
   animation: examGradingOverlayIn 0.35s ease both;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(20, 184, 166, 0.14), transparent 38%),
+    radial-gradient(circle at 42% 62%, rgba(37, 99, 235, 0.11), transparent 46%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-alt) 100%);
 }
 
 @keyframes examGradingOverlayIn {
@@ -2045,26 +2059,12 @@ body {
   to { opacity: 1; }
 }
 
-.exam-grading-badge {
-  position: relative;
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.exam-grading-ring {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 2.5px solid transparent;
-  border-top-color: #5eead4;
-  border-right-color: rgba(94, 234, 212, 0.35);
-  animation: spin 1.4s linear infinite;
+.exam-grading-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
 }
 
 .exam-grading-phase-stack {
@@ -2076,7 +2076,7 @@ body {
 
 .exam-grading-phase {
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--text-sec);
   animation: examGradingTextIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -2090,7 +2090,7 @@ body {
   width: 200px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--border);
   overflow: hidden;
 }
 
@@ -2100,7 +2100,7 @@ body {
   bottom: 0;
   width: 40%;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(94, 234, 212, 0), #5eead4, rgba(94, 234, 212, 0));
+  background: linear-gradient(90deg, rgba(20, 184, 166, 0), #14b8a6, #2563eb, rgba(37, 99, 235, 0));
   animation: examGradingBarSweep 1.3s ease-in-out infinite;
 }
 
@@ -2109,10 +2109,15 @@ body {
   100% { left: 100%; }
 }
 
+.exam-grading-caption {
+  font-size: 11.5px;
+  color: var(--text-tert);
+  letter-spacing: 0.02em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .exam-grading-overlay,
   .exam-grading-phase { animation-duration: 0.01ms !important; }
-  .exam-grading-ring,
   .exam-grading-progress-bar { animation: none; }
 }
 

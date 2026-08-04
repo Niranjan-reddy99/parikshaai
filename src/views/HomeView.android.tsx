@@ -3,6 +3,8 @@ import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-r
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
+import { Confetti } from '../components/ui/Confetti';
+import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 
 interface HomeViewProps {
   catalogSummary?: CatalogSummary | null;
@@ -130,6 +132,7 @@ export function HomeView({
   }), [commissionMap]);
 
   const [showSettings, setShowSettings] = useState(false);
+  const celebrateOpen = useDailyOpenCelebration(userId);
   const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${userId}`)) || 20);
   const [targetCommission, setTargetCommission] = useState(() => localStorage.getItem(`pyq_targetcommission_${userId}`) || '');
 
@@ -202,6 +205,7 @@ export function HomeView({
 
   return (
     <main className="home-simple-shell">
+      {celebrateOpen && <Confetti />}
       {showSettings && (
         <GoalSheet
           commission={activeCommission}

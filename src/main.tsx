@@ -23,19 +23,51 @@ if (Capacitor.isNativePlatform()) {
 
 initPostHog();
 
-if (isMobileUI) {
-  document.documentElement.classList.add('capacitor-native');
-  void import('./index.android.css')
-    .then(() => import('./styles/android/auth.css'))
-    .then(() => import('./styles/android/navigation.css'))
-    .then(() => import('./styles/android/onboarding.css'))
-    .then(() => import('./styles/android/home.css'))
-    .then(() => import('./styles/android/practice-mode.css'))
-    .then(() => import('./styles/android/exam-mode.css'))
-    .then(() => import('./styles/android/feed.css'))
-    .then(() => import('./styles/android/profile.css'))
-    .then(() => import('./styles/android/native-controls.css'));
+// Kick off every android stylesheet fetch in parallel (not one-after-another —
+// the old `.then()` chain only *started* the next import once the previous one
+// resolved, serializing 10 network round-trips end to end). The `.then()` chain
+// below is only there to preserve DOM-insertion order (base file's rules must
+// land before the per-feature overrides that build on them); the network
+// requests themselves all fire immediately.
+function loadAndroidStylesheets(): Promise<unknown> {
+  const base = import('./index.android.css');
+  const auth = import('./styles/android/auth.css');
+  const navigation = import('./styles/android/navigation.css');
+  const onboarding = import('./styles/android/onboarding.css');
+  const home = import('./styles/android/home.css');
+  const practiceMode = import('./styles/android/practice-mode.css');
+  const examMode = import('./styles/android/exam-mode.css');
+  const feed = import('./styles/android/feed.css');
+  const profile = import('./styles/android/profile.css');
+  const nativeControls = import('./styles/android/native-controls.css');
+
+  return base
+    .then(() => auth)
+    .then(() => navigation)
+    .then(() => onboarding)
+    .then(() => home)
+    .then(() => practiceMode)
+    .then(() => examMode)
+    .then(() => feed)
+    .then(() => profile)
+    .then(() => nativeControls);
 }
+
+// Mounting React before these stylesheets land means every android-specific
+// class (`.progress-clean-shell` etc.) briefly has zero rules — a flash of
+// unstyled content. `index.html` already shows a static, inline-styled boot
+// placeholder ahead of any JS, so it's safe to hold the real mount until the
+// android CSS is in, and just let that placeholder keep showing a bit longer
+// instead. A short timeout caps the wait in case a stylesheet fails to load.
+const androidCssReady = isMobileUI
+  ? (() => {
+      document.documentElement.classList.add('capacitor-native');
+      return Promise.race([
+        loadAndroidStylesheets(),
+        new Promise((resolve) => window.setTimeout(resolve, 2000)),
+      ]);
+    })()
+  : Promise.resolve();
 
 const CHUNK_RELOAD_KEY = 'pariksha_chunk_reload_guard';
 
@@ -129,17 +161,19 @@ if (import.meta.env.VITE_ENABLE_PWA !== 'true' && 'serviceWorker' in navigator) 
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void androidCssReady.catch(() => { /* fall through to render regardless */ }).then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
 
-window.setTimeout(() => {
-  try {
-    sessionStorage.removeItem(CHUNK_RELOAD_KEY);
-    sessionStorage.removeItem(MOBILE_UI_RELOAD_KEY);
-  } catch {
-    // ignore sessionStorage failures
-  }
-}, 10000);
+  window.setTimeout(() => {
+    try {
+      sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      sessionStorage.removeItem(MOBILE_UI_RELOAD_KEY);
+    } catch {
+      // ignore sessionStorage failures
+    }
+  }, 10000);
+});

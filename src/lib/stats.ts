@@ -27,7 +27,7 @@ const KEY = (uid: string) => `pyq_stats_${uid}`;
 // this naturally uses whatever timezone the device is set to (IST for this
 // app's users), unlike toISOString() which is always UTC and can put a
 // late-night practice session on the wrong day.
-function localDateStr(d: Date = new Date()): string {
+export function localDateStr(d: Date = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
