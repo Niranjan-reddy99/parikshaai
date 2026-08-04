@@ -6,6 +6,29 @@ is organized — not every commit.
 
 ## Unreleased — on branch `staging`
 
+### Added
+- A "Mark for Review" bookmark button in exam mode, like standard CBT exam apps.
+- A loading screen with cycling status text for the ~3 second gap after
+  submitting an exam, instead of leaving the screen looking frozen.
+- A shared, gradient-ring loading spinner and a chat "typing dots" indicator,
+  replacing about 20 separate ad-hoc spinner implementations across the app
+  with one consistent, more polished look.
+- A pulsing "live" dot on the Active/Set-up status badges (leaderboard exam
+  cards, homepage prep-plan card).
+
+### Fixed
+- The leaderboard's "All Time / This Month / This Week" filter dropdown had
+  no styling at all on desktop — its CSS was accidentally written inside a
+  mobile-only rule, so it rendered as plain unstyled buttons.
+- A PWA bug where the app could get stuck showing the desktop website layout
+  on a phone instead of the mobile UI. The mobile/desktop decision was made
+  once, at the very first instant the app loaded, before the phone's screen
+  size and app mode had fully settled — and nothing ever rechecked it. It now
+  double-checks shortly after load and reloads once, automatically, if it
+  guessed wrong.
+- An Android sign-in spinner icon that was visually static (not spinning)
+  during login, because it referenced a CSS animation that didn't exist.
+
 ### Changed
 - The results page no longer loads and paginates the full per-question
   review inline. It's now a separate page, reached via a "View Full
