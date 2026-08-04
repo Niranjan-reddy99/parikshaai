@@ -6273,12 +6273,12 @@ html.capacitor-native .premium-modal-actions {
   right: 12px;
   bottom: 12px;
   z-index: 50;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 20px;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.2);
-  box-shadow: 0 20px 45px -28px rgba(15, 23, 42, 0.3);
+  box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.3);
   backdrop-filter: blur(20px);
 }
 
@@ -6295,16 +6295,16 @@ html[data-theme="dark"] .mock-bottom-dock {
 .mock-bottom-action {
   flex: 1;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 8px 4px;
-  border-radius: 14px;
+  gap: 6px;
+  padding: 9px 4px;
+  border-radius: 11px;
   border: none;
   background: transparent;
   color: var(--text-tert);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;
@@ -6329,14 +6329,15 @@ html[data-theme="dark"] .mock-bottom-dock {
 }
 
 .mock-bottom-action svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .mock-bottom-action strong {
   font-weight: 700;
   line-height: 1.2;
-  text-align: center;
+  white-space: nowrap;
 }
 
 /* Mock exam mobile layout: the fixed bottom dock takes over Previous/Next/
@@ -6352,8 +6353,12 @@ html[data-theme="dark"] .mock-bottom-dock {
     display: none;
   }
 
+  .mock-navigator-control {
+    display: none;
+  }
+
   .mock-exam-shell {
-    padding-bottom: 96px;
+    padding-bottom: 84px;
   }
 }
 

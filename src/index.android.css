@@ -1901,15 +1901,15 @@ button:disabled {
 .premium-purchase-head p { margin: 3px 0 0; color: var(--text-tert); font-size: 10px; }
 .premium-purchase-head > strong { padding: 6px 9px; border-radius: 999px; background: var(--green); color: #fff; font-size: 10px; font-weight: 850; }
 .premium-clean-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.premium-clean-plans > div { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); }
-.premium-clean-plans > div[data-recommended='true'] { border: 2px solid var(--green); background: color-mix(in srgb,var(--green-soft) 24%,var(--bg)); }
+.premium-clean-plans > button { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); text-align: left; }
+.premium-clean-plans > button[data-recommended='true'] { border: 2px solid var(--green); background: color-mix(in srgb,var(--green-soft) 24%,var(--bg)); }
 .premium-plan-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .premium-plan-label-row > strong { color: var(--text); font-size: 11.5px; font-weight: 850; }
 .premium-plan-label-row > span { padding: 3px 6px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 8px; font-weight: 850; text-transform: uppercase; }
 .premium-clean-price { display: flex; align-items: baseline; gap: 7px; margin-top: 9px; }
 .premium-clean-price del { color: var(--text-tert); font-size: 10.5px; }
 .premium-clean-price strong { color: var(--text); font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
-.premium-clean-plans > div > p { margin: 3px 0 0; color: var(--text-tert); font-size: 9.5px; }
+.premium-clean-plans > button > p { margin: 3px 0 0; color: var(--text-tert); font-size: 9.5px; }
 .premium-includes { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border); }
 .premium-includes h3 { margin: 0 0 10px; color: var(--text); font-size: 12px; font-weight: 850; }
 .premium-includes > div { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 16px; }
@@ -1929,9 +1929,8 @@ button:disabled {
   .premium-purchase-card { padding: 15px; border-radius: 17px; }
   .premium-purchase-head h2 { font-size: 17px; }
   .premium-clean-plans { gap: 7px; }
-  .premium-clean-plans > div { padding: 11px; border-radius: 12px; }
+  .premium-clean-plans > button { padding: 11px; border-radius: 12px; }
   .premium-clean-price strong { font-size: 21px; }
-  .premium-plan-label-row > span { display: none; }
   .premium-includes > div { grid-template-columns: 1fr; gap: 8px; }
   .premium-clean-cta { position: static; margin-top: 16px; }
 }

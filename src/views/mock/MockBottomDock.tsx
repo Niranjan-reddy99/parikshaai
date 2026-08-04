@@ -37,7 +37,7 @@ export function MockBottomDock({
         onClick={onToggleNavigator}
       >
         <span><Grid3X3 /></span>
-        <strong>Question<br />Navigator</strong>
+        <strong>Navigator</strong>
       </button>
       <button
         type="button"
