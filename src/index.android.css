@@ -3,6 +3,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --bg:           rgba(255, 255, 255, 0.92);
   --bg-alt:       #f6f8fb;
   --bg-canvas:    #edf2f7;
@@ -1901,7 +1902,7 @@ button:disabled {
 .premium-purchase-head p { margin: 3px 0 0; color: var(--text-tert); font-size: 10px; }
 .premium-purchase-head > strong { padding: 6px 9px; border-radius: 999px; background: var(--green); color: #fff; font-size: 10px; font-weight: 850; }
 .premium-clean-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.premium-clean-plans > button { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); text-align: left; }
+.premium-clean-plans > button { padding: 14px; border: 1px solid var(--border-h); border-radius: 14px; background: var(--bg-alt); text-align: left; }
 .premium-clean-plans > button[data-recommended='true'] { border: 2px solid var(--green); background: color-mix(in srgb,var(--green-soft) 24%,var(--bg)); }
 .premium-plan-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .premium-plan-label-row > strong { color: var(--text); font-size: 11.5px; font-weight: 850; }
@@ -1910,7 +1911,7 @@ button:disabled {
 .premium-clean-price del { color: var(--text-tert); font-size: 10.5px; }
 .premium-clean-price strong { color: var(--text); font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
 .premium-clean-plans > button > p { margin: 3px 0 0; color: var(--text-tert); font-size: 9.5px; }
-.premium-includes { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border); }
+.premium-includes { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border-h); }
 .premium-includes h3 { margin: 0 0 10px; color: var(--text); font-size: 12px; font-weight: 850; }
 .premium-includes > div { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 16px; }
 .premium-includes span { display: flex; align-items: flex-start; gap: 7px; color: var(--text-sec); font-size: 10.5px; line-height: 1.4; }
@@ -2258,7 +2259,7 @@ button:disabled {
   }
 
   .nav-panel.is-drawer .nav-panel-item {
-    min-height: 48px !important;
+    min-height: 44px !important;
     font-size: 13.5px !important;
   }
 
@@ -2999,6 +3000,7 @@ button:disabled {
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --bg:           #0f172a;
   --bg-alt:       #1e293b;
   --bg-canvas:    #020617;
@@ -3264,7 +3266,7 @@ body {
 }
 
 .nav-drawer-surface {
-  width: min(90vw, 340px);
+  width: min(84vw, 300px);
   height: 100%;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(18px);

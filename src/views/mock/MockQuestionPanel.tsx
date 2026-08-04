@@ -80,9 +80,9 @@ export function MockQuestionPanel({
           style={{
             marginLeft: 'auto',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 32, height: 32, borderRadius: 8, border: `1px solid ${isMarkedForReview ? '#a855f7' : C.border}`,
-            background: isMarkedForReview ? 'rgba(168,85,247,0.14)' : 'transparent',
-            color: isMarkedForReview ? '#a855f7' : C.textTert, cursor: 'pointer',
+            width: 32, height: 32, borderRadius: 8, border: `1px solid ${isMarkedForReview ? '#a855f7' : C.borderLight}`,
+            background: isMarkedForReview ? 'rgba(168,85,247,0.14)' : C.surface2,
+            color: isMarkedForReview ? '#a855f7' : C.textSec, cursor: 'pointer',
           }}
         >
           <Bookmark style={{ width: 16, height: 16 }} fill={isMarkedForReview ? 'currentColor' : 'none'} />
