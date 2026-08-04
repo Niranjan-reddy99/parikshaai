@@ -9,6 +9,7 @@ interface ConfettiProps {
 const COLORS = ['#14b8a6', '#2563eb', '#f59e0b', '#ef4444', '#8b5cf6', '#10b981'];
 
 interface Particle {
+  spawnDelay: number;
   x: number;
   y: number;
   vx: number;
@@ -17,11 +18,20 @@ interface Particle {
   color: string;
   rotation: number;
   rotationSpeed: number;
+  tilt: number;
+  tiltSpeed: number;
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
   shape: 'rect' | 'circle';
   opacity: number;
 }
 
-export function Confetti({ onDone, durationMs = 2600, particleCount = 140 }: ConfettiProps) {
+const GRAVITY = 0.045;
+const TERMINAL_VY = 2.6;
+const VX_DRAG = 0.985;
+
+export function Confetti({ onDone, durationMs = 4200, particleCount = 160 }: ConfettiProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
@@ -49,22 +59,42 @@ export function Confetti({ onDone, durationMs = 2600, particleCount = 140 }: Con
     resize();
     window.addEventListener('resize', resize);
 
-    const particles: Particle[] = Array.from({ length: particleCount }).map(() => ({
-      x: window.innerWidth * (0.15 + Math.random() * 0.7),
-      y: -20 - Math.random() * 140,
-      vx: (Math.random() - 0.5) * 6,
-      vy: 2 + Math.random() * 3,
-      size: 5 + Math.random() * 5,
-      color: COLORS[Math.floor(Math.random() * COLORS.length)],
-      rotation: Math.random() * 360,
-      rotationSpeed: (Math.random() - 0.5) * 10,
-      shape: Math.random() > 0.5 ? 'rect' : 'circle',
-      opacity: 1,
-    }));
+    // Two cannons from the lower corners, firing up and inward — the classic
+    // "party popper" burst — rather than everything just dropping from the
+    // top, which reads as clutter instead of a celebration.
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const origins = [
+      { x: w * 0.08, y: h * 0.92, dir: 1 },
+      { x: w * 0.92, y: h * 0.92, dir: -1 },
+    ];
 
-    const gravity = 0.12;
-    const drag = 0.995;
-    const fadeStart = durationMs - 500;
+    const particles: Particle[] = Array.from({ length: particleCount }).map((_, i) => {
+      const origin = origins[i % origins.length];
+      const spread = Math.random();
+      const angle = (-70 + spread * 55) * origin.dir * (Math.PI / 180);
+      const speed = 9 + Math.random() * 7;
+      return {
+        spawnDelay: Math.random() * 550,
+        x: origin.x,
+        y: origin.y,
+        vx: Math.sin(angle) * speed * origin.dir,
+        vy: -Math.abs(Math.cos(angle) * speed),
+        size: 6 + Math.random() * 6,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        rotation: Math.random() * 360,
+        rotationSpeed: (Math.random() - 0.5) * 8,
+        tilt: Math.random() * Math.PI * 2,
+        tiltSpeed: 0.08 + Math.random() * 0.12,
+        swayAmp: 0.4 + Math.random() * 0.8,
+        swayFreq: 0.0025 + Math.random() * 0.002,
+        swayPhase: Math.random() * Math.PI * 2,
+        shape: Math.random() > 0.45 ? 'rect' : 'circle',
+        opacity: 1,
+      };
+    });
+
+    const fadeStart = durationMs - 900;
     let start: number | null = null;
     let raf = 0;
 
@@ -74,18 +104,25 @@ export function Confetti({ onDone, durationMs = 2600, particleCount = 140 }: Con
       ctx!.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
       for (const p of particles) {
-        p.vy += gravity;
-        p.vx *= drag;
-        p.x += p.vx;
+        const age = elapsed - p.spawnDelay;
+        if (age < 0) continue;
+
+        p.vy = Math.min(p.vy + GRAVITY, TERMINAL_VY);
+        p.vx *= VX_DRAG;
+        p.x += p.vx + Math.sin(age * p.swayFreq + p.swayPhase) * p.swayAmp;
         p.y += p.vy;
         p.rotation += p.rotationSpeed;
+        p.tilt += p.tiltSpeed;
+
         if (elapsed > fadeStart) {
-          p.opacity = Math.max(0, 1 - (elapsed - fadeStart) / 500);
+          p.opacity = Math.max(0, 1 - (elapsed - fadeStart) / 900);
         }
+        if (p.opacity <= 0) continue;
 
         ctx!.save();
         ctx!.translate(p.x, p.y);
         ctx!.rotate((p.rotation * Math.PI) / 180);
+        ctx!.scale(Math.cos(p.tilt), 1);
         ctx!.globalAlpha = p.opacity;
         ctx!.fillStyle = p.color;
         if (p.shape === 'rect') {
