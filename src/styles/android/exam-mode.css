@@ -254,7 +254,7 @@
 
   html.capacitor-native .app-shell-exam-focus .mock-question-card {
     margin: 0 !important;
-    padding: 15px 15px calc(100px + max(env(safe-area-inset-bottom, 0px), 0px)) !important;
+    padding: 15px 15px calc(82px + max(env(safe-area-inset-bottom, 0px), 0px)) !important;
     border-radius: 22px !important;
     background: rgba(255, 255, 255, 0.96) !important;
     border: 1px solid rgba(148, 163, 184, 0.22) !important;
@@ -324,8 +324,7 @@
     white-space: nowrap !important;
   }
 
-  html.capacitor-native .app-shell-exam-focus .mock-question-tags span:nth-of-type(n+4),
-  html.capacitor-native .app-shell-exam-focus .mock-question-mark {
+  html.capacitor-native .app-shell-exam-focus .mock-question-tags span:nth-of-type(n+4) {
     display: none !important;
   }
 
@@ -393,10 +392,10 @@
     bottom: 0 !important;
     z-index: 70 !important;
     display: grid !important;
-    grid-template-columns: 1fr 1.18fr 1fr !important;
+    grid-template-columns: 1fr 1.1fr 1fr !important;
     align-items: end !important;
-    gap: 6px !important;
-    padding: 9px 18px max(16px, env(safe-area-inset-bottom, 0px)) !important;
+    gap: 4px !important;
+    padding: 6px 14px max(10px, env(safe-area-inset-bottom, 0px)) !important;
     background: #ffffff !important;
     border-top: 1px solid rgba(148, 163, 184, 0.24) !important;
     box-shadow: 0 -8px 20px -12px rgba(15, 23, 42, 0.18) !important;
@@ -406,27 +405,27 @@
     min-width: 0 !important;
     display: grid !important;
     justify-items: center !important;
-    gap: 5px !important;
+    gap: 3px !important;
     border: 0 !important;
     background: transparent !important;
     color: var(--text-sec) !important;
     font-family: var(--font-sans) !important;
-    font-size: 11.5px !important;
+    font-size: 10px !important;
     font-weight: 700 !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action > span {
-    width: 48px !important;
-    height: 48px !important;
+    width: 38px !important;
+    height: 38px !important;
     display: grid !important;
     place-items: center !important;
-    border-radius: 16px !important;
+    border-radius: 12px !important;
     background: #bfdbfe !important;
     color: #1e3a8a !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action-center > span {
-    width: 58px !important;
+    width: 44px !important;
     background: #fff !important;
     border: 1.5px solid rgba(148, 163, 184, 0.4) !important;
     color: var(--text) !important;
@@ -434,14 +433,14 @@
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action svg {
-    width: 23px !important;
-    height: 23px !important;
+    width: 17px !important;
+    height: 17px !important;
     stroke-width: 2 !important;
   }
 
   html.capacitor-native .app-shell-exam-focus .mock-bottom-action strong {
     color: var(--text-sec) !important;
-    font-size: 11.5px !important;
+    font-size: 10px !important;
     font-weight: 700 !important;
     line-height: 1.2 !important;
     text-align: center !important;
@@ -505,6 +504,24 @@
   html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-panel {
     background: #1e293b !important;
     border-color: rgba(148, 163, 184, 0.12) !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-button {
+    background: rgba(148, 163, 184, 0.1) !important;
+    border-color: rgba(148, 163, 184, 0.16) !important;
+    color: #cbd5e1 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-button[data-answered='true'] {
+    background: rgba(20, 184, 166, 0.16) !important;
+    border-color: rgba(20, 184, 166, 0.32) !important;
+    color: #5eead4 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-button[data-current='true'] {
+    background: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #fff !important;
   }
 
   html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-question-card {
