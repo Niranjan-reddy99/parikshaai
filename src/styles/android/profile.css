@@ -105,7 +105,7 @@ html.capacitor-native .profile-avatar-upload::after {
   pointer-events: none;
 }
 
-html.capacitor-native .profile-avatar-upload > span {
+html.capacitor-native .profile-avatar-hint {
   position: absolute;
   z-index: 1;
   left: 8px;
@@ -126,6 +126,31 @@ html.capacitor-native .profile-avatar-upload > span {
 html.capacitor-native .profile-avatar-upload:disabled {
   cursor: wait;
   opacity: .72;
+}
+
+html.capacitor-native .profile-avatar-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+html.capacitor-native .profile-avatar-level-badge {
+  position: absolute;
+  z-index: 2;
+  right: -5px;
+  bottom: -5px;
+  min-width: 23px;
+  height: 23px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2.5px solid var(--bg, #fff);
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 4px 10px -4px rgba(15, 23, 42, .5);
 }
 
 html.capacitor-native .profile-identity-copy {
@@ -257,6 +282,33 @@ html.capacitor-native .profile-metric-grid svg {
   display: block;
   margin-bottom: 7px;
   color: var(--brand-teal);
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='level'] {
+  border-color: rgba(245, 158, 11, .22);
+  background: rgba(245, 158, 11, .08);
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='level'] svg {
+  color: #f59e0b;
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='streak'] {
+  border-color: rgba(249, 115, 22, .22);
+  background: rgba(249, 115, 22, .08);
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='streak'] svg {
+  color: #f97316;
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='accuracy'] {
+  border-color: rgba(59, 130, 246, .2);
+  background: rgba(59, 130, 246, .08);
+}
+
+html.capacitor-native .profile-metric-grid > div[data-metric='accuracy'] svg {
+  color: #3b82f6;
 }
 
 html.capacitor-native .profile-metric-grid strong,
@@ -718,10 +770,15 @@ html[data-theme='dark'].capacitor-native .profile-metric-grid > div {
   background: rgba(15, 23, 42, .7);
 }
 
-html.capacitor-native[data-theme='dark'] .profile-avatar-upload > span,
-html[data-theme='dark'].capacitor-native .profile-avatar-upload > span {
+html.capacitor-native[data-theme='dark'] .profile-avatar-hint,
+html[data-theme='dark'].capacitor-native .profile-avatar-hint {
   background: rgba(15, 23, 42, .9);
   color: #5eead4;
+}
+
+html.capacitor-native[data-theme='dark'] .profile-avatar-level-badge,
+html[data-theme='dark'].capacitor-native .profile-avatar-level-badge {
+  border-color: #0f172a;
 }
 
 html.capacitor-native[data-theme='dark'] .profile-level-progress,

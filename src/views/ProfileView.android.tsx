@@ -146,16 +146,19 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
       <section className="profile-identity-card">
         <div className="profile-hero-top">
-          <button
-            type="button"
-            className="profile-avatar profile-avatar-upload"
-            onClick={() => photoInputRef.current?.click()}
-            disabled={photoUploading}
-            aria-label="Upload profile photo"
-          >
-            {avatarUrl ? <img src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
-            <span><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
-          </button>
+          <div className="profile-avatar-wrap">
+            <button
+              type="button"
+              className="profile-avatar profile-avatar-upload"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={photoUploading}
+              aria-label="Upload profile photo"
+            >
+              {avatarUrl ? <img src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
+              <span className="profile-avatar-hint"><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
+            </button>
+            <span className="profile-avatar-level-badge">{level}</span>
+          </div>
           <input
             ref={photoInputRef}
             type="file"
@@ -185,9 +188,9 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         </div>
 
         <div className="profile-metric-grid">
-          <div><Trophy size={16} /><strong>{level}</strong><span>Level</span></div>
-          <div><Flame size={16} /><strong>{stats.streak || 0}</strong><span>Streak</span></div>
-          <div><BarChart3 size={16} /><strong>{accuracy}%</strong><span>Accuracy</span></div>
+          <div data-metric="level"><Trophy size={16} /><strong>{level}</strong><span>Level</span></div>
+          <div data-metric="streak"><Flame size={16} /><strong>{stats.streak || 0}</strong><span>Streak</span></div>
+          <div data-metric="accuracy"><BarChart3 size={16} /><strong>{accuracy}%</strong><span>Accuracy</span></div>
         </div>
       </section>
 
