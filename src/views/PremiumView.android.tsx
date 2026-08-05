@@ -48,12 +48,14 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
         {isPremium && <strong><Check size={15} /> All Premium features unlocked</strong>}
       </header>
 
-      <section className="premium-benefit-grid" aria-label="Premium benefits">
+      <section className="premium-benefit-list" aria-label="Premium benefits">
         {BENEFITS.map(({ icon: Icon, title, copy }) => (
           <div key={title}>
-            <span><Icon size={18} /></span>
-            <strong>{title}</strong>
-            <p>{copy}</p>
+            <span><Icon size={17} /></span>
+            <div>
+              <strong>{title}</strong>
+              <p>{copy}</p>
+            </div>
           </div>
         ))}
       </section>
@@ -74,26 +76,18 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
               <button
                 type="button"
                 key={key}
+                className="premium-plan-btn"
                 data-recommended={key === 'yearly'}
                 data-selected={selectedPlan === key}
                 onClick={() => setSelectedPlan(key)}
-                style={{
-                  all: 'unset',
-                  display: 'block',
-                  cursor: 'pointer',
-                  borderRadius: 'inherit',
-                  width: '100%',
-                  outline: selectedPlan === key ? '2px solid var(--blue)' : '2px solid transparent',
-                  boxSizing: 'border-box',
-                }}
               >
+                {key === 'yearly' && <span className="premium-plan-ribbon">Best value</span>}
                 <div className="premium-plan-label-row">
                   <strong>{plan.label}</strong>
-                  {key === 'yearly' && <span>Best value</span>}
                 </div>
                 <div className="premium-clean-price">
                   <del>{plan.originalPrice}</del>
-                  <strong style={{ color: selectedPlan === key ? 'var(--blue)' : undefined }}>{plan.price}</strong>
+                  <strong>{plan.price}</strong>
                 </div>
                 <p>{plan.savings}{key === 'yearly' ? ' · ₹75/month' : ''}</p>
               </button>
@@ -115,8 +109,9 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
               ? `Pay ${PREMIUM_PLANS[selectedPlan].price} on Website (Razorpay)`
               : `Pay ${PREMIUM_PLANS[selectedPlan].price} — ${PREMIUM_PLANS[selectedPlan].label}`}
           </button>
-          <div className="premium-payment-note">
-            <ShieldCheck size={14} /> {isNativeAndroid ? 'Secure Razorpay payment at parikshagpt.in' : 'Secure payment through Razorpay'}
+          <div className="premium-trust-row">
+            <span><ShieldCheck size={12} /> {isNativeAndroid ? 'Secure payment at parikshagpt.in' : 'Secure Razorpay payment'}</span>
+            <span><Check size={12} /> No auto-renewal</span>
           </div>
         </section>
       )}
