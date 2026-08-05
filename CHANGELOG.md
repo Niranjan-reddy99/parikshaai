@@ -17,6 +17,15 @@ is organized — not every commit.
   cards, homepage prep-plan card).
 
 ### Fixed
+- Three mobile exam-mode bugs that looked unfixable because earlier attempts
+  edited the wrong stylesheet: the real rules for phone-width exam mode live
+  in a separate, more specific stylesheet that overrides everything else.
+  The "Mark for Review" button was being force-hidden by a rule that
+  accidentally lumped it in with unrelated tag-overflow logic; the question
+  navigator's number buttons had no dark-mode styling at all, so they stayed
+  stuck on a near-white background with barely-visible numbers; and the
+  bottom Previous/Navigator/Next bar was shrunk down (48px icons to 38px,
+  tighter spacing) since it was taking up too much space and looked clumsy.
 - The leaderboard's "All Time / This Month / This Week" filter dropdown had
   no styling at all on desktop — its CSS was accidentally written inside a
   mobile-only rule, so it rendered as plain unstyled buttons.
