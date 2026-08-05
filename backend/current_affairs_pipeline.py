@@ -130,19 +130,23 @@ return {{"gs_paper": [], "subject": "", "topic": "", "exam_relevance": []}} inst
 
 
 def generate_summary(title: str, raw_text: str, tag: dict[str, Any]) -> dict[str, str]:
-    """Stage 5: original-wording summary + why-in-news + prelims angle. Never copies the
+    """Stage 5: an English headline (the source title is often not in English — see
+    below) + original-wording summary + why-in-news + prelims angle. Never copies the
     source verbatim — the prompt explicitly asks for the writer's own words."""
     prompt = f"""Write exam-prep content for this current-affairs item, for aspirants
 studying {", ".join(tag["exam_relevance"])} — subject: {tag["subject"]}, topic: {tag["topic"]}.
 The source content below may be in Hindi or another language — read it in its original
-language, but you must write your response entirely in English regardless of the
-source language, since that's the language aspirants using this feed study in.
+language, but you must write your entire response in English regardless of the source
+language, since that's the language aspirants using this feed study in. This includes
+the headline: do not transliterate or leave any part of it in the source language.
 
 Title: {title}
 Content: {raw_text}
 
 Return ONLY a JSON object, no explanation:
 {{
+  "headline": "a concise English headline for this item, your own wording, not a
+    transliteration of the source title",
   "summary": "2-3 sentence summary in your own words, not copied from the source",
   "why_in_news": "1 sentence: why this is in the news right now",
   "prelims_angle": "1-2 sentences: what a prelims aspirant specifically needs to know or
@@ -156,6 +160,7 @@ Return ONLY a JSON object, no explanation:
     )
     data = json.loads(resp.text or "{}")
     return {
+        "headline": str(data.get("headline") or "").strip() or title,
         "summary": str(data.get("summary") or "").strip(),
         "why_in_news": str(data.get("why_in_news") or "").strip(),
         "prelims_angle": str(data.get("prelims_angle") or "").strip(),
@@ -237,7 +242,11 @@ def ingest_item(
         return result.data[0]
 
     summary = generate_summary(title, raw_text, tag)
-    embedding = embed_text(f"{title}. {summary['summary']}")
+    # summary["headline"] is the English rewrite (falls back to the raw source title only
+    # if the model omitted it) — used for both the stored title and the embedding input,
+    # so the feed never shows a non-English headline and the embedding isn't mixing
+    # languages against summary["summary"], which is always English.
+    embedding = embed_text(f"{summary['headline']}. {summary['summary']}")
 
     duplicate = find_duplicate_item(supabase, embedding)
     if duplicate is not None:
@@ -249,7 +258,7 @@ def ingest_item(
         "source": source,
         "source_url": source_url,
         "published_date": published_date,
-        "title": title,
+        "title": summary["headline"],
         "summary": summary["summary"],
         "why_in_news": summary["why_in_news"],
         "prelims_angle": summary["prelims_angle"],
