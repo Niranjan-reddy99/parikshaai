@@ -4,7 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
-## Unreleased — on branch `staging`
+## 2026-08-05 — merged to `main`, live in production
+
+Everything below (this section plus the two after it) was developed on `staging`
+over the past several days and merged to `main` today in one release, including
+the full backend restructuring described further down.
 
 ### Added
 - A "Mark for Review" bookmark button in exam mode, like standard CBT exam apps.
@@ -19,6 +23,15 @@ is organized — not every commit.
   Streak/Accuracy metric cards (amber/orange/blue) instead of uniform teal.
 
 ### Fixed
+- Production's `index.html` was still being cached for an hour (`max-age=3600`)
+  even though this was already fixed on staging days ago — the fix itself had
+  just never been merged to `main` until today. Visitors could sit on an old
+  version of the site for up to an hour after any deploy. Confirmed fixed live
+  right after this merge (`cache-control: no-cache, no-store, must-revalidate`).
+- The nightly `user_attempts` cleanup job (keeps only the 30 most recent rows
+  per user) had only ever been registered on staging, not production — it was
+  assumed to be running on both. Production had quietly built up an 11-user,
+  1,939-row backlog with nothing cleaning it up. Registered on production today.
 - Practice mode: clicking "Next" while an answer was still being verified
   could make the following question show up as already answered (or stuck
   on "explanation loading"), even though nothing had been selected there
@@ -57,7 +70,7 @@ is organized — not every commit.
   Question Review" button, so the summary screen doesn't fetch or render
   every question's explanation up front.
 
-## Unreleased — on branch `refactor/split-main-py`
+## Also part of today's `main` release (developed on `refactor/split-main-py`)
 
 ### Fixed
 - Payment endpoints (`routers/payments.py`) saved a Supabase-authenticated
