@@ -62,6 +62,7 @@ interface PracticeContextValue {
   mockPrefetchSessionRef: React.RefObject<number>;
   practiceQueueRef: React.RefObject<Question[]>;
   explanationCacheRef: React.RefObject<Record<string, string>>;
+  practiceIndexRef: React.RefObject<number>;
 
   // ── Utilities ─────────────────────────────────────────────────────────────
   isRenderableExplanation: (text?: string | null) => boolean;
@@ -663,6 +664,7 @@ export function PracticeProvider({ children }: { children: ReactNode }) {
         mockPrefetchSessionRef,
         practiceQueueRef,
         explanationCacheRef,
+        practiceIndexRef,
         isRenderableExplanation,
         getSafePracticeBackView,
         currentPracticeQ,

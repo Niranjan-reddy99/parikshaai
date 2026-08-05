@@ -502,7 +502,7 @@ function AppContent() {
     practiceInitMessage, setPracticeInitMessage,
     practiceLoadProgress, setPracticeLoadProgress,
     practiceStartRef, prefetchSessionRef, mockPrefetchSessionRef,
-    practiceQueueRef, explanationCacheRef,
+    practiceQueueRef, explanationCacheRef, practiceIndexRef,
     isRenderableExplanation, getSafePracticeBackView, currentPracticeQ,
     updatePracticeQuestion, fetchBatchExplanations, warmQuestionExplanations,
     prefetchExplanations, fetchExplanationForQuestion, fetchFreshExplanationAfterAnswer,
@@ -1680,9 +1680,11 @@ function AppContent() {
           : (await fetchQuestionAnswerMeta(questionId)) || null;
 
       if (!hasKnownAnswer && !answerMeta) {
-        setPracticeSelectedOption(null);
         setPracticeAnswerLoading(false);
-        setGlobalError("Network timeout. Please check your connection and try again.");
+        if (practiceIndexRef.current === answerIndex) {
+          setPracticeSelectedOption(null);
+          setGlobalError("Network timeout. Please check your connection and try again.");
+        }
         return;
       }
 
@@ -1705,8 +1707,11 @@ function AppContent() {
         ...(isRenderable ? { explanation: cachedExplanation } : {})
       };
 
-      setPracticeAnswered(true);
-      if (needsExplanationFetch) setPracticeExplanationLoading(true);
+      const stillOnAnsweredQuestion = () => practiceIndexRef.current === answerIndex;
+      if (stillOnAnsweredQuestion()) {
+        setPracticeAnswered(true);
+        if (needsExplanationFetch) setPracticeExplanationLoading(true);
+      }
 
       // Track stats
       const deleted = isDeletedQuestion(resolvedQuestion);
@@ -1752,13 +1757,15 @@ function AppContent() {
           questionId,
           answerMeta?.answer
         ).finally(() => {
-          setPracticeExplanationLoading((prev) =>
-            currentPracticeQ?.id === questionId ? false : prev
-          );
+          if (practiceIndexRef.current === answerIndex) {
+            setPracticeExplanationLoading(false);
+          }
         });
       }
     } catch {
-      setPracticeAnswered(true);
+      if (practiceIndexRef.current === answerIndex) {
+        setPracticeAnswered(true);
+      }
     } finally {
       setPracticeAnswerLoading(false);
     }
