@@ -15,8 +15,21 @@ is organized — not every commit.
   with one consistent, more polished look.
 - A pulsing "live" dot on the Active/Set-up status badges (leaderboard exam
   cards, homepage prep-plan card).
+- A level badge on the mobile Profile page avatar, and color-coded Level/
+  Streak/Accuracy metric cards (amber/orange/blue) instead of uniform teal.
 
 ### Fixed
+- Practice mode: clicking "Next" while an answer was still being verified
+  could make the following question show up as already answered (or stuck
+  on "explanation loading"), even though nothing had been selected there
+  yet. The verify/loading flags weren't tied to a specific question, so a
+  late-arriving response from the question the user had already left could
+  land on whatever question was now on screen.
+- The Premium page's plan cards (6 Months / 12 Months) had no visible
+  border, background, or rounded corners at all — a leftover inline style
+  reset was silently cancelling every bit of CSS meant to style them,
+  which is why they still looked broken after earlier styling attempts.
+  Redesigned the pricing cards and benefits list while fixing this.
 - Three mobile exam-mode bugs that looked unfixable because earlier attempts
   edited the wrong stylesheet: the real rules for phone-width exam mode live
   in a separate, more specific stylesheet that overrides everything else.
