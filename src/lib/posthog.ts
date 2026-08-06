@@ -12,7 +12,8 @@ export function initPostHog() {
     capture_pageleave: true,
     capture_exceptions: true,
     session_recording: {
-      maskAllInputs: false,
+      maskAllInputs: true,
+      sampleRate: 0.15,
     },
     person_profiles: 'identified_only',
   });

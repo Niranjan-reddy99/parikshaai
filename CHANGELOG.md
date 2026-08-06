@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## Unreleased — on branch `main`
+
+### Changed
+- PostHog was recording session replay for 100% of sessions with input masking off —
+  costly (replay is billed separately and heavier than regular events) and a privacy
+  gap (anything typed into a form was captured unmasked). Now samples ~15% of sessions
+  and masks input fields by default.
+
 ## 2026-08-05 — merged to `main`, live in production
 
 Everything below (this section plus the two after it) was developed on `staging`
