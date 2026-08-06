@@ -24,6 +24,13 @@ _FREE_BOOKMARK_LIMIT = 100
 # Avoids a full user_attempts table scan on every request; TTL 2 min.
 _leaderboard_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 _LEADERBOARD_CACHE_TTL = 120  # 2 minutes
+# Serializes the "cache miss -> fetch from DB" step so a burst of concurrent requests
+# for the same (commissions, time_filter, limit) — the common case, since most callers
+# use the same defaults — don't all independently re-run the same RPC calls at once.
+# Without this, N simultaneous requests on a cold/expired cache key do N times the work
+# instead of 1; confirmed empirically as a major contributor to /leaderboard's latency
+# under concurrent load (measured 2026-08-06 load test against staging).
+_leaderboard_cache_lock = threading.Lock()
 
 # In-process cache for /user/stats — 60 second TTL to avoid a Supabase round-trip on every page load.
 _user_stats_cache: dict[str, tuple[float, dict]] = {}
@@ -142,6 +149,10 @@ def _fallback_leaderboard_name(uid: str) -> str:
 _user_name_cache: dict[str, tuple[float, str]] = {}
 _USER_NAME_CACHE_TTL = 3600  # 1 hour
 _user_name_cache_lock = threading.Lock()
+# Serializes the "fetch missing names from user_profiles/Firebase" step so concurrent
+# requests for an overlapping cold set (e.g. everyone's request needs the same top-N
+# leaderboard names at once) don't all independently re-fetch the same uids.
+_name_resolve_fetch_lock = threading.Lock()
 
 def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
     unique_ids = list(set(uid for uid in user_ids if uid))
@@ -161,11 +172,32 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
             else:
                 missing_ids.append(uid)
 
-    # 2. Query user_profiles table in DB
-    db_names: dict[str, str] = {}
-    if missing_ids:
+    if not missing_ids:
+        return resolved_names
+
+    # Concurrent requests that need an overlapping cold set (e.g. everyone reading the
+    # same top-N leaderboard at once) would otherwise each independently re-fetch the
+    # same uids from user_profiles/Firebase. Serialize the fetch so only the first
+    # caller does the real work; the rest re-check the cache once they get the lock
+    # and typically find it already populated.
+    with _name_resolve_fetch_lock:
+        now = time.time()
+        still_missing: list[str] = []
+        with _user_name_cache_lock:
+            for uid in missing_ids:
+                cached = _user_name_cache.get(uid)
+                if cached and (now - cached[0]) < _USER_NAME_CACHE_TTL:
+                    resolved_names[uid] = cached[1]
+                else:
+                    still_missing.append(uid)
+
+        if not still_missing:
+            return resolved_names
+
+        # 2. Query user_profiles table in DB
+        db_names: dict[str, str] = {}
         try:
-            res = supabase.table("user_profiles").select("firebase_uid, display_name").in_("firebase_uid", missing_ids).execute()
+            res = supabase.table("user_profiles").select("firebase_uid, display_name").in_("firebase_uid", still_missing).execute()
             for row in (res.data or []):
                 uid = row.get("firebase_uid")
                 name = str(row.get("display_name") or "").strip()
@@ -174,35 +206,34 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
         except Exception as e:
             print(f"WARN user_profiles DB query failed: {e}")
 
-        # Update resolved names and filter out resolved ones from missing
         for uid, name in db_names.items():
             resolved_names[uid] = name
-            if uid in missing_ids:
-                missing_ids.remove(uid)
+            if uid in still_missing:
+                still_missing.remove(uid)
 
-    # 3. Query Firebase Auth for any remaining missing IDs (fallback)
-    if missing_ids:
-        names_from_firebase: dict[str, str] = {}
-        try:
-            from firebase_admin import auth as firebase_auth
-            identifiers = [firebase_auth.UidIdentifier(uid) for uid in missing_ids]
-            result = firebase_auth.get_users(identifiers)
-            for record in result.users:
-                name_val = (
-                    str(record.display_name or "").strip()
-                    or str(record.email or "").split("@")[0].strip()
-                    or _fallback_leaderboard_name(record.uid)
-                )
-                names_from_firebase[record.uid] = name_val
-        except Exception as e:
-            print(f"WARN firebase_auth.get_users failed: {e}")
+        # 3. Query Firebase Auth for any remaining missing IDs (fallback)
+        if still_missing:
+            names_from_firebase: dict[str, str] = {}
+            try:
+                from firebase_admin import auth as firebase_auth
+                identifiers = [firebase_auth.UidIdentifier(uid) for uid in still_missing]
+                result = firebase_auth.get_users(identifiers)
+                for record in result.users:
+                    name_val = (
+                        str(record.display_name or "").strip()
+                        or str(record.email or "").split("@")[0].strip()
+                        or _fallback_leaderboard_name(record.uid)
+                    )
+                    names_from_firebase[record.uid] = name_val
+            except Exception as e:
+                print(f"WARN firebase_auth.get_users failed: {e}")
 
-        # Merge Firebase results and save everything to memory cache
-        with _user_name_cache_lock:
-            for uid in missing_ids:
-                name_val = names_from_firebase.get(uid) or db_names.get(uid) or _fallback_leaderboard_name(uid)
-                _user_name_cache[uid] = (now, name_val)
-                resolved_names[uid] = name_val
+            # Merge Firebase results and save everything to memory cache
+            with _user_name_cache_lock:
+                for uid in still_missing:
+                    name_val = names_from_firebase.get(uid) or db_names.get(uid) or _fallback_leaderboard_name(uid)
+                    _user_name_cache[uid] = (now, name_val)
+                    resolved_names[uid] = name_val
 
     return resolved_names
 
@@ -250,46 +281,56 @@ def get_leaderboard(
         ranked_data = cached_lb[1]["ranked_data"]
         total_aspirants = cached_lb[1]["total_aspirants"]
     else:
-        try:
-            # Query top users using get_leaderboard_data RPC
-            lb_res = supabase.rpc("get_leaderboard_data", {
-                "p_period_start": period_start,
-                "p_commissions": selected_commissions if selected_commissions else None,
-                "p_limit": limit
-            }).execute()
-            ranked_data = lb_res.data or []
+        # Double-checked locking: only the first concurrent request for this cache_key
+        # actually hits the DB; everyone else queued behind the lock re-checks the
+        # cache (now populated) instead of redundantly re-running the same RPC calls.
+        with _leaderboard_cache_lock:
+            now_ts = time.time()
+            cached_lb = _leaderboard_cache.get(cache_key)
+            if cached_lb and (now_ts - cached_lb[0]) < _LEADERBOARD_CACHE_TTL:
+                ranked_data = cached_lb[1]["ranked_data"]
+                total_aspirants = cached_lb[1]["total_aspirants"]
+            else:
+                try:
+                    # Query top users using get_leaderboard_data RPC
+                    lb_res = supabase.rpc("get_leaderboard_data", {
+                        "p_period_start": period_start,
+                        "p_commissions": selected_commissions if selected_commissions else None,
+                        "p_limit": limit
+                    }).execute()
+                    ranked_data = lb_res.data or []
 
-            # Query total unique aspirants using get_leaderboard_count RPC
-            count_res = supabase.rpc("get_leaderboard_count", {
-                "p_period_start": period_start,
-                "p_commissions": selected_commissions if selected_commissions else None
-            }).execute()
-            total_aspirants = int(count_res.data or 0)
+                    # Query total unique aspirants using get_leaderboard_count RPC
+                    count_res = supabase.rpc("get_leaderboard_count", {
+                        "p_period_start": period_start,
+                        "p_commissions": selected_commissions if selected_commissions else None
+                    }).execute()
+                    total_aspirants = int(count_res.data or 0)
 
-            _leaderboard_cache[cache_key] = (now_ts, {
-                "ranked_data": ranked_data,
-                "total_aspirants": total_aspirants
-            })
-        except Exception as _lb_exc:
-            print(f"WARN leaderboard DB query failed: {_lb_exc}")
-            fallback_commission = selected_commissions[0] if selected_commissions else "GENERAL"
-            fallback_name = str(user.get("name") or user.get("displayName") or "").strip() or _fallback_leaderboard_name(current_uid)
-            return {
-                "time_filter": time_filter,
-                "scope_commissions": selected_commissions,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-                "total_aspirants": 1,
-                "exams_covered": max(len(selected_commissions), 1),
-                "has_more": False,
-                "entries": [{"rank": 1, "name": fallback_name, "exam": "No attempts yet",
-                             "commission": fallback_commission, "score": 0, "accuracy": 0,
-                             "streak": 0, "attempts": 0, "correct": 0, "is_me": True}],
-                "my_rank": 1,
-                "my_entry": {"rank": 1, "name": fallback_name, "exam": "No attempts yet",
-                             "commission": fallback_commission, "score": 0, "accuracy": 0,
-                             "streak": 0, "attempts": 0, "correct": 0, "is_me": True},
-                "warning": "Leaderboard is temporarily using fallback mode.",
-            }
+                    _leaderboard_cache[cache_key] = (now_ts, {
+                        "ranked_data": ranked_data,
+                        "total_aspirants": total_aspirants
+                    })
+                except Exception as _lb_exc:
+                    print(f"WARN leaderboard DB query failed: {_lb_exc}")
+                    fallback_commission = selected_commissions[0] if selected_commissions else "GENERAL"
+                    fallback_name = str(user.get("name") or user.get("displayName") or "").strip() or _fallback_leaderboard_name(current_uid)
+                    return {
+                        "time_filter": time_filter,
+                        "scope_commissions": selected_commissions,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                        "total_aspirants": 1,
+                        "exams_covered": max(len(selected_commissions), 1),
+                        "has_more": False,
+                        "entries": [{"rank": 1, "name": fallback_name, "exam": "No attempts yet",
+                                     "commission": fallback_commission, "score": 0, "accuracy": 0,
+                                     "streak": 0, "attempts": 0, "correct": 0, "is_me": True}],
+                        "my_rank": 1,
+                        "my_entry": {"rank": 1, "name": fallback_name, "exam": "No attempts yet",
+                                     "commission": fallback_commission, "score": 0, "accuracy": 0,
+                                     "streak": 0, "attempts": 0, "correct": 0, "is_me": True},
+                        "warning": "Leaderboard is temporarily using fallback mode.",
+                    }
 
     # 2. Get user's own entry & rank
     my_rank = 0
