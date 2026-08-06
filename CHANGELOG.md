@@ -6,6 +6,20 @@ is organized — not every commit.
 
 ## Unreleased — on branch `staging`
 
+### Fixed
+- Load-tested the backend with 50-100 concurrent users hitting answer-submission and
+  the leaderboard at once (no login in the mix, just the core features) and found it
+  falling over badly — 19-37 second response times, and at 100 concurrent, a third of
+  requests failed outright. Root cause: when many people asked for the leaderboard at
+  the same moment, each one independently redid the same database work instead of one
+  request doing it and the rest sharing the answer — so 50 people checking at once
+  meant 50x the work instead of 1x. Same problem for looking up display names. Also,
+  answer submissions were re-checking "who is this user" against the database on every
+  single request, even though that almost never changes after someone's first login.
+  After fixing all three: the 100-concurrent failures are gone entirely (0% now, was
+  32%), and response times dropped roughly 2-3x across the board. Confirmed with a
+  real before/after load test against staging, not just code review.
+
 ### Added
 - A "Mark for Review" bookmark button in exam mode, like standard CBT exam apps.
 - A loading screen with cycling status text for the ~3 second gap after
