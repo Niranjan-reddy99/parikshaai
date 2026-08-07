@@ -200,15 +200,25 @@ async def _startup_raise_thread_limit():
     client is synchronous — FastAPI runs each one in a background thread instead
     of blocking the event loop. That thread pool defaults to 40 concurrent slots
     (AnyIO's CapacityLimiter default), which becomes a real queueing bottleneck
-    under concurrent load — confirmed via load test (2026-08-06): raising this had
-    no cost (these routes are I/O-bound, waiting on Supabase network calls, so more
-    threads mostly means more waiting in parallel, not more CPU work) but let more
-    requests actually run at once instead of queuing behind the default 40.
+    under concurrent load.
+
+    Configurable via SYNC_THREAD_POOL_SIZE (defaults to AnyIO's own 40 — i.e. a
+    no-op — if unset). NOT hardcoded higher: load-tested raising this to 100 on
+    Render's free tier (0.1 vCPU) on 2026-08-07 and it made things WORSE (p50
+    5.7s -> 20.8s at 50 concurrent, plus new timeouts that weren't there before).
+    Even I/O-bound requests have some real per-request CPU cost (JSON parsing,
+    JWT verification); with only 0.1 vCPU to go around, more threads just means
+    more of them fighting over the same sliver of CPU via context-switching
+    instead of getting more real parallelism. Only worth raising once there's
+    genuinely more CPU behind it (e.g. after a Render plan upgrade) — set the
+    env var then, no redeploy needed.
     """
     import anyio.to_thread
-    limiter = anyio.to_thread.current_default_thread_limiter()
-    limiter.total_tokens = 100
-    print(f"[startup] Raised sync-route thread pool from 40 to {limiter.total_tokens}")
+    override = os.getenv("SYNC_THREAD_POOL_SIZE")
+    if override:
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        limiter.total_tokens = int(override)
+        print(f"[startup] Sync-route thread pool set to {limiter.total_tokens} (SYNC_THREAD_POOL_SIZE)")
 
 
 @app.on_event("startup")
