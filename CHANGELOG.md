@@ -19,6 +19,16 @@ is organized — not every commit.
   After fixing all three: the 100-concurrent failures are gone entirely (0% now, was
   32%), and response times dropped roughly 2-3x across the board. Confirmed with a
   real before/after load test against staging, not just code review.
+- A follow-up attempt to squeeze more concurrency out of the backend backfired: raised
+  the internal limit on how many requests can run at once from 40 to 100, expecting it
+  to help since these requests mostly just wait on the database rather than doing heavy
+  computation. Load-tested it and it made things worse instead — 50-concurrent latency
+  went from 5.7s to 20.8s, plus new timeouts that weren't there before. The free hosting
+  tier only has a sliver of CPU (0.1 of a core); even "just waiting" requests carry a
+  little real CPU cost, and 100 threads fighting over that sliver lost more time to
+  switching between each other than they gained from running in parallel. Reverted to
+  the safe default, now adjustable without a code change (via an environment variable)
+  for whenever the hosting plan actually has more CPU behind it.
 
 ### Added
 - A "Mark for Review" bookmark button in exam mode, like standard CBT exam apps.
