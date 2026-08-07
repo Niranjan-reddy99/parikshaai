@@ -431,6 +431,14 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
 6. Ignore any Hindi or regional language text during extraction.
 7. Do NOT hallucinate questions that are not present.
 8. If no questions are found, return [].
+9. If the page is laid out in two side-by-side columns, extract the ENTIRE left column top-to-bottom
+   FIRST, then the ENTIRE right column top-to-bottom. The single most common mistake on two-column
+   pages is skipping the FIRST question of the right column (the one whose number continues directly
+   after the last question of the left column) — double-check that question specifically before
+   returning your answer, since it is easy to jump from the last left-column question straight to the
+   SECOND right-column question by mistake.
+10. Before returning, verify your question_number values form a complete, unbroken sequence with no
+    gaps (e.g. if you extracted ...12, 13, 15..., you missed 14 somewhere on the page — find it).
 
 ### 📖 EXTRACTION RULES:
 - CRITICAL: The `question_number` MUST exactly match the printed number on the PDF page (e.g., if the question starts with '54.', `question_number` must be 54). Do not renumber the questions sequentially!
@@ -464,10 +472,12 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
 - For aptitude questions with figures/charts: set has_image: true and extract whatever text you can read
 - Do NOT set has_image: true for SYMMETRIC match-the-following, statement-based, or plain MCQ questions
 
-### ✅ CORRECT ANSWER EXTRACTION (IMPORTANT FOR CBT/RESPONSE SHEETS):
+### ✅ CORRECT ANSWER EXTRACTION (IMPORTANT FOR CBT/RESPONSE SHEETS AND OFFICIAL KEY PAPERS):
 - If the document is an official response sheet with color-coded options (e.g. green line, green text, or green background for the correct option and red for others), you MUST identify the option marked in GREEN.
-- Set the `correct_answer` field to the letter corresponding to the green option (e.g., "A", "B", "C", "D"). If the options are numbered 1, 2, 3, 4, map them to A, B, C, D respectively (1=A, 2=B, 3=C, 4=D) and set `correct_answer` to that mapped letter.
-- DO NOT rely on your own knowledge. Only extract the answer if it is explicitly marked (e.g. in green). If no answer is marked, leave `correct_answer` as null.
+- If the document is an official question paper with a marked answer key, the correct option's number/letter is very often circled instead — a hand-drawn or printed circle/oval drawn around just that one option's "(1)"/"(2)"/"(3)"/"(4)" label, usually in red, blue, or black ink, while the other three options have no mark at all. Treat one clearly circled option exactly the same as a GREEN mark: it IS the confirmed correct answer, not something to guess at.
+- Set the `correct_answer` field to the letter corresponding to the marked option (green OR circled), e.g., "A", "B", "C", "D". If the options are numbered 1, 2, 3, 4, map them to A, B, C, D respectively (1=A, 2=B, 3=C, 4=D) and set `correct_answer` to that mapped letter.
+- DO NOT rely on your own knowledge. Only extract the answer if it is explicitly marked (circled, or in green). If no option is circled or green, leave `correct_answer` as null — do not guess which one merely "looks" marked.
+- When you set `correct_answer` from a clearly circled or green-marked option, set `needs_review: false` — this is a confirmed read of an explicit mark on the page, not an inference.
 
 ### 📚 PASSAGE / COMPREHENSION RULES (CRITICAL):
 - If a page contains a passage followed by multiple questions (Q21-Q25 etc.), you MUST copy the FULL passage text into the "passage" field for EVERY one of those questions.
