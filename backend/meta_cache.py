@@ -29,6 +29,42 @@ from subscriptions import invalidate_free_papers_cache
 meta_cache_logger = logging.getLogger("public_meta.cache")
 meta_db_logger = logging.getLogger("public_meta.db")
 
+# Admin actions (publish, upload, edit, reject) run against whichever backend
+# process handled the request — for local admin work against the production
+# database, that's a local dev process, never the separately-running production
+# Render service. _invalidate_meta_cache() below only clears the calling
+# process's own in-memory cache, which (unlike most caches here) has NO TTL —
+# production's catalog_summary cache is served from memory forever once
+# populated, until the process restarts. Without this, a paper published via
+# local admin would never appear on the live site short of a production
+# redeploy. Set PRODUCTION_API_URL only on backend instances whose database
+# is the shared production one but which are NOT themselves the production
+# deployment (i.e. local dev) — production's own env should leave this unset,
+# so it never tries to notify itself.
+_PRODUCTION_API_URL = os.getenv("PRODUCTION_API_URL", "").rstrip("/")
+
+
+def _notify_production_cache_invalidate() -> None:
+    if not _PRODUCTION_API_URL:
+        return
+
+    def _fire():
+        try:
+            import httpx
+            admin_key = os.getenv("ADMIN_API_KEY", "")
+            if not admin_key:
+                return
+            httpx.post(
+                f"{_PRODUCTION_API_URL}/admin/invalidate-cache",
+                headers={"X-Admin-Key": admin_key},
+                timeout=10,
+            )
+            meta_cache_logger.info("[public-meta] notified production to invalidate its cache")
+        except Exception as e:
+            meta_cache_logger.warning(f"[public-meta] failed to notify production cache invalidate: {e}")
+
+    threading.Thread(target=_fire, daemon=True, name="prod-cache-notify").start()
+
 
 def _admin_disable_paper_locks() -> bool:
     return os.getenv("ADMIN_DISABLE_PAPER_LOCKS", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -694,6 +730,7 @@ def _invalidate_meta_cache() -> None:
         _catalog_summary_cache_ts = 0.0
         _commission_catalog_detail_cache = {}
     _schedule_public_meta_warm("invalidate", force_rebuild=True)
+    _notify_production_cache_invalidate()
 
 
 def _meta_cache_control_header() -> str:

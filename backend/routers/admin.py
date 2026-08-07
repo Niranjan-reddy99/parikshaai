@@ -32,7 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from config import supabase, verify_firebase_token, _GENAI_EXECUTOR
-from auth import get_current_user, verify_admin, _resolve_uid_pair, _backfill_uid_mapping
+from auth import get_current_user, verify_admin, _resolve_uid_pair, _backfill_uid_mapping, ADMIN_API_KEY
 from subscriptions import (
     _require_exam_access,
     _get_subscription_cached,
@@ -189,6 +189,22 @@ def _resolve_job_pdf_path(job_row: dict) -> str:
             return path
     return direct
 # verify_admin, _resolve_uid_pair, _backfill_uid_mapping.
+
+
+@router.post("/admin/invalidate-cache")
+def admin_invalidate_cache_remote(x_admin_key: str = Header(None)):
+    """Deliberately NOT behind verify_admin's dependencies=[] — verify_admin's
+    X-Admin-Key path is restricted to literal localhost TCP peers, but this needs
+    to be callable from a local admin instance (writing to this same shared
+    production database) to tell THIS process to drop its own stale in-memory
+    catalog cache after a publish/edit/upload. Only clears caches, exposes no
+    data, performs no destructive action — safe to allow remotely as long as the
+    caller has the real ADMIN_API_KEY secret, checked with a constant-time
+    comparison same as everywhere else."""
+    if not (x_admin_key and ADMIN_API_KEY and secrets.compare_digest(x_admin_key, ADMIN_API_KEY)):
+        raise HTTPException(403, "Invalid admin key")
+    _invalidate_meta_cache()
+    return {"status": "invalidated"}
 
 
 @router.post("/admin/pattern-book/classify-pages", dependencies=[Depends(verify_admin)])
