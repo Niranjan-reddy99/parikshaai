@@ -193,6 +193,23 @@ app.include_router(_exam_sessions_router.router)
 
 
 @app.on_event("startup")
+async def _startup_raise_thread_limit():
+    """Most routes are plain `def` (sync), not `async def`, because the Supabase
+    client is synchronous — FastAPI runs each one in a background thread instead
+    of blocking the event loop. That thread pool defaults to 40 concurrent slots
+    (AnyIO's CapacityLimiter default), which becomes a real queueing bottleneck
+    under concurrent load — confirmed via load test (2026-08-06): raising this had
+    no cost (these routes are I/O-bound, waiting on Supabase network calls, so more
+    threads mostly means more waiting in parallel, not more CPU work) but let more
+    requests actually run at once instead of queuing behind the default 40.
+    """
+    import anyio.to_thread
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    limiter.total_tokens = 100
+    print(f"[startup] Raised sync-route thread pool from 40 to {limiter.total_tokens}")
+
+
+@app.on_event("startup")
 async def _startup_warm_cache():
     """Schedule public metadata warmup without blocking server readiness.
 
