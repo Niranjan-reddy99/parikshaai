@@ -6,6 +6,16 @@ is organized — not every commit.
 
 ## Unreleased — on branch `main`
 
+### Fixed
+- Every marketing landing page (`/appsc-pyq`, `/tspsc-pyq`, `/upsc-pyq`, `/pricing`,
+  `/exams`, `/police-si-pyq`, `/contact`) was telling Google its canonical URL is the
+  homepage, since the `<link rel="canonical">` tag was hardcoded once in `index.html`
+  and never updated per route (only the page title and description were). This told
+  Google to treat those pages as duplicates of `/` and index the homepage instead —
+  matching the "Alternate page with proper canonical tag" pages Search Console was
+  flagging as not indexed. Canonical URL and `og:url` now update per route alongside
+  the title/description.
+
 ### Changed
 - PostHog was recording session replay for 100% of sessions with input masking off —
   costly (replay is billed separately and heavier than regular events) and a privacy

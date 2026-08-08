@@ -535,7 +535,19 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
     document.title = pageConfig.metaTitle;
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (description) description.content = pageConfig.description;
-  }, [pageConfig]);
+
+    const canonicalUrl = `https://parikshagpt.in${publicPath === '/' ? '' : publicPath}`;
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
+
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) ogUrl.content = canonicalUrl;
+  }, [pageConfig, publicPath]);
 
   useEffect(() => {
     if (!isLandingSectionPath) return;
