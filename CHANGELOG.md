@@ -15,6 +15,12 @@ is organized — not every commit.
   matching the "Alternate page with proper canonical tag" pages Search Console was
   flagging as not indexed. Canonical URL and `og:url` now update per route alongside
   the title/description.
+- Match-the-following tables (e.g. "Match List I with List II") could squeeze short
+  values like years down to one digit per line on phones, when the paired List I
+  text was much longer. The two columns now keep a fixed 62/38 width split instead
+  of letting content fight over space, with font size and padding easing down
+  slightly on narrow screens. Also removed an Android-only CSS rule that had been
+  silently collapsing table columns to zero width in the native app.
 
 ### Changed
 - PostHog was recording session replay for 100% of sessions with input masking off —
