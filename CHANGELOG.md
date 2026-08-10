@@ -29,6 +29,24 @@ is organized — not every commit.
   switching between each other than they gained from running in parallel. Reverted to
   the safe default, now adjustable without a code change (via an environment variable)
   for whenever the hosting plan actually has more CPU behind it.
+- Match-the-following tables (e.g. "Match List I with List II") could squeeze short
+  values like years down to one digit per line on phones, when the paired List I
+  text was much longer. The two columns now keep a fixed 62/38 width split instead
+  of letting content fight over space, with font size and padding easing down
+  slightly on narrow screens. Also removed an Android-only CSS rule that had been
+  silently collapsing table columns to zero width in the native app.
+
+### Changed
+- PostHog was recording session replay for 100% of sessions with input masking off —
+  costly (replay is billed separately and heavier than regular events) and a privacy
+  gap (anything typed into a form was captured unmasked). Now samples ~15% of sessions
+  and masks input fields by default.
+
+## 2026-08-05 — merged to `main`, live in production
+
+Everything below (this section plus the two after it) was developed on `staging`
+over the past several days and merged to `main` today in one release, including
+the full backend restructuring described further down.
 
 ### Added
 - A "Mark for Review" bookmark button in exam mode, like standard CBT exam apps.

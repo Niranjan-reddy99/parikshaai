@@ -261,7 +261,14 @@ function MatchTable({ data }: { data: MatchData }) {
         </p>
       )}
       <div style={{ overflowX: 'auto', marginBottom: 4 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <table style={{
+          width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed',
+          fontSize: 'clamp(11.5px, 3.4vw, 13px)',
+        }}>
+          <colgroup>
+            <col style={{ width: '62%' }} />
+            <col style={{ width: '38%' }} />
+          </colgroup>
           <thead>
             <tr>
               <th style={thStyle}>{data.col1Header || 'List I'}</th>
@@ -330,11 +337,12 @@ const thStyle: React.CSSProperties = {
 };
 
 const tdStyle: React.CSSProperties = {
-  padding: '7px 12px',
+  padding: '7px clamp(6px, 2.4vw, 12px)',
   border: `1px solid ${C.border}`,
   color: C.text,
   lineHeight: 1.5,
   verticalAlign: 'top',
+  overflowWrap: 'break-word',
 };
 
 const matchLabelStyle: React.CSSProperties = {

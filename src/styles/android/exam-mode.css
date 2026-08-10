@@ -277,6 +277,15 @@
     min-width: 0 !important;
   }
 
+  /* Match-the-following tables use a fixed column-width ratio (set inline by
+     QuestionText.tsx) so short values like years never collapse to one
+     character per line. The blanket min-width:0 above must not strip that —
+     table cells keep their natural min-content width within their column. */
+  html.capacitor-native .app-shell-exam-focus .mock-question-card table td,
+  html.capacitor-native .app-shell-exam-focus .mock-question-card table td * {
+    min-width: fit-content !important;
+  }
+
   html.capacitor-native .app-shell-exam-focus .mock-question-text {
     word-wrap: break-word !important;
     overflow-wrap: break-word !important;
