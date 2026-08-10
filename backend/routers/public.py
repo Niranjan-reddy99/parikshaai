@@ -476,10 +476,20 @@ async def reveal_answers(body: dict, _current_user: dict = Depends(get_current_u
             "is_active, public_visibility, practice_ready, paper_id, exam_name, exam_year"
         ).in_("id", question_ids).execute()
 
+        # Re-check premium access at reveal time — the same allowed_paper_ids
+        # gate GET /questions applies, so a lapsed/free user can't reveal
+        # answers for premium papers just by holding onto question IDs from
+        # when they (or someone else) had access.
+        uid = _current_user.get("uid") if isinstance(_current_user, dict) else None
+        is_premium_user = bool(uid and _get_subscription_cached(uid).get("is_premium"))
+        allowed_paper_ids = None if is_premium_user else _get_free_paper_ids()
+
         supported_cols = _question_supported_columns()
         answers: dict = {}
         for row in (r.data or []):
             if not _row_is_public(row, supported_cols):
+                continue
+            if allowed_paper_ids is not None and str(row.get("paper_id") or "") not in allowed_paper_ids:
                 continue
             qid = row.get("id")
             if not qid:
@@ -813,6 +823,11 @@ async def get_practice_questions(
     try:
         uid = _current_user.get("uid") if isinstance(_current_user, dict) else None
         is_premium_user = bool(uid and _get_subscription_cached(uid).get("is_premium"))
+        # Applies regardless of whether `commission` was passed — the commission-name
+        # matching below only narrows further when it IS passed. Without this, a
+        # request with no `commission` (or one for a commission with no free paper
+        # configured yet) previously skipped premium filtering entirely.
+        allowed_paper_ids = None if is_premium_user else _get_free_paper_ids()
         free_practice_key: tuple[str, int] | None = None
         if commission and not is_premium_user:
             requested_commission = commission.strip().upper()
@@ -857,6 +872,8 @@ async def get_practice_questions(
         for row in result.data or []:
             if not _row_matches_selected_papers(row, publishable_paper_ids):
                 continue
+            if allowed_paper_ids is not None and str(row.get("paper_id") or "") not in allowed_paper_ids:
+                continue
             sanitized = _sanitize_public_question_row(row)
             if sanitized is not None:
                 if free_practice_key:
@@ -875,7 +892,8 @@ async def get_practice_questions(
 
         import random
         random.shuffle(questions)
-        return {"questions": questions[:count], "count": min(len(questions), count)}
+        limited = _strip_answer_fields(questions[:count])
+        return {"questions": limited, "count": min(len(questions), count)}
     except Exception as e2:
         raise HTTPException(500, f"Database error: {e2}")
 
