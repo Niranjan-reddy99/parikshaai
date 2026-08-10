@@ -7,6 +7,11 @@ is organized — not every commit.
 ## Unreleased — on branch `main`
 
 ### Fixed
+- App-crashing errors (the full-screen "Something went wrong" fallback) were never
+  showing up in PostHog. PostHog's automatic error tracking only sees errors that
+  reach the browser directly — React's error boundary catches crashes before they
+  get that far, so the worst-case failures were invisible in monitoring. The error
+  boundary now explicitly reports what it catches.
 - Every marketing landing page (`/appsc-pyq`, `/tspsc-pyq`, `/upsc-pyq`, `/pricing`,
   `/exams`, `/police-si-pyq`, `/contact`) was telling Google its canonical URL is the
   homepage, since the `<link rel="canonical">` tag was hardcoded once in `index.html`

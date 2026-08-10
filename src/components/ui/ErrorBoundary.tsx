@@ -1,5 +1,6 @@
 import React, { Component } from 'react';
 import { AlertCircle } from 'lucide-react';
+import posthog from 'posthog-js';
 import { C } from '../../lib/tokens';
 
 export class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
@@ -10,6 +11,14 @@ export class ErrorBoundary extends Component<{ children: React.ReactNode }, { ha
 
   static getDerivedStateFromError(error: any) {
     return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    // getDerivedStateFromError only updates render state — PostHog's exception
+    // autocapture never sees React render errors since this boundary catches
+    // them before they reach window.onerror. Report explicitly so a crash here
+    // (the worst case: a blank/broken screen) is actually visible in PostHog.
+    posthog.captureException(error, { componentStack: errorInfo.componentStack });
   }
 
   render() {
