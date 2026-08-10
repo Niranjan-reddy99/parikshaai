@@ -7,6 +7,17 @@ is organized — not every commit.
 ## Unreleased — on branch `main`
 
 ### Fixed
+- Two endpoints could leak real answers for paywalled premium papers to a free or
+  logged-out-of-subscription user. `GET /practice` only restricted premium papers
+  when a specific commission was requested — asking for questions without one (or
+  for a commission with no free paper configured) skipped the premium check
+  entirely, and the endpoint was also including the raw answer field in every
+  response instead of stripping it. `POST /reveal-answers` (used after submitting
+  an exam) never re-checked whether the requester's subscription still covered a
+  question's paper, so a free account holding onto question IDs could pull real
+  answers for premium content. Both now apply the same paper-access filter the
+  read-only question endpoints already used correctly, and `/practice` strips
+  answer fields from its response.
 - App-crashing errors (the full-screen "Something went wrong" fallback) were never
   showing up in PostHog. PostHog's automatic error tracking only sees errors that
   reach the browser directly — React's error boundary catches crashes before they
