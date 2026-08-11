@@ -4520,71 +4520,11 @@ body {
   align-items: center;
   gap: 32px;
 }
-.lp2-offer-ticker {
-  position: absolute;
-  top: 72px;
-  left: 0;
-  z-index: 20;
-  display: block;
-  width: 100%;
-  height: 34px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border: 0;
-  background: transparent;
-  color: var(--lp-text-2);
-  font: inherit;
-  cursor: pointer;
-  box-shadow: none;
-}
-.lp2-offer-track {
-  display: flex;
-  align-items: center;
-  width: 200%;
-  min-width: 200%;
-  height: 100%;
-  animation: lp2-offer-marquee 24s linear infinite;
-  will-change: transform;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.lp2-offer-sequence {
-  display: flex;
-  align-items: center;
-  flex: 0 0 50%;
-  justify-content: center;
-  width: 50%;
-  gap: 16px;
-  padding: 0 48px;
-  white-space: nowrap;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: 0.015em;
-}
-.lp2-offer-sequence strong {
-  color: #0d9488;
-  font-size: inherit;
-  font-weight: 800;
-  letter-spacing: 0;
-}
-.lp2-offer-label {
-  color: var(--lp-text-1);
-  font-size: inherit;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-.lp2-offer-dot { color: var(--lp-text-4); }
-.lp2-offer-cta {
-  color: #0d9488;
-  font-weight: 700;
-}
-.lp2-offer-mobile { display: none; }
-.lp2-offer-ticker:hover .lp2-offer-track { animation-play-state: paused; }
-.lp2-offer-ticker:focus-visible {
-  outline: 2px solid #14b8a6;
-  outline-offset: -3px;
-}
+/* .lp2-offer-* rules intentionally removed — this was a stale duplicate of the
+   ones in index.css (missing that file's mobile-width adaptation of
+   .lp2-offer-track/.lp2-offer-sequence), and since this stylesheet loads after
+   index.css, its unadapted "desktop" 50/50-split rule was winning the cascade
+   on mobile, letting the un-shrunk marquee text overflow into the next copy. */
 .lp2-brand {
   display: flex;
   align-items: center;
@@ -6620,18 +6560,9 @@ body {
   .lp2-btn-ghost-sm { display: none; }
   .lp2-btn-icon-sm { width: 30px; height: 30px; }
   .lp2-btn-primary-sm { font-size: 12px; padding: 6px 12px; }
-  .lp2-offer-ticker { top: 56px; height: 34px; }
-  .lp2-offer-desktop { display: none; }
-  .lp2-offer-mobile {
-    display: flex;
-    gap: 12px;
-    padding: 0 24px;
-    font-size: 12px;
-    font-weight: 650;
-    letter-spacing: 0;
-  }
-  .lp2-offer-mobile .lp2-offer-dot { color: rgba(100,116,139,.55); }
-  .lp2-offer-mobile .lp2-offer-cta { margin-left: 2px; }
+  /* .lp2-offer-ticker/.lp2-offer-mobile/.lp2-offer-desktop rules removed here too —
+     see the note near .lp2-brand above. index.css's mobile block already adapts
+     .lp2-offer-ticker/.lp2-offer-track/.lp2-offer-sequence correctly. */
   .lp2-hero { padding: 106px 16px 60px; min-height: auto; }
   .lp2-hero-inner { padding: 0; }
   .lp2-hero-p { font-size: 15px; }
@@ -9169,23 +9100,6 @@ html.capacitor-native .premium-modal-actions {
     justify-content:center;
     border-radius:15px !important;
     padding:0 12px !important;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lp2-offer-track {
-    width: 100%;
-    min-width: 0;
-    justify-content: center;
-    animation: none;
-  }
-  .lp2-offer-sequence {
-    flex-basis: 100%;
-    width: 100%;
-    padding: 0 16px;
-  }
-  .lp2-offer-sequence[aria-hidden="true"] {
-    display: none;
   }
 }
 
