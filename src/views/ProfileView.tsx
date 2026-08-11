@@ -3,6 +3,7 @@ import { type AppUser, type CommissionMap } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
 import { supabase } from '../supabase';
+import { useAuth } from '../contexts/AuthContext';
 
 interface ProfileViewProps {
   user: AppUser;
@@ -106,6 +107,7 @@ function SettingRow({
 }
 
 export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade }: ProfileViewProps) {
+  const { updateDisplayName } = useAuth();
   const { level, levelName, xpNext } = xpToLevel(stats.xp);
   const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
   const [expandedRow, setExpandedRow] = useState<ExpandedRow>(null);
@@ -177,6 +179,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         });
         localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
       } catch {}
+      updateDisplayName(trimmed);
       flash('Name updated successfully');
     } catch (e: any) {
       flash('Error: ' + (e.message || 'Failed to update'));

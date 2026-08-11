@@ -22,6 +22,7 @@ interface AuthContextValue {
   handleLogout: () => Promise<void>;
   getApiToken: () => Promise<string | null>;
   refreshSubscription: () => Promise<void>;
+  updateDisplayName: (name: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -279,6 +280,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await fetchSubscription(user.uid);
   };
 
+  const updateDisplayName = (name: string) => {
+    setUser(prev => (prev ? { ...prev, displayName: name } : prev));
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -295,6 +300,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       handleLogout,
       getApiToken,
       refreshSubscription,
+      updateDisplayName,
     }}>
       {children}
     </AuthContext.Provider>
