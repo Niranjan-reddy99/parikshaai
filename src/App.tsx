@@ -44,7 +44,7 @@ import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
-import { isNativeRuntime, isMobileUI } from "./lib/platform";
+import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
 const PlatformOnboardingModal = isMobileUI ? AndroidOnboardingModal : OnboardingModal;
@@ -2421,7 +2421,7 @@ function AppContent() {
       </div>
     );
 
-  if (!user && isMobileUI)
+  if (!user && isInstalledApp)
     return (
       <Suspense fallback={<AppBootFallback />}>
         <AuthWelcomeAndroid

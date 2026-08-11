@@ -20,6 +20,16 @@ is organized — not every commit.
   matching the "Alternate page with proper canonical tag" pages Search Console was
   flagging as not indexed. Canonical URL and `og:url` now update per route alongside
   the title/description.
+- Logged-out visitors on mobile Chrome (not the installed app) were skipping the
+  full marketing landing page entirely and landing straight on a bare "Continue
+  with Google" screen — the same compact screen the installed PWA/native app
+  shows on purpose. The check that picked between them was based on screen width
+  alone, which doesn't distinguish "narrow browser tab" from "installed app."
+  Now only the actual installed app (Capacitor native, or a PWA running in
+  standalone display mode) gets the compact screen; a normal mobile browser tab
+  sees the same full landing page a desktop visitor would. Matters most for
+  first-time visitors from shared links, who'd otherwise see no context for
+  what the app even is before being asked to sign in.
 - Match-the-following tables (e.g. "Match List I with List II") could squeeze short
   values like years down to one digit per line on phones, when the paired List I
   text was much longer. The two columns now keep a fixed 62/38 width split instead
