@@ -47,6 +47,14 @@ is organized — not every commit.
   of letting content fight over space, with font size and padding easing down
   slightly on narrow screens. Also removed an Android-only CSS rule that had been
   silently collapsing table columns to zero width in the native app.
+- Changing your display name on the Profile page would look saved, then silently
+  revert back to your Google account's real name the next time you logged in.
+  The save and the on-load read both used Supabase Auth's own `full_name` field,
+  which Google re-syncs from your account on every single sign-in — so a custom
+  name never actually survived a re-login. Display name now lives in the app's
+  own profile table instead: once you set it, nothing but you can change it again,
+  and the default before you ever touch it is your email handle, not your Google
+  account's real name.
 
 ### Changed
 - PostHog was recording session replay for 100% of sessions with input masking off —
