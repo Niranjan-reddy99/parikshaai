@@ -18,6 +18,16 @@ is organized — not every commit.
   answers for premium content. Both now apply the same paper-access filter the
   read-only question endpoints already used correctly, and `/practice` strips
   answer fields from its response.
+- Logged-out visitors on mobile Chrome (not the installed app) were skipping the
+  full marketing landing page entirely and landing straight on a bare "Continue
+  with Google" screen — the same compact screen the installed PWA/native app
+  shows on purpose. The check that picked between them was based on screen width
+  alone, which doesn't distinguish "narrow browser tab" from "installed app."
+  Now only the actual installed app (Capacitor native, or a PWA running in
+  standalone display mode) gets the compact screen; a normal mobile browser tab
+  sees the same full landing page a desktop visitor would. Matters most for
+  first-time visitors from shared links, who'd otherwise see no context for
+  what the app even is before being asked to sign in.
 - Load-tested the backend with 50-100 concurrent users hitting answer-submission and
   the leaderboard at once (no login in the mix, just the core features) and found it
   falling over badly — 19-37 second response times, and at 100 concurrent, a third of
