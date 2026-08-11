@@ -81,7 +81,12 @@ function _adaptSupabaseUser(session: Session): AppUser {
   return {
     uid: u.id,
     email: u.email ?? null,
-    displayName: meta.full_name ?? meta.name ?? u.email?.split('@')[0] ?? null,
+    // Default is the email handle, not the OAuth provider's name — Google re-syncs
+    // its own name into user_metadata on every login, so it's never a stable source
+    // of truth. The real source of truth is `user_profiles.display_name` (fetched
+    // and applied on top of this in AuthProvider), which is the only thing a custom
+    // name write ever touches.
+    displayName: u.email?.split('@')[0] ?? meta.full_name ?? meta.name ?? null,
     photoURL: meta.avatar_url ?? meta.picture ?? null,
     emailVerified: !!u.email_confirmed_at,
     isAnonymous: false,
@@ -138,6 +143,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const fetchStoredProfile = async (uid: string) => {
+    try {
+      const token = await getApiToken();
+      if (!token) return;
+      const res = await fetch(`${API_BASE}/me/profile`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.display_name) {
+        setUser(prev => (prev && prev.uid === uid) ? { ...prev, displayName: data.display_name } : prev);
+      }
+    } catch { /* non-fatal — falls back to the email-handle default already shown */ }
+  };
+
   const syncProfile = async (uid: string, token: string) => {
     if (_hasRecentProfileSync(uid)) return;
     try {
@@ -161,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSubscriptionLoaded(false);
     phIdentify(uid, { email: userObj?.email, name: userObj?.displayName });
     void fetchSubscription(uid);
+    void fetchStoredProfile(uid);
     setTimeout(async () => {
       const token = await getApiToken();
       if (token) void syncProfile(uid, token);
