@@ -2392,6 +2392,7 @@ function AppContent() {
             />
           )}
         </AnimatePresence>
+        {!isNativeRuntime && <PWAInstallBanner />}
       </>
     );
 
@@ -2453,6 +2454,7 @@ function AppContent() {
             />
           )}
         </AnimatePresence>
+        {!isNativeRuntime && <PWAInstallBanner />}
       </>
     );
 
