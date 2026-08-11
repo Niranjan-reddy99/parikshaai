@@ -172,7 +172,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         const token = await user.getIdToken();
         await fetch(`${API_BASE}/me/profile-sync`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ display_name: trimmed }),
         });
         localStorage.setItem(`pariksha_profile_sync_v1:${user.uid}`, String(Date.now()));
       } catch {}

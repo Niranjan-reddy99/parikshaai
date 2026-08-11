@@ -443,15 +443,7 @@ async def sync_user_profile(
         body = {}
 
     email = user.get("email")
-    display_name = (
-        body.get("display_name")
-        or body.get("displayName")
-        or user.get("name")
-        or user.get("display_name")
-        or ""
-    ).strip()
-    if not display_name or display_name.lower() == "aspirant":
-        display_name = email.split("@")[0].strip() if email else "Aspirant"
+    explicit_display_name = (body.get("display_name") or body.get("displayName") or "").strip()
     photo_url = body.get("photo_url") or body.get("photoURL") or user.get("picture") or user.get("photo_url")
 
     is_supabase_user = user.get("auth_provider") == "supabase"
@@ -459,6 +451,28 @@ async def sync_user_profile(
     profile_firebase_uid = firebase_uid_resolved or uid
 
     def _write_profile():
+        # A name the user explicitly set on the Profile page always wins. Otherwise
+        # this fires silently on every login (OAuth re-syncs the provider's name into
+        # the JWT each time) — if a profile row already exists, keep its display_name
+        # untouched instead of clobbering a custom name back to the Google/provider one.
+        display_name = explicit_display_name
+        if not display_name:
+            try:
+                existing = supabase.table("user_profiles").select("display_name").eq(
+                    "firebase_uid", profile_firebase_uid
+                ).limit(1).execute()
+                if existing.data:
+                    display_name = (existing.data[0].get("display_name") or "").strip()
+            except Exception as e:
+                print(f"[ERROR] profile-sync existing-name lookup failed for {uid}: {e}")
+        if not display_name:
+            # First-ever sync for this user: default to the email handle, not the
+            # OAuth provider's real name — matches what a brand-new user sees before
+            # they've ever customized it.
+            display_name = email.split("@")[0].strip() if email else ""
+        if not display_name or display_name.lower() == "aspirant":
+            display_name = email.split("@")[0].strip() if email else "Aspirant"
+
         try:
             supabase.table("user_profiles").upsert({
                 "firebase_uid": profile_firebase_uid,
@@ -473,7 +487,31 @@ async def sync_user_profile(
             print(f"[ERROR] Background profile-sync failed for {uid}: {e}")
 
     background_tasks.add_task(_write_profile)
-    return {"status": "queued", "display_name": display_name}
+    return {"status": "queued", "display_name": explicit_display_name or None}
+
+
+@router.get("/me/profile")
+async def get_my_profile(user: dict = Depends(get_current_user)):
+    """Return this user's app-owned profile fields (display_name, photo_url) —
+    the source of truth the frontend should prefer over OAuth-provider metadata,
+    since the provider re-syncs its own name into the JWT on every login."""
+    uid = str(user.get("uid") or "").strip()
+    if not uid:
+        raise HTTPException(401, "Invalid user")
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+    profile_firebase_uid = firebase_uid_resolved or uid
+    try:
+        res = supabase.table("user_profiles").select("display_name, photo_url").eq(
+            "firebase_uid", profile_firebase_uid
+        ).limit(1).execute()
+        row = res.data[0] if res.data else None
+    except Exception as e:
+        print(f"[ERROR] /me/profile fetch failed for {uid}: {e}")
+        row = None
+    return {
+        "display_name": (row.get("display_name") if row else None) or None,
+        "photo_url": (row.get("photo_url") if row else None) or None,
+    }
 
 
 @router.post("/attempt")
