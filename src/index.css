@@ -151,8 +151,13 @@
 }
 
 /* Capacitor 8 uses Android's modern edge-to-edge layout. The native bridge
-   injects --safe-area-inset-* values, including fallbacks for older WebViews. */
-html.capacitor-native {
+   injects --safe-area-inset-* values, including fallbacks for older WebViews.
+   Scoped to html.native-shell (real installed app only, set in main.tsx via
+   Capacitor.isNativePlatform()) — NOT html.capacitor-native alone, which also
+   covers any narrow mobile browser tab. A plain browser tab already handles
+   its own toolbar/notch chrome; applying this native-only compensation there
+   pushed the fixed header down and exposed the page's raw background above it. */
+html.native-shell {
   /* Android 16 WebView can briefly report zero before Capacitor injects its
      corrected value. Keep a 24px minimum so fixed headers never enter the
      status-bar area during startup. Larger cutout values still win. */
@@ -162,42 +167,42 @@ html.capacitor-native {
   --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
-html.capacitor-native body {
+html.native-shell body {
   padding-top: var(--app-safe-top);
   padding-right: var(--app-safe-right);
   padding-bottom: var(--app-safe-bottom);
   padding-left: var(--app-safe-left);
 }
 
-html.capacitor-native .app-shell {
+html.native-shell .app-shell {
   height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
   min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
 }
 
-html.capacitor-native .lp2-header {
+html.native-shell .lp2-header {
   position: relative;
   top: auto;
   left: auto;
   right: auto;
 }
 
-html.capacitor-native .lp2-offer-ticker {
+html.native-shell .lp2-offer-ticker {
   position: relative;
   top: auto;
   left: auto;
 }
 
-html.capacitor-native .lp2-hero {
+html.native-shell .lp2-hero {
   padding-top: 48px !important;
 }
 
-html.capacitor-native .mobile-bottom-nav {
+html.native-shell .mobile-bottom-nav {
   bottom: max(12px, var(--app-safe-bottom));
 }
 
-html.capacitor-native .auth-modal-backdrop,
-html.capacitor-native .premium-modal-backdrop,
-html.capacitor-native .mobile-drawer-backdrop {
+html.native-shell .auth-modal-backdrop,
+html.native-shell .premium-modal-backdrop,
+html.native-shell .mobile-drawer-backdrop {
   top: var(--app-safe-top) !important;
   right: var(--app-safe-right) !important;
   bottom: var(--app-safe-bottom) !important;
@@ -205,7 +210,7 @@ html.capacitor-native .mobile-drawer-backdrop {
 }
 
 /* Onboarding covers the full screen — content inside handles its own safe-area padding */
-html.capacitor-native .onboarding-backdrop {
+html.native-shell .onboarding-backdrop {
   inset: 0 !important;
 }
 
@@ -5658,17 +5663,17 @@ body {
   }
 }
 
-html.capacitor-native .onboarding-shell {
+html.native-shell .onboarding-shell {
   height: 100%;
   min-height: 100%;
   max-height: 100%;
 }
 
-html.capacitor-native .onboarding-footer {
+html.native-shell .onboarding-footer {
   padding-bottom: max(14px, var(--app-safe-bottom));
 }
 
-html.capacitor-native .premium-modal-actions {
+html.native-shell .premium-modal-actions {
   padding-bottom: max(14px, var(--app-safe-bottom));
 }
 
@@ -6284,7 +6289,7 @@ html.capacitor-native .premium-modal-actions {
   backdrop-filter: blur(20px);
 }
 
-html.capacitor-native .mock-bottom-dock {
+html.native-shell .mock-bottom-dock {
   bottom: max(12px, var(--app-safe-bottom));
 }
 
