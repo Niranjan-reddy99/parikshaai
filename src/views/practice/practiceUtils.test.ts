@@ -61,6 +61,23 @@ describe('getPracticeProgress', () => {
     expect(getPracticeProgress(0, 10)).toBe(10);
     expect(getPracticeProgress(9, 10)).toBe(100);
   });
+
+  it('prefers the real known total over the loaded batch size when larger', () => {
+    // 20 loaded so far, but the real total for this filter is 92 — progress
+    // should reflect the true total, not jump backward each time more loads.
+    expect(getPracticeProgress(0, 20, 92)).toBeCloseTo((1 / 92) * 100);
+    expect(getPracticeProgress(19, 20, 92)).toBeCloseTo((20 / 92) * 100);
+  });
+
+  it('falls back to the loaded batch size when the total is unknown or not larger', () => {
+    expect(getPracticeProgress(0, 10, null)).toBe(10);
+    expect(getPracticeProgress(0, 10, 10)).toBe(10);
+    expect(getPracticeProgress(0, 10, 5)).toBe(10);
+  });
+
+  it('never exceeds 100%', () => {
+    expect(getPracticeProgress(20, 20, 10)).toBe(100);
+  });
 });
 
 describe('getPracticeOptionState', () => {

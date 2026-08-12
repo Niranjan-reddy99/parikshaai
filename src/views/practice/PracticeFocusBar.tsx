@@ -144,6 +144,7 @@ export function PracticeFocusBar({
   progress,
   hasMoreQuestions,
   practiceInitLoading,
+  practiceLoadProgress,
   practiceSubject,
   practiceTopic,
   availableSubjects,
@@ -195,7 +196,12 @@ export function PracticeFocusBar({
       <div className="focus-bar-row2" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div className="focus-bar-progress-row" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 140 }}>
           <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: C.textTert, flexShrink: 0, whiteSpace: 'nowrap' }}>
-            {practiceIndex + 1}/{practiceQueueLength}{hasMoreQuestions ? '+' : ''}
+            {(() => {
+              const knownTotal = practiceLoadProgress.total ?? practiceQueueLength;
+              const totalCells = knownTotal > practiceQueueLength ? knownTotal : practiceQueueLength;
+              const showPlus = hasMoreQuestions && knownTotal <= practiceQueueLength;
+              return <>{practiceIndex + 1}/{totalCells}{showPlus ? '+' : ''}</>;
+            })()}
           </span>
           <div style={{ flex: 1, height: 5, background: 'var(--bg-canvas)', borderRadius: 4, overflow: 'hidden' }}>
             <motion.div

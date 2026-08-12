@@ -29,8 +29,15 @@ export function getAvailablePracticeTopics(examOutline: ExamOutline | null, prac
         .sort();
 }
 
-export function getPracticeProgress(practiceIndex: number, practiceQueueLength: number) {
-  return ((practiceIndex + 1) / practiceQueueLength) * 100;
+// `practiceQueueLength` is just how many questions are loaded into the queue
+// so far — it grows in batches as the user progresses, not a fixed session
+// size. Using it alone as the denominator makes the bar jump backward every
+// time another batch loads. `knownTotal` (the real question count for this
+// subject/topic filter, once the backend reports it) is preferred whenever
+// it's actually larger than what's loaded so far.
+export function getPracticeProgress(practiceIndex: number, practiceQueueLength: number, knownTotal?: number | null) {
+  const denominator = knownTotal && knownTotal > practiceQueueLength ? knownTotal : practiceQueueLength;
+  return Math.min(100, ((practiceIndex + 1) / denominator) * 100);
 }
 
 export function getPracticeOptionState(
