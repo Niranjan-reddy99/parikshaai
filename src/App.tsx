@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } 
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
-import { withTimeout } from "./lib/utils";
+import { withTimeout, syncThemeColorMeta } from "./lib/utils";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -423,6 +423,7 @@ function AppContent() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    syncThemeColorMeta(theme);
     try {
       localStorage.setItem('app-theme', theme);
       localStorage.setItem('lp-theme', theme);

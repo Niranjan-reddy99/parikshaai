@@ -5,6 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// Chrome/Android tint the browser's own toolbar and status-bar area using
+// <meta name="theme-color">. It's static in index.html, so switching the
+// in-app light/dark toggle without updating it leaves the browser chrome
+// showing a stale, mismatched color band above the page's real background.
+export function syncThemeColorMeta(theme: 'light' | 'dark') {
+  try {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = theme === 'dark' ? '#060e1c' : '#ffffff';
+  } catch { /* non-fatal */ }
+}
+
 // Races a promise against a timer so a hung request (e.g. a stuck auth-token
 // refresh or a network call that never settles) can't leave a loading state
 // stuck forever with no recovery path — it always resolves or rejects within
