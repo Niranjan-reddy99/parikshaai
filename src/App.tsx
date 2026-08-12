@@ -9,7 +9,7 @@ import {
   isAcceptedAnswer,
   isDeletedQuestion,
 } from "./lib/questionAnswers";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { AuthModal } from "./components/AuthModal";
 import { EditQuestionModal } from "./components/admin/EditQuestionModal";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
@@ -333,86 +333,19 @@ function LeaveExamModal({
   );
 }
 
-// Six particles fly in from the edge of the stage and trace a line inward as
-// they arrive, echoing the node-graph brand mark, then fade — a one-time
-// entrance, not a loop, so it never competes with the logo for attention.
-function BootNodeGraph() {
-  const center = 100;
-  const radius = 82;
-  const nodes = Array.from({ length: 6 }).map((_, i) => {
-    const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
-    return {
-      x: center + radius * Math.cos(angle),
-      y: center + radius * Math.sin(angle),
-      delay: 0.5 + i * 0.08,
-    };
-  });
-
-  return (
-    <svg className="app-boot-node-svg" viewBox="0 0 200 200" aria-hidden="true">
-      <defs>
-        <linearGradient id="bootNodeGradient" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#14b8a6" stopOpacity="0" />
-          <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.85" />
-        </linearGradient>
-      </defs>
-      {nodes.map((node, i) => (
-        <motion.line
-          key={`line-${i}`}
-          x1={node.x} y1={node.y} x2={center} y2={center}
-          stroke="url(#bootNodeGradient)"
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          initial={{ pathLength: 0, opacity: 0 }}
-          animate={{ pathLength: 1, opacity: [0, 1, 0] }}
-          transition={{ duration: 1, delay: node.delay, ease: [0.16, 1, 0.3, 1] }}
-        />
-      ))}
-      {nodes.map((node, i) => (
-        <motion.circle
-          key={`dot-${i}`}
-          cx={node.x} cy={node.y} r={3.5}
-          fill="#14b8a6"
-          initial={{ opacity: 0, scale: 0 }}
-          animate={{ opacity: [0, 1, 0], scale: [0, 1, 0.5] }}
-          transition={{ duration: 1, delay: node.delay, ease: 'easeOut' }}
-        />
-      ))}
-    </svg>
-  );
-}
-
 function AppBootFallback() {
-  const reduceMotion = useReducedMotion();
-
   return (
     <div className="app-boot-screen" aria-live="polite" aria-busy="true">
       <div className="app-boot-content">
-        <div className="app-boot-stage">
-          <div className="app-boot-aura" aria-hidden="true" />
-          {!reduceMotion && <BootNodeGraph />}
-          <div className="app-boot-logo-wrapper">
-            <motion.img
-              src="/pwa-192x192.png"
-              alt="ParikshaGPT"
-              className="app-boot-logo"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.75 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, delay: reduceMotion ? 0 : 0.3, ease: [0.16, 1, 0.3, 1] }}
-            />
-            <div className="app-loader-mark app-loader-mark-lg" aria-hidden="true">
-              <span />
-            </div>
+        <div className="app-boot-logo-wrapper">
+          <img src="/pwa-192x192.png" alt="ParikshaGPT" className="app-boot-logo" />
+          <div className="app-loader-mark app-loader-mark-lg" aria-hidden="true">
+            <span />
           </div>
         </div>
-        <motion.div
-          className="app-boot-title"
-          initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: reduceMotion ? 0 : 0.9 }}
-        >
+        <div className="app-boot-title">
           Pariksha<span>GPT</span>
-        </motion.div>
+        </div>
         <div className="app-boot-progress-bar" aria-hidden="true">
           <div className="app-boot-progress-line" />
         </div>
