@@ -10,7 +10,7 @@
     overflow: hidden;
   }
 
-  html.capacitor-native .app-shell {
+  html.native-shell .app-shell {
     --mobile-bottom-nav-gap: max(8px, var(--app-safe-bottom));
     --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 16px);
     min-height: calc(100dvh - var(--app-safe-top));
@@ -41,7 +41,7 @@
     backdrop-filter: blur(22px) !important;
   }
 
-  html.capacitor-native .mobile-bottom-nav {
+  html.native-shell .mobile-bottom-nav {
     bottom: max(6px, calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) - 20px)) !important;
     margin-bottom: 0 !important;
   }

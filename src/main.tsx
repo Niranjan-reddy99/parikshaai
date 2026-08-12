@@ -4,7 +4,7 @@ import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
-import { checkIsMobileUI, isMobileUI } from './lib/platform';
+import { checkIsMobileUI, isMobileUI, isInstalledApp } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
 
@@ -62,6 +62,16 @@ function loadAndroidStylesheets(): Promise<unknown> {
 const androidCssReady = isMobileUI
   ? (() => {
       document.documentElement.classList.add('capacitor-native');
+      // Real installed app (native or standalone/home-screen PWA) only — NOT
+      // the same thing as isMobileUI (any narrow browser window). A handful of
+      // CSS rules under html.capacitor-native exist purely to pad content
+      // below an edge-to-edge WebView's notch/status-bar; applying those in a
+      // normal mobile browser tab (which handles its own chrome and scrolling)
+      // pushed the fixed header down, exposed the page's raw background above
+      // it, and locked page scroll.
+      if (isInstalledApp) {
+        document.documentElement.classList.add('native-shell');
+      }
       return Promise.race([
         loadAndroidStylesheets(),
         new Promise((resolve) => window.setTimeout(resolve, 2000)),
