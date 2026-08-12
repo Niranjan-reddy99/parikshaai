@@ -8,6 +8,7 @@ import {
 import type { CatalogSummary, FeedSummary } from '../types';
 import { LANDING_PRICING_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
+import { syncThemeColorMeta } from '../lib/utils';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -516,6 +517,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
     setTheme(next);
     try { localStorage.setItem('lp-theme', next); } catch { /* ignore */ }
   };
+
+  useEffect(() => {
+    syncThemeColorMeta(theme);
+  }, [theme]);
 
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
