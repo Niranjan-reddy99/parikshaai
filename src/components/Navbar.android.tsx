@@ -401,7 +401,7 @@ export function Navbar({
       </div>
 
       {/* Navigation */}
-      <nav className="nav-panel-links" style={{ flex: isDrawer ? '0 1 auto' : 1, overflowY: 'auto', padding: '8px 8px 8px' }}>
+      <nav className="nav-panel-links" style={{ flex: 1, overflowY: 'auto', padding: '8px 8px 8px' }}>
 
         <SectionLabel label="Main" />
         {practiceItems.map(renderItem)}
