@@ -2558,18 +2558,18 @@ function AppContent() {
           <div className="app-topbar">
             <div
               style={{
-                height: 48,
+                height: 60,
                 display: "flex",
                 alignItems: "center",
-                gap: 18,
-                padding: "0 16px",
+                gap: 20,
+                padding: "0 18px",
               }}
             >
               <div
                 onClick={() => setView("home")}
-                style={{ display: "flex", alignItems: "center", gap: 10, fontWeight: 800, fontSize: 17, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
+                style={{ display: "flex", alignItems: "center", gap: 11, fontWeight: 800, fontSize: 18, color: "var(--text)", cursor: "pointer", userSelect: "none", flexShrink: 0 }}
               >
-                <img src="/pwa-192x192.png" alt="" width="36" height="36" aria-hidden="true" style={{ borderRadius: 10 }} />
+                <img src="/pwa-192x192.png" alt="" width="40" height="40" aria-hidden="true" style={{ borderRadius: 11 }} />
                 <div>
                   <div style={{ lineHeight: 1, letterSpacing: -0.3 }}>
                     Pariksha<span style={{ color: "#14b8a6" }}>GPT</span>
@@ -2577,7 +2577,7 @@ function AppContent() {
                 </div>
               </div>
 
-              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
 
                 {dataLoading && (
                   <Spinner size={15} color={C.accent} />
@@ -2587,9 +2587,9 @@ function AppContent() {
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
                   style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 12,
+                    width: 42,
+                    height: 42,
+                    borderRadius: 13,
                     border: "1px solid var(--border)",
                     background: "var(--bg-alt)",
                     display: "inline-flex",
@@ -2600,16 +2600,16 @@ function AppContent() {
                   }}
                   aria-label="Open navigation"
                 >
-                  <Menu style={{ width: 18, height: 18 }} />
+                  <Menu style={{ width: 19, height: 19 }} />
                 </button>
 
                 <div
                   onClick={() => setView("profile")}
                   style={{
-                    width: 36, height: 36, borderRadius: "50%",
+                    width: 40, height: 40, borderRadius: "50%",
                     background: "linear-gradient(135deg, #0f6cbd, #3b82f6)",
                     color: "white", display: "flex", alignItems: "center",
-                    justifyContent: "center", fontWeight: 700, fontSize: 13,
+                    justifyContent: "center", fontWeight: 700, fontSize: 14,
                     overflow: "hidden", flexShrink: 0, cursor: "pointer",
                     boxShadow: "0 10px 24px -16px rgba(15,108,189,0.6)",
                   }}
