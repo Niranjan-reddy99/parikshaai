@@ -618,6 +618,11 @@ html.native-shell .app-topbar {
   position: relative;
   top: auto;
   flex: 0 0 auto;
+  /* Deliberate design choice, not a safe-area technicality: an installed app
+     with no browser chrome benefits from a bit more breathing room near the
+     status bar than a web page needs — sitting flush against it read as
+     cramped. Respects a real notch if present, adds a modest minimum otherwise. */
+  padding-top: max(var(--app-safe-top), 10px);
 }
 
 html.native-shell .onboarding-shell {
