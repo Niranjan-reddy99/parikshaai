@@ -139,7 +139,7 @@ export function PracticeView({
   // SECTION: Derived Data
   // =========================
   const currentQuestion = currentPracticeQ;
-  const progress = getPracticeProgress(practiceIndex, practiceQueue.length);
+  const progress = getPracticeProgress(practiceIndex, practiceQueue.length, practiceLoadProgress.total);
   const availableSubjects = getAvailablePracticeSubjects(examOutline);
   const availableTopics = getAvailablePracticeTopics(examOutline, practiceSubject);
   const goToPracticeQuestion = (index: number) => {
