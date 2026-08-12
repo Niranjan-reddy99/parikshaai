@@ -8,7 +8,6 @@ import {
 import type { CatalogSummary, FeedSummary } from '../types';
 import { LANDING_PRICING_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
-import { syncThemeColorMeta } from '../lib/utils';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -18,6 +17,12 @@ interface LandingPageProps {
   /** When true, Firebase auth is still resolving. The page renders immediately
    * with sign-in buttons disabled until auth is confirmed. */
   authLoading?: boolean;
+  /** Single source of truth owned by App — this page used to keep its own
+   * independent copy (a separate localStorage key, never updated by the other
+   * one's toggle), so a choice made here could silently revert to whatever the
+   * app-wide state still had on the next refresh. */
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
 }
 
 const COMMISSIONS = [
@@ -498,7 +503,7 @@ function FaqList() {
 
 // ── Main component ──────────────────────────────────────────────────────────
 
-export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false }: LandingPageProps) {
+export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false, theme, toggleTheme }: LandingPageProps) {
   const { totalQuestions, commissionCount, yearCount, commissionMap, summaryCommissions } = getCatalogStats(catalogSummary);
   const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission.toUpperCase(), item.questions]));
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
@@ -508,19 +513,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const pageConfig = PUBLIC_PAGE_CONFIG[publicPath];
   const isLandingSectionPath = publicPath === '/pricing' || publicPath === '/exams';
   const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
-
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try { return (localStorage.getItem('lp-theme') as 'light' | 'dark') || 'light'; } catch { return 'light'; }
-  });
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    try { localStorage.setItem('lp-theme', next); } catch { /* ignore */ }
-  };
-
-  useEffect(() => {
-    syncThemeColorMeta(theme);
-  }, [theme]);
 
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
