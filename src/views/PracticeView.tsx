@@ -219,6 +219,7 @@ export function PracticeView({
             hasMoreQuestions={hasMoreQuestions}
             loadingMoreQuestions={loadingMoreQuestions}
             onLoadMore={retryLoadMore}
+            onClose={() => setShowNavigator(false)}
           />
         </div>
       )}
