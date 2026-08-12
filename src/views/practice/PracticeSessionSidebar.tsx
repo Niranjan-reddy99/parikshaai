@@ -1,4 +1,5 @@
 import React from 'react';
+import { X, CheckCircle2, XCircle, Target, Zap } from 'lucide-react';
 import { C } from '../../lib/tokens';
 import { getPracticeSessionStats } from './practiceUtils';
 
@@ -12,6 +13,9 @@ interface PracticeSessionSidebarProps {
   hasMoreQuestions?: boolean;
   loadingMoreQuestions?: boolean;
   onLoadMore?: () => void;
+  /** Explicit, discoverable way to dismiss the panel — outside-tap still works
+   * via the backdrop, but shouldn't be the only way out. */
+  onClose?: () => void;
 }
 
 export function PracticeSessionSidebar({
@@ -24,141 +28,206 @@ export function PracticeSessionSidebar({
   hasMoreQuestions,
   loadingMoreQuestions,
   onLoadMore,
+  onClose,
 }: PracticeSessionSidebarProps) {
   const sessionStats = getPracticeSessionStats(sessionAnswers);
   const totalCells = totalQuestionCount > practiceQueueLength ? totalQuestionCount : practiceQueueLength;
+  const showMoreBanner = Boolean(hasMoreQuestions) && totalCells > practiceQueueLength;
+  const showPlusSuffix = Boolean(hasMoreQuestions) && totalQuestionCount <= practiceQueueLength;
+
+  const statCards = [
+    { label: 'Correct', value: String(sessionStats.correct), icon: CheckCircle2, color: '#16a34a', bg: 'rgba(22,163,74,0.1)' },
+    { label: 'Incorrect', value: String(sessionStats.incorrect), icon: XCircle, color: '#e11d48', bg: 'rgba(225,29,72,0.1)' },
+    { label: 'Accuracy', value: sessionStats.answered > 0 ? `${sessionStats.accuracy}%` : '—', icon: Target, color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
+    { label: 'XP earned', value: `+${sessionStats.xpEarned}`, icon: Zap, color: '#d97706', bg: 'rgba(217,119,6,0.1)' },
+  ];
 
   return (
-    <div className="surface-card" style={{ borderRadius: 18, padding: '20px 16px' }}>
-      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textTert, marginBottom: 4 }}>
-        Session Navigator
-      </div>
-
-      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>Questions</span>
-        <span style={{ color: C.textTert }}>
-          {practiceIndex + 1}/{totalCells}{hasMoreQuestions && totalQuestionCount <= practiceQueueLength ? '+' : ''}
-        </span>
-      </div>
-
-      {hasMoreQuestions && totalCells > practiceQueueLength && (
-        <div style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--blue)', marginBottom: 8 }}>
-          Q1–{practiceQueueLength} loaded · tap grey to load more
-        </div>
-      )}
-
+    <div
+      className="surface-card practice-nav-panel"
+      style={{ borderRadius: 20, padding: '16px', display: 'flex', flexDirection: 'column', height: '100%' }}
+    >
+      {/* Header: title + explicit close button — outside-tap also closes, but this
+          is the reliable, unambiguous way out so nobody has to guess. */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
-          gap: 4,
-          marginBottom: 20,
-          maxHeight: 220,
-          overflowY: 'auto',
-          paddingRight: 2,
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'var(--border) transparent',
-        }}
+        className="practice-nav-header"
+        style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 14, flexShrink: 0 }}
       >
-        {Array.from({ length: totalCells }).map((_, index) => {
-          const isLoaded = index < practiceQueueLength;
-          const answerState = sessionAnswers[index];
-          const isCurrent = index === practiceIndex;
-
-          let background: string;
-          let color: string;
-          let border: string;
-          let opacity = 1;
-          let cursor = 'pointer';
-
-          if (!isLoaded) {
-            background = 'var(--bg-alt)';
-            color = 'var(--text-tert, #94a3b8)';
-            border = '1px dashed var(--border)';
-            opacity = 0.45;
-            cursor = loadingMoreQuestions ? 'wait' : 'pointer';
-          } else if (isCurrent) {
-            background = '#2563eb';
-            color = 'white';
-            border = '1px solid #2563eb';
-          } else if (answerState?.correct) {
-            background = 'rgba(52,211,153,0.12)';
-            color = '#34D399';
-            border = '1px solid rgba(52,211,153,0.25)';
-          } else if (answerState && !answerState.correct) {
-            background = 'rgba(248,113,113,0.12)';
-            color = '#F43F5E';
-            border = '1px solid rgba(248,113,113,0.25)';
-          } else {
-            background = 'var(--bg-alt)';
-            color = C.textSec;
-            border = '1px solid var(--border)';
-          }
-
-          return (
-            <button
-              key={index}
-              ref={isCurrent ? activeQuestionRef : undefined}
-              title={!isLoaded ? `Q${index + 1} — tap to load` : undefined}
-              onClick={() => {
-                if (isLoaded) {
-                  jumpToPracticeQuestion(index);
-                } else if (!loadingMoreQuestions && onLoadMore) {
-                  onLoadMore();
-                }
-              }}
-              style={{
-                aspectRatio: '1',
-                borderRadius: 6,
-                background,
-                border,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 11,
-                fontFamily: "var(--font-mono)",
-                color,
-                cursor,
-                opacity,
-                transition: 'all 0.15s',
-              }}
-            >
-              {index + 1}
-            </button>
-          );
-        })}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--text)', letterSpacing: -0.2, lineHeight: 1.2 }}>
+            Session Navigator
+          </div>
+          <div style={{ fontSize: 12.5, color: C.textTert, fontWeight: 500, marginTop: 2 }}>
+            Question {practiceIndex + 1} of {totalCells}{showPlusSuffix ? '+' : ''}
+          </div>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close session navigator"
+            style={{
+              width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+              border: '1px solid var(--border)', background: 'var(--bg-alt)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: 'var(--text-sec)', cursor: 'pointer',
+            }}
+          >
+            <X style={{ width: 16, height: 16 }} />
+          </button>
+        )}
       </div>
 
-      <div style={{ height: 1, background: 'var(--border)', margin: '0 0 12px' }} />
+      <div className="practice-nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 2, scrollbarWidth: 'thin', scrollbarColor: 'var(--border) transparent' }}>
+        {showMoreBanner && (
+          <div
+            className="practice-nav-loaded-banner"
+            style={{
+              fontSize: 11.5, fontWeight: 600, color: '#2563eb', marginBottom: 12,
+              padding: '8px 11px', borderRadius: 11, background: 'rgba(37,99,235,0.08)',
+              border: '1px solid rgba(37,99,235,0.16)', lineHeight: 1.4,
+            }}
+          >
+            Q1–{practiceQueueLength} loaded · tap a grey box to load more
+          </div>
+        )}
 
-      {hasMoreQuestions && totalCells > practiceQueueLength && (
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center', fontSize: 10.5 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--bg-alt)', border: '1px solid var(--border)', display: 'inline-block', opacity: 0.45 }} />
-            <span style={{ color: C.textTert }}>Not loaded ({totalCells - practiceQueueLength})</span>
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--bg-alt)', border: '1px solid var(--border)', display: 'inline-block' }} />
-            <span style={{ color: C.textTert }}>Unanswered ({practiceQueueLength - (sessionAnswers.filter(Boolean).length)})</span>
-          </span>
+        <div
+          className="practice-nav-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, 1fr)',
+            gap: 7,
+            marginBottom: 16,
+          }}
+        >
+          {Array.from({ length: totalCells }).map((_, index) => {
+            const isLoaded = index < practiceQueueLength;
+            const answerState = sessionAnswers[index];
+            const isCurrent = index === practiceIndex;
+
+            let background: string;
+            let color: string;
+            let border: string;
+            let opacity = 1;
+            let cursor = 'pointer';
+            let boxShadow = 'none';
+
+            if (!isLoaded) {
+              background = 'var(--bg-alt)';
+              color = 'var(--text-tert, #94a3b8)';
+              border = '1px dashed var(--border)';
+              opacity = 0.5;
+              cursor = loadingMoreQuestions ? 'wait' : 'pointer';
+            } else if (isCurrent) {
+              background = '#2563eb';
+              color = 'white';
+              border = '1px solid #2563eb';
+              boxShadow = '0 6px 14px -6px rgba(37,99,235,0.55)';
+            } else if (answerState?.correct) {
+              background = 'rgba(22,163,74,0.12)';
+              color = '#16a34a';
+              border = '1px solid rgba(22,163,74,0.25)';
+            } else if (answerState && !answerState.correct) {
+              background = 'rgba(225,29,72,0.12)';
+              color = '#e11d48';
+              border = '1px solid rgba(225,29,72,0.25)';
+            } else {
+              background = 'var(--bg-alt)';
+              color = C.textSec;
+              border = '1px solid var(--border)';
+            }
+
+            return (
+              <button
+                key={index}
+                ref={isCurrent ? activeQuestionRef : undefined}
+                title={!isLoaded ? `Q${index + 1} — tap to load` : undefined}
+                onClick={() => {
+                  if (isLoaded) {
+                    jumpToPracticeQuestion(index);
+                  } else if (!loadingMoreQuestions && onLoadMore) {
+                    onLoadMore();
+                  }
+                }}
+                style={{
+                  aspectRatio: '1',
+                  borderRadius: 10,
+                  background,
+                  border,
+                  boxShadow,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  fontWeight: isCurrent ? 700 : 500,
+                  fontFamily: 'var(--font-mono)',
+                  color,
+                  cursor,
+                  opacity,
+                  transition: 'transform 0.12s ease, box-shadow 0.12s ease',
+                }}
+              >
+                {index + 1}
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textTert, marginBottom: 12 }}>
-        Session
+        {showMoreBanner && (
+          <div className="practice-nav-legend" style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: C.textTert }}>
+              <span style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--bg-alt)', border: '1px dashed var(--border)', display: 'inline-block', opacity: 0.6 }} />
+              Not loaded ({totalCells - practiceQueueLength})
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: C.textTert }}>
+              <span style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--bg-alt)', border: '1px solid var(--border)', display: 'inline-block' }} />
+              Unanswered ({practiceQueueLength - sessionAnswers.filter(Boolean).length})
+            </span>
+          </div>
+        )}
+
+        <div style={{ height: 1, background: 'var(--border)', margin: '2px 0 14px' }} />
+
+        <div
+          className="practice-nav-stats-label"
+          style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: C.textTert, marginBottom: 10 }}
+        >
+          This Session
+        </div>
+
+        <div className="practice-nav-stats" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {statCards.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <div
+                key={stat.label}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 9,
+                  padding: '10px 11px', borderRadius: 13,
+                  border: '1px solid var(--border)', background: 'var(--bg-alt)',
+                }}
+              >
+                <div style={{
+                  width: 30, height: 30, borderRadius: 9, flexShrink: 0,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: stat.bg, color: stat.color,
+                }}>
+                  <Icon style={{ width: 15, height: 15 }} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)', fontFamily: 'var(--font-mono)', lineHeight: 1.15 }}>
+                    {stat.value}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: C.textTert, fontWeight: 600, marginTop: 1 }}>
+                    {stat.label}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
-
-      {[
-        { label: 'Correct', value: String(sessionStats.correct), color: '#34D399' },
-        { label: 'Incorrect', value: String(sessionStats.incorrect), color: '#F43F5E' },
-        { label: 'Accuracy', value: sessionStats.answered > 0 ? `${sessionStats.accuracy}%` : '—', color: '#2563eb' },
-        { label: 'XP earned', value: `+${sessionStats.xpEarned}`, color: '#2563eb' },
-      ].map((statItem) => (
-        <div key={statItem.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid var(--border)', fontSize: 12 }}>
-          <span style={{ color: C.textSec }}>{statItem.label}</span>
-          <span style={{ fontFamily: "var(--font-mono)", fontWeight: 500, color: statItem.color }}>{statItem.value}</span>
-        </div>
-      ))}
     </div>
   );
 }

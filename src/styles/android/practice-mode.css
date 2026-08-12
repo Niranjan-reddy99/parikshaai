@@ -398,13 +398,12 @@
     box-shadow: -22px 0 50px -32px rgba(15, 23, 42, 0.55) !important;
   }
 
-  html.capacitor-native .app-shell-practice-focus .practice-sidebar-card-open > div > div:nth-of-type(3) {
-    max-height: none !important;
+  html.capacitor-native .app-shell-practice-focus .practice-nav-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     gap: 8px !important;
   }
 
-  html.capacitor-native .app-shell-practice-focus .practice-sidebar-card-open > div > div:nth-of-type(3) button {
+  html.capacitor-native .app-shell-practice-focus .practice-nav-grid button {
     min-height: 42px !important;
     border-radius: 14px !important;
     font-size: 12px !important;
