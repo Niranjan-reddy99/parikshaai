@@ -2383,6 +2383,8 @@ function AppContent() {
             catalogSummary={catalogSummary}
             feedSummary={feedSummary}
             authLoading={true}
+            theme={theme}
+            toggleTheme={toggleTheme}
           />
         </Suspense>
         <AnimatePresence>
@@ -2445,6 +2447,8 @@ function AppContent() {
             onUpgrade={() => { sessionStorage.setItem('pendingUpgrade', '1'); handleLogin(); }}
             catalogSummary={catalogSummary}
             feedSummary={feedSummary}
+            theme={theme}
+            toggleTheme={toggleTheme}
           />
         </Suspense>
         <AnimatePresence>
