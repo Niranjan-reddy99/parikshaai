@@ -4,7 +4,7 @@ import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
-import { checkIsMobileUI, isMobileUI, isInstalledApp } from './lib/platform';
+import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
 
@@ -71,6 +71,15 @@ const androidCssReady = isMobileUI
       // it, and locked page scroll.
       if (isInstalledApp) {
         document.documentElement.classList.add('native-shell');
+      }
+      // True Capacitor native only — NOT standalone PWA. Capacitor's plugin
+      // briefly reports a stale/zero safe-area inset before its corrected
+      // value lands after startup, which is what the 24px floor below exists
+      // for. A standalone PWA has no such bridge or race condition — env()
+      // is accurate immediately, and is usually genuinely 0 on Android — so
+      // forcing the same floor there just adds a permanent, unnecessary gap.
+      if (isNativeRuntime) {
+        document.documentElement.classList.add('native-runtime');
       }
       return Promise.race([
         loadAndroidStylesheets(),

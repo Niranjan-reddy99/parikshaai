@@ -158,13 +158,22 @@
    its own toolbar/notch chrome; applying this native-only compensation there
    pushed the fixed header down and exposed the page's raw background above it. */
 html.native-shell {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+  --app-safe-right: env(safe-area-inset-right, 0px);
+  --app-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* True Capacitor native only (html.native-runtime, set alongside native-shell
+   in main.tsx) — NOT standalone PWA, which has no native bridge and no startup
+   race condition, so env() is accurate immediately and often genuinely 0 on
+   Android. Forcing this 24px floor there just added a permanent, unneeded gap
+   above the header. Compound selector for specificity over the rule above. */
+html.native-shell.native-runtime {
   /* Android 16 WebView can briefly report zero before Capacitor injects its
      corrected value. Keep a 24px minimum so fixed headers never enter the
      status-bar area during startup. Larger cutout values still win. */
   --app-safe-top: max(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)), 24px);
-  --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
-  --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-  --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
 html.native-shell body {
