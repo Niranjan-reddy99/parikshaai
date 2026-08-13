@@ -7,7 +7,7 @@ interface LegalViewProps {
   initialTab?: 'privacy' | 'terms';
 }
 
-const LAST_UPDATED = 'May 24, 2025';
+const LAST_UPDATED = 'August 13, 2026';
 const APP_NAME = 'ParikshaGPT';
 const COMPANY = 'ParikshaGPT';
 const CONTACT_EMAIL = 'support@parikshagpt.in';
@@ -152,6 +152,7 @@ function TermsOfService() {
 
       <Section title="8. Disclaimer of Warranties">
         <P>The service is provided "as is" without warranties of any kind. We do not guarantee that content is error-free, complete, or that the platform will be available without interruption. Use of AI-generated explanations is for learning assistance only — always verify with official sources.</P>
+        <P>Spotted a mistake? We check every question, answer and explanation, but errors can slip through. Use the flag button on that question, or email <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>{CONTACT_EMAIL}</a> and we'll fix it.</P>
       </Section>
 
       <Section title="9. Limitation of Liability">
