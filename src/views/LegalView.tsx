@@ -4,7 +4,7 @@ import { type View } from '../types';
 
 interface LegalViewProps {
   setView: (v: View) => void;
-  initialTab?: 'privacy' | 'terms';
+  initialTab?: 'privacy' | 'terms' | 'disclaimer';
 }
 
 const LAST_UPDATED = 'August 13, 2026';
@@ -97,6 +97,33 @@ function PrivacyPolicy() {
   );
 }
 
+function Disclaimer() {
+  return (
+    <>
+      <Section title="1. Not Affiliated with Any Government Body">
+        <P>{APP_NAME} is an independent, privately-run platform. We are not affiliated with, endorsed by, or officially connected to UPSC, APPSC, TSPSC, APSLPRB, TSLPRB, or any other government body, public service commission, or examination authority whose previous year papers appear on the platform.</P>
+      </Section>
+
+      <Section title="2. Educational Purpose Only">
+        <P>All content is provided for practice and self-study. It is not official exam guidance, admit-card or notification information, or a substitute for the official communications of the relevant commission. Always confirm exam dates, eligibility, and syllabus changes from the official source.</P>
+      </Section>
+
+      <Section title="3. No Guarantee of Results">
+        <P>We do not guarantee that using {APP_NAME} will improve your rank, marks, or result in any exam. Practice history, analytics, and weak-area suggestions are based on your activity on the platform and are indicative only.</P>
+      </Section>
+
+      <Section title="4. Question, Answer & Explanation Accuracy">
+        <P>Previous year questions are reproduced from officially published papers for educational practice. Answer keys and AI-generated explanations reflect our own analysis and may occasionally differ from an official key later released by the commission, or contain errors. Always cross-check with standard textbooks and official sources — especially before an exam.</P>
+        <P>Spotted a mistake? Use the flag button on that question, or email <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>{CONTACT_EMAIL}</a> and we'll fix it.</P>
+      </Section>
+
+      <Section title="5. Your Responsibility">
+        <P>You are responsible for how you use the platform and for any preparation or exam-strategy decisions you make based on it. {APP_NAME} is a study aid, not a guarantee of readiness for any examination.</P>
+      </Section>
+    </>
+  );
+}
+
 function TermsOfService() {
   return (
     <>
@@ -159,19 +186,31 @@ function TermsOfService() {
         <P>{COMPANY}'s total liability for any claim arising from use of the service shall not exceed the amount you paid in the 3 months preceding the claim. We are not liable for indirect, consequential, or incidental damages.</P>
       </Section>
 
-      <Section title="10. Changes to Terms">
+      <Section title="10. Availability & Termination">
+        <P>We may modify, suspend, or discontinue any feature, paper, or the service as a whole, at any time, with or without notice, including during ongoing product development.</P>
+        <P>We may suspend or terminate your account for: violation of Section 6 (Acceptable Use); fraudulent or abusive use of referral or promotional rewards; a reversed, disputed, or charged-back payment; or any other conduct we reasonably believe harms the platform or other users.</P>
+        <P>If we discontinue the service entirely, we will make reasonable efforts to notify active Premium subscribers in advance. You may stop using the service and request account deletion at any time by emailing {CONTACT_EMAIL}.</P>
+      </Section>
+
+      <Section title="11. Changes to Terms">
         <P>We may update these terms. Continued use after notice of changes constitutes acceptance. We will always post the effective date at the top of this page.</P>
       </Section>
 
-      <Section title="11. Contact">
+      <Section title="12. Contact">
         <P>For any questions about these terms, contact us at: <strong>{CONTACT_EMAIL}</strong></P>
       </Section>
     </>
   );
 }
 
+const TAB_LABELS: Record<'privacy' | 'terms' | 'disclaimer', string> = {
+  privacy: 'Privacy Policy',
+  terms: 'Terms of Service',
+  disclaimer: 'Disclaimer',
+};
+
 export function LegalView({ setView, initialTab = 'privacy' }: LegalViewProps) {
-  const [tab, setTab] = useState<'privacy' | 'terms'>(initialTab);
+  const [tab, setTab] = useState<'privacy' | 'terms' | 'disclaimer'>(initialTab);
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto', fontFamily: 'var(--font-sans)', padding: '0 4px' }}>
@@ -195,7 +234,7 @@ export function LegalView({ setView, initialTab = 'privacy' }: LegalViewProps) {
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 28, padding: 4, background: 'var(--bg-alt)', borderRadius: 12, border: '1px solid var(--border)', width: 'fit-content' }}>
-        {(['privacy', 'terms'] as const).map(t => (
+        {(['privacy', 'terms', 'disclaimer'] as const).map(t => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -208,7 +247,7 @@ export function LegalView({ setView, initialTab = 'privacy' }: LegalViewProps) {
               cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.15s',
             }}
           >
-            {t === 'privacy' ? 'Privacy Policy' : 'Terms of Service'}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
@@ -219,13 +258,13 @@ export function LegalView({ setView, initialTab = 'privacy' }: LegalViewProps) {
         borderRadius: 16, padding: '28px 32px',
       }}>
         <h1 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)', margin: '0 0 4px', letterSpacing: '-0.3px' }}>
-          {tab === 'privacy' ? 'Privacy Policy' : 'Terms of Service'}
+          {TAB_LABELS[tab]}
         </h1>
         <p style={{ fontSize: 12.5, color: 'var(--text-tert)', margin: '0 0 28px' }}>
           Effective date: {LAST_UPDATED} · {APP_NAME} ({WEBSITE})
         </p>
 
-        {tab === 'privacy' ? <PrivacyPolicy /> : <TermsOfService />}
+        {tab === 'privacy' ? <PrivacyPolicy /> : tab === 'terms' ? <TermsOfService /> : <Disclaimer />}
       </div>
 
       <div style={{ textAlign: 'center', padding: '20px 0', fontSize: 12, color: 'var(--text-tert)' }}>
