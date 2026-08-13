@@ -20,6 +20,26 @@
           "source": "/404.html",
           "destination": "/404",
           "type": 301
+        },
+        {
+          "source": "/appsc",
+          "destination": "/appsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/tspsc",
+          "destination": "/tspsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/upsc",
+          "destination": "/upsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/police-si",
+          "destination": "/police-si-pyq",
+          "type": 301
         }
       ],
       "rewrites": [
@@ -66,6 +86,26 @@
         {
           "source": "/404.html",
           "destination": "/404",
+          "type": 301
+        },
+        {
+          "source": "/appsc",
+          "destination": "/appsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/tspsc",
+          "destination": "/tspsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/upsc",
+          "destination": "/upsc-pyq",
+          "type": 301
+        },
+        {
+          "source": "/police-si",
+          "destination": "/police-si-pyq",
           "type": 301
         }
       ],
