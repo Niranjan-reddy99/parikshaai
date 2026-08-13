@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
-import { BarChart3, Camera, Check, ChevronRight, Crown, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
-import { type AppUser, type CommissionMap } from '../types';
+import { AlertTriangle, BarChart3, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
+import { type AppUser, type CommissionMap, type View } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/adminApi';
 import { supabase } from '../supabase';
+
+const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
 interface ProfileViewProps {
   user: AppUser;
@@ -12,12 +14,13 @@ interface ProfileViewProps {
   handleLogout: () => void;
   isPremium: boolean;
   onUpgrade: () => void;
+  setView: (v: View) => void;
 }
 
 const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
 const DAILY_GOALS = [10, 20, 30, 50];
 
-export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade }: ProfileViewProps) {
+export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade, setView }: ProfileViewProps) {
   const { level, levelName, xpNext } = xpToLevel(stats.xp);
   const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
   const [editing, setEditing] = useState(false);
@@ -252,6 +255,26 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
 
         <div className="profile-account-row is-static">
           <span><Mail size={17} /></span><span><strong>Email</strong><small>{user.email}</small></span><em>Google</em>
+        </div>
+      </section>
+
+      <section className="profile-clean-card">
+        <div className="profile-section-heading">
+          <span><FileText size={18} /></span>
+          <div><h2>Support & Legal</h2><p>Get help or review how we handle your data.</p></div>
+        </div>
+
+        <a className="profile-account-row" href={`mailto:${SUPPORT_EMAIL}`}>
+          <span><Mail size={17} /></span><span><strong>Contact Support</strong><small>Payment, login or paper issues</small></span><ChevronRight size={17} />
+        </a>
+
+        <button type="button" className="profile-account-row" onClick={() => setView('legal')}>
+          <span><FileText size={17} /></span><span><strong>Privacy Policy & Terms</strong><small>How we handle your data</small></span><ChevronRight size={17} />
+        </button>
+
+        <div className="profile-disclaimer-note">
+          <AlertTriangle size={16} />
+          <p><strong>Spotted a mistake?</strong> We check every question, answer and explanation, but errors can slip through. Use the flag button on that question, or email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we'll fix it.</p>
         </div>
       </section>
 

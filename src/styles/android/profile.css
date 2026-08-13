@@ -618,6 +618,40 @@ html.capacitor-native .profile-account-row em {
   font-weight: 850;
 }
 
+html.capacitor-native .profile-disclaimer-note {
+  margin-top: 12px;
+  padding: 12px 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid rgba(217, 119, 6, .25);
+  border-radius: 14px;
+  background: var(--warn-soft);
+}
+
+html.capacitor-native .profile-disclaimer-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+html.capacitor-native .profile-disclaimer-note p {
+  margin: 0;
+  color: var(--text-sec);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+html.capacitor-native .profile-disclaimer-note strong {
+  color: var(--text);
+}
+
+html.capacitor-native .profile-disclaimer-note a {
+  color: var(--blue);
+  font-weight: 700;
+  text-decoration: none;
+}
+
 html.capacitor-native .profile-name-editor {
   padding: 14px 0;
   border-top: 1px solid rgba(148, 163, 184, .18);
