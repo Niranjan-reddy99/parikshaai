@@ -627,6 +627,7 @@ function AppContent() {
       const currentPath = buildViewPath(view, selectedCommission, selectedExamName, selectedYear, selectedExamType);
       if (window.location.pathname !== currentPath) {
         window.history.pushState({ view }, "", currentPath);
+        historyPushCountRef.current += 1;
       }
       return;
     }
@@ -725,6 +726,22 @@ function AppContent() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [view]);
+
+  // Tracks how many pushState calls this session has made, so a sign-out (or
+  // any other "return to launch state" moment) can unwind exactly that many
+  // steps via history.go() instead of leaving a deep stack of pre-logout
+  // screens behind — without this, the back button silently pops through
+  // that leftover stack one invisible screen at a time (render always shows
+  // the same signed-out screen regardless of `view`), so it looks like the
+  // back button does nothing until every old entry is finally exhausted.
+  const historyPushCountRef = useRef(0);
+  // While true, handlePopState treats the next popstate event as the
+  // completion of a programmatic history.go(-N) unwind rather than real user
+  // navigation. Confirmed empirically (Chromium): a multi-step go(-N) fires
+  // exactly ONE popstate for the whole jump, already landed at the target
+  // path — not N events, one per step — so "first popstate received" is the
+  // correct completion signal, not a countdown.
+  const suppressPopstateRef = useRef(false);
 
   const nativeBackStateRef = useRef({
     view,
@@ -860,6 +877,7 @@ function AppContent() {
     prevViewRef.current = view;
     if (viewChanged) {
       window.history.pushState({ view }, "", path);
+      historyPushCountRef.current += 1;
     } else {
       window.history.replaceState({ view }, "", path);
     }
@@ -893,11 +911,53 @@ function AppContent() {
         setView("home");
       }
     };
-    const handlePopState = () => restoreFromPath(window.location.pathname);
+    const handlePopState = () => {
+      if (suppressPopstateRef.current) {
+        suppressPopstateRef.current = false;
+        setRawView("home");
+        window.history.replaceState({ view: "home" }, "", "/");
+        return;
+      }
+      restoreFromPath(window.location.pathname);
+    };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // On sign-out, collapse whatever history this session pushed back to the
+  // original launch entry, instead of leaving it behind for the back button
+  // to silently pop through one invisible screen at a time (see
+  // historyPushCountRef above for why that happens).
+  const wasSignedInRef = useRef(false);
+  useEffect(() => {
+    if (user) {
+      wasSignedInRef.current = true;
+      return;
+    }
+    if (!wasSignedInRef.current) return;
+    wasSignedInRef.current = false;
+
+    const steps = historyPushCountRef.current;
+    historyPushCountRef.current = 0;
+    if (steps > 0) {
+      suppressPopstateRef.current = true;
+      window.history.go(-steps);
+      // Safety net: if go(-steps) exceeds actual browser history (e.g. a
+      // mid-session reload reset the counter but not real history), no
+      // popstate fires at all and suppressPopstateRef would otherwise stay
+      // stuck `true` forever, permanently breaking every future back-press.
+      setTimeout(() => {
+        if (!suppressPopstateRef.current) return;
+        suppressPopstateRef.current = false;
+        setRawView("home");
+        window.history.replaceState({ view: "home" }, "", "/");
+      }, 1500);
+    } else {
+      setRawView("home");
+      window.history.replaceState({ view: "home" }, "", "/");
+    }
+  }, [user]);
 
   // On mount: restore view from URL path if navigated directly to a deep link.
   // Root path "/" is left untouched — landing page renders there for unauthenticated users.
