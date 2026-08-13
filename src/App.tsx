@@ -3088,7 +3088,6 @@ function AppContent() {
                         handleLogout={handleLogout}
                         isPremium={isPremium}
                         onUpgrade={() => setShowPremiumModal(true)}
-                        setView={setView}
                       />
                     </Suspense>
                   )}
