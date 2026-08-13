@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { type AppUser, type CommissionMap } from '../types';
+import { type AppUser, type CommissionMap, type View } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
 import { supabase } from '../supabase';
 import { useAuth } from '../contexts/AuthContext';
+
+const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
 interface ProfileViewProps {
   user: AppUser;
@@ -12,6 +14,7 @@ interface ProfileViewProps {
   handleLogout: () => void;
   isPremium: boolean;
   onUpgrade: () => void;
+  setView: (v: View) => void;
 }
 
 const COMMISSION_LABELS: Record<string, string> = {
@@ -56,6 +59,65 @@ function BellIcon() {
       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
       <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
     </svg>
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="4" width="20" height="16" rx="2"/>
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+    </svg>
+  );
+}
+
+function FileIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/>
+      <polyline points="14 2 14 8 20 8"/>
+    </svg>
+  );
+}
+
+function AlertIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+      <path d="M12 9v4"/><path d="M12 17h.01"/>
+    </svg>
+  );
+}
+
+function ProfileLinkRow({ icon, title, description, onClick, href, last }: {
+  icon: React.ReactNode; title: string; description: string;
+  onClick?: () => void; href?: string; last?: boolean;
+}) {
+  const Tag = href ? 'a' : 'button';
+  return (
+    <Tag
+      {...(href ? { href } : { type: 'button' as const })}
+      onClick={onClick}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 14, padding: '15px 20px',
+        cursor: 'pointer', width: '100%', textAlign: 'left', background: 'none',
+        border: 'none', borderBottom: last ? 'none' : '1px solid var(--border)', textDecoration: 'none',
+        fontFamily: 'inherit',
+      }}
+    >
+      <div style={{
+        width: 38, height: 38, borderRadius: 8, flexShrink: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(99,102,241,0.1)',
+      }}>
+        {icon}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>{title}</div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>{description}</div>
+      </div>
+      <ChevronRight />
+    </Tag>
   );
 }
 
@@ -106,7 +168,7 @@ function SettingRow({
   );
 }
 
-export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade }: ProfileViewProps) {
+export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade, setView }: ProfileViewProps) {
   const { updateDisplayName } = useAuth();
   const { level, levelName, xpNext } = xpToLevel(stats.xp);
   const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
@@ -562,6 +624,42 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
           </div>
         </div>
       )}
+
+      {/* ── Support & Legal ──────────────────────────────────────────────────────── */}
+      <div style={{ marginTop: 24 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Support & Legal</div>
+        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
+          <ProfileLinkRow
+            icon={<MailIcon />}
+            title="Contact Support"
+            description="Payment, login or paper issues — we reply from support@parikshagpt.in"
+            href={`mailto:${SUPPORT_EMAIL}`}
+          />
+          <ProfileLinkRow
+            icon={<FileIcon />}
+            title="Privacy Policy & Terms"
+            description="How we handle your data and the terms of using ParikshaGPT"
+            onClick={() => setView('legal')}
+            last
+          />
+        </div>
+        <div style={{
+          display: 'flex', gap: 12, alignItems: 'flex-start',
+          background: 'var(--warn-soft)', border: '1px solid rgba(217,119,6,0.25)',
+          borderRadius: 12, padding: '14px 16px',
+        }}>
+          <div style={{ flexShrink: 0, marginTop: 1 }}><AlertIcon /></div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.5 }}>
+            <strong style={{ color: 'var(--text)' }}>Spotted a mistake?</strong> We check every question, answer and
+            explanation, but errors can slip through. If something looks wrong, use the flag button on that question
+            or email{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: 'var(--blue)', textDecoration: 'none', fontWeight: 600 }}>
+              {SUPPORT_EMAIL}
+            </a>{' '}
+            and we'll fix it.
+          </div>
+        </div>
+      </div>
 
       {/* ── Sign out ──────────────────────────────────────────────────────────────── */}
       <div style={{ marginTop: 28, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
