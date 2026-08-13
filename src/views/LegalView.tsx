@@ -188,7 +188,7 @@ function TermsOfService() {
 
       <Section title="10. Availability & Termination">
         <P>We may modify, suspend, or discontinue any feature, paper, or the service as a whole, at any time, with or without notice, including during ongoing product development.</P>
-        <P>We may suspend or terminate your account for: violation of Section 6 (Acceptable Use); fraudulent or abusive use of referral or promotional rewards; a reversed, disputed, or charged-back payment; or any other conduct we reasonably believe harms the platform or other users.</P>
+        <P>We may suspend or terminate your account for: violation of Section 6 (Acceptable Use); fraudulent or abusive use of any promotional or reward feature; a reversed, disputed, or charged-back payment; or any other conduct we reasonably believe harms the platform or other users.</P>
         <P>If we discontinue the service entirely, we will make reasonable efforts to notify active Premium subscribers in advance. You may stop using the service and request account deletion at any time by emailing {CONTACT_EMAIL}.</P>
       </Section>
 
