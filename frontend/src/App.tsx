@@ -892,6 +892,16 @@ export default function App() {
   const [expectedCount, setExpectedCount] = useState('');
   const [mode, setMode] = useState<Mode>('auto');
   const [adminTab, setAdminTab] = useState<'upload' | 'papers' | 'coverage' | 'tools'>('upload');
+  const [grantEmail, setGrantEmail] = useState('');
+  const [grantDays, setGrantDays] = useState('1');
+  const [grantLabel, setGrantLabel] = useState('temp_access');
+  const [grantLookup, setGrantLookup] = useState<{
+    firebase_uid: string; email: string; display_name: string | null;
+    current_plan: string; current_plan_expires_at: string | null; is_premium: boolean;
+  } | null>(null);
+  const [grantLoading, setGrantLoading] = useState(false);
+  const [grantMessage, setGrantMessage] = useState('');
+  const [grantMessageIsError, setGrantMessageIsError] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   const [progress, setProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState('Waiting for the next upload.');
@@ -1627,6 +1637,79 @@ export default function App() {
     }
   }, [clearPolling]);
 
+  const handleGrantLookup = useCallback(async () => {
+    const email = grantEmail.trim();
+    if (!email) return;
+    setGrantLoading(true);
+    setGrantMessage('');
+    setGrantLookup(null);
+    try {
+      const res = await fetch(`${API_BASE}/admin/lookup-user?email=${encodeURIComponent(email)}`, {
+        headers: await adminHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.detail || 'Lookup failed.');
+      setGrantLookup(data);
+    } catch (err: any) {
+      setGrantMessageIsError(true);
+      setGrantMessage(err?.message || 'Lookup failed.');
+    } finally {
+      setGrantLoading(false);
+    }
+  }, [grantEmail]);
+
+  const handleGrantAccess = useCallback(async () => {
+    if (!grantLookup) return;
+    const days = parseInt(grantDays, 10);
+    if (!Number.isFinite(days) || days < 1) {
+      setGrantMessageIsError(true);
+      setGrantMessage('Days must be a positive number.');
+      return;
+    }
+    setGrantLoading(true);
+    setGrantMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/admin/grant-premium`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
+        body: JSON.stringify({ firebase_uid: grantLookup.firebase_uid, plan: grantLabel || 'temp_access', days }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.detail || 'Grant failed.');
+      setGrantMessageIsError(false);
+      setGrantMessage(`Granted — expires ${new Date(data.expires_at).toLocaleString()}.`);
+      void handleGrantLookup();
+    } catch (err: any) {
+      setGrantMessageIsError(true);
+      setGrantMessage(err?.message || 'Grant failed.');
+    } finally {
+      setGrantLoading(false);
+    }
+  }, [grantLookup, grantDays, grantLabel, handleGrantLookup]);
+
+  const handleRevokeAccess = useCallback(async () => {
+    if (!grantLookup) return;
+    setGrantLoading(true);
+    setGrantMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/admin/revoke-premium`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
+        body: JSON.stringify({ firebase_uid: grantLookup.firebase_uid }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.detail || 'Revoke failed.');
+      setGrantMessageIsError(false);
+      setGrantMessage('Access revoked.');
+      void handleGrantLookup();
+    } catch (err: any) {
+      setGrantMessageIsError(true);
+      setGrantMessage(err?.message || 'Revoke failed.');
+    } finally {
+      setGrantLoading(false);
+    }
+  }, [grantLookup, handleGrantLookup]);
+
   if (authLoading) {
     return (
       <div className="admin-shell">
@@ -2245,6 +2328,116 @@ export default function App() {
       {/* ══ TOOLS TAB ═══════════════════════════════════════════════════ */}
       {adminTab === 'tools' && (
         <div className="tab-content">
+          <section className="panel" style={{ marginBottom: 20 }}>
+            <div className="section-header">
+              <div>
+                <div className="section-kicker">Access</div>
+                <h2>Grant temporary access</h2>
+              </div>
+            </div>
+            <p style={{ fontSize: 13, color: '#6b7280', margin: '0 0 16px' }}>
+              For influencers, reviewers, or anyone who needs Premium for a short window.
+              They must have signed into ParikshaGPT at least once before you can look them up.
+            </p>
+
+            <div className="field-grid">
+              <label className="field">
+                <span>Their email</span>
+                <input
+                  type="email"
+                  value={grantEmail}
+                  onChange={(event) => setGrantEmail(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') void handleGrantLookup(); }}
+                  placeholder="name@example.com"
+                />
+              </label>
+              <label className="field">
+                <span>&nbsp;</span>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void handleGrantLookup()}
+                  disabled={grantLoading || !grantEmail.trim()}
+                >
+                  {grantLoading && !grantLookup ? 'Looking up…' : 'Look up'}
+                </button>
+              </label>
+            </div>
+
+            {grantLookup && (
+              <div style={{
+                marginTop: 16, padding: 14, borderRadius: 10,
+                background: '#f8fafc', border: '1px solid #e5e9f0',
+              }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: '#111827' }}>
+                  {grantLookup.display_name || grantLookup.email}
+                </div>
+                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 10 }}>{grantLookup.email}</div>
+                <div style={{ fontSize: 12.5, marginBottom: 14 }}>
+                  Current status:{' '}
+                  {grantLookup.is_premium ? (
+                    <strong style={{ color: '#16a34a' }}>
+                      Premium ({grantLookup.current_plan}
+                      {grantLookup.current_plan_expires_at
+                        ? ` · expires ${new Date(grantLookup.current_plan_expires_at).toLocaleDateString()}`
+                        : ''})
+                    </strong>
+                  ) : (
+                    <strong style={{ color: '#6b7280' }}>Free</strong>
+                  )}
+                </div>
+
+                <div className="field-grid">
+                  <label className="field">
+                    <span>Days</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={grantDays}
+                      onChange={(event) => setGrantDays(event.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Label (internal note)</span>
+                    <input
+                      type="text"
+                      value={grantLabel}
+                      onChange={(event) => setGrantLabel(event.target.value)}
+                      placeholder="e.g. influencer_trial"
+                    />
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => void handleGrantAccess()}
+                    disabled={grantLoading}
+                  >
+                    Grant access
+                  </button>
+                  {grantLookup.is_premium && (
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => void handleRevokeAccess()}
+                      disabled={grantLoading}
+                    >
+                      Revoke now
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {grantMessage && (
+              <div style={{ marginTop: 12, fontSize: 12.5, color: grantMessageIsError ? '#dc2626' : '#16a34a' }}>
+                {grantMessage}
+              </div>
+            )}
+          </section>
+
           <PatternTagSection visible={true} />
         </div>
       )}
