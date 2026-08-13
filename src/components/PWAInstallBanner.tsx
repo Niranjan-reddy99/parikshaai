@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Download, X, Share2, MoreVertical, Smartphone } from 'lucide-react';
 
-const DISMISSED_KEY = 'pwa_install_dismissed';
-// Dismissing used to set this permanently — a user who closed the banner once
-// would never see it again on that device, even months later. Re-show it after
-// a cooldown instead, since "not now" isn't the same as "never".
-const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+// Shows once on the first visit of each calendar day, regardless of what the
+// user did with it last time (dismissed, declined the native prompt, closed
+// the manual-install instructions) — stamped when shown, not when dismissed,
+// so there's no separate "did they say no" state to track.
+const LAST_SHOWN_KEY = 'pwa_install_last_shown_date';
+
+function localDateStr(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -22,10 +26,13 @@ export function PWAInstallBanner() {
 
   useEffect(() => {
     if (window.matchMedia('(display-mode: standalone)').matches) return;
-    const dismissedAt = Number(localStorage.getItem(DISMISSED_KEY));
-    if (dismissedAt && Date.now() - dismissedAt < DISMISS_COOLDOWN_MS) return;
+    const today = localDateStr();
+    if (localStorage.getItem(LAST_SHOWN_KEY) === today) return;
 
-    const timer = setTimeout(() => setVisible(true), 1500);
+    const timer = setTimeout(() => {
+      setVisible(true);
+      localStorage.setItem(LAST_SHOWN_KEY, today);
+    }, 1500);
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -59,7 +66,6 @@ export function PWAInstallBanner() {
 
   const handleDismiss = () => {
     setVisible(false);
-    localStorage.setItem(DISMISSED_KEY, String(Date.now()));
   };
 
   if (!visible) return null;
