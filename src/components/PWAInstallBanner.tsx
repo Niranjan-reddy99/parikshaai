@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { Download, X, Share2, MoreVertical, Smartphone } from 'lucide-react';
 
 const DISMISSED_KEY = 'pwa_install_dismissed';
+// Dismissing used to set this permanently — a user who closed the banner once
+// would never see it again on that device, even months later. Re-show it after
+// a cooldown instead, since "not now" isn't the same as "never".
+const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -18,7 +22,8 @@ export function PWAInstallBanner() {
 
   useEffect(() => {
     if (window.matchMedia('(display-mode: standalone)').matches) return;
-    if (localStorage.getItem(DISMISSED_KEY)) return;
+    const dismissedAt = Number(localStorage.getItem(DISMISSED_KEY));
+    if (dismissedAt && Date.now() - dismissedAt < DISMISS_COOLDOWN_MS) return;
 
     const timer = setTimeout(() => setVisible(true), 1500);
 
@@ -54,7 +59,7 @@ export function PWAInstallBanner() {
 
   const handleDismiss = () => {
     setVisible(false);
-    localStorage.setItem(DISMISSED_KEY, '1');
+    localStorage.setItem(DISMISSED_KEY, String(Date.now()));
   };
 
   if (!visible) return null;

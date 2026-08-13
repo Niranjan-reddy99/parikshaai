@@ -10,7 +10,17 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  const disablePwa = true; // Force disable PWA to prevent cached routing lockups in production
+  // Re-enabled 2026-08-13 (staging only — see CHANGELOG). The June incident that
+  // led to disabling this wasn't "service workers are unsafe", it was that the old
+  // config precached index.html itself and served that stale shell via
+  // navigateFallback, so an already-installed PWA could get stuck pointing at
+  // JS/CSS bundle hashes a later deploy had already deleted. This config never
+  // precaches or falls back to a cached index.html — navigation requests always
+  // go network-first (3s timeout, then cache as an offline-only safety net), so a
+  // new deploy is visible immediately. Only the content-hashed JS/CSS/asset
+  // bundles are cached, which is safe: a hash never gets reused across deploys,
+  // so a cached one is never stale, just eventually unused.
+  const disablePwa = false;
   return {
     plugins: [
       react(),
@@ -19,40 +29,34 @@ export default defineConfig(({ mode }) => {
         ? [
             VitePWA({
               registerType: 'autoUpdate',
-              includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-              manifest: {
-                name: 'ParikshaGPT — PYQ Intelligence',
-                short_name: 'ParikshaGPT',
-                description: 'Practice official PYQs from UPSC, APPSC, TSPSC, SSC and more with AI explanations and pattern intelligence.',
-                theme_color: '#0d1f1e',
-                background_color: '#0d1f1e',
-                display: 'standalone',
-                orientation: 'portrait',
-                scope: '/',
-                start_url: '/',
-                icons: [
-                  {
-                    src: 'pwa-192x192.png',
-                    sizes: '192x192',
-                    type: 'image/png',
-                  },
-                  {
-                    src: 'pwa-512x512.png',
-                    sizes: '512x512',
-                    type: 'image/png',
-                  },
-                  {
-                    src: 'pwa-512x512.png',
-                    sizes: '512x512',
-                    type: 'image/png',
-                    purpose: 'any maskable',
-                  },
-                ],
-              },
+              injectRegister: 'auto',
+              // public/manifest.json is hand-maintained (icons already verified
+              // artifact-free, theme colors matched to the light redesign) —
+              // don't let this plugin generate or inject a competing one.
+              manifest: false,
+              includeAssets: ['icon.svg', 'apple-touch-icon.png', 'manifest.json'],
               workbox: {
-                globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-                navigateFallbackDenylist: [/^\/api/, /^\/questions/, /^\/admin/, /^\/__\/auth/],
+                globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+                // vite-plugin-pwa defaults this to 'index.html' internally, which
+                // silently re-adds Workbox's own precache-bound NavigationRoute
+                // ahead of the runtimeCaching rule below — the exact stale-shell
+                // fallback this config exists to avoid. Must override explicitly;
+                // omitting this key is NOT the same as disabling it.
+                navigateFallback: undefined,
                 runtimeCaching: [
+                  {
+                    // The app shell: network-first so a new deploy is picked up
+                    // on the very next navigation, not whenever the old service
+                    // worker eventually notices it's stale. Cache is only a
+                    // fallback for genuinely offline access.
+                    urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: 'app-shell',
+                      networkTimeoutSeconds: 3,
+                      expiration: { maxEntries: 5, maxAgeSeconds: 60 * 60 * 24 },
+                    },
+                  },
                   {
                     urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
                     handler: 'CacheFirst',
