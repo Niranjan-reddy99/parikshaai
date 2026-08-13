@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { type AppUser, type CommissionMap } from '../types';
+import { type AppUser, type CommissionMap, type View } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
 import { supabase } from '../supabase';
@@ -14,6 +14,7 @@ interface ProfileViewProps {
   handleLogout: () => void;
   isPremium: boolean;
   onUpgrade: () => void;
+  setView: (v: View) => void;
 }
 
 const COMMISSION_LABELS: Record<string, string> = {
@@ -66,6 +67,15 @@ function MailIcon() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="4" width="20" height="16" rx="2"/>
       <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+    </svg>
+  );
+}
+
+function FileIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/>
+      <polyline points="14 2 14 8 20 8"/>
     </svg>
   );
 }
@@ -158,7 +168,7 @@ function SettingRow({
   );
 }
 
-export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade }: ProfileViewProps) {
+export function ProfileView({ user, stats, commissionMap, handleLogout, isPremium, onUpgrade, setView }: ProfileViewProps) {
   const { updateDisplayName } = useAuth();
   const { level, levelName, xpNext } = xpToLevel(stats.xp);
   const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
@@ -615,15 +625,21 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         </div>
       )}
 
-      {/* ── Support ───────────────────────────────────────────────────────────────── */}
+      {/* ── Support & Legal ──────────────────────────────────────────────────────── */}
       <div style={{ marginTop: 24 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Support</div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Support & Legal</div>
         <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>
           <ProfileLinkRow
             icon={<MailIcon />}
             title="Contact Support"
-            description="Payment, login or paper issues — we reply from support@parikshagpt.in"
+            description={`Payment, login or paper issues — ${SUPPORT_EMAIL}`}
             href={`mailto:${SUPPORT_EMAIL}`}
+          />
+          <ProfileLinkRow
+            icon={<FileIcon />}
+            title="Privacy Policy & Terms"
+            description="How we handle your data and the terms of using ParikshaGPT"
+            onClick={() => setView('legal')}
             last
           />
         </div>
