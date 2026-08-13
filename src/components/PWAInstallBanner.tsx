@@ -104,7 +104,7 @@ export function PWAInstallBanner() {
         </div>
         <div className="pwa-install-banner-text">
           <strong>Install ParikshaGPT app</strong>
-          <span>Fast access & offline practice</span>
+          <span>Quick access from your home screen</span>
         </div>
         <button
           type="button"
