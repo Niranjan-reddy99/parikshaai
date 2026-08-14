@@ -439,6 +439,15 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
    SECOND right-column question by mistake.
 10. Before returning, verify your question_number values form a complete, unbroken sequence with no
     gaps (e.g. if you extracted ...12, 13, 15..., you missed 14 somewhere on the page — find it).
+11. A SINGLE question's own 4 options are very often printed as a 2-column grid, NOT a single vertical
+    list — e.g. "(1) [text]     (2) [text]" on one line, then "(3) [text]     (4) [text]" on the next
+    line. This is a DIFFERENT thing from rule 9 (which is about page-level column ordering across
+    questions) — this is about ONE question's OWN options being split left/right. The single most
+    common mistake here is reading only the LEFT option of each row ((1) and (3)) and silently leaving
+    option_b and option_d empty, because the right-hand option ((2) or (4)) sits far enough to the right
+    that it looks like a separate unrelated column. Before returning, check every question: if
+    option_a and option_c are filled but option_b or option_d is empty, that is almost always this
+    exact mistake — go back and read the right side of those same two lines.
 
 ### 📖 EXTRACTION RULES:
 - CRITICAL: The `question_number` MUST exactly match the printed number on the PDF page (e.g., if the question starts with '54.', `question_number` must be 54). Do not renumber the questions sequentially!

@@ -1326,6 +1326,12 @@ _VISION_STRUCT_PROMPT = (
     "- IGNORE 'MASTER COPY' watermarks, page codes like 'ET 22 X', 'P.T.O.' markers.\n"
     "- IGNORE instruction/direction pages ('The candidate should read...').\n"
     "- If an answer key is visible (Ans: 3), set answer to the mapped letter (3 → 'C').\n"
+    "- Options are very often printed as a 2-column grid: '(1) [text]   (2) [text]' on one line, then "
+    "'(3) [text]   (4) [text]' on the next line — NOT a single vertical list. The most common mistake "
+    "is reading only the LEFT option of each row ((1) and (3)) and leaving B and D empty because the "
+    "right-hand option sits far enough away to look like unrelated text. Before finalizing each "
+    "question, check: if A and C are filled but B or D is empty, re-read the right side of those same "
+    "two lines — the option is there.\n"
     "- Return [] if no questions are on this page."
 )
 
@@ -2614,7 +2620,13 @@ def inject_answers(answer_map: dict, exam_name: str, exam_year: int) -> dict:
             ).in_("question_number", deleted_nums).execute()
             del_ids = [r["id"] for r in (id_res.data or [])]
             updated_ids.extend(del_ids)
-            del_payload: dict = {"correct_answer": "", "needs_review": False}
+            # correct_answer is NOT NULL and CHECKed to A/B/C/D — there is no
+            # value that means "voided" for this column, so leave it untouched
+            # (whatever's already there, e.g. from extraction) and rely on
+            # answer_status='deleted' instead, which explanation/reveal logic
+            # already checks as authoritative ahead of correct_answer (see
+            # routers/public.py's GET /explanation/{id} handler).
+            del_payload: dict = {"needs_review": False}
             if "answer_status" in _supported:
                 del_payload["answer_status"] = "deleted"
             if "correct_answers" in _supported:

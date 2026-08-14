@@ -306,30 +306,74 @@ def parse_answer_key(pdf_path: str, expected_count: int = 150) -> dict[int, str]
     return best
 
 
+_SET_LABEL_RE = re.compile(
+    r'(?:SET|SERIES|BOOKLET|PAPER|CODE|VERSION)\s*[-:.]?\s*([A-D])\b',
+    re.IGNORECASE
+)
+_SERIES_RE = re.compile(r'\bSeries\s*[:\-]?\s*([A-D])\b', re.IGNORECASE)
+# OCR of a boxed/bordered single letter (e.g. "Booklet Code [C]") commonly
+# misreads the box border as stray characters flanking the real letter —
+# Tesseract read one real paper's "Booklet Code [C]" as "Booklet Code IC|".
+# This variant tolerates up to 15 non-digit noise characters between the
+# keyword and the letter instead of requiring near-immediate adjacency.
+_SET_LABEL_OCR_RE = re.compile(
+    r'(?:SET|SERIES|BOOKLET|PAPER|VERSION)\D{0,15}?([A-D])\b',
+    re.IGNORECASE
+)
+
+
+def _find_set_label(text: str, *, ocr_tolerant: bool = False) -> Optional[str]:
+    m = _SET_LABEL_RE.search(text)
+    if m:
+        return m.group(1).upper()
+    m2 = _SERIES_RE.search(text)
+    if m2:
+        return m2.group(1).upper()
+    if ocr_tolerant:
+        m3 = _SET_LABEL_OCR_RE.search(text)
+        if m3:
+            return m3.group(1).upper()
+    return None
+
+
 def detect_paper_set(pdf_path: str) -> Optional[str]:
     """
     Detect the set/series label of a question paper (A/B/C/D).
     Scans first 3 pages for patterns like "SET A", "SERIES B", "BOOKLET C".
     Returns 'A', 'B', 'C', 'D', or None if not found.
+
+    Falls back to OCR (Tesseract, free/local) when a page has no meaningful
+    embedded text — common for scanned/photographed papers where the cover
+    page (which is exactly where the booklet code lives) is one big image
+    with no text layer at all. Without this, detection silently returns None
+    for every scanned paper, which is a large share of what actually gets
+    uploaded.
     """
     doc = fitz.open(pdf_path)
-    for page_idx in range(min(3, len(doc))):
-        text = doc[page_idx].get_text("text")
-        # Look for set label in common formats
-        m = re.search(
-            r'(?:SET|SERIES|BOOKLET|PAPER|CODE|VERSION)\s*[-:.]?\s*([A-D])\b',
-            text, re.IGNORECASE
-        )
-        if m:
-            doc.close()
-            return m.group(1).upper()
-        # Also check for just "BOOKLET No. A" or standalone "Series : A"
-        m2 = re.search(r'\bSeries\s*[:\-]?\s*([A-D])\b', text, re.IGNORECASE)
-        if m2:
-            doc.close()
-            return m2.group(1).upper()
-    doc.close()
-    return None
+    try:
+        for page_idx in range(min(3, len(doc))):
+            page = doc[page_idx]
+            text = page.get_text("text")
+            found = _find_set_label(text)
+            if found:
+                return found
+
+            if len(text.strip()) < 50:
+                try:
+                    import pytesseract
+                    from PIL import Image
+                    import io as _io
+                    pix = page.get_pixmap(dpi=200)
+                    img = Image.open(_io.BytesIO(pix.tobytes("png")))
+                    ocr_text = pytesseract.image_to_string(img)
+                    found = _find_set_label(ocr_text, ocr_tolerant=True)
+                    if found:
+                        return found
+                except Exception:
+                    pass
+        return None
+    finally:
+        doc.close()
 
 
 def parse_answer_key_multiset(pdf_path: str, expected_count: int = 150) -> dict[str, dict[int, str]]:

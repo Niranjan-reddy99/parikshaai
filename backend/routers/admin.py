@@ -758,9 +758,22 @@ def admin_upload_pdf(
                     ak_tmp.write(ak_content)
                     ak_tmp_path = ak_tmp.name
                 try:
-                    from extractor.answer_key_parser import parse_answer_key_multiset
+                    from extractor.answer_key_parser import parse_answer_key_multiset, detect_paper_set
                     multi_key = parse_answer_key_multiset(ak_tmp_path, expected_count=expected_count)
-                    target_series = series.strip().upper() if series else "A"
+                    # An explicit admin-provided series always wins. Otherwise, read the
+                    # booklet code straight off the question paper itself rather than
+                    # silently defaulting to "A" — a multi-set key applied via the wrong
+                    # default column produces answers that are confidently wrong for every
+                    # question, with no error anywhere to catch it.
+                    target_series = series.strip().upper() if series else None
+                    if not target_series:
+                        try:
+                            target_series = detect_paper_set(tmp_path)
+                            if target_series:
+                                print(f"[upload] Auto-detected booklet set from question paper: {target_series}")
+                        except Exception as detect_err:
+                            print(f"[upload] Booklet set auto-detection failed: {detect_err}")
+                    target_series = target_series or "A"
                     answer_key_map = multi_key.get(target_series, multi_key.get("A", {}))
                     print(f"[upload] Answer key parsed for Set {target_series}: {len(answer_key_map)} answers")
                 except Exception as e:
