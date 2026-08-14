@@ -323,11 +323,19 @@ def _catalog_summary_from_full_catalog(catalog: dict[str, Any] | None) -> dict[s
     }
 
 
-def update_catalog_summary_in_db() -> None:
-    """Materialize public catalog/feed metadata for fast user-facing reads."""
+def update_catalog_summary_in_db(force_rebuild: bool = False) -> None:
+    """Materialize public catalog/feed metadata for fast user-facing reads.
+
+    force_rebuild=True forces a real Supabase re-read before materializing —
+    without it, this just re-persists whatever is already sitting in the
+    in-process _meta_cache/_catalog_cache/_feed_cache (which _invalidate_meta_cache()
+    deliberately does NOT clear, so it can still look "stale but consistent"
+    after a real newly-published paper). Admin-triggered refreshes (publish,
+    explicit cache invalidation) should always pass True.
+    """
     global _catalog_summary_cache, _catalog_summary_cache_ts, _commission_catalog_detail_cache, _feed_cache, _feed_cache_ts
     try:
-        snapshot = _get_public_meta_snapshot()
+        snapshot = _get_public_meta_snapshot(force_rebuild=force_rebuild)
         catalog = snapshot.get("catalog") or {}
         commission_map = catalog.get("commission_map") or {}
         feed = snapshot.get("feed") or {}

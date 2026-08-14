@@ -85,6 +85,7 @@ from meta_cache import (
     _question_rows_for_exam,
     _question_select_clause,
     _question_supported_columns,
+    update_catalog_summary_in_db,
     _repair_target_numbers_for_exam,
     _resolve_admin_exam_name,
     _topic_bucket_questions,
@@ -204,6 +205,13 @@ def admin_invalidate_cache_remote(x_admin_key: str = Header(None)):
     if not (x_admin_key and ADMIN_API_KEY and secrets.compare_digest(x_admin_key, ADMIN_API_KEY)):
         raise HTTPException(403, "Invalid admin key")
     _invalidate_meta_cache()
+    # Also force-rebuild the persisted catalog_summary/catalog_commission_details
+    # tables — /meta/catalog and /meta/catalog/commission/{x} (the data behind
+    # the frontend's exam navigation) read from THOSE tables first and only
+    # fall back to a live rebuild if they're missing entirely, so a paper can
+    # be fully published/valid and still be invisible in navigation until this
+    # runs (previously only a periodic /meta/warm cron did this).
+    update_catalog_summary_in_db(force_rebuild=True)
     return {"status": "invalidated"}
 
 
@@ -1935,6 +1943,12 @@ def admin_publish_paper(
         )
 
         _invalidate_meta_cache()
+        # Force-rebuild the persisted catalog summary so this paper shows up in
+        # the frontend's exam navigation immediately — without force_rebuild,
+        # this would just re-persist whatever stale snapshot is already in
+        # memory, leaving a fully-published paper invisible in navigation
+        # until an unrelated periodic /meta/warm cron happens to run.
+        update_catalog_summary_in_db(force_rebuild=True)
         return {
             "status": "published",
             "paper": paper,
