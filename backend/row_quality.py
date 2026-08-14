@@ -61,7 +61,26 @@ _MATCH_CODE_OPT_RE = re.compile(
     r'(?:\d+\s*[-–]\s*[A-D](?:\s*,\s*\d+\s*[-–]\s*[A-D]){1,7})'
     r'|'
     r'(?:[A-D]\s*[-–]\s*\d+(?:\s*,\s*[A-D]\s*[-–]\s*\d+){1,7})'
+    r'|'
+    # Roman-numeral coded pairs, with or without parens: "a-iv, b-iii, c-i, d-ii"
+    # or "(a)-(i), (b)-(ii), (c)-(iii), (d)-(iv)" — very common alternative to
+    # the digit-coded format above.
+    r'(?:\(?[a-dA-D]\)?\s*[-–]\s*\(?[ivxIVX]+\)?(?:\s*,\s*\(?[a-dA-D]\)?\s*[-–]\s*\(?[ivxIVX]+\)?){1,7})'
+    r'|'
+    # Plain positional roman-numeral sequence, no letter prefix: "(1) iii i iv"
+    # or "iii i iv ii" — position in the sequence implies a/b/c/d.
+    r'(?:\(?\d*\)?\s*\(?[ivx]+\)?(?:\s+\(?[ivx]+\)?){1,5})'
     r')\s*$',
+    re.IGNORECASE,
+)
+# Two or more embedded "(a)-(i)" style pairs inside a SINGLE string means that
+# string is itself a complete answer-choice pairing scheme, not a single
+# match-table row. Extraction sometimes mistakenly puts two of these (meant
+# for option_a-d) into a match payload's col1/col2, dropping the real table
+# content entirely.
+_EMBEDDED_PAIR_RE = re.compile(r'\(?[a-dA-D]\)?\s*[-–]\s*\(?[ivxIVX]+\)?', re.IGNORECASE)
+_MATCH_PHRASE_RE = re.compile(
+    r'match\s+the\s+following\b|match\s+list\s*[-\s]*i\b|list\s*[-\s]*i\s+with\s+list\s*[-\s]*ii\b',
     re.IGNORECASE,
 )
 
@@ -163,24 +182,38 @@ def infer_issue_codes(row: dict[str, Any]) -> list[str]:
 
     is_match_like = (
         str(row.get("question_type") or "").lower() == "match"
-        or "match the following" in text.lower()
+        or bool(_MATCH_PHRASE_RE.search(text))
         or str(row.get("topic") or "").strip().lower() == "matching"
     )
     if is_match_like:
         if "__MATCH__:" in text:
             try:
                 payload = _extract_match_payload(text)
-                if not (payload.get("col1") or []) or not (payload.get("col2") or []):
-                    if not publishable_image_fallback:
-                        reasons.append("incomplete-match-columns")
+                col1 = [str(x).strip() for x in (payload.get("col1") or []) if str(x).strip()]
+                col2 = [str(x).strip() for x in (payload.get("col2") or []) if str(x).strip()]
+                # Real match-table rows are near-universally 4 (occasionally 5)
+                # items per side — 2 or fewer means the table was truncated
+                # mid-read, not that the table genuinely only has 2 rows.
+                if (len(col1) < 4 or len(col2) < 4) and not publishable_image_fallback:
+                    reasons.append("incomplete-match-columns")
+                # If a col1/col2 item is itself a multi-pair answer-choice
+                # string (or matches one of the option texts verbatim), the
+                # extractor put the answer OPTIONS into the table instead of
+                # the real list content.
+                combined_cols = set(col1 + col2)
+                hijacked = bool(combined_cols & set(filled_opts)) or any(
+                    len(_EMBEDDED_PAIR_RE.findall(item)) >= 2 for item in col1 + col2
+                )
+                if hijacked and not publishable_image_fallback:
+                    reasons.append("invalid-match-payload")
             except Exception:
                 if not publishable_image_fallback:
                     reasons.append("invalid-match-payload")
         else:
-            intro = re.sub(r'(?i)^match\s+the\s+following[:\s-]*', '', text).strip()
+            intro = re.sub(r'(?i)^match\s+(?:the\s+following|list\s*[-\s]*i\b)[:\s-]*', '', text).strip()
             intro_alnum = len(re.sub(r'[^A-Za-z0-9]+', '', intro))
             all_code_opts = len(filled_opts) == 4 and all(_MATCH_CODE_OPT_RE.match(o) for o in filled_opts)
-            has_match_structure = bool(re.search(r'\b(?:column|list\s+i|list\s+ii|a\.|b\.|c\.|d\.|1\.|2\.|3\.|4\.)', text, re.IGNORECASE))
+            has_match_structure = bool(re.search(r'\b(?:column|list\s*-?\s*i|list\s*-?\s*ii|group\s*-?\s*i|a\.|b\.|c\.|d\.|1\.|2\.|3\.|4\.)', text, re.IGNORECASE))
             if all_code_opts and (intro_alnum < 24 or not has_match_structure) and not publishable_image_fallback:
                 reasons.append("incomplete-match-stem")
 

@@ -347,13 +347,16 @@ _MATCH_PROMPT_RE = re.compile(
     r'column\s+[iI]+\s+(?:and|with|&)\s+column\s+[iI]+)\b',
     re.IGNORECASE,
 )
-# Left column: A./B./C./D. OR Roman I./II./III./IV. OR 1./2./3./4.
+# Left column: A./B./C./D. OR Roman I./II./III./IV. OR 1./2./3./4. — also
+# accepts a parenthesized label with no trailing punctuation, e.g. "(a) Item"
+# / "(iii) Item", common in "Group - I / Group - II" style papers.
 _MATCH_LEFT_RE = re.compile(
-    r'^\s*(?:([A-Da-d])|([Ii]{1,4}[Vv]?[Ii]*))\s*[-.:\)]\s*(.+?)\s*$'
+    r'^\s*(?:\(([A-Da-d]|[Ii]{1,4}[Vv]?[Ii]*)\)|([A-Da-d]|[Ii]{1,4}[Vv]?[Ii]*)[-.:\)])\s*(.+?)\s*$'
 )
-# Right column: 1./2./3./4. OR a./b./c./d. OR i./ii./iii./iv. (lower roman)
+# Right column: 1./2./3./4. OR a./b./c./d. OR i./ii./iii./iv. (lower roman) —
+# same parenthesized-label allowance as the left column.
 _MATCH_RIGHT_RE = re.compile(
-    r'^\s*(?:([1-9])|([a-d])|([ivxlIVXL]{1,4}))\s*[-.:\)]\s*(.+?)\s*$'
+    r'^\s*(?:\(([1-9]|[a-d]|[ivxlIVXL]{1,4})\)|([1-9]|[a-d]|[ivxlIVXL]{1,4})[-.:\)])\s*(.+?)\s*$'
 )
 _MATCH_INLINE_BOTH_RE = re.compile(
     r'^\s*([A-Da-d]|[Ii]{1,4}[Vv]?[Ii]*)\s*[-.:\)]\s*(.+?)\s{2,}'
@@ -365,7 +368,10 @@ _MATCH_END_RE = re.compile(
     # Must contain a dash+number/letter combo (answer-code pattern) to distinguish
     # from left-column items like "A. 42nd Amendment Act"
     r'|^\s*[A-Da-d]\s*[\)\.-:]\s*[A-D1-9Iivx][-–]\d'
-    r'|^\s*\([1-4]\)\s*[A-D]-',
+    r'|^\s*\([1-4]\)\s*[A-D]-'
+    # Bare alignment header row for the answer choices, e.g. "(a) (b) (c) (d)"
+    # — printed right before the 4 answer options, not a list item itself.
+    r'|^\s*(?:\([A-Da-d]\)\s*){2,}$',
     re.IGNORECASE,
 )
 
@@ -455,12 +461,23 @@ UNIVERSAL_PROMPT = """1. Extract EVERY exam question visible on the page.
 - Format multi-statement questions (1, 2, 3...) inside question_text.
 
 ### 🔗 MATCH-THE-FOLLOWING (CRITICAL):
-- When you see a question with two columns (Column I / Column II, List I / List II, or A/B/C/D paired with 1/2/3/4):
+- When you see a question with two columns (Column I / Column II, List I / List II, Group I / Group II, or A/B/C/D paired with 1/2/3/4):
   - Set question_type to "match"
   - Put the left-column items IN ORDER into match_col1 (plain text strings)
   - Put the right-column items IN ORDER into match_col2 (plain text strings)
   - Put the answer-code options (e.g. "A-1, B-2, C-3, D-4") in option_a, option_b, option_c, option_d as usual
   - Do NOT embed the column table in question_text — keep question_text as just the question stem
+  - CRITICAL — do not confuse the 4 answer CHOICES with the table's own columns: some papers format each
+    answer choice as a FULL pairing scheme, e.g. option_a = "(a)-(i), (b)-(ii), (c)-(iii), (d)-(iv)",
+    option_b = "(a)-(ii), (b)-(iii), (c)-(iv), (d)-(i)", etc. These 4 strings are ALWAYS the 4 answer
+    options — put them in option_a/option_b/option_c/option_d exactly as printed, NEVER in match_col1/
+    match_col2, even though 2 of them might superficially look like they could form two "columns". The
+    real match_col1/match_col2 content is always the actual real-world items being matched (place names,
+    book titles, dates, people, events) — printed once, above the answer choices, usually under headers
+    like "Group - I" / "Group - II" or "List - I" / "List - II" with (a)(b)(c)(d) / (i)(ii)(iii)(iv)
+    labels. If you cannot find that separate real-world-item table above the answer choices, do NOT
+    invent match_col1/match_col2 from the answer choices — instead set has_image: true so the page image
+    is preserved as a fallback.
 
 - **SYMMETRIC match** (equal items both sides, e.g. 4 left + 4 right):
   - Set has_image: false — the column data is fully captured in match_col1/match_col2
@@ -746,8 +763,8 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
 
     # Detect Column I / Column II section headers so we can assign sides correctly.
     # Some papers print "Column I\nA. ...\nB. ...\nColumn II\n1. ...\n2. ..."
-    _COL1_HDR = re.compile(r'^\s*(?:column\s*[iI1]|list\s*[iI1])\s*$', re.IGNORECASE)
-    _COL2_HDR = re.compile(r'^\s*(?:column\s*[iI]{2}|column\s*2|list\s*[iI]{2}|list\s*2)\s*$', re.IGNORECASE)
+    _COL1_HDR = re.compile(r'^\s*(?:column|list|group)\s*-?\s*[iI1]\s*$', re.IGNORECASE)
+    _COL2_HDR = re.compile(r'^\s*(?:column|list|group)\s*-?\s*(?:[iI]{2}|2)\s*$', re.IGNORECASE)
 
     lines = [ln.strip() for ln in question_text.replace("\t", "    ").splitlines() if ln.strip()]
     current_side: str | None = None  # None = auto-detect, "left" or "right" = forced by header
@@ -779,8 +796,8 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
         elif current_side == "right":
             right_m = _MATCH_RIGHT_RE.match(line)
             if right_m:
-                lbl = right_m.group(1) or right_m.group(2) or right_m.group(3) or ""
-                right.append((lbl, right_m.group(4).strip()))
+                lbl = right_m.group(1) or right_m.group(2) or ""
+                right.append((lbl, right_m.group(3).strip()))
                 continue
 
         left_m = _MATCH_LEFT_RE.match(line)
@@ -791,8 +808,8 @@ def _recover_inline_match_payload(question_text: str, force: bool = False) -> tu
                 lbl = left_m.group(1) or left_m.group(2) or ""
                 txt = left_m.group(3).strip()
             else:
-                lbl = right_m.group(1) or right_m.group(2) or right_m.group(3) or ""
-                txt = right_m.group(4).strip()
+                lbl = right_m.group(1) or right_m.group(2) or ""
+                txt = right_m.group(3).strip()
             
             # Check for inline right-side item split (single or multiple spaces)
             inline_m = re.match(
