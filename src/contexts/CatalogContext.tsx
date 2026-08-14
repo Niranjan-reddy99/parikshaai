@@ -164,8 +164,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       if (!hasVisibleCatalog) {
         setGlobalError(
           catalogResult.kind === "network"
-            ? `Cannot reach backend at ${API_BASE}.`
-            : `Backend returned an error from ${API_BASE}.`
+            ? "Couldn't connect — check your internet connection and try again."
+            : "Something went wrong loading your data. Please try again."
         );
       }
     }

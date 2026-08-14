@@ -40,6 +40,7 @@ import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { ToastProvider, useToast } from "./components/Toast";
+import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
@@ -191,6 +192,7 @@ const ONBOARDING_VERSION = "v2";
 export default function App() {
   return (
     <ErrorBoundary>
+      <NetworkStatusBanner />
       <AuthProvider>
         <CatalogProvider>
           <ExamProvider>
