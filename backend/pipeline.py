@@ -2646,19 +2646,28 @@ def inject_answers(answer_map: dict, exam_name: str, exam_year: int) -> dict:
         if len(letters) < 2:
             continue
         try:
-            id_res = sb.table("questions").select("id").eq("exam_name", exam_name).eq(
+            rows_res = sb.table("questions").select("*").eq("exam_name", exam_name).eq(
                 "exam_year", exam_year
             ).eq("question_number", num).execute()
-            multi_ids = [r["id"] for r in (id_res.data or [])]
+            rows = rows_res.data or []
+            multi_ids = [r["id"] for r in rows]
             updated_ids.extend(multi_ids)
             multi_payload: dict = {"correct_answer": letters[0], "needs_review": False}
             if "answer_status" in _supported:
                 multi_payload["answer_status"] = "multiple"
             if "correct_answers" in _supported:
                 multi_payload["correct_answers"] = letters
-            sb.table("questions").update(multi_payload).eq("exam_name", exam_name).eq(
-                "exam_year", exam_year
-            ).eq("question_number", num).execute()
+            for row in rows:
+                row.update(multi_payload)
+                quality = merge_quality_fields(
+                    row,
+                    explanation_present=(row.get("explanation_status") == "generated"),
+                    explanation_contradiction=False,
+                )
+                for key in ("review_required", "public_visibility", "primary_issue_code", "issue_codes"):
+                    if key in _supported:
+                        multi_payload[key] = quality.get(key)
+                sb.table("questions").update(multi_payload).eq("id", row["id"]).execute()
             updated += 1
             print(f"  🔀 Q{num}: marked multiple-accepted answers {letters}")
         except Exception as e:
@@ -2670,25 +2679,38 @@ def inject_answers(answer_map: dict, exam_name: str, exam_year: int) -> dict:
         if not nums:
             continue
         try:
-            # Fetch IDs of questions whose answer will change
-            id_res = sb.table("questions").select("id, correct_answer").eq(
+            # Fetch full rows — changing correct_answer can flip answer-driven
+            # quality flags (invalid-answer, answer-option-missing) that were
+            # set against the OLD answer, so those need recomputing per-row
+            # rather than left stale (structural/tagging fields are unaffected
+            # by an answer change and are read straight from the existing row).
+            rows_res = sb.table("questions").select("*").eq(
                 "exam_name", exam_name
             ).eq("exam_year", exam_year).in_("question_number", nums).execute()
+            rows = rows_res.data or []
             changing_ids = [
-                r["id"] for r in (id_res.data or [])
-                if r.get("correct_answer", "").upper() != letter
+                r["id"] for r in rows
+                if str(r.get("correct_answer") or "").upper() != letter
             ]
             updated_ids.extend(changing_ids)
 
-            # Only write answer-specific fields — do NOT touch structural quality
-            # fields (issue_codes, structural_status, public_visibility) which depend
-            # on the actual question text/options and must be read from the real row.
-            payload: dict = {"correct_answer": letter, "needs_review": False}
-            if "answer_status" in _supported:
-                payload["answer_status"] = "verified"
-            sb.table("questions").update(payload).eq("exam_name", exam_name).eq("exam_year", exam_year).in_(
-                "question_number", nums
-            ).execute()
+            for row in rows:
+                row["correct_answer"] = letter
+                row["needs_review"] = False
+                if "answer_status" in _supported:
+                    row["answer_status"] = "verified"
+                quality = merge_quality_fields(
+                    row,
+                    explanation_present=(row.get("explanation_status") == "generated"),
+                    explanation_contradiction=False,
+                )
+                payload: dict = {"correct_answer": letter, "needs_review": False}
+                if "answer_status" in _supported:
+                    payload["answer_status"] = "verified"
+                for key in ("review_required", "public_visibility", "primary_issue_code", "issue_codes"):
+                    if key in _supported:
+                        payload[key] = quality.get(key)
+                sb.table("questions").update(payload).eq("id", row["id"]).execute()
             updated += len(nums)
         except Exception as e:
             print(f"  ⚠️  inject_answers letter={letter}: {e}")
