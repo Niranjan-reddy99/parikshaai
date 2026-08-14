@@ -143,6 +143,26 @@ def _extract_match_payload(text: str) -> dict[str, Any]:
     return json.loads(payload_text)
 
 
+_ROMAN_TOKEN_RE = re.compile(r'\b(?:i{1,3}|iv|v)\b', re.IGNORECASE)
+
+
+def _expected_match_size(filled_opts: list[str]) -> int:
+    """Infer how many rows a match table should have from its own answer
+    options, instead of assuming every table is 4 items.
+
+    A genuinely short (e.g. 3-item) match table's answer options only ever
+    reference that many distinct position codes — e.g. "(1) II I III" only
+    uses I/II/III — so counting distinct roman-numeral tokens across all 4
+    options gives the real expected size instead of flagging a short-but-
+    complete table as truncated.
+    """
+    combined = " ".join(filled_opts)
+    distinct = {tok.lower() for tok in _ROMAN_TOKEN_RE.findall(combined)}
+    if 2 <= len(distinct) <= 6:
+        return len(distinct)
+    return 4
+
+
 def infer_issue_codes(row: dict[str, Any]) -> list[str]:
     text = str(row.get("question_text") or "").strip()
     opts = [(row.get("option_a") or "").strip(), (row.get("option_b") or "").strip(), (row.get("option_c") or "").strip(), (row.get("option_d") or "").strip()]
@@ -191,10 +211,18 @@ def infer_issue_codes(row: dict[str, Any]) -> list[str]:
                 payload = _extract_match_payload(text)
                 col1 = [str(x).strip() for x in (payload.get("col1") or []) if str(x).strip()]
                 col2 = [str(x).strip() for x in (payload.get("col2") or []) if str(x).strip()]
-                # Real match-table rows are near-universally 4 (occasionally 5)
-                # items per side — 2 or fewer means the table was truncated
-                # mid-read, not that the table genuinely only has 2 rows.
-                if (len(col1) < 4 or len(col2) < 4) and not publishable_image_fallback:
+                # Most match tables are 4 (occasionally 5) items per side, but
+                # some are genuinely shorter (e.g. 3) — infer the real expected
+                # size from the answer options' own position codes rather than
+                # assuming every table is truncated below a fixed floor. Only
+                # require the LARGER side to hit that size: a legitimate
+                # asymmetric table (4 left + 5 right is the common real-world
+                # case) has one side one item short of the other by design,
+                # not by truncation.
+                expected_size = _expected_match_size(filled_opts)
+                longer = max(len(col1), len(col2))
+                shorter = min(len(col1), len(col2))
+                if (longer < expected_size or shorter < expected_size - 1) and not publishable_image_fallback:
                     reasons.append("incomplete-match-columns")
                 # If a col1/col2 item is itself a multi-pair answer-choice
                 # string (or matches one of the option texts verbatim), the
