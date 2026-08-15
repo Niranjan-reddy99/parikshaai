@@ -102,12 +102,22 @@ def save_exam_session(
     if session.score > session.totalCount:
         raise HTTPException(status_code=422, detail="Score cannot exceed totalCount")
 
+    # Migrated (Firebase -> Supabase) accounts have two identities: the raw
+    # Supabase uid on this request, and their real legacy firebase_uid linked
+    # via user_id_mapping. list_exam_sessions() below already resolves and
+    # searches by the real firebase_uid — writing the raw uid here (as this
+    # used to do) meant a migrated user's own saves were invisible to their
+    # own history lookup. Resolve the same way engagement.py does everywhere
+    # else so the two sides agree.
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+    resolved_uid = firebase_uid_resolved or uid
+
     user_ref = _exam_session_user_ref(uid)
-    session_key = _exam_session_key(uid, session)
+    session_key = _exam_session_key(resolved_uid, session)
     submitted_at = datetime.now(timezone.utc)
     started_at = datetime.fromtimestamp(session.startTime / 1000, tz=timezone.utc)
     session_data = {
-        "firebase_uid": uid,
+        "firebase_uid": resolved_uid,
         "session_key": session_key,
         "exam_name": session.examName.strip(),
         "paper_id": session.paperId or None,

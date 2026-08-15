@@ -161,6 +161,56 @@ def test_save_exam_session_returns_503_when_no_id_recoverable(app, client, monke
     assert resp.status_code == 503
 
 
+def test_save_exam_session_supabase_user_writes_resolved_firebase_uid(app, client, monkeypatch):
+    # A migrated (Firebase -> Supabase) account's raw request uid and its real
+    # firebase_uid differ. list_exam_sessions() searches by the resolved
+    # firebase_uid, so the save must write under that same identity — writing
+    # the raw uid (the bug) makes a user's own saves invisible to themselves.
+    _authed(app, uid="supabase-uid", auth_provider="supabase")
+    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: (user["uid"], "legacy-fb-uid"))
+
+    captured = {}
+
+    class _FakeTable:
+        def upsert(self, data, on_conflict=None):
+            captured["data"] = data
+            captured["on_conflict"] = on_conflict
+            return self
+
+        def execute(self):
+            return ExecuteResult(data=[{"id": "session-abc"}])
+
+    class _FakeSupabase:
+        def table(self, name):
+            assert name == "exam_sessions"
+            return _FakeTable()
+
+    monkeypatch.setattr(router_mod, "supabase", _FakeSupabase())
+
+    resp = client.post("/exam-sessions", json=VALID_BODY)
+    assert resp.status_code == 200
+    assert captured["data"]["firebase_uid"] == "legacy-fb-uid"
+    # session_key must also derive from the resolved identity, or a retake of
+    # the same paper after this fix ships would fail to overwrite the row and
+    # create an orphaned duplicate instead.
+    expected_key = router_mod._exam_session_key(
+        "legacy-fb-uid", router_mod.ExamSessionCreate(**VALID_BODY)
+    )
+    assert captured["data"]["session_key"] == expected_key
+
+
+def test_save_exam_session_pure_supabase_user_falls_back_to_raw_uid(app, client, monkeypatch, fake_db):
+    # A brand-new Supabase-only signup has no distinct legacy firebase_uid —
+    # _resolve_uid_pair returns None for it, so the raw uid must still be used
+    # rather than writing a literal "None" string into the column.
+    _authed(app, uid="fresh-supabase-uid", auth_provider="supabase")
+    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: (user["uid"], None))
+    fake_db.queue(ExecuteResult(data=[{"id": "session-abc"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/exam-sessions", json=VALID_BODY)
+    assert resp.status_code == 200
+
+
 # ── GET /exam-sessions ────────────────────────────────────────────────────────
 
 def test_list_exam_sessions_requires_auth(app, client):
