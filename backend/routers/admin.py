@@ -535,10 +535,10 @@ def admin_tag_patterns_all(limit: int = 12000, force: bool = False):
         from datetime import datetime, timezone
         from pathlib import Path as _Path
         
-        _scripts_dir = str(_Path(__file__).parent / "scripts")
+        _scripts_dir = str(_Path(__file__).parent.parent / "scripts")
         if _scripts_dir not in _sys.path:
             _sys.path.append(_scripts_dir)
-            
+
         try:
             from auto_tag_patterns import run as _tag_run
         except Exception as e:
@@ -888,6 +888,10 @@ def admin_upload_pdf(
             if not exc:
                 def _auto_tag():
                     try:
+                        import sys as _sys2
+                        _scripts_dir2 = str(Path(__file__).parent.parent / "scripts")
+                        if _scripts_dir2 not in _sys2.path:
+                            _sys2.path.append(_scripts_dir2)
                         from auto_tag_patterns import run as _tag_run
                         result = _tag_run(
                             exam_name=None, exam_year=None,

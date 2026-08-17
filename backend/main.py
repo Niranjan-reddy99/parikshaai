@@ -185,11 +185,40 @@ from routers import engagement as _engagement_router
 from routers import public as _public_router
 from routers import admin as _admin_router
 from routers import exam_sessions as _exam_sessions_router
+from routers import current_affairs as _current_affairs_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
 app.include_router(_admin_router.router)
 app.include_router(_exam_sessions_router.router)
+app.include_router(_current_affairs_router.router)
+
+
+@app.on_event("startup")
+async def _startup_raise_thread_limit():
+    """Most routes are plain `def` (sync), not `async def`, because the Supabase
+    client is synchronous — FastAPI runs each one in a background thread instead
+    of blocking the event loop. That thread pool defaults to 40 concurrent slots
+    (AnyIO's CapacityLimiter default), which becomes a real queueing bottleneck
+    under concurrent load.
+
+    Configurable via SYNC_THREAD_POOL_SIZE (defaults to AnyIO's own 40 — i.e. a
+    no-op — if unset). NOT hardcoded higher: load-tested raising this to 100 on
+    Render's free tier (0.1 vCPU) on 2026-08-07 and it made things WORSE (p50
+    5.7s -> 20.8s at 50 concurrent, plus new timeouts that weren't there before).
+    Even I/O-bound requests have some real per-request CPU cost (JSON parsing,
+    JWT verification); with only 0.1 vCPU to go around, more threads just means
+    more of them fighting over the same sliver of CPU via context-switching
+    instead of getting more real parallelism. Only worth raising once there's
+    genuinely more CPU behind it (e.g. after a Render plan upgrade) — set the
+    env var then, no redeploy needed.
+    """
+    import anyio.to_thread
+    override = os.getenv("SYNC_THREAD_POOL_SIZE")
+    if override:
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        limiter.total_tokens = int(override)
+        print(f"[startup] Sync-route thread pool set to {limiter.total_tokens} (SYNC_THREAD_POOL_SIZE)")
 
 
 @app.on_event("startup")

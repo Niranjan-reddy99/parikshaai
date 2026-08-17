@@ -4,6 +4,21 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## Unreleased — on branch `feature/current-affairs-demo`
+
+### Added
+- A new Current Affairs feed: daily items tagged by GS paper/subject/topic using the
+  same taxonomy as the question bank, an AI-written summary and "prelims angle" per
+  item, and an "Asked before" link on any item that matches an existing PYQ closely
+  enough in meaning — tapping it jumps straight into practice mode for that question.
+  Real content, pulled from PIB's official press-release feed and run through a
+  relevance filter (routine notices and ceremonial items are dropped, not shown),
+  not placeholder text.
+- Behind the scenes: every existing staging question now has an AI-generated
+  "meaning fingerprint" (embedding) stored alongside it, which is what makes the
+  "Asked before" matching possible — a new current-affairs item is compared against
+  all of them to find genuinely related past questions, not just keyword matches.
+
 ## Unreleased — on branch `staging`
 
 ### Fixed

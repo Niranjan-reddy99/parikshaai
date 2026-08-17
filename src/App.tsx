@@ -88,6 +88,9 @@ const AuthWelcomeAndroid = lazy(() =>
 const FeedView = lazy(() =>
   import("./views/FeedView").then((m) => ({ default: m.FeedView }))
 );
+const CurrentAffairsView = lazy(() =>
+  import("./views/CurrentAffairsView").then((m) => ({ default: m.CurrentAffairsView }))
+);
 const BadgesView = lazy(() =>
   import("./views/BadgesView").then((m) => ({ default: m.BadgesView }))
 );
@@ -2860,6 +2863,13 @@ function AppContent() {
                         feedLoading={feedLoading}
                         onRetryLoad={() => { void fetchFeedData({ background: false }); }}
                       />
+                    </Suspense>
+                  )}
+                  {view === "current-affairs" && (
+                    <Suspense
+                      fallback={<ViewLoadingFallback label="Loading current affairs..." />}
+                    >
+                      <CurrentAffairsView setView={setView} startPractice={startPractice} />
                     </Suspense>
                   )}
                   {view === "badges" && (

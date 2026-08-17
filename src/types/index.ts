@@ -171,7 +171,32 @@ export interface PaginatedQuestionsResponse {
   next_cursor?: string | null;
 }
 
-export type View = 'dashboard' | 'home' | 'commission' | 'exam-detail' | 'practice' | 'mock' | 'results' | 'results-review' | 'browse' | 'report' | 'feed' | 'badges' | 'leaderboard' | 'pattern-practice' | 'profile' | 'bookmarks' | 'referral' | 'legal' | 'premium';
+export type View = 'dashboard' | 'home' | 'commission' | 'exam-detail' | 'practice' | 'mock' | 'results' | 'results-review' | 'browse' | 'report' | 'feed' | 'badges' | 'leaderboard' | 'pattern-practice' | 'profile' | 'bookmarks' | 'referral' | 'legal' | 'premium' | 'current-affairs';
+
+export interface CurrentAffairsQuestionLink {
+  id: string;
+  question_text: string;
+  exam: string;
+  year: number;
+  subject: string;
+}
+
+export interface CurrentAffairsItem {
+  id: string;
+  source: string;
+  source_url?: string | null;
+  published_date: string;
+  title: string;
+  summary: string;
+  why_in_news?: string | null;
+  prelims_angle?: string | null;
+  gs_paper: string[];
+  subject: string;
+  topic: string;
+  exam_relevance: string[];
+  linked_question_ids: string[];
+  linked_questions: CurrentAffairsQuestionLink[];
+}
 
 export interface ExamSession {
   questions: Question[];
