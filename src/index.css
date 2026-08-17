@@ -5744,6 +5744,18 @@ html.native-shell .premium-modal-actions {
   top: 18px;
 }
 
+/* Session Navigator (practice mode only — MockQuestionPalette doesn't have
+   the internal flex/scroll wiring PracticeSessionSidebar does, so bounding
+   its height here would just clip it instead of scrolling it). Without a
+   height, the sticky card grows to fit all N question buttons, and
+   PracticeSessionSidebar's own `height: 100%` + internal `overflow-y: auto`
+   has nothing to resolve against — a 100+ question paper needs the whole
+   page scrolled instead of just this panel to reach the last question. */
+.practice-sidebar-card {
+  height: calc(100vh - 36px);
+  overflow: hidden;
+}
+
 /* Mobile question number strip — hidden on desktop */
 .practice-mobile-strip {
   display: none;
