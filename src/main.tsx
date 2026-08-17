@@ -4,7 +4,7 @@ import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
-import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
+import { checkIsMobileUI, isMobileUI, checkIsInstalledApp, isInstalledApp, checkIsNativeRuntime, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
 
@@ -124,39 +124,55 @@ window.addEventListener('vite:preloadError', (event) => {
   reloadOnceForChunkMismatch();
 });
 
-// `isMobileUI` is read once, synchronously, before this module finishes
-// evaluating — it decides the whole desktop-vs-android component/CSS split.
-// On a PWA cold launch, `display-mode: standalone` and `window.innerWidth`
-// can still be settling at that exact instant (browser-chrome-to-standalone
-// transition, viewport not yet applied), so the very first read can be wrong
-// and, since nothing rechecks it afterward, the wrong UI sticks for the
-// whole session. Recheck shortly after paint and whenever the app becomes
-// visible again, and self-correct with a single guarded reload if it
-// disagrees with what was actually used to pick the bundle.
-const MOBILE_UI_RELOAD_KEY = 'pariksha_mobile_ui_reload_guard';
+// `isMobileUI`, `isNativeRuntime`, and `isInstalledApp` are each read once,
+// synchronously, before this module finishes evaluating. `isMobileUI` picks
+// the whole desktop-vs-android component/CSS split; `isNativeRuntime`/
+// `isInstalledApp` decide (in App.tsx) whether a logged-out visitor sees the
+// compact installed-app sign-in screen or the full marketing landing page,
+// and whether the PWA install banner is allowed to render at all.
+//
+// On a cold launch, several of the signals these depend on can still be
+// settling at that exact instant:
+//   - `display-mode: standalone` / `window.innerWidth` (PWA chrome-to-
+//     standalone transition, viewport not yet applied)
+//   - `window.Capacitor` (the native Android/iOS bridge attaches
+//     asynchronously relative to this module's own evaluation)
+// so the very first read of any of them can be wrong, and since nothing
+// rechecks them afterward, the wrong UI sticks for the whole session — e.g.
+// the PWA install banner rendering inside the actual installed native app,
+// because `isNativeRuntime` was captured as `false` a few milliseconds
+// before the bridge finished attaching. Recheck shortly after paint and
+// whenever the app becomes visible again, and self-correct with a single
+// guarded reload if any of them disagree with what was actually used to
+// render the first frame.
+const PLATFORM_RELOAD_KEY = 'pariksha_mobile_ui_reload_guard';
 
-function reloadOnceForMobileUiMismatch() {
+function reloadOnceForPlatformMismatch() {
   try {
-    const guard = sessionStorage.getItem(MOBILE_UI_RELOAD_KEY);
+    const guard = sessionStorage.getItem(PLATFORM_RELOAD_KEY);
     const currentTarget = window.location.href;
     if (guard === currentTarget) return;
-    sessionStorage.setItem(MOBILE_UI_RELOAD_KEY, currentTarget);
+    sessionStorage.setItem(PLATFORM_RELOAD_KEY, currentTarget);
     window.location.reload();
   } catch {
     window.location.reload();
   }
 }
 
-function verifyMobileUiDetection() {
-  if (checkIsMobileUI() !== isMobileUI) {
-    reloadOnceForMobileUiMismatch();
+function verifyPlatformDetection() {
+  if (
+    checkIsMobileUI() !== isMobileUI ||
+    checkIsNativeRuntime() !== isNativeRuntime ||
+    checkIsInstalledApp() !== isInstalledApp
+  ) {
+    reloadOnceForPlatformMismatch();
   }
 }
 
-[0, 250, 1000].forEach((delay) => window.setTimeout(verifyMobileUiDetection, delay));
-window.addEventListener('pageshow', verifyMobileUiDetection);
+[0, 250, 1000].forEach((delay) => window.setTimeout(verifyPlatformDetection, delay));
+window.addEventListener('pageshow', verifyPlatformDetection);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') verifyMobileUiDetection();
+  if (document.visibilityState === 'visible') verifyPlatformDetection();
 });
 
 window.addEventListener('unhandledrejection', (event) => {
@@ -190,7 +206,7 @@ void androidCssReady.catch(() => { /* fall through to render regardless */ }).th
   window.setTimeout(() => {
     try {
       sessionStorage.removeItem(CHUNK_RELOAD_KEY);
-      sessionStorage.removeItem(MOBILE_UI_RELOAD_KEY);
+      sessionStorage.removeItem(PLATFORM_RELOAD_KEY);
     } catch {
       // ignore sessionStorage failures
     }
