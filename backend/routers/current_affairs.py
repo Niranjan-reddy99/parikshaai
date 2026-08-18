@@ -41,7 +41,7 @@ async def list_current_affairs(
     if all_linked_ids:
         q_res = (
             supabase.table("questions")
-            .select("id, question_text, exam, year, subject")
+            .select("id, question_text, exam:exam_name, year:exam_year, subject")
             .in_("id", all_linked_ids)
             .execute()
         )
