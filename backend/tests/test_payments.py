@@ -152,11 +152,11 @@ def test_get_payment_order_context_rejects_empty_order_id():
 
 def test_get_payment_order_context_prefers_db_row(monkeypatch, fake_db):
     fake_db.queue(ExecuteResult(data=[
-        {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 79900, "status": "paid"}
+        {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 69900, "status": "paid"}
     ]))
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     ctx = router_mod._get_payment_order_context("order_123")
-    assert ctx == {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 79900, "status": "paid"}
+    assert ctx == {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 69900, "status": "paid"}
 
 
 def test_get_payment_order_context_falls_back_to_razorpay_when_db_empty(monkeypatch, fake_db):
@@ -164,7 +164,7 @@ def test_get_payment_order_context_falls_back_to_razorpay_when_db_empty(monkeypa
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     fake_orders = _FakeOrders(fetch_result={
         "notes": {"plan": "half_yearly", "firebase_uid": "uid-2"},
-        "amount": 39900, "status": "created",
+        "amount": 29900, "status": "created",
     })
     monkeypatch.setattr(router_mod, "_razorpay_client", lambda: _FakeRazorpayClient(fake_orders))
     ctx = router_mod._get_payment_order_context("order_456")
@@ -177,7 +177,7 @@ def test_get_payment_order_context_falls_back_to_razorpay_when_db_raises(monkeyp
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     fake_orders = _FakeOrders(fetch_result={
         "notes": {"plan": "yearly", "firebase_uid": "uid-3"},
-        "amount": 79900, "status": "created",
+        "amount": 69900, "status": "created",
     })
     monkeypatch.setattr(router_mod, "_razorpay_client", lambda: _FakeRazorpayClient(fake_orders))
     ctx = router_mod._get_payment_order_context("order_789")
@@ -290,7 +290,7 @@ def test_create_order_success(app, client, monkeypatch, fake_db):
     resp = client.post("/payment/create-order", json={"plan": "yearly"})
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"order_id": "order_created_1", "amount": 79900, "currency": "INR", "key_id": "rzp_test_id"}
+    assert body == {"order_id": "order_created_1", "amount": 69900, "currency": "INR", "key_id": "rzp_test_id"}
 
 
 def test_create_order_succeeds_even_if_payments_insert_fails(app, client, monkeypatch, fake_db):
@@ -340,7 +340,7 @@ def test_verify_payment_rejects_order_belonging_to_another_user(app, client, mon
     monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
     sig = _razorpay_signature("test-secret", "o1", "p1")
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
-        "firebase_uid": "someone-else", "plan": "yearly", "amount_paise": 79900, "status": "created",
+        "firebase_uid": "someone-else", "plan": "yearly", "amount_paise": 69900, "status": "created",
     })
     resp = client.post("/payment/verify", json={
         "order_id": "o1", "payment_id": "p1", "signature": sig, "plan": "yearly",
@@ -366,7 +366,7 @@ def test_verify_payment_success(app, client, monkeypatch, fake_db):
     monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
     sig = _razorpay_signature("test-secret", "o1", "p1")
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
-        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 79900, "status": "created",
+        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 69900, "status": "created",
     })
     monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda uid, plan: "2024-06-01T00:00:00+00:00")
     monkeypatch.setattr(router_mod, "_send_premium_activation_email", lambda **kw: True)
@@ -388,7 +388,7 @@ def test_verify_payment_succeeds_even_if_payments_update_fails(app, client, monk
     monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
     sig = _razorpay_signature("test-secret", "o1", "p1")
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
-        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 79900, "status": "created",
+        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 69900, "status": "created",
     })
     monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda uid, plan: "2024-06-01T00:00:00+00:00")
     monkeypatch.setattr(router_mod, "_send_premium_activation_email", lambda **kw: False)
@@ -437,13 +437,13 @@ def test_webhook_payment_captured_activates_subscription(app, client, monkeypatc
     payload = {
         "event": "payment.captured",
         "payload": {"payment": {"entity": {
-            "id": "pay_captured_1", "order_id": "order_captured_1", "amount": 79900,
+            "id": "pay_captured_1", "order_id": "order_captured_1", "amount": 69900,
         }}},
     }
     raw = json.dumps(payload).encode("utf-8")
     sig = _webhook_signature("whsec", raw)
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
-        "firebase_uid": "uid-webhook", "plan": "yearly", "amount_paise": 79900, "status": "created",
+        "firebase_uid": "uid-webhook", "plan": "yearly", "amount_paise": 69900, "status": "created",
     })
     activated = {}
     monkeypatch.setattr(
@@ -470,7 +470,7 @@ def test_webhook_payment_captured_amount_mismatch_returns_500(app, client, monke
     raw = json.dumps(payload).encode("utf-8")
     sig = _webhook_signature("whsec", raw)
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
-        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 79900, "status": "created",
+        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 69900, "status": "created",
     })
     resp = client.post("/payment/webhook", content=raw, headers={"x-razorpay-signature": sig})
     assert resp.status_code == 500
