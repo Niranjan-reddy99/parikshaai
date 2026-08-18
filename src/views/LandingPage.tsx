@@ -6,7 +6,8 @@ import {
   Award, Shield, GraduationCap, Target, FileCheck2, History,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
-import { LANDING_PRICING_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
+import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
+import { LaunchOfferPopup } from '../components/LaunchOfferPopup';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 
@@ -375,6 +376,7 @@ function FaqList() {
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false, theme, toggleTheme }: LandingPageProps) {
   const { totalQuestions, commissionCount, yearCount, commissionMap, summaryCommissions } = getCatalogStats(catalogSummary);
+  const landingPricingFeatures = getLandingPricingFeatures(totalQuestions);
   const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission.toUpperCase(), item.questions]));
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
     const path = window.location.pathname as PublicLandingPath;
@@ -432,6 +434,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   return (
     <div className="lp2-shell" data-theme={theme}>
+      <LaunchOfferPopup onClaim={onUpgrade} />
 
       {/* ── Navbar ── */}
       <header className="lp2-header">
@@ -460,18 +463,18 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         type="button"
         className="lp2-offer-ticker"
         onClick={onUpgrade}
-        aria-label="Get 50 percent off — limited to the first 100 users"
+        aria-label={`Get ${PREMIUM_OFFER.discount} — limited to the first 100 users`}
       >
         <span className="lp2-offer-track">
           <span className="lp2-offer-sequence">
             <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>50% off</strong> for the first 100 users</span>
+            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
             <span className="lp2-offer-dot">•</span>
             <span className="lp2-offer-cta">Claim your offer →</span>
           </span>
           <span className="lp2-offer-sequence" aria-hidden="true">
             <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>50% off</strong> for the first 100 users</span>
+            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
             <span className="lp2-offer-dot">•</span>
             <span className="lp2-offer-cta">Claim your offer →</span>
           </span>
@@ -1049,7 +1052,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">Launch Offer</div>
-            <h2 className="lp2-h2">First 100 aspirants get 50% off Premium.</h2>
+            <h2 className="lp2-h2">First 100 aspirants get {PREMIUM_OFFER.discount} Premium.</h2>
             <p className="lp2-section-p">Unlock every verified PYQ paper, practice mode, exam mode, saved attempts, and mistake analysis with early-user pricing.</p>
           </div>
 
@@ -1076,7 +1079,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               <button className="lp2-plan-cta lp2-plan-cta-ghost" onClick={onUpgrade}>{PREMIUM_PLANS.half_yearly.cta}</button>
               <div className="lp2-plan-divider" />
               <ul className="lp2-plan-features">
-                {LANDING_PRICING_FEATURES.map((f, i) => (
+                {landingPricingFeatures.map((f, i) => (
                   <li key={i} className="lp2-plan-feature">
                     <CheckCircle2 size={13} color="#14b8a6" style={{ flexShrink: 0 }} />{f}
                   </li>
@@ -1099,7 +1102,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               </button>
               <div className="lp2-plan-divider lp2-plan-divider-white" />
               <ul className="lp2-plan-features">
-                {LANDING_PRICING_FEATURES.map((f, i) => (
+                {landingPricingFeatures.map((f, i) => (
                   <li key={i} className="lp2-plan-feature lp2-plan-feature-white">
                     <CheckCircle2 size={13} color="#2dd4bf" style={{ flexShrink: 0 }} />{f}
                   </li>

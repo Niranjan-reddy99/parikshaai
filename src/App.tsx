@@ -2911,6 +2911,7 @@ function AppContent() {
                       <PremiumView
                         isPremium={realIsPremium}
                         onUpgrade={(plan?: import('./lib/pricing').PremiumPlanKey) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
+                        catalogSummary={catalogSummary}
                       />
                     </Suspense>
                   )}
