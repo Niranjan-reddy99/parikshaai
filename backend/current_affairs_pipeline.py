@@ -34,6 +34,10 @@ VALID_EXAMS = {"UPSC", "APPSC", "TSPSC", "APSLPRB", "TSLPRB"}
 # and eyeballed match quality to tune against.
 LINK_MATCH_THRESHOLD = 0.45
 LINK_MATCH_LIMIT = 3
+# Cast a wider net than LINK_MATCH_LIMIT before verification narrows it back down —
+# verification rejects some candidates (see verify_linked_questions), so retrieving only
+# LINK_MATCH_LIMIT up front would under-fill the final list whenever one of them fails.
+LINK_CANDIDATE_POOL = 8
 
 
 def is_relevant_raw_item(title: str, raw_text: str) -> bool:
@@ -85,10 +89,30 @@ def tag_item(title: str, raw_text: str) -> dict[str, Any]:
     gs_paper (list), subject, topic, exam_relevance (list). Raises on a response that
     doesn't parse or doesn't contain a usable tag — caller decides whether to hold the
     item back (needs_review stays True) rather than silently guessing."""
-    prompt = f"""You are tagging a current-affairs item for competitive exam aspirants
-(UPSC, APPSC, TSPSC, APSLPRB, TSLPRB General Studies syllabi). The source content below
-may be in Hindi or another language — read it in its original language, but every field
-you return (subject, topic) must be in English regardless of the source language.
+    prompt = f"""You are tagging a current-affairs item for competitive exam aspirants.
+The source content below may be in Hindi or another language — read it in its original
+language, but every field you return (subject, topic) must be in English regardless of
+the source language.
+
+For exam_relevance, decide independently for THIS item which exams it actually matters
+for — do not default to a fixed set. The five exams and what makes an item relevant to
+each:
+- UPSC: national civil services (IAS/IPS/IFS) — national policy, economy, constitution,
+  international relations, national schemes, science & tech
+- APPSC, TSPSC: Andhra Pradesh / Telangana state civil services — everything relevant to
+  UPSC, PLUS state-specific schemes, state economy, state government bodies
+- APSLPRB, TSLPRB: Andhra Pradesh / Telangana POLICE recruitment boards — relevant only
+  when the item touches internal security, law and order, criminal law, policing,
+  disaster response, or state-administration topics a police recruit's GS paper would
+  cover. Most national economic/scheme news is NOT relevant to these two — leave them out
+  unless the content genuinely fits.
+
+Two worked examples showing how relevance actually varies by content (do not copy these
+values — reason about the item below on its own):
+- A national industrial-policy scheme announcement → exam_relevance: ["UPSC", "APPSC", "TSPSC"]
+  (no police-recruitment angle)
+- A state cybercrime/anti-trafficking law enforcement drive → exam_relevance:
+  ["APSLPRB", "TSLPRB", "APPSC", "TSPSC"] (UPSC unlikely unless it's a national law change)
 
 Title: {title}
 Content: {raw_text}
@@ -98,7 +122,7 @@ Return ONLY a JSON object, no explanation:
   "gs_paper": ["GS2"],          // one or more of GS1, GS2, GS3, GS4
   "subject": "Polity",           // a single primary subject, matching how PYQ questions are tagged
   "topic": "Constitutional Bodies",
-  "exam_relevance": ["UPSC", "APPSC", "TSPSC"]  // which of UPSC, APPSC, TSPSC, APSLPRB, TSLPRB this is relevant for
+  "exam_relevance": ["UPSC", "APPSC", "TSPSC"]  // YOUR reasoned choice from UPSC, APPSC, TSPSC, APSLPRB, TSLPRB — not copied from the examples above
 }}
 
 If this item is not genuinely relevant to any GS syllabus (pure sports/entertainment/
@@ -189,20 +213,97 @@ def find_duplicate_item(supabase, embedding: list[float]) -> dict[str, Any] | No
     return res.data[0] if res.data else None
 
 
-def find_linked_questions(supabase, embedding: list[float]) -> list[str]:
+def find_linked_questions(supabase, embedding: list[float]) -> list[dict[str, Any]]:
     """Cosine-similarity search against questions.embedding via the match_questions_by_embedding
-    RPC (see the migration's companion function). Returns question IDs above the match
-    threshold, closest first — a weak match is worse than none, so anything below
-    LINK_MATCH_THRESHOLD is dropped rather than shown as a shaky "asked before" claim."""
+    RPC (see the migration's companion function). Returns up to LINK_CANDIDATE_POOL candidate
+    {id, similarity} rows above LINK_MATCH_THRESHOLD, closest first. This is a coarse recall
+    step only — embedding similarity between a news summary and an MCQ can't reliably tell
+    "same specific scheme" from "same general government-scheme category" (verified against
+    real staging links: a wrong match on an unrelated welfare scheme scored 0.57, higher than
+    several genuinely correct matches around 0.52-0.55), so callers must run these candidates
+    through verify_linked_questions before treating them as real "asked before" links."""
     res = supabase.rpc(
         "match_questions_by_embedding",
         {
             "query_embedding": embedding,
             "match_threshold": LINK_MATCH_THRESHOLD,
-            "match_count": LINK_MATCH_LIMIT,
+            "match_count": LINK_CANDIDATE_POOL,
         },
     ).execute()
-    return [row["id"] for row in (res.data or [])]
+    return res.data or []
+
+
+def verify_linked_questions(
+    supabase,
+    headline: str,
+    summary_text: str,
+    candidates: list[dict[str, Any]],
+) -> list[str]:
+    """Gate 3: precision filter on top of find_linked_questions' embedding recall. Embedding
+    similarity alone over-links — two different welfare schemes read as similar because they
+    share bureaucratic vocabulary ("scheme", "beneficiaries", ministry names), not because
+    they're about the same thing. This asks the model to confirm each candidate is genuinely
+    testing the same specific scheme/policy/body/event as the current-affairs item, not merely
+    the same general category, before it's shown to a user as an "asked before" claim. Returns
+    up to LINK_MATCH_LIMIT verified question IDs, closest-first among the ones kept."""
+    if not candidates:
+        return []
+
+    ids = [c["id"] for c in candidates]
+    q_res = (
+        supabase.table("questions")
+        .select("id, question_text, subject, topic")
+        .in_("id", ids)
+        .execute()
+    )
+    questions_by_id = {q["id"]: q for q in (q_res.data or [])}
+    # Preserve similarity-descending order from the candidate pool.
+    ordered = [questions_by_id[c["id"]] for c in candidates if c["id"] in questions_by_id]
+    if not ordered:
+        return []
+
+    numbered = "\n".join(
+        f'{i}. [{q["subject"]} / {q["topic"]}] {q["question_text"][:300]}'
+        for i, q in enumerate(ordered)
+    )
+    prompt = f"""A current-affairs item and a list of existing exam questions. Decide which
+questions are about the SAME specific scheme, policy, organization, or event named or
+described in the current-affairs item — not just the same broad category or theme.
+
+KEEP when the question is about that same specific scheme/body, even if it asks a
+different fact about it than the news item does. Example: a news item about the Election
+Commission launching a new digital platform, and a question asking "What is the
+composition of the Election Commission of India?" — KEEP, same body (ECI), reading the
+news item gives useful context for this question.
+
+REJECT when the question is about a different specific scheme/body/policy that merely
+shares the same general category as the news item (e.g. both are "government welfare
+schemes" or "government commissions", but naming different ones). Example: a news item
+about the SEED scheme for nomadic communities, and a question about the unrelated NRLM
+livelihoods scheme — REJECT, different scheme, sharing only the "government scheme"
+category is not enough for an aspirant to be honestly told "this was asked before".
+
+Current-affairs item:
+Headline: {headline}
+Summary: {summary_text}
+
+Candidate questions:
+{numbered}
+
+Return ONLY a JSON object: {{"keep": [0, 2]}} — the 0-indexed numbers of questions to keep.
+Empty list if none qualify."""
+
+    resp = _CLIENT.models.generate_content(
+        model=TAGGING_MODEL,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
+        ),
+    )
+    data = json.loads(resp.text or "{}")
+    keep_indices = [i for i in (data.get("keep") or []) if isinstance(i, int) and 0 <= i < len(ordered)]
+    return [ordered[i]["id"] for i in keep_indices][:LINK_MATCH_LIMIT]
 
 
 def ingest_item(
@@ -252,7 +353,8 @@ def ingest_item(
     if duplicate is not None:
         return {"skipped_duplicate_of": duplicate["id"], "duplicate_title": duplicate["title"]}
 
-    linked_ids = find_linked_questions(supabase, embedding)
+    candidates = find_linked_questions(supabase, embedding)
+    linked_ids = verify_linked_questions(supabase, summary["headline"], summary["summary"], candidates)
 
     row = {
         "source": source,
