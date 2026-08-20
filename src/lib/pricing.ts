@@ -34,13 +34,13 @@ export const PREMIUM_PLANS: Record<
   },
   yearly: {
     label: '12 Months',
-    originalPrice: '₹2,330',
-    price: '₹699',
+    originalPrice: '₹1,997',
+    price: '₹599',
     subtext: 'for 12 months · best value',
-    paise: 69900,
+    paise: 59900,
     badge: 'Best value',
     discountLabel: '70% off',
-    savings: 'Save ₹1,631',
+    savings: 'Save ₹1,398',
     cta: 'Get 1-year access',
   },
 };
