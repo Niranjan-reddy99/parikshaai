@@ -4,6 +4,7 @@ import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
   Award, Shield, GraduationCap, Target, FileCheck2, History,
+  Twitter, Instagram,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
@@ -1198,6 +1199,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               <div className="lp2-footer-actions">
                 <button type="button" onClick={onLogin}>Start free</button>
                 <button type="button" onClick={onUpgrade}>View plans</button>
+              </div>
+              <div className="lp2-footer-social">
+                <a href="https://x.com/ParikshaGPT" target="_blank" rel="noopener noreferrer" aria-label="ParikshaGPT on Twitter / X">
+                  <Twitter size={16} />
+                </a>
+                <a href="https://www.instagram.com/parikshagpt/" target="_blank" rel="noopener noreferrer" aria-label="ParikshaGPT on Instagram">
+                  <Instagram size={16} />
+                </a>
               </div>
             </div>
 
