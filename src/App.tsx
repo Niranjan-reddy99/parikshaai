@@ -39,6 +39,7 @@ import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
+import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
 import { ToastProvider, useToast } from "./components/Toast";
 import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
 import { ComingSoonModal } from "./components/ComingSoonModal";
@@ -3281,6 +3282,7 @@ function AppContent() {
           />
         )}
         {!isNativeRuntime && <PWAInstallBanner />}
+        <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
       </div>
     </ToastProvider>
   );
