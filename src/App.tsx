@@ -40,6 +40,8 @@ import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
+import { NotificationPermissionPrompt } from "./components/NotificationPermissionPrompt";
+import { listenForForegroundMessages } from "./lib/firebaseMessaging";
 import { ToastProvider, useToast } from "./components/Toast";
 import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
 import { ComingSoonModal } from "./components/ComingSoonModal";
@@ -469,6 +471,26 @@ function AppContent() {
   const isPremium = realIsPremium || localPremiumOverride;
   const hasPremiumAccess = realIsPremium;
   const [premiumModalPlan, setPremiumModalPlan] = useState<import('./lib/pricing').PremiumPlanKey>('yearly');
+
+  // Foreground push messages (tab open + focused) skip the service worker's
+  // background handler entirely — FCM hands them to this listener instead,
+  // so they need their own in-app surface. A background/closed-tab push
+  // still shows a real OS notification via firebase-messaging-sw.js.
+  useEffect(() => {
+    if (!user) return;
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void listenForForegroundMessages((title, body) => {
+      showToast(body ? `${title}: ${body}` : title, 'info');
+    }).then((unsub) => {
+      if (cancelled) unsub();
+      else unsubscribe = unsub;
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [user, showToast]);
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, commissionCatalogs, loadingCommissions, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
@@ -3282,6 +3304,7 @@ function AppContent() {
           />
         )}
         {!isNativeRuntime && <PWAInstallBanner />}
+        {!isNativeRuntime && <NotificationPermissionPrompt />}
         <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
       </div>
     </ToastProvider>

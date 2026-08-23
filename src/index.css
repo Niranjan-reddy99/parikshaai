@@ -8304,3 +8304,96 @@ html[data-theme="dark"] .launch-offer-dismiss {
   border-radius: 20px;
 }
 
+/* ── PUSH NOTIFICATION PERMISSION PROMPT (top-anchored, once/day) ───────── */
+.push-permission-prompt {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  left: 14px;
+  max-width: 380px;
+  margin-left: auto;
+  z-index: 99997;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.28);
+  animation: pwaBannerSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.push-permission-close {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text-tert);
+  cursor: pointer;
+}
+
+.push-permission-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(15, 159, 140, 0.12));
+  color: #0f9f8c;
+}
+
+.push-permission-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.push-permission-text strong {
+  font: 700 13px/1.25 var(--font-sans, system-ui);
+  color: var(--text);
+}
+
+.push-permission-text span {
+  font: 500 11.5px/1.35 var(--font-sans, system-ui);
+  color: var(--text-tert);
+}
+
+.push-permission-btn {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb, #0f9f8c);
+  color: #fff;
+  font: 700 12px var(--font-sans, system-ui);
+  cursor: pointer;
+}
+
+.push-permission-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+html[data-theme="dark"] .push-permission-prompt {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.15);
+}
+
+html[data-theme="dark"] .push-permission-close {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+}
+
+
