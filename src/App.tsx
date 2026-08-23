@@ -39,6 +39,7 @@ import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
+import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
@@ -2899,6 +2900,7 @@ function AppContent() {
                       <PremiumView
                         isPremium={realIsPremium}
                         onUpgrade={(plan?: import('./lib/pricing').PremiumPlanKey) => { setPremiumModalPlan(plan ?? 'yearly'); setShowPremiumModal(true); }}
+                        catalogSummary={catalogSummary}
                       />
                     </Suspense>
                   )}
@@ -3268,6 +3270,7 @@ function AppContent() {
           />
         )}
         {!isNativeRuntime && <PWAInstallBanner />}
+        <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
       </div>
     </ToastProvider>
   );

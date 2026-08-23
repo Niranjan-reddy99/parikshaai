@@ -5094,6 +5094,26 @@ body {
   color: #fff;
   box-shadow: 0 8px 24px rgba(37,99,235,0.20);
 }
+.lp2-footer-social {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.lp2-footer-social a {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  border: 1px solid var(--lp-border);
+  background: var(--lp-card-bg);
+  color: var(--lp-text-2);
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+.lp2-footer-social a:hover {
+  color: #0f9f8c;
+  border-color: rgba(15, 159, 140, 0.4);
+}
 .lp2-footer-columns {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -7931,5 +7951,344 @@ html[data-theme="dark"] .pwa-guide-close:hover {
 html[data-theme="dark"] .pwa-guide-footer {
   background: #0f172a;
   border-top-color: rgba(148, 163, 184, 0.12);
+}
+
+/* ── LAUNCH OFFER POPUP (landing page, once/day) ─────────────────────────── */
+.launch-offer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: rgba(10, 20, 35, 0.62);
+  backdrop-filter: blur(6px);
+  animation: pwaFadeIn 0.2s ease-out;
+}
+
+@media (min-width: 640px) {
+  .launch-offer-backdrop {
+    align-items: center;
+    padding: 16px;
+  }
+}
+
+.launch-offer-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 22px 22px 0 0;
+  padding: 26px 22px 22px;
+  box-shadow: 0 -12px 40px -8px rgba(15, 23, 42, 0.28);
+  border: 1px solid rgba(15, 159, 140, 0.18);
+  border-bottom: 0;
+  animation: pwaModalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .launch-offer-card {
+    border-radius: 22px;
+    border-bottom: 1px solid rgba(15, 159, 140, 0.18);
+    box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.4);
+  }
+}
+
+.launch-offer-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(100, 116, 139, 0.1);
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.launch-offer-close:hover {
+  background: rgba(100, 116, 139, 0.2);
+  color: #0f172a;
+}
+
+.launch-offer-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 800 15px var(--font-sans, system-ui);
+  color: #0f172a;
+}
+
+.launch-offer-brand img {
+  border-radius: 8px;
+}
+
+.launch-offer-brand b {
+  color: #0f9f8c;
+}
+
+.launch-offer-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(15, 159, 140, 0.12));
+  color: #0f766e;
+  font: 800 11px var(--font-sans, system-ui);
+}
+
+.launch-offer-headline {
+  margin: 0;
+  font: 800 24px/1.2 var(--font-sans, system-ui);
+  color: #0f172a;
+  letter-spacing: -0.4px;
+}
+
+.launch-offer-discount {
+  background: linear-gradient(135deg, #2563eb, #0f9f8c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.launch-offer-sub {
+  margin: -6px 0 0;
+  font: 500 13px/1.5 var(--font-sans, system-ui);
+  color: #64748b;
+}
+
+.launch-offer-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.launch-offer-plan {
+  padding: 12px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+}
+
+.launch-offer-plan-best {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(15, 159, 140, 0.08));
+  border-color: rgba(15, 159, 140, 0.35);
+}
+
+.launch-offer-plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.launch-offer-plan-top span {
+  font: 700 11px var(--font-sans, system-ui);
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.launch-offer-plan-top em {
+  font: 800 10px var(--font-sans, system-ui);
+  font-style: normal;
+  color: #0f766e;
+  background: rgba(15, 159, 140, 0.14);
+  border-radius: 999px;
+  padding: 3px 7px;
+}
+
+.launch-offer-plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.launch-offer-plan-price s {
+  font: 600 12px var(--font-sans, system-ui);
+  color: #94a3b8;
+}
+
+.launch-offer-plan-price strong {
+  font: 800 20px var(--font-sans, system-ui);
+  color: #0f172a;
+}
+
+.launch-offer-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.launch-offer-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font: 500 12.5px/1.4 var(--font-sans, system-ui);
+  color: #334155;
+}
+
+.launch-offer-features li svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #16a34a;
+}
+
+.launch-offer-cta {
+  width: 100%;
+  min-height: 50px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #0f9f8c);
+  color: #ffffff;
+  font: 800 15px var(--font-sans, system-ui);
+  cursor: pointer;
+  box-shadow: 0 8px 20px -4px rgba(37, 99, 235, 0.4);
+  transition: transform 0.12s ease;
+}
+
+.launch-offer-cta:hover {
+  transform: translateY(-1px);
+}
+
+.launch-offer-dismiss {
+  width: 100%;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: #94a3b8;
+  font: 600 12.5px var(--font-sans, system-ui);
+  cursor: pointer;
+}
+
+html[data-theme="dark"] .launch-offer-card {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.15);
+}
+
+html[data-theme="dark"] .launch-offer-brand {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .launch-offer-headline {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .launch-offer-sub {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .launch-offer-close {
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .launch-offer-close:hover {
+  background: rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .launch-offer-plan {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, 0.15);
+}
+
+html[data-theme="dark"] .launch-offer-plan-best {
+  border-color: rgba(45, 212, 191, 0.4);
+}
+
+html[data-theme="dark"] .launch-offer-plan-price strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .launch-offer-features li {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .launch-offer-dismiss {
+  color: #64748b;
+}
+
+/* ── POST-LOGIN OFFER POPUP (shown once/day after sign-in) ──────────────── */
+.post-login-offer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 20, 35, 0.62);
+  backdrop-filter: blur(6px);
+  animation: pwaFadeIn 0.2s ease-out;
+}
+
+.post-login-offer-card {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  max-height: 92vh;
+  overflow-y: auto;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.45);
+  animation: pwaModalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  line-height: 0;
+}
+
+.post-login-offer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.55);
+  color: #ffffff;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease;
+}
+
+.post-login-offer-close:hover {
+  background: rgba(15, 23, 42, 0.75);
+}
+
+.post-login-offer-image-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.post-login-offer-image-btn img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
 }
 

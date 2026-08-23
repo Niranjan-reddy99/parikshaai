@@ -29,9 +29,9 @@ router = APIRouter()
 _RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 _RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 _RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
-_PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 49900, "yearly": 89900}  # ₹499, ₹899
+_PLAN_AMOUNT_PAISE: dict[str, int] = {"half_yearly": 29900, "yearly": 59900}  # ₹299, ₹599
 _PLAN_LABELS: dict[str, str] = {"half_yearly": "6 Months", "yearly": "1 Year"}
-_PLAN_PRICES: dict[str, str] = {"half_yearly": "₹499", "yearly": "₹899"}
+_PLAN_PRICES: dict[str, str] = {"half_yearly": "₹299", "yearly": "₹599"}
 _RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 _EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@parikshagpt.in")
 _EMAIL_REPLY_TO = os.getenv("EMAIL_REPLY_TO", "support@parikshagpt.in")
@@ -194,39 +194,6 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
         **sub,
         "firebase_uid": user.get("uid"),
         "email": user.get("email"),
-    }
-
-
-@router.get("/admin/lookup-user", dependencies=[Depends(verify_admin)])
-def admin_lookup_user(email: str):
-    """Resolve an email to the uid grant/revoke-premium expect, plus their
-    current plan status — so the admin UI can show who it's about to affect
-    before granting, rather than requiring a raw UID copy-pasted from
-    Supabase's dashboard."""
-    clean_email = email.strip().lower()
-    if not clean_email:
-        raise HTTPException(400, "Email is required.")
-    mapping = (
-        supabase.table("user_id_mapping")
-        .select("firebase_uid, email, display_name")
-        .eq("email", clean_email)
-        .maybe_single()
-        .execute()
-    )
-    if not mapping.data or not mapping.data.get("firebase_uid"):
-        raise HTTPException(
-            404,
-            "No account found for that email — they need to sign in to ParikshaGPT at least once first.",
-        )
-    uid = mapping.data["firebase_uid"]
-    sub = _get_subscription_cached(uid)
-    return {
-        "firebase_uid": uid,
-        "email": mapping.data.get("email") or clean_email,
-        "display_name": mapping.data.get("display_name"),
-        "current_plan": sub.get("plan"),
-        "current_plan_expires_at": sub.get("plan_expires_at"),
-        "is_premium": bool(sub.get("is_premium")),
     }
 
 

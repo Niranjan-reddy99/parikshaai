@@ -3,6 +3,7 @@ import { BarChart3, BookOpenCheck, Bookmark, Brain, Check, Crown, CreditCard, Ex
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import type { CatalogSummary } from '../types';
 
 const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
 
@@ -14,6 +15,7 @@ async function openWebsiteForPayment(plan: PremiumPlanKey) {
 interface PremiumViewProps {
   isPremium: boolean;
   onUpgrade: (plan?: PremiumPlanKey) => void;
+  catalogSummary?: CatalogSummary | null;
 }
 
 const BENEFITS = [
@@ -23,9 +25,10 @@ const BENEFITS = [
   { icon: Bookmark, title: 'Unlimited revision', copy: 'Save questions and revisit past attempts.' },
 ];
 
-export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
+export function PremiumView({ isPremium, onUpgrade, catalogSummary }: PremiumViewProps) {
   const isNativeAndroid = Capacitor.isNativePlatform();
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
+  const totalQuestions = catalogSummary?.total_questions ?? 0;
 
   const handleCta = () => {
     if (isNativeAndroid) {
@@ -89,7 +92,7 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
                   <del>{plan.originalPrice}</del>
                   <strong>{plan.price}</strong>
                 </div>
-                <p>{plan.savings}{key === 'yearly' ? ' · ₹75/month' : ''}</p>
+                <p>{plan.savings}{key === 'yearly' ? ` · ₹${Math.round(plan.paise / 100 / 12)}/month` : ''}</p>
               </button>
             ))}
           </div>
@@ -97,6 +100,9 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
           <div className="premium-includes">
             <h3>Everything included</h3>
             <div>
+              {totalQuestions > 0 && (
+                <span><Check size={14} /> {totalQuestions.toLocaleString('en-IN')}+ questions from official papers and growing</span>
+              )}
               {PREMIUM_FEATURES.map(feature => (
                 <span key={feature}><Check size={14} /> {feature}</span>
               ))}

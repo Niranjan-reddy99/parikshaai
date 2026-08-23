@@ -3,7 +3,7 @@ export type PremiumPlanKey = 'half_yearly' | 'yearly';
 export const PREMIUM_OFFER = {
   label: 'First 100 aspirants launch offer',
   shortLabel: 'First 100 aspirants',
-  discount: '50% off',
+  discount: '70% off',
   note: 'Limited launch pricing for early ParikshaGPT users.',
 };
 
@@ -23,24 +23,24 @@ export const PREMIUM_PLANS: Record<
 > = {
   half_yearly: {
     label: '6 Months',
-    originalPrice: '₹999',
-    price: '₹499',
+    originalPrice: '₹997',
+    price: '₹299',
     subtext: 'for 6 months',
-    paise: 49900,
+    paise: 29900,
     badge: 'Launch offer',
-    discountLabel: '50% off',
-    savings: 'Save ₹500',
+    discountLabel: '70% off',
+    savings: 'Save ₹698',
     cta: 'Get 6-month access',
   },
   yearly: {
     label: '12 Months',
-    originalPrice: '₹1,799',
-    price: '₹899',
+    originalPrice: '₹1,997',
+    price: '₹599',
     subtext: 'for 12 months · best value',
-    paise: 89900,
+    paise: 59900,
     badge: 'Best value',
-    discountLabel: '50% off',
-    savings: 'Save ₹900',
+    discountLabel: '70% off',
+    savings: 'Save ₹1,398',
     cta: 'Get 1-year access',
   },
 };
@@ -54,13 +54,17 @@ export const PREMIUM_FEATURES = [
   'AI explanations for every question',
 ];
 
-export const LANDING_PRICING_FEATURES = [
-  '8,940+ questions from official papers and growing',
-  'Live commissions: UPSC, APPSC, TSPSC, APSLPRB, TSLPRB',
-  'Practice Mode and Exam Mode across every premium paper',
-  'AI explanation on every question',
-  'Pattern intelligence tags for traps, skill, and question frame',
-  'Topic-wise accuracy tracking',
-  'Timed mock test mode with saved attempt history',
-  'New exams and papers added during your subscription',
-];
+// Question count is caller-supplied (live catalog data) rather than hardcoded here,
+// since a static number goes stale the moment more papers are ingested.
+export function getLandingPricingFeatures(totalQuestions: number): string[] {
+  return [
+    `${totalQuestions.toLocaleString('en-IN')}+ questions from official papers and growing`,
+    'Live commissions: UPSC, APPSC, TSPSC, APSLPRB, TSLPRB',
+    'Practice Mode and Exam Mode across every premium paper',
+    'AI explanation on every question',
+    'Pattern intelligence tags for traps, skill, and question frame',
+    'Topic-wise accuracy tracking',
+    'Timed mock test mode with saved attempt history',
+    'New exams and papers added during your subscription',
+  ];
+}

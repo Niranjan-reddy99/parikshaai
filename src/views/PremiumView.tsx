@@ -1,9 +1,11 @@
 import { Check, Crown, CreditCard, Lock, Sparkles, X } from 'lucide-react';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import type { CatalogSummary } from '../types';
 
 interface PremiumViewProps {
   isPremium: boolean;
   onUpgrade: () => void;
+  catalogSummary?: CatalogSummary | null;
 }
 
 const FREE_FEATURES = [
@@ -36,7 +38,8 @@ function FeatureMark({ included }: { included: boolean }) {
   );
 }
 
-export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
+export function PremiumView({ isPremium, onUpgrade, catalogSummary }: PremiumViewProps) {
+  const totalQuestions = catalogSummary?.total_questions ?? 0;
   return (
     <div className="premium-page">
       <section className="premium-hero">
@@ -102,6 +105,12 @@ export function PremiumView({ isPremium, onUpgrade }: PremiumViewProps) {
           </div>
 
           <div className="premium-feature-list">
+            {totalQuestions > 0 && (
+              <div>
+                <FeatureMark included />
+                <span>{totalQuestions.toLocaleString('en-IN')}+ questions from official papers and growing</span>
+              </div>
+            )}
             {PREMIUM_FEATURES.map((item) => (
               <div key={item}>
                 <FeatureMark included />
