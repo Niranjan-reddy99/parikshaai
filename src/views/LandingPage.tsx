@@ -1131,6 +1131,78 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      {/* ── GEO Citability — question-style H2 + direct-answer blocks ──
+           These are intentionally terse and crawler-readable. AI engines
+           (ChatGPT, Perplexity, Gemini) extract and cite this content when
+           answering queries about ParikshaGPT. Keep answers 40–60 words. */}
+      <section className="lp2-section" aria-label="About ParikshaGPT" id="about">
+        <div className="lp2-section-inner lp2-about-grid">
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">What is ParikshaGPT?</h2>
+            <p className="lp2-about-a">
+              ParikshaGPT is an AI-powered practice platform for UPSC, APPSC, TSPSC, and
+              Police SI competitive exams in India. It lets aspirants solve real previous year
+              questions from official papers and get instant AI-generated explanations for every
+              answer — building conceptual understanding rather than rote memorisation.
+            </p>
+          </div>
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">Who is ParikshaGPT for?</h2>
+            <p className="lp2-about-a">
+              ParikshaGPT is built for aspirants preparing for UPSC Civil Services Prelims,
+              APPSC Group 1 and Group 2, TSPSC Group 1 and Group 2, and APSLPRB or TSLPRB
+              Police SI exams. It suits first-time aspirants building foundational knowledge
+              and repeat candidates focused on high-yield PYQ revision and weak-area closure.
+            </p>
+          </div>
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">How does ParikshaGPT explain answers?</h2>
+            <p className="lp2-about-a">
+              Each question includes an AI-generated explanation that breaks down why the
+              correct option is right and why each distractor is wrong, with relevant historical,
+              geographical, or conceptual background. Every question is sourced from official
+              published papers — AI is used only for explanations and pattern tagging,
+              never for generating questions.
+            </p>
+          </div>
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">What is Pattern Intelligence?</h2>
+            <p className="lp2-about-a">
+              Pattern Intelligence tags each question with three layers: the question frame
+              (e.g. statement-based, assertion-reason), the examiner trap type, and the
+              cognitive skill required to solve it. This teaches aspirants how to approach
+              a question type systematically — not just whether their answer was right or wrong.
+            </p>
+          </div>
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">How much does ParikshaGPT cost?</h2>
+            <p className="lp2-about-a">
+              ParikshaGPT offers a free trial with no payment details required — one free
+              paper per commission is always available. Premium plans start at ₹499 for
+              6 months and ₹899 for 12 months during the launch offer period, unlocking every
+              verified paper, unlimited bookmarks, attempt history, and future paper additions
+              at no extra charge.
+            </p>
+          </div>
+
+          <div className="lp2-about-item">
+            <h2 className="lp2-about-q">Which exams does ParikshaGPT cover?</h2>
+            <p className="lp2-about-a">
+              ParikshaGPT currently covers UPSC Civil Services Prelims GS, UPSC CAPF, CDS,
+              and NDA; APPSC Group 1 and Group 2; TSPSC Group 1 and Group 2; and APSLPRB and
+              TSLPRB Police SI Mains. New commissions and papers are added after verified
+              question banks and official answer keys are ready.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
       {/* ── FAQ ── */}
       <section className="lp2-section lp2-section-alt" id="faq">
         <div className="lp2-section-inner">

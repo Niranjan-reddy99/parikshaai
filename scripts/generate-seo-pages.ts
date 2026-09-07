@@ -29,6 +29,21 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
   return html.replace(pattern, replacement);
 }
 
+function buildBreadcrumbSchema(path: PublicLandingPath): string {
+  const items = PUBLIC_PAGE_CONFIG[path].breadcrumbItems;
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: item.name,
+      item: item.item,
+    })),
+  };
+  return `<script type="application/ld+json">\n${JSON.stringify(schema, null, 2)}\n</script>`;
+}
+
 function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
   const cfg = PUBLIC_PAGE_CONFIG[path];
   const canonicalUrl = `${SITE_URL}${path === '/' ? '' : path}`;
@@ -43,6 +58,11 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
   html = replaceTag(html, /<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${escape(cfg.ogDescription)}" />`);
   html = replaceTag(html, /<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escape(cfg.ogTitle)}" />`);
   html = replaceTag(html, /<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escape(cfg.ogDescription)}" />`);
+
+  // Inject BreadcrumbList JSON-LD just before </head>
+  const breadcrumbTag = buildBreadcrumbSchema(path);
+  html = html.replace('</head>', `  ${breadcrumbTag}\n  </head>`);
+
   return html;
 }
 
@@ -64,3 +84,4 @@ function main() {
 }
 
 main();
+

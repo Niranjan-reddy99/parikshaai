@@ -1,4 +1,54 @@
+# robots.txt — parikshagpt.in
+
 User-agent: *
 Allow: /
+
+# ── AI Search / Citation Bots (allow — these cite you in AI answers) ──
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: GoogleOther
+Allow: /
+
+User-agent: FacebookBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: cohere-ai
+Allow: /
+
+# ── AI Training Bots ──
+# Unblocking these lets companies use your content to train their models,
+# not just cite it in real-time answers. Uncomment lines you're comfortable with.
+
+User-agent: GPTBot
+Allow: /
+
+# User-agent: ClaudeBot
+# Allow: /
+
+# User-agent: Google-Extended
+# Allow: /
+
+# User-agent: Applebot-Extended
+# Allow: /
+
+# User-agent: Amazonbot
+# Allow: /
+
+# ── Scraping / Aggregation Bots (blocked — low citation value) ──
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
 
 Sitemap: https://parikshagpt.in/sitemap.xml

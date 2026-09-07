@@ -15,6 +15,11 @@ export type PublicLandingPath =
   | '/police-si-pyq'
   | '/contact';
 
+export interface BreadcrumbItem {
+  name: string;
+  item: string;
+}
+
 export interface PublicPageConfig {
   path: PublicLandingPath;
   title: string;
@@ -31,6 +36,8 @@ export interface PublicPageConfig {
   panelTitle: string;
   panelCopy: string;
   points: string[];
+  /** BreadcrumbList items for structured data injection at build time. */
+  breadcrumbItems: BreadcrumbItem[];
 }
 
 export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
@@ -48,6 +55,9 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Built for serious PYQ revision',
     panelCopy: 'Use real papers to understand exam patterns, traps, and weak areas instead of practising random questions.',
     points: ['Official previous year papers', 'Timed exam mode', 'Mistake review with explanations'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+    ],
   },
   '/pricing': {
     path: '/pricing',
@@ -63,6 +73,10 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'What premium unlocks',
     panelCopy: 'Premium is designed for aspirants who want complete paper access, saved attempts, and structured revision across commissions.',
     points: ['All live verified papers', 'Practice and exam mode access', '100 bookmarks on free plan, more with premium'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Pricing', item: 'https://parikshagpt.in/pricing' },
+    ],
   },
   '/exams': {
     path: '/exams',
@@ -78,6 +92,10 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Exam coverage that stays honest',
     panelCopy: 'Only papers with verified questions and answer keys are promoted as live. Upcoming exams stay clearly marked until the bank is ready.',
     points: ['UPSC Prelims, CDS, CAPF and NDA GS', 'APPSC and TSPSC Group papers', 'APSLPRB and TSLPRB SI papers'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Exams', item: 'https://parikshagpt.in/exams' },
+    ],
   },
   '/upsc-pyq': {
     path: '/upsc-pyq',
@@ -93,6 +111,11 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'UPSC revision, built around actual papers',
     panelCopy: 'Use past papers to identify repeating frames, statement traps, and topics that repeatedly cost marks.',
     points: ['Prelims GS practice', 'Timed mock attempts', 'Mistake review and topic accuracy'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Exams', item: 'https://parikshagpt.in/exams' },
+      { name: 'UPSC PYQs', item: 'https://parikshagpt.in/upsc-pyq' },
+    ],
   },
   '/appsc-pyq': {
     path: '/appsc-pyq',
@@ -108,6 +131,11 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'APPSC preparation with a clear revision loop',
     panelCopy: 'Move from paper attempts to subject-level clarity, so every mock tells you what to study next.',
     points: ['Group I and Group II coverage', 'AEE General Studies practice', 'Subject and topic performance'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Exams', item: 'https://parikshagpt.in/exams' },
+      { name: 'APPSC PYQs', item: 'https://parikshagpt.in/appsc-pyq' },
+    ],
   },
   '/tspsc-pyq': {
     path: '/tspsc-pyq',
@@ -123,6 +151,11 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'TSPSC practice without dashboard noise',
     panelCopy: 'Focus on real questions, saved attempts, and the subjects that need attention before the next mock.',
     points: ['Group I and Group II papers', 'DAO and AEE practice', 'Attempt history for revision'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Exams', item: 'https://parikshagpt.in/exams' },
+      { name: 'TSPSC PYQs', item: 'https://parikshagpt.in/tspsc-pyq' },
+    ],
   },
   '/police-si-pyq': {
     path: '/police-si-pyq',
@@ -138,6 +171,11 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Police exam practice with real paper discipline',
     panelCopy: 'Use timed attempts and mistake review to prepare from official board papers instead of generic quizzes.',
     points: ['AP Police SI papers', 'Telangana Police SI papers', 'Practice and exam mode workflows'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Exams', item: 'https://parikshagpt.in/exams' },
+      { name: 'Police SI PYQs', item: 'https://parikshagpt.in/police-si-pyq' },
+    ],
   },
   '/contact': {
     path: '/contact',
@@ -153,5 +191,9 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Contact ParikshaGPT',
     panelCopy: 'For payment, login, paper coverage or question-bank issues, write to support@parikshagpt.in with your registered email address.',
     points: ['Payment and subscription support', 'Question-bank issue reporting', 'Exam coverage requests'],
+    breadcrumbItems: [
+      { name: 'Home', item: 'https://parikshagpt.in/' },
+      { name: 'Contact', item: 'https://parikshagpt.in/contact' },
+    ],
   },
 };
