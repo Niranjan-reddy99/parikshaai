@@ -4511,32 +4511,6 @@ body {
 .lp2-section-alt { background: var(--lp-bg-alt); }
 .lp2-section-inner { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
-/* ── GEO citability Q&A grid ── */
-.lp2-about-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 40px 56px;
-}
-.lp2-about-item { display: flex; flex-direction: column; gap: 10px; }
-.lp2-about-q {
-  font-family: var(--font-sans);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--lp-h2);
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  margin: 0;
-}
-.lp2-about-a {
-  font-size: 14.5px;
-  line-height: 1.75;
-  color: var(--lp-text-2);
-  margin: 0;
-}
-@media (max-width: 680px) {
-  .lp2-about-grid { grid-template-columns: 1fr; gap: 32px; }
-}
-
 .lp2-section-head { text-align: center; max-width: 680px; margin: 0 auto 56px; }
 .lp2-h2 {
   font-family: var(--font-sans);
