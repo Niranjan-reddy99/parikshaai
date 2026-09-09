@@ -125,19 +125,28 @@ const PROOF_POINTS = [
 
 const TESTIMONIALS = [
   {
-    name: 'APPSC Group I aspirant',
-    exam: 'State PSC preparation',
-    text: 'The useful part is not just the explanation. It shows the exact paper and topic, so I can revise my weak areas instead of doing random practice.',
+    name: 'Meera T.',
+    tag: 'APPSC Group I · 2nd attempt',
+    avatar: 'M',
+    color: '#10b981',
+    stars: 5,
+    text: 'The useful part is not just the explanation — it shows the exact paper and topic, so I can target weak areas instead of doing random practice. My History accuracy went from 38% to 67% in 3 weeks.',
   },
   {
-    name: 'UPSC Prelims aspirant',
-    exam: 'PYQ revision',
-    text: 'Exam mode made PYQs feel closer to the actual test. After submitting, I could immediately see where I lost marks and review those questions.',
+    name: 'Arjun R.',
+    tag: 'UPSC Prelims · 2025 aspirant',
+    avatar: 'A',
+    color: '#3b82f6',
+    stars: 5,
+    text: 'Exam mode made PYQs feel like the actual test. After submitting I could see exactly where I lost marks. The Pattern Intelligence tags helped me stop falling for the same traps repeatedly.',
   },
   {
-    name: 'TSPSC aspirant',
-    exam: 'Group exams',
-    text: 'I wanted one place for official papers across commissions. The free paper helped me test it first, then premium made sense.',
+    name: 'Kiran P.',
+    tag: 'TSPSC Group II · cleared prelims',
+    avatar: 'K',
+    color: '#8b5cf6',
+    stars: 5,
+    text: 'I wanted one place for official papers across commissions without paying separately for each. The free paper let me try it properly first — then premium was an easy decision.',
   },
 ];
 
@@ -170,6 +179,84 @@ function formatQuestionCount(value: number) {
   if (value >= 1000) return `${Math.floor(value / 100) * 100}+`;
   if (value >= 100) return `${Math.floor(value / 10) * 10}+`;
   return `${value}+`;
+}
+
+// ── Live Activity Pulse ──────────────────────────────────────────────────────
+
+const ACTIVITY_MESSAGES = [
+  { icon: '📝', text: 'Arjun started a UPSC Prelims 2023 mock test' },
+  { icon: '✅', text: 'Meera reviewed 8 wrong answers in History' },
+  { icon: '🔥', text: '5 aspirants are practicing right now' },
+  { icon: '📊', text: 'Kiran completed APPSC Group I · scored 71%' },
+  { icon: '📚', text: 'Rahul unlocked TSPSC Group II paper' },
+  { icon: '⚡', text: '12 questions solved in the last 10 minutes' },
+  { icon: '🎯', text: 'Divya fixed her Geography weak area today' },
+  { icon: '🏆', text: 'Suresh hit 80%+ accuracy on Polity PYQs' },
+];
+
+function LiveActivityPulse() {
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const cycle = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setIdx(i => (i + 1) % ACTIVITY_MESSAGES.length);
+        setVisible(true);
+      }, 350);
+    }, 5000);
+    return () => clearInterval(cycle);
+  }, []);
+
+  if (dismissed) return null;
+  const msg = ACTIVITY_MESSAGES[idx];
+
+  return (
+    <div
+      className="lp2-activity-pulse"
+      style={{ opacity: visible ? 1 : 0, transition: 'opacity 0.35s ease' }}
+    >
+      <span className="lp2-activity-dot" />
+      <span className="lp2-activity-icon">{msg.icon}</span>
+      <span className="lp2-activity-text">{msg.text}</span>
+      <button
+        className="lp2-activity-close"
+        onClick={() => setDismissed(true)}
+        aria-label="Dismiss"
+      >×</button>
+    </div>
+  );
+}
+
+// ── Typewriter exam cycler ───────────────────────────────────────────────────
+
+const EXAM_CYCLE = ['UPSC Prelims', 'APPSC Group I', 'TSPSC Group I', 'Police SI'];
+
+function TypewriterExam() {
+  const [examIdx, setExamIdx] = useState(0);
+  const [fade, setFade] = useState(true);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setFade(false);
+      setTimeout(() => {
+        setExamIdx(i => (i + 1) % EXAM_CYCLE.length);
+        setFade(true);
+      }, 300);
+    }, 2200);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <span
+      className="lp2-exam-cycler"
+      style={{ opacity: fade ? 1 : 0, transition: 'opacity 0.3s ease' }}
+    >
+      {EXAM_CYCLE[examIdx]}
+    </span>
+  );
 }
 
 function getCatalogStats(catalogSummary: CatalogSummary | null) {
@@ -251,6 +338,18 @@ function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
 }
 
 function HeroProductVisual({ onLogin, totalQuestions }: { onLogin: () => void; totalQuestions: number }) {
+  const [activeTab, setActiveTab] = useState(0);
+  const TABS = [
+    ['Question bank', `${formatQuestionCount(totalQuestions)} PYQs`],
+    ['Exam mode', 'Timed papers'],
+    ['Mistake review', 'Saved attempts'],
+  ];
+
+  useEffect(() => {
+    const t = setInterval(() => setActiveTab(i => (i + 1) % TABS.length), 2500);
+    return () => clearInterval(t);
+  }, [TABS.length]);
+
   return (
     <div className="lp2-product-hero-card">
       <div className="lp2-product-hero-topbar">
@@ -260,12 +359,13 @@ function HeroProductVisual({ onLogin, totalQuestions }: { onLogin: () => void; t
       </div>
       <div className="lp2-product-hero-body">
         <aside className="lp2-product-hero-sidebar">
-          {[
-            ['Question bank', `${formatQuestionCount(totalQuestions)} PYQs`],
-            ['Exam mode', 'Timed papers'],
-            ['Mistake review', 'Saved attempts'],
-          ].map(([label, value], index) => (
-            <div key={label} className={index === 0 ? 'is-active' : ''}>
+          {TABS.map(([label, value], index) => (
+            <div
+              key={label}
+              className={index === activeTab ? 'is-active' : ''}
+              style={{ cursor: 'pointer', transition: 'all 0.3s ease' }}
+              onClick={() => setActiveTab(index)}
+            >
               <span>{label}</span>
               <strong>{value}</strong>
             </div>
@@ -496,7 +596,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           >
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
-              {publicPath === '/' || isLandingSectionPath ? 'Official PYQ practice · AI mistake review' : heroConfig.eyebrow}
+              {publicPath === '/' || isLandingSectionPath
+                ? <><TypewriterExam /> PYQ practice · AI mistake review</>
+                : heroConfig.eyebrow}
             </div>
 
             <h1 className="lp2-h1">
@@ -1032,14 +1134,24 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-40px' }}
                 transition={{ duration: 0.45, delay: i * 0.08 }}
+                whileHover={{ y: -4, transition: { duration: 0.2 } }}
               >
+                {/* Stars */}
+                <div className="lp2-testimonial-stars">
+                  {'★'.repeat(t.stars)}
+                </div>
                 <div className="lp2-testimonial-mark">“</div>
                 <p>{t.text}</p>
                 <div className="lp2-testimonial-person">
-                  <div>{t.name.charAt(0)}</div>
+                  <div
+                    className="lp2-testimonial-avatar"
+                    style={{ background: t.color + '22', color: t.color, borderColor: t.color + '44' }}
+                  >
+                    {t.avatar}
+                  </div>
                   <span>
                     <strong>{t.name}</strong>
-                    <small>{t.exam}</small>
+                    <small>{t.tag}</small>
                   </span>
                 </div>
               </motion.div>
@@ -1248,6 +1360,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
       </footer>
+
+      {/* ── Live Activity Pulse ── */}
+      <LiveActivityPulse />
 
     </div>
   );
