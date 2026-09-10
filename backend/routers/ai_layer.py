@@ -204,7 +204,7 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
         }
     except Exception as e:
         logger.error(f"Discovery Engine search error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Knowledge search service unavailable.")
+        raise HTTPException(status_code=500, detail=f"Knowledge search error: {str(e)[:180]}")
 
 
 @router.post("/grounded-tutor")
