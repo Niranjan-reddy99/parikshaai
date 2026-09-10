@@ -147,8 +147,13 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
     try:
         from google.cloud import discoveryengine_v1 as discoveryengine
 
-        client = discoveryengine.SearchServiceClient()
-        location = os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION)
+        location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
+        client_options = None
+        if location != "global":
+            from google.api_core.client_options import ClientOptions
+            client_options = ClientOptions(api_endpoint=f"{location}-discoveryengine.googleapis.com")
+
+        client = discoveryengine.SearchServiceClient(client_options=client_options)
         data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
         engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
         serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
@@ -173,7 +178,7 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
             filter=req.filter or "",
         )
 
-        response = client.search(search_request)
+        response = client.search(search_request, timeout=10.0)
 
         results = []
         for item in response.results:
@@ -218,8 +223,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
         try:
             from google.cloud import discoveryengine_v1 as discoveryengine
 
-            client = discoveryengine.SearchServiceClient()
-            location = os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION)
+            location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
+            client_options = None
+            if location != "global":
+                from google.api_core.client_options import ClientOptions
+                client_options = ClientOptions(api_endpoint=f"{location}-discoveryengine.googleapis.com")
+
+            client = discoveryengine.SearchServiceClient(client_options=client_options)
             data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
             engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
             serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
@@ -242,7 +252,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 query=req.prompt,
                 page_size=req.max_sources,
             )
-            search_response = client.search(search_request)
+            search_response = client.search(search_request, timeout=10.0)
 
             for item in search_response.results:
                 doc_data = item.document
