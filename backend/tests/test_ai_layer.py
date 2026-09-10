@@ -48,14 +48,11 @@ def test_ai_tutor_without_project_id_returns_503(client, monkeypatch):
 def test_ai_tutor_successful_generation(client, monkeypatch):
     """When model generates content, /ai/tutor returns response text."""
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project-123")
-
-    fake_response = MagicMock()
-    fake_response.text = "Article 32 provides right to constitutional remedies."
-
-    fake_model = MagicMock()
-    fake_model.generate_content.return_value = fake_response
-
-    monkeypatch.setattr(ai_layer, "_get_generative_model", lambda *a, **k: fake_model)
+    monkeypatch.setattr(
+        ai_layer,
+        "_generate_with_gemini",
+        lambda *a, **k: "Article 32 provides right to constitutional remedies."
+    )
 
     resp = client.post(
         "/ai/tutor",
@@ -63,7 +60,6 @@ def test_ai_tutor_successful_generation(client, monkeypatch):
     )
     assert resp.status_code == 200
     assert resp.json()["response"] == "Article 32 provides right to constitutional remedies."
-    fake_model.generate_content.assert_called_once()
 
 
 def test_ai_search_without_project_id_returns_503(client, monkeypatch):

@@ -52,12 +52,9 @@ class GroundedTutorRequest(BaseModel):
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
 
 
-# ── Helper: Vertex AI Model Loader ──────────────────────────────────────────
+# ── Helper: Vertex AI GenAI Client ──────────────────────────────────────────
 
-_vertex_initialized = False
-
-def _get_generative_model(model_name: Optional[str] = None):
-    global _vertex_initialized
+def _generate_with_gemini(prompt: str) -> str:
     configure_google_adc_from_env()
     project = _get_project_id()
     if not project:
@@ -67,19 +64,19 @@ def _get_generative_model(model_name: Optional[str] = None):
         )
 
     try:
-        import vertexai
-        from vertexai.generative_models import GenerativeModel
-
-        if not _vertex_initialized:
-            location = os.getenv("VERTEX_AI_LOCATION", VERTEX_LOCATION)
-            vertexai.init(project=project, location=location)
-            _vertex_initialized = True
-
-        target_model = model_name or os.getenv("GEMINI_MODEL_NAME", GEMINI_MODEL)
-        return GenerativeModel(target_model)
+        from ai_models import get_genai_client, EXPLANATION_MODEL
+        client = get_genai_client()
+        target_model = os.getenv("GEMINI_MODEL_NAME") or EXPLANATION_MODEL
+        response = client.models.generate_content(
+            model=target_model,
+            contents=prompt,
+        )
+        return response.text
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Vertex AI initialization error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="AI Tutor service unavailable.")
+        logger.error(f"GenAI generation error: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"AI Tutor generation error: {str(e)[:120]}")
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -109,28 +106,20 @@ def ai_tutor(req: AITutorRequest):
     Direct AI Tutor interaction via Gemini on Vertex AI.
     Generates structured, pedagogical explanations for civil service aspirants.
     """
-    try:
-        model = _get_generative_model()
+    # Build prompt with civil service context if provided
+    system_instruction = (
+        "You are ParikshaGPT AI Tutor, an expert mentor for UPSC, APPSC, and TSPSC aspirants. "
+        "Provide clear, analytical, syllabus-aligned explanations. "
+        "Highlight core concepts, elimination techniques, and standard references."
+    )
 
-        # Build prompt with civil service context if provided
-        system_instruction = (
-            "You are ParikshaGPT AI Tutor, an expert mentor for UPSC, APPSC, and TSPSC aspirants. "
-            "Provide clear, analytical, syllabus-aligned explanations. "
-            "Highlight core concepts, elimination techniques, and standard references."
-        )
+    full_prompt = f"{system_instruction}\n\n"
+    if req.context:
+        full_prompt += f"Context / Question:\n{req.context}\n\n"
+    full_prompt += f"Aspirant Request:\n{req.prompt}"
 
-        full_prompt = f"{system_instruction}\n\n"
-        if req.context:
-            full_prompt += f"Context / Question:\n{req.context}\n\n"
-        full_prompt += f"Aspirant Request:\n{req.prompt}"
-
-        response = model.generate_content(full_prompt)
-        return {"response": response.text}
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"AI Tutor generation error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="AI Tutor service unavailable.")
+    response_text = _generate_with_gemini(full_prompt)
+    return {"response": response_text}
 
 
 @router.post("/search")
@@ -262,35 +251,27 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             logger.warning(f"Grounding retrieval skipped due to search error: {e}")
 
     # 2. Synthesize response via Gemini
-    try:
-        model = _get_generative_model()
+    grounding_instruction = (
+        "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
+        "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
+        "1. Avoid any conversational filler (e.g., 'Sure', 'Here is', 'Hope this helps'). Dive directly into the answer.\n"
+        "2. Structure with clean visual sections:\n"
+        "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, dates, and names.\n"
+        "   - 📊 **Concept Breakdown / Model / Timeline**: Use concise tables or structured steps where relevant.\n"
+        "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 1-2 critical distinctions often tested in Prelims/Mains.\n"
+        "3. Ground all statistics and facts strictly in the verified references provided."
+    )
 
-        grounding_instruction = (
-            "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
-            "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
-            "1. Avoid any conversational filler (e.g., 'Sure', 'Here is', 'Hope this helps'). Dive directly into the answer.\n"
-            "2. Structure with clean visual sections:\n"
-            "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, dates, and names.\n"
-            "   - 📊 **Concept Breakdown / Model / Timeline**: Use concise tables or structured steps where relevant.\n"
-            "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 1-2 critical distinctions often tested in Prelims/Mains.\n"
-            "3. Ground all statistics and facts strictly in the verified references provided."
-        )
+    prompt = f"{grounding_instruction}\n\n"
+    if req.exam_context:
+        prompt += f"Target Exam Context: {req.exam_context}\n\n"
+    if retrieved_context:
+        prompt += f"Verified Library References:\n{retrieved_context}\n\n"
+    prompt += f"Aspirant Question:\n{req.prompt}"
 
-        prompt = f"{grounding_instruction}\n\n"
-        if req.exam_context:
-            prompt += f"Target Exam Context: {req.exam_context}\n\n"
-        if retrieved_context:
-            prompt += f"Verified Library References:\n{retrieved_context}\n\n"
-        prompt += f"Aspirant Question:\n{req.prompt}"
-
-        response = model.generate_content(prompt)
-        return {
-            "response": response.text,
-            "sources": sources,
-            "grounded": bool(sources),
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Grounded tutor generation error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="AI Tutor service unavailable.")
+    response_text = _generate_with_gemini(prompt)
+    return {
+        "response": response_text,
+        "sources": sources,
+        "grounded": bool(sources),
+    }
