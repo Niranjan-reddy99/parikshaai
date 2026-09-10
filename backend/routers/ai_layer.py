@@ -96,10 +96,25 @@ def get_ai_layer_status():
     Does not expose sensitive credentials.
     """
     project = _get_project_id()
+    creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+    sa_email = None
+    try:
+        configure_google_adc_from_env()
+        creds_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+        if creds_path and os.path.exists(creds_path):
+            import json
+            data = json.loads(open(creds_path).read())
+            sa_email = data.get("client_email")
+    except Exception:
+        pass
+
     return {
         "status": "healthy",
         "service": "AI Knowledge Layer",
         "project_configured": bool(project),
+        "service_account_email": sa_email,
+        "credentials_path": creds_path,
+        "credentials_file_exists": bool(creds_path and os.path.exists(creds_path)),
         "location": os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION),
         "vertex_location": os.getenv("VERTEX_AI_LOCATION", VERTEX_LOCATION),
         "data_store_id": os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID),
