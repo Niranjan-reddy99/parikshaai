@@ -8,18 +8,28 @@ import logging
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request
+from ai_models import configure_google_adc_from_env
 
 logger = logging.getLogger("ai_layer")
 
 router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
 
-# Configuration pulled strictly from environment variables (Render Dashboard / secrets)
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT_ID")
+# Configuration pulled from environment variables (Render Dashboard / secrets)
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT_ID")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "parikshagpt-library-staging")
+ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "parikshagpt-knowledge-stag_1789050169025")
 SERVING_CONFIG_ID = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", "default_config")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash")
 VERTEX_LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
+
+
+def _get_project_id() -> Optional[str]:
+    return (
+        os.getenv("GOOGLE_CLOUD_PROJECT")
+        or os.getenv("GOOGLE_CLOUD_PROJECT_ID")
+        or PROJECT_ID
+    )
 
 
 # ── Request / Response Schemas ──────────────────────────────────────────────
@@ -48,11 +58,12 @@ _vertex_initialized = False
 
 def _get_generative_model(model_name: Optional[str] = None):
     global _vertex_initialized
-    project = os.getenv("GOOGLE_CLOUD_PROJECT_ID") or PROJECT_ID
+    configure_google_adc_from_env()
+    project = _get_project_id()
     if not project:
         raise HTTPException(
             status_code=503,
-            detail="GOOGLE_CLOUD_PROJECT_ID environment variable is not configured."
+            detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
         )
 
     try:
@@ -79,7 +90,7 @@ def get_ai_layer_status():
     Health and configuration status for the AI Knowledge Layer.
     Does not expose sensitive credentials.
     """
-    project = os.getenv("GOOGLE_CLOUD_PROJECT_ID") or PROJECT_ID
+    project = _get_project_id()
     return {
         "status": "healthy",
         "service": "AI Knowledge Layer",
@@ -87,6 +98,7 @@ def get_ai_layer_status():
         "location": os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION),
         "vertex_location": os.getenv("VERTEX_AI_LOCATION", VERTEX_LOCATION),
         "data_store_id": os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID),
+        "engine_id": os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID),
         "gemini_model": os.getenv("GEMINI_MODEL_NAME", GEMINI_MODEL),
     }
 
@@ -127,11 +139,12 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
     Search the staged Cloud Storage library (parikshagpt-library-staging)
     using Vertex AI Search (Discovery Engine).
     """
-    project = os.getenv("GOOGLE_CLOUD_PROJECT_ID") or PROJECT_ID
+    configure_google_adc_from_env()
+    project = _get_project_id()
     if not project:
         raise HTTPException(
             status_code=503,
-            detail="GOOGLE_CLOUD_PROJECT_ID environment variable is not configured."
+            detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
         )
 
     try:
@@ -140,14 +153,21 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
         client = discoveryengine.SearchServiceClient()
         location = os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION)
         data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
+        engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
         serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
 
-        serving_config = client.serving_config_path(
-            project=project,
-            location=location,
-            data_store=data_store_id,
-            serving_config=serving_config_id,
-        )
+        if engine_id:
+            serving_config = (
+                f"projects/{project}/locations/{location}/collections/default_collection"
+                f"/engines/{engine_id}/servingConfigs/{serving_config_id}"
+            )
+        else:
+            serving_config = client.serving_config_path(
+                project=project,
+                location=location,
+                data_store=data_store_id,
+                serving_config=serving_config_id,
+            )
 
         search_request = discoveryengine.SearchRequest(
             serving_config=serving_config,
@@ -194,7 +214,8 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # 1. Retrieve relevant library context if Discovery Engine is reachable
     retrieved_context = ""
     sources = []
-    project = os.getenv("GOOGLE_CLOUD_PROJECT_ID") or PROJECT_ID
+    configure_google_adc_from_env()
+    project = _get_project_id()
 
     if project:
         try:
@@ -203,9 +224,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             client = discoveryengine.SearchServiceClient()
             location = os.getenv("GOOGLE_CLOUD_LOCATION", LOCATION)
             data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
+            engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
             serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
 
-            engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID")
             if engine_id:
                 serving_config = (
                     f"projects/{project}/locations/{location}/collections/default_collection"

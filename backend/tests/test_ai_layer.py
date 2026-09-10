@@ -35,18 +35,19 @@ def test_ai_status_endpoint(client):
 
 
 def test_ai_tutor_without_project_id_returns_503(client, monkeypatch):
-    """When GOOGLE_CLOUD_PROJECT_ID is not configured, tutor should return 503."""
+    """When GOOGLE_CLOUD_PROJECT is not configured, tutor should return 503."""
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT_ID", raising=False)
     monkeypatch.setattr(ai_layer, "PROJECT_ID", None)
 
     resp = client.post("/ai/tutor", json={"prompt": "Explain Fundamental Rights."})
     assert resp.status_code == 503
-    assert "GOOGLE_CLOUD_PROJECT_ID" in resp.json()["detail"]
+    assert "GOOGLE_CLOUD_PROJECT" in resp.json()["detail"]
 
 
 def test_ai_tutor_successful_generation(client, monkeypatch):
     """When model generates content, /ai/tutor returns response text."""
-    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT_ID", "test-project-123")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project-123")
 
     fake_response = MagicMock()
     fake_response.text = "Article 32 provides right to constitutional remedies."
@@ -66,7 +67,8 @@ def test_ai_tutor_successful_generation(client, monkeypatch):
 
 
 def test_ai_search_without_project_id_returns_503(client, monkeypatch):
-    """When GOOGLE_CLOUD_PROJECT_ID is not set, search returns 503."""
+    """When GOOGLE_CLOUD_PROJECT is not set, search returns 503."""
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT_ID", raising=False)
     monkeypatch.setattr(ai_layer, "PROJECT_ID", None)
 
