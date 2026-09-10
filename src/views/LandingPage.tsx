@@ -175,6 +175,86 @@ const OUTCOME_CARDS = [
   },
 ];
 
+// ── Animated SVG progress ring ─────────────────────────────────────────────────────
+
+function AnimatedRing({ percent, label, size = 64 }: { percent: number; label: string; size?: number }) {
+  const radius = (size - 8) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const ref = useRef<SVGSVGElement>(null);
+  const inView = useInView(ref as any, { once: true });
+  const offset = inView ? circumference * (1 - percent / 100) : circumference;
+
+  return (
+    <div className="lp2-ring-wrap" style={{ width: size, height: size }}>
+      <svg ref={ref} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle
+          cx={size / 2} cy={size / 2} r={radius}
+          fill="none" stroke="var(--lp-border-card)" strokeWidth="4"
+        />
+        <circle
+          cx={size / 2} cy={size / 2} r={radius}
+          fill="none" stroke="#14b8a6" strokeWidth="4" strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform={`rotate(-90 ${size/2} ${size/2})`}
+          style={{ transition: 'stroke-dashoffset 1.4s cubic-bezier(0.4, 0, 0.2, 1)' }}
+        />
+      </svg>
+      <span className="lp2-ring-label">{label}</span>
+    </div>
+  );
+}
+
+// ── Floating topic cloud ────────────────────────────────────────────────────────────
+
+const TOPIC_BUBBLES = [
+  { label: 'Ancient History', color: '#f59e0b', size: 'lg', row: 0, delay: '0s', dur: '6s' },
+  { label: 'Polity', color: '#8b5cf6', size: 'xl', row: 0, delay: '0.4s', dur: '7s' },
+  { label: 'Geography', color: '#3b82f6', size: 'lg', row: 0, delay: '0.8s', dur: '5.5s' },
+  { label: 'Economy', color: '#10b981', size: 'xl', row: 0, delay: '1.2s', dur: '6.5s' },
+  { label: 'Environment', color: '#14b8a6', size: 'md', row: 0, delay: '0.2s', dur: '8s' },
+  { label: 'Art & Culture', color: '#ec4899', size: 'md', row: 1, delay: '0.6s', dur: '7.5s' },
+  { label: 'Science & Tech', color: '#ef4444', size: 'lg', row: 1, delay: '1s', dur: '6s' },
+  { label: 'Modern History', color: '#f59e0b', size: 'md', row: 1, delay: '0s', dur: '5s' },
+  { label: 'International', color: '#3b82f6', size: 'md', row: 1, delay: '1.4s', dur: '8.5s' },
+  { label: 'Ethics & GS IV', color: '#8b5cf6', size: 'sm', row: 1, delay: '0.3s', dur: '7s' },
+  { label: 'Social Issues', color: '#10b981', size: 'sm', row: 2, delay: '0.7s', dur: '6.5s' },
+  { label: 'Medieval History', color: '#ec4899', size: 'sm', row: 2, delay: '0.1s', dur: '5.5s' },
+];
+
+function FloatingTopicCloud() {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, margin: '-80px' });
+
+  return (
+    <section className="lp2-topic-cloud-section" aria-hidden="true">
+      <div className="lp2-topic-cloud-inner" ref={ref}>
+        <div className="lp2-topic-cloud-label">Topics covered across all exams</div>
+        <div className="lp2-topic-cloud-grid">
+          {TOPIC_BUBBLES.map((b, i) => (
+            <motion.span
+              key={b.label}
+              className={`lp2-topic-bubble lp2-topic-bubble-${b.size}`}
+              style={{
+                color: b.color,
+                background: b.color + '15',
+                borderColor: b.color + '35',
+                animationDelay: b.delay,
+                animationDuration: b.dur,
+              }}
+              initial={{ opacity: 0, scale: 0.7 }}
+              animate={inView ? { opacity: 1, scale: 1 } : {}}
+              transition={{ duration: 0.5, delay: i * 0.055, ease: [0.34, 1.56, 0.64, 1] }}
+            >
+              {b.label}
+            </motion.span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function formatQuestionCount(value: number) {
   if (value >= 1000) return `${Math.floor(value / 100) * 100}+`;
   if (value >= 100) return `${Math.floor(value / 10) * 10}+`;
@@ -398,7 +478,7 @@ function HeroProductVisual({ onLogin, totalQuestions }: { onLogin: () => void; t
         </main>
 
         <aside className="lp2-product-hero-score">
-          <div className="lp2-product-hero-ring">72%</div>
+          <AnimatedRing percent={72} label="72%" size={72} />
           <span>Exam readiness</span>
           <strong>Weak spots</strong>
           <p>Ancient History, Geography mapping, Science basics</p>
@@ -486,6 +566,18 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const pageConfig = PUBLIC_PAGE_CONFIG[publicPath];
   const isLandingSectionPath = publicPath === '/pricing' || publicPath === '/exams';
   const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
+
+  const [heroMouse, setHeroMouse] = useState({ x: 50, y: 50 });
+  const heroRef = useRef<HTMLElement>(null);
+
+  const handleHeroMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    const rect = heroRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setHeroMouse({
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100,
+    });
+  };
 
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
@@ -583,8 +675,20 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </button>
 
       {/* ── Hero ── */}
-      <section className="lp2-hero">
+      <section
+        className="lp2-hero"
+        ref={heroRef}
+        onMouseMove={handleHeroMouseMove}
+      >
         <HeroBg />
+        {/* Mouse-tracking spotlight */}
+        <div
+          className="lp2-hero-spotlight"
+          aria-hidden
+          style={{
+            background: `radial-gradient(700px circle at ${heroMouse.x}% ${heroMouse.y}%, rgba(20,184,166,0.09) 0%, transparent 60%)`,
+          }}
+        />
         <div className="lp2-hero-inner">
 
           {/* Left: text */}
@@ -747,6 +851,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
       </section>
+
+      {/* ── Floating topic cloud ── */}
+      <FloatingTopicCloud />
 
       {/* ── Product demo video ── */}
       <section className="lp2-section lp2-demo-section" id="demo">

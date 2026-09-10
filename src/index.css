@@ -3264,6 +3264,14 @@ body {
   pointer-events: none;
   z-index: 0;
 }
+/* Mouse-tracking spotlight */
+.lp2-hero-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: background 0.1s ease;
+}
 .lp2-orb {
   position: absolute;
   border-radius: 50%;
@@ -3656,6 +3664,103 @@ body {
   margin-top: 10px;
   color: var(--lp-text-1);
   font-size: 14px;
+}
+
+/* Animated SVG ring */
+.lp2-ring-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+.lp2-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f9f8c;
+}
+
+/* ── Floating Topic Cloud ── */
+.lp2-topic-cloud-section {
+  padding: 48px 24px;
+  background: var(--lp-bg-alt);
+  overflow: hidden;
+}
+.lp2-topic-cloud-inner {
+  max-width: 1000px;
+  margin: 0 auto;
+  text-align: center;
+}
+.lp2-topic-cloud-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lp-text-4);
+  margin-bottom: 24px;
+}
+.lp2-topic-cloud-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+.lp2-topic-bubble {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+  animation: topicBob linear infinite alternate;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.lp2-topic-bubble:hover {
+  transform: translateY(-4px) scale(1.06);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+}
+.lp2-topic-bubble-sm  { padding: 6px 14px;  font-size: 12px; }
+.lp2-topic-bubble-md  { padding: 7px 16px;  font-size: 13px; }
+.lp2-topic-bubble-lg  { padding: 8px 18px;  font-size: 14px; font-weight: 700; }
+.lp2-topic-bubble-xl  { padding: 10px 22px; font-size: 15px; font-weight: 800; }
+@keyframes topicBob {
+  0%   { transform: translateY(0px); }
+  100% { transform: translateY(-8px); }
+}
+
+/* ── Card shimmer on hover ── */
+.lp2-feature-card,
+.lp2-commission-card,
+.lp2-proof-card,
+.lp2-testimonial-card {
+  overflow: hidden;
+}
+.lp2-feature-card::after,
+.lp2-commission-card::after,
+.lp2-proof-card::after,
+.lp2-testimonial-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.055) 50%, transparent 60%);
+  transform: translateX(-100%);
+  transition: transform 0s;
+  pointer-events: none;
+}
+.lp2-feature-card:hover::after,
+.lp2-commission-card:hover::after,
+.lp2-proof-card:hover::after,
+.lp2-testimonial-card:hover::after {
+  transform: translateX(200%);
+  transition: transform 0.55s ease;
 }
 
 .lp2-product-hero-score p {
