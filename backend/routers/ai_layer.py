@@ -145,34 +145,52 @@ def ai_tutor(req: AITutorRequest):
     return {"response": response_text}
 
 
-def _extract_document_text(derived_data: Any) -> str:
+def _to_plain_obj(val: Any) -> Any:
+    """Recursively convert protobuf MapComposite, RepeatedComposite, and Struct to native Python dicts and lists."""
+    if val is None:
+        return None
+    if hasattr(val, "items"):
+        return {k: _to_plain_obj(v) for k, v in val.items()}
+    if hasattr(val, "__iter__") and not isinstance(val, (str, bytes)):
+        return [_to_plain_obj(x) for x in val]
+    return val
+
+
+def _extract_document_text(derived_raw: Any) -> str:
+    """
+    Extract text content from Discovery Engine search results.
+    Unmarshals protobuf composite objects to standard Python dicts/lists.
+    """
+    derived_data = _to_plain_obj(derived_raw)
     if not isinstance(derived_data, dict):
         return ""
-    # 1. Extractive answers / segments (standard for PDFs in Vertex AI Search)
-    answers = derived_data.get("extractive_answers", [])
-    if answers and isinstance(answers, list):
-        parts = [a.get("content", "") for a in answers if isinstance(a, dict) and a.get("content")]
-        if parts:
-            return "\n".join(parts)
 
+    # 1. Extractive segments (richest text content for documents/PDFs in Discovery Engine)
     segments = derived_data.get("extractive_segments", [])
-    if segments and isinstance(segments, list):
-        parts = [s.get("content", "") for s in segments if isinstance(s, dict) and s.get("content")]
+    if isinstance(segments, list) and segments:
+        parts = [s.get("content", "").strip() for s in segments if isinstance(s, dict) and s.get("content")]
         if parts:
-            return "\n".join(parts)
+            return "\n\n".join(parts)
 
-    # 2. Snippets
+    # 2. Extractive answers
+    answers = derived_data.get("extractive_answers", [])
+    if isinstance(answers, list) and answers:
+        parts = [a.get("content", "").strip() for a in answers if isinstance(a, dict) and a.get("content")]
+        if parts:
+            return "\n\n".join(parts)
+
+    # 3. Snippets
     snippets = derived_data.get("snippets", [])
-    if snippets and isinstance(snippets, list):
-        parts = [s.get("snippet", "") for s in snippets if isinstance(s, dict) and s.get("snippet")]
+    if isinstance(snippets, list) and snippets:
+        parts = [s.get("snippet", "").strip() for s in snippets if isinstance(s, dict) and s.get("snippet")]
         if parts:
-            return "\n".join(parts)
+            return "\n\n".join(parts)
 
-    # 3. Direct text fields
+    # 4. Direct text fields
     for field in ["snippet", "text", "content", "body"]:
         val = derived_data.get(field)
         if val and isinstance(val, str):
-            return val
+            return val.strip()
     return ""
 
 
@@ -246,15 +264,16 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
             doc_data = item.document
             derived_data = getattr(doc_data, "derived_struct_data", {})
             snippet_text = _extract_document_text(derived_data)
-            title = derived_data.get("title", getattr(doc_data, "id", "Document"))
-            uri = derived_data.get("link", "")
+            plain_derived = _to_plain_obj(derived_data) or {}
+            title = plain_derived.get("title", getattr(doc_data, "id", "Document"))
+            uri = plain_derived.get("link", "")
 
             results.append({
                 "id": getattr(doc_data, "id", None),
                 "title": title,
                 "uri": uri,
                 "snippet": snippet_text,
-                "raw_derived": dict(derived_data) if hasattr(derived_data, "items") else {},
+                "raw_derived": plain_derived,
             })
 
         summary_text = getattr(getattr(response, "summary", None), "summary_text", "")
@@ -317,7 +336,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 ),
                 extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
                     max_extractive_answer_count=3,
-                    max_extractive_segment_count=3,
+                    max_extractive_segment_count=5,
                 ),
                 summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
                     summary_result_count=3,
@@ -342,11 +361,12 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 doc_data = item.document
                 derived_data = getattr(doc_data, "derived_struct_data", {})
                 snippet_text = _extract_document_text(derived_data)
-                title = derived_data.get("title", getattr(doc_data, "id", "Library Reference"))
-                uri = derived_data.get("link", "")
+                plain_derived = _to_plain_obj(derived_data) or {}
+                title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
+                uri = plain_derived.get("link", "")
 
                 if snippet_text:
-                    retrieved_context += f"\n[Source: {title}]\n{snippet_text}\n"
+                    retrieved_context += f"\n[Source Document: {title}]\n{snippet_text}\n"
                     sources.append({"title": title, "uri": uri})
                 elif uri:
                     sources.append({"title": title, "uri": uri})
@@ -357,12 +377,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     grounding_instruction = (
         "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
         "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
-        "1. Avoid any conversational filler (e.g., 'Sure', 'Here is', 'Hope this helps'). Dive directly into the answer.\n"
+        "1. Avoid conversational filler (e.g., 'Sure', 'Here is', 'Hope this helps'). Dive directly into the answer.\n"
         "2. Structure with clean visual sections:\n"
-        "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, dates, and names.\n"
-        "   - 📊 **Concept Breakdown / Model / Timeline**: Use concise tables or structured steps where relevant.\n"
-        "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 1-2 critical distinctions often tested in Prelims/Mains.\n"
-        "3. Ground all statistics and facts strictly in the verified references provided."
+        "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, percentages, dates, and names.\n"
+        "   - 📊 **Concept Breakdown / Comparison Table**: Use a clean markdown table comparing key metrics (e.g., Current vs Constant prices, State vs All-India, 2024-25 vs 2025-26).\n"
+        "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 2-3 critical distinctions (e.g., Current vs Constant prices, FRE vs PAE/PE, GSDP vs GSVA sectoral share).\n"
+        "3. Ground all statistics and facts strictly in the verified references provided.\n"
+        "   NOTE: In official reports like the 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE). Treat these figures as the authoritative latest data for the 2026 Outlook. Do NOT claim the data is unavailable if 2024-25 FRE or 2025-26 PAE figures are present in the reference."
     )
 
     prompt = f"{grounding_instruction}\n\n"
