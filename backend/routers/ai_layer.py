@@ -145,6 +145,37 @@ def ai_tutor(req: AITutorRequest):
     return {"response": response_text}
 
 
+def _extract_document_text(derived_data: Any) -> str:
+    if not isinstance(derived_data, dict):
+        return ""
+    # 1. Extractive answers / segments (standard for PDFs in Vertex AI Search)
+    answers = derived_data.get("extractive_answers", [])
+    if answers and isinstance(answers, list):
+        parts = [a.get("content", "") for a in answers if isinstance(a, dict) and a.get("content")]
+        if parts:
+            return "\n".join(parts)
+
+    segments = derived_data.get("extractive_segments", [])
+    if segments and isinstance(segments, list):
+        parts = [s.get("content", "") for s in segments if isinstance(s, dict) and s.get("content")]
+        if parts:
+            return "\n".join(parts)
+
+    # 2. Snippets
+    snippets = derived_data.get("snippets", [])
+    if snippets and isinstance(snippets, list):
+        parts = [s.get("snippet", "") for s in snippets if isinstance(s, dict) and s.get("snippet")]
+        if parts:
+            return "\n".join(parts)
+
+    # 3. Direct text fields
+    for field in ["snippet", "text", "content", "body"]:
+        val = derived_data.get(field)
+        if val and isinstance(val, str):
+            return val
+    return ""
+
+
 @router.post("/search")
 def search_knowledge_layer(req: KnowledgeSearchRequest):
     """
@@ -186,11 +217,22 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
                 serving_config=serving_config_id,
             )
 
+        content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
+            snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
+                return_snippet=True,
+            ),
+            extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
+                max_extractive_answer_count=3,
+                max_extractive_segment_count=3,
+            ),
+        )
+
         search_request = discoveryengine.SearchRequest(
             serving_config=serving_config,
             query=req.query,
             page_size=req.page_size,
             filter=req.filter or "",
+            content_search_spec=content_search_spec,
         )
 
         response = client.search(search_request, timeout=10.0)
@@ -199,8 +241,7 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
         for item in response.results:
             doc_data = item.document
             derived_data = getattr(doc_data, "derived_struct_data", {})
-            snippets = derived_data.get("snippets", [])
-            snippet_text = snippets[0].get("snippet", "") if snippets else ""
+            snippet_text = _extract_document_text(derived_data)
             title = derived_data.get("title", getattr(doc_data, "id", "Document"))
             uri = derived_data.get("link", "")
 
@@ -262,18 +303,28 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     serving_config=serving_config_id,
                 )
 
+            content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
+                snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
+                    return_snippet=True,
+                ),
+                extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
+                    max_extractive_answer_count=3,
+                    max_extractive_segment_count=3,
+                ),
+            )
+
             search_request = discoveryengine.SearchRequest(
                 serving_config=serving_config,
                 query=req.prompt,
                 page_size=req.max_sources,
+                content_search_spec=content_search_spec,
             )
             search_response = client.search(search_request, timeout=10.0)
 
             for item in search_response.results:
                 doc_data = item.document
                 derived_data = getattr(doc_data, "derived_struct_data", {})
-                snippets = derived_data.get("snippets", [])
-                snippet_text = snippets[0].get("snippet", "") if snippets else ""
+                snippet_text = _extract_document_text(derived_data)
                 title = derived_data.get("title", getattr(doc_data, "id", "Library Reference"))
                 uri = derived_data.get("link", "")
 
