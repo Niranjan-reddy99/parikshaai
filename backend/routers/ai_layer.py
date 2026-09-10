@@ -52,7 +52,15 @@ class GroundedTutorRequest(BaseModel):
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
 
 
-# ── Helper: Vertex AI GenAI Client ──────────────────────────────────────────
+def _get_target_model() -> str:
+    from ai_models import EXPLANATION_MODEL
+    raw = (os.getenv("GEMINI_MODEL_NAME") or "").strip()
+    if not raw or raw in {"gemini-1.5-flash", "default"}:
+        return EXPLANATION_MODEL
+    if raw.startswith("publishers/"):
+        return raw
+    return f"publishers/google/models/{raw}"
+
 
 def _generate_with_gemini(prompt: str) -> str:
     configure_google_adc_from_env()
@@ -64,9 +72,9 @@ def _generate_with_gemini(prompt: str) -> str:
         )
 
     try:
-        from ai_models import get_genai_client, EXPLANATION_MODEL
+        from ai_models import get_genai_client
         client = get_genai_client()
-        target_model = os.getenv("GEMINI_MODEL_NAME") or EXPLANATION_MODEL
+        target_model = _get_target_model()
         response = client.models.generate_content(
             model=target_model,
             contents=prompt,
