@@ -225,6 +225,10 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
                 max_extractive_answer_count=3,
                 max_extractive_segment_count=3,
             ),
+            summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
+                summary_result_count=3,
+                include_citations=True,
+            ),
         )
 
         search_request = discoveryengine.SearchRequest(
@@ -250,11 +254,15 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
                 "title": title,
                 "uri": uri,
                 "snippet": snippet_text,
+                "raw_derived": dict(derived_data) if hasattr(derived_data, "items") else {},
             })
+
+        summary_text = getattr(getattr(response, "summary", None), "summary_text", "")
 
         return {
             "query": req.query,
             "data_store_id": data_store_id,
+            "summary": summary_text,
             "total_results": len(results),
             "results": results,
         }
@@ -311,6 +319,10 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     max_extractive_answer_count=3,
                     max_extractive_segment_count=3,
                 ),
+                summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
+                    summary_result_count=3,
+                    include_citations=True,
+                ),
             )
 
             search_request = discoveryengine.SearchRequest(
@@ -321,6 +333,11 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             )
             search_response = client.search(search_request, timeout=10.0)
 
+            # Include Discovery Engine generated summary if available
+            summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
+            if summary_text:
+                retrieved_context += f"\n[Official Reference Summary]\n{summary_text}\n"
+
             for item in search_response.results:
                 doc_data = item.document
                 derived_data = getattr(doc_data, "derived_struct_data", {})
@@ -330,6 +347,8 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
                 if snippet_text:
                     retrieved_context += f"\n[Source: {title}]\n{snippet_text}\n"
+                    sources.append({"title": title, "uri": uri})
+                elif uri:
                     sources.append({"title": title, "uri": uri})
         except Exception as e:
             logger.warning(f"Grounding retrieval skipped due to search error: {e}")
