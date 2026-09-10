@@ -48,6 +48,7 @@ import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
+import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
@@ -3306,6 +3307,7 @@ function AppContent() {
         {!isNativeRuntime && <PWAInstallBanner />}
         {!isNativeRuntime && <NotificationPermissionPrompt />}
         <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
+        <AITutorChatDrawer />
       </div>
     </ToastProvider>
   );

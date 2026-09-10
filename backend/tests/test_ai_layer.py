@@ -1,0 +1,121 @@
+"""
+Tests for AI Knowledge Layer (Vertex AI & Discovery Engine).
+"""
+from unittest.mock import MagicMock, patch
+import pytest
+from fastapi.testclient import TestClient
+
+import main
+from routers import ai_layer
+
+
+@pytest.fixture
+def client():
+    return TestClient(main.app)
+
+
+def test_ai_layer_routes_registered():
+    """Verify all /ai endpoints are registered in FastAPI."""
+    paths = {r.path for r in main.app.routes}
+    assert "/ai/status" in paths
+    assert "/ai/tutor" in paths
+    assert "/ai/search" in paths
+    assert "/ai/grounded-tutor" in paths
+
+
+def test_ai_status_endpoint(client):
+    """Verify /ai/status returns healthy and does not expose secrets."""
+    resp = client.get("/ai/status")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "healthy"
+    assert data["service"] == "AI Knowledge Layer"
+    assert "project_configured" in data
+    assert "data_store_id" in data
+
+
+def test_ai_tutor_without_project_id_returns_503(client, monkeypatch):
+    """When GOOGLE_CLOUD_PROJECT_ID is not configured, tutor should return 503."""
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT_ID", raising=False)
+    monkeypatch.setattr(ai_layer, "PROJECT_ID", None)
+
+    resp = client.post("/ai/tutor", json={"prompt": "Explain Fundamental Rights."})
+    assert resp.status_code == 503
+    assert "GOOGLE_CLOUD_PROJECT_ID" in resp.json()["detail"]
+
+
+def test_ai_tutor_successful_generation(client, monkeypatch):
+    """When model generates content, /ai/tutor returns response text."""
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT_ID", "test-project-123")
+
+    fake_response = MagicMock()
+    fake_response.text = "Article 32 provides right to constitutional remedies."
+
+    fake_model = MagicMock()
+    fake_model.generate_content.return_value = fake_response
+
+    monkeypatch.setattr(ai_layer, "_get_generative_model", lambda *a, **k: fake_model)
+
+    resp = client.post(
+        "/ai/tutor",
+        json={"prompt": "Explain Article 32", "context": "UPSC Prelims Polity"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["response"] == "Article 32 provides right to constitutional remedies."
+    fake_model.generate_content.assert_called_once()
+
+
+def test_ai_search_without_project_id_returns_503(client, monkeypatch):
+    """When GOOGLE_CLOUD_PROJECT_ID is not set, search returns 503."""
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT_ID", raising=False)
+    monkeypatch.setattr(ai_layer, "PROJECT_ID", None)
+
+    resp = client.post("/ai/search", json={"query": "Regulating Act 1773"})
+    assert resp.status_code == 503
+
+
+def test_ai_search_successful_retrieval(client, monkeypatch):
+    """When DiscoveryEngine returns search results, /ai/search formats them cleanly."""
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT_ID", "test-project-123")
+
+    fake_item = MagicMock()
+    fake_item.document.id = "doc-1"
+    fake_item.document.derived_struct_data = {
+        "title": "Modern History Chapter 8",
+        "link": "gs://parikshagpt-library-staging/ncert/history.pdf",
+        "snippets": [{"snippet": "The Regulating Act of 1773 was passed by the British Parliament..."}]
+    }
+
+    fake_response = MagicMock()
+    fake_response.results = [fake_item]
+
+    fake_client = MagicMock()
+    fake_client.serving_config_path.return_value = "projects/test-project-123/locations/global/dataStores/parikshagpt-library-staging/servingConfigs/default_config"
+    fake_client.search.return_value = fake_response
+
+    fake_discovery = MagicMock()
+    fake_discovery.SearchServiceClient.return_value = fake_client
+    fake_discovery.SearchRequest = MagicMock()
+
+    with patch.dict("sys.modules", {"google.cloud.discoveryengine_v1": fake_discovery}):
+        resp = client.post("/ai/search", json={"query": "Regulating Act 1773", "page_size": 1})
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_results"] == 1
+    assert data["results"][0]["title"] == "Modern History Chapter 8"
+    assert "Regulating Act" in data["results"][0]["snippet"]
+
+
+def test_cors_preflight_on_ai_endpoints(client):
+    """Verify CORS preflight succeeds from staging and production origins."""
+    resp = client.options(
+        "/ai/tutor",
+        headers={
+            "Origin": "https://parikshagpt-staging.web.app",
+            "Access-Control-Request-Method": "POST",
+        }
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "https://parikshagpt-staging.web.app"
+    assert "POST" in resp.headers.get("access-control-allow-methods", "")

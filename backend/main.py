@@ -187,6 +187,7 @@ from routers import admin as _admin_router
 from routers import exam_sessions as _exam_sessions_router
 from routers import current_affairs as _current_affairs_router
 from routers import notifications as _notifications_router
+from routers import ai_layer as _ai_layer_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
@@ -194,6 +195,7 @@ app.include_router(_admin_router.router)
 app.include_router(_exam_sessions_router.router)
 app.include_router(_current_affairs_router.router)
 app.include_router(_notifications_router.router)
+app.include_router(_ai_layer_router.router)
 
 
 @app.on_event("startup")
@@ -263,21 +265,42 @@ async def _startup_warm_cache():
     except Exception as exc:
         print(f"[startup] Public metadata warm scheduling failed (server still starting): {exc}")
 
-_cors_origins = (
-    os.getenv(
-        "CORS_ORIGINS",
-        "http://localhost:5173,http://localhost:4000,http://127.0.0.1:4000,http://localhost:4001,http://127.0.0.1:4001,http://localhost:4002,http://127.0.0.1:4002,http://localhost:4003,http://127.0.0.1:4003,http://localhost:4004,http://127.0.0.1:4004,http://localhost:4005,http://127.0.0.1:4005",
-    )
-    .split(",")
-)
-# Capacitor serves bundled Android assets from https://localhost. Keep this
-# origin available even when production CORS_ORIGINS is supplied by Render.
-for _native_origin in ("https://localhost", "capacitor://localhost"):
-    if _native_origin not in _cors_origins:
-        _cors_origins.append(_native_origin)
+_default_origins = [
+    "http://localhost:5173",
+    "http://localhost:4000",
+    "http://127.0.0.1:4000",
+    "http://localhost:4001",
+    "http://127.0.0.1:4001",
+    "http://localhost:4002",
+    "http://127.0.0.1:4002",
+    "http://localhost:4003",
+    "http://127.0.0.1:4003",
+    "http://localhost:4004",
+    "http://127.0.0.1:4004",
+    "http://localhost:4005",
+    "http://127.0.0.1:4005",
+    "https://parikshagpt.in",
+    "https://www.parikshagpt.in",
+    "https://parikshagpt-staging.web.app",
+    "https://parikshagpt-staging.firebaseapp.com",
+    "https://parikshagpt.web.app",
+    "https://parikshagpt.firebaseapp.com",
+    "https://localhost",
+    "capacitor://localhost",
+]
+
+_env_cors = os.getenv("CORS_ORIGINS", "")
+if _env_cors:
+    _cors_origins = [o.strip() for o in _env_cors.split(",") if o.strip()]
+    for _fallback in _default_origins:
+        if _fallback not in _cors_origins:
+            _cors_origins.append(_fallback)
+else:
+    _cors_origins = _default_origins
+
 _cors_origin_regex = os.getenv(
     "CORS_ORIGIN_REGEX",
-    r"^(http://localhost:\d+|http://127\.0\.0\.1:\d+)$",
+    r"^(http://localhost:\d+|http://127\.0\.0\.1:\d+|https://.*\.web\.app|https://.*\.firebaseapp\.com|https://(www\.)?parikshagpt\.in)$",
 ).strip() or None
 
 
@@ -292,7 +315,7 @@ def _add_cors_headers(request: Request, response: Response) -> Response:
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
-            response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Admin-Key"
+            response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Admin-Key, Accept, Origin, X-Requested-With"
     return response
 
 
@@ -302,7 +325,7 @@ app.add_middleware(
     allow_origin_regex=_cors_origin_regex,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Admin-Key"],
+    allow_headers=["Authorization", "Content-Type", "X-Admin-Key", "Accept", "Origin", "X-Requested-With"],
 )
 
 

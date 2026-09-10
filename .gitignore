@@ -26,6 +26,8 @@ list_vertex_models.py
 gcp-key.json
 *-key.json
 *.service-account.json
+gen-lang-client*.json
+*credentials*.json
 
 # Telegram session files — contain live auth tokens
 *.session
