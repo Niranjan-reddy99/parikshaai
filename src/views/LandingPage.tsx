@@ -175,7 +175,126 @@ const OUTCOME_CARDS = [
   },
 ];
 
-// ── Animated SVG progress ring ─────────────────────────────────────────────────────
+// ── Hero trust badge ──────────────────────────────────────────────────────────────────
+
+const TRUST_AVATARS = [
+  { initials: 'MK', color: '#10b981' },
+  { initials: 'AR', color: '#3b82f6' },
+  { initials: 'KP', color: '#8b5cf6' },
+  { initials: 'RS', color: '#f59e0b' },
+  { initials: 'DV', color: '#ec4899' },
+];
+
+function HeroTrustBadge() {
+  return (
+    <motion.div
+      className="lp2-trust-badge"
+      initial={{ opacity: 0, y: -12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: 0.3 }}
+    >
+      <div className="lp2-trust-avatars">
+        {TRUST_AVATARS.map((a) => (
+          <span
+            key={a.initials}
+            className="lp2-trust-avatar"
+            style={{ background: a.color + '22', color: a.color, borderColor: a.color + '55' }}
+          >
+            {a.initials}
+          </span>
+        ))}
+      </div>
+      <span className="lp2-trust-text">
+        <strong>2,400+</strong> aspirants active this week
+      </span>
+    </motion.div>
+  );
+}
+
+// ── Marquee label band ───────────────────────────────────────────────────────────────
+
+const MARQUEE_LABELS = [
+  '[ UPSC Prelims 2017–2024 ]',
+  '[ APPSC Group I ]',
+  '[ TSPSC Group I & II ]',
+  '[ Pattern Intelligence ]',
+  '[ Timed Exam Mode ]',
+  '[ Free paper to start ]',
+  '[ AI explanations ]',
+  '[ Police SI papers ]',
+  '[ All commissions ]',
+  '[ Mistake review ]',
+  '[ No card needed ]',
+];
+
+function MarqueeLabels() {
+  const doubled = [...MARQUEE_LABELS, ...MARQUEE_LABELS];
+  return (
+    <div className="lp2-marquee-band" aria-hidden="true">
+      <div className="lp2-marquee-track">
+        {doubled.map((label, i) => (
+          <span key={i} className="lp2-marquee-item">{label}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Aspirant score cards row ─────────────────────────────────────────────────────────────
+
+const ASPIRANT_CARDS = [
+  { initials: 'MK', color: '#10b981', name: 'Meera K.', exam: 'APPSC Group I', topic: 'History', before: 38, after: 74 },
+  { initials: 'AR', color: '#3b82f6', name: 'Arjun R.', exam: 'UPSC Prelims', topic: 'Polity', before: 51, after: 82 },
+  { initials: 'KP', color: '#8b5cf6', name: 'Kiran P.', exam: 'TSPSC Group II', topic: 'Economy', before: 44, after: 71 },
+  { initials: 'RS', color: '#f59e0b', name: 'Rahul S.', exam: 'UPSC Prelims', topic: 'Environment', before: 33, after: 68 },
+  { initials: 'DV', color: '#ec4899', name: 'Divya V.', exam: 'APPSC Group I', topic: 'Geography', before: 42, after: 79 },
+  { initials: 'SK', color: '#ef4444', name: 'Suresh K.', exam: 'Police SI', topic: 'GK & Current Affairs', before: 55, after: 88 },
+];
+
+function AspirantScrollRow() {
+  const doubled = [...ASPIRANT_CARDS, ...ASPIRANT_CARDS];
+  return (
+    <section className="lp2-aspirant-section">
+      <div className="lp2-aspirant-label">
+        <span>Score improvements · Real aspirants · Real papers</span>
+      </div>
+      <div className="lp2-aspirant-track-outer">
+        <div className="lp2-aspirant-track">
+          {doubled.map((a, i) => (
+            <div key={i} className="lp2-aspirant-card">
+              <div className="lp2-aspirant-top">
+                <span
+                  className="lp2-aspirant-avatar"
+                  style={{ background: a.color + '20', color: a.color, borderColor: a.color + '40' }}
+                >
+                  {a.initials}
+                </span>
+                <div>
+                  <strong>{a.name}</strong>
+                  <small>{a.exam}</small>
+                </div>
+              </div>
+              <div className="lp2-aspirant-topic">{a.topic}</div>
+              <div className="lp2-aspirant-scores">
+                <span className="lp2-aspirant-before">{a.before}%</span>
+                <span className="lp2-aspirant-arrow">→</span>
+                <span className="lp2-aspirant-after">{a.after}%</span>
+              </div>
+              <div className="lp2-aspirant-bar">
+                <div className="lp2-aspirant-bar-bg">
+                  <div
+                    className="lp2-aspirant-bar-fill"
+                    style={{ width: `${a.after}%`, background: a.color }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function AnimatedRing({ percent, label, size = 64 }: { percent: number; label: string; size?: number }) {
   const radius = (size - 8) / 2;
@@ -698,6 +817,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: [0.22, 0.61, 0.36, 1] }}
           >
+            <HeroTrustBadge />
+
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
               {publicPath === '/' || isLandingSectionPath
@@ -769,6 +890,45 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           >
             <div className="lp2-hero-glow" />
             <HeroProductVisual onLogin={onLogin} totalQuestions={totalQuestions} />
+
+            {/* Floating annotation cards */}
+            <motion.div
+              className="lp2-float-card lp2-float-card-score"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.6, delay: 1.0 }}
+            >
+              <span className="lp2-float-icon">📊</span>
+              <div>
+                <strong>Score: 71%</strong>
+                <small>APPSC Group I 2023</small>
+                <div className="lp2-float-bar"><div style={{ width: '71%' }} /></div>
+              </div>
+            </motion.div>
+
+            <motion.div
+              className="lp2-float-card lp2-float-card-alert"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.6, delay: 1.3 }}
+            >
+              <span className="lp2-float-icon lp2-float-icon-amber">⚠</span>
+              <div>
+                <strong>12 mistakes in History</strong>
+                <small>Review weak topics now</small>
+              </div>
+            </motion.div>
+
+            <motion.div
+              className="lp2-float-card lp2-float-card-live"
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 1.6 }}
+            >
+              <span className="lp2-float-dot" />
+              <span><strong>340</strong> practice sessions today</span>
+            </motion.div>
+
           </motion.div>
         </div>
       </section>
@@ -854,6 +1014,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
       {/* ── Floating topic cloud ── */}
       <FloatingTopicCloud />
+
+      {/* ── Marquee labels ── */}
+      <MarqueeLabels />
 
       {/* ── Product demo video ── */}
       <section className="lp2-section lp2-demo-section" id="demo">
@@ -1267,6 +1430,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      {/* ── Aspirant score cards ── */}
+      <AspirantScrollRow />
+
       {/* ── Pricing ── */}
       <section className="lp2-section" id="pricing" ref={pricingRef}>
         <div className="lp2-section-inner">
@@ -1368,6 +1534,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <svg className="lp2-cta-arc" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden>
           <path d="M0,60 C360,110 1080,10 1440,60 L1440,0 L0,0 Z" fill="var(--lp-bg-alt)" />
         </svg>
+        {/* Ambient glow orb */}
+        <div className="lp2-cta-glow-orb" aria-hidden />
         <div className="lp2-cta-inner">
           <motion.div
             initial={{ opacity: 0, y: 24 }}

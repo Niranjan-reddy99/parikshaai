@@ -4455,6 +4455,288 @@ body {
   min-width: 120px;
 }
 
+/* ── Hero trust badge ── */
+.lp2-trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  background: var(--lp-card-bg);
+  border: 1px solid var(--lp-border-card);
+  border-radius: 999px;
+  margin-bottom: 18px;
+  backdrop-filter: blur(8px);
+}
+.lp2-trust-avatars {
+  display: flex;
+  align-items: center;
+}
+.lp2-trust-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 900;
+  margin-left: -6px;
+}
+.lp2-trust-avatars .lp2-trust-avatar:first-child { margin-left: 0; }
+.lp2-trust-text {
+  font-size: 12.5px;
+  color: var(--lp-text-2);
+}
+.lp2-trust-text strong { color: var(--lp-text-1); font-weight: 700; }
+
+/* ── Floating annotation cards ── */
+.lp2-hero-visual { position: relative; overflow: visible !important; }
+.lp2-float-card {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 14px;
+  background: var(--lp-card-bg);
+  border: 1px solid var(--lp-border-card);
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.13), 0 2px 6px rgba(0,0,0,0.07);
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+  white-space: nowrap;
+  z-index: 10;
+  animation: floatDrift 4s ease-in-out infinite alternate;
+}
+.lp2-float-card-score {
+  top: 12%;
+  right: -22px;
+  animation-delay: 0s;
+}
+.lp2-float-card-alert {
+  bottom: 18%;
+  left: -18px;
+  animation-delay: 1.4s;
+}
+.lp2-float-card-live {
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  animation-delay: 0.7s;
+}
+@keyframes floatDrift {
+  0%   { transform: translateY(0); }
+  100% { transform: translateY(-6px); }
+}
+.lp2-float-card-live { animation-name: floatDriftCenter; }
+@keyframes floatDriftCenter {
+  0%   { transform: translateX(-50%) translateY(0); }
+  100% { transform: translateX(-50%) translateY(-5px); }
+}
+.lp2-float-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.lp2-float-icon-amber { filter: hue-rotate(0deg); }
+.lp2-float-card strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lp-text-1);
+  line-height: 1.3;
+}
+.lp2-float-card small {
+  display: block;
+  font-size: 11px;
+  color: var(--lp-text-3);
+  margin-top: 2px;
+}
+.lp2-float-bar {
+  margin-top: 5px;
+  height: 3px;
+  width: 100px;
+  background: var(--lp-border-card);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.lp2-float-bar div {
+  height: 100%;
+  background: #14b8a6;
+  border-radius: 3px;
+}
+.lp2-float-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex-shrink: 0;
+  animation: activityPing 2s ease-in-out infinite;
+}
+.lp2-float-card-live span:last-child {
+  font-size: 12.5px;
+  color: var(--lp-text-2);
+}
+.lp2-float-card-live strong { display: inline; font-size: 13px; }
+
+/* ── Marquee label band ── */
+.lp2-marquee-band {
+  background: var(--lp-bg);
+  border-top: 1px solid var(--lp-border-card);
+  border-bottom: 1px solid var(--lp-border-card);
+  padding: 12px 0;
+  overflow: hidden;
+  position: relative;
+}
+.lp2-marquee-band::before,
+.lp2-marquee-band::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 120px;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+.lp2-marquee-band::before { left: 0; background: linear-gradient(to right, var(--lp-bg), transparent); }
+.lp2-marquee-band::after  { right: 0; background: linear-gradient(to left, var(--lp-bg), transparent); }
+.lp2-marquee-track {
+  display: flex;
+  gap: 0;
+  width: max-content;
+  animation: marqueeLTR 28s linear infinite;
+}
+@keyframes marqueeLTR {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.lp2-marquee-item {
+  padding: 0 24px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-text-4);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ── Aspirant score cards row ── */
+.lp2-aspirant-section {
+  padding: 48px 0;
+  background: var(--lp-bg-alt);
+  overflow: hidden;
+}
+.lp2-aspirant-label {
+  text-align: center;
+  margin-bottom: 20px;
+}
+.lp2-aspirant-label span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lp-text-4);
+}
+.lp2-aspirant-track-outer { overflow: hidden; }
+.lp2-aspirant-track {
+  display: flex;
+  gap: 16px;
+  padding: 8px 32px;
+  animation: aspirantScroll 30s linear infinite;
+  width: max-content;
+}
+@keyframes aspirantScroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+.lp2-aspirant-track:hover { animation-play-state: paused; }
+.lp2-aspirant-card {
+  flex-shrink: 0;
+  width: 200px;
+  padding: 16px;
+  background: var(--lp-card-bg);
+  border: 1px solid var(--lp-border-card);
+  border-radius: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.lp2-aspirant-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.1);
+}
+.lp2-aspirant-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lp2-aspirant-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+.lp2-aspirant-top div { min-width: 0; }
+.lp2-aspirant-top strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lp-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp2-aspirant-top small {
+  display: block;
+  font-size: 11px;
+  color: var(--lp-text-4);
+}
+.lp2-aspirant-topic {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lp-text-3);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.lp2-aspirant-scores {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.lp2-aspirant-before {
+  font-size: 13px;
+  color: var(--lp-text-4);
+  font-weight: 600;
+  text-decoration: line-through;
+}
+.lp2-aspirant-arrow {
+  font-size: 12px;
+  color: var(--lp-text-4);
+}
+.lp2-aspirant-after {
+  font-size: 15px;
+  font-weight: 800;
+  color: #14b8a6;
+}
+.lp2-aspirant-bar-bg {
+  height: 4px;
+  background: var(--lp-border-card);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.lp2-aspirant-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 1.2s ease;
+}
+
 /* ── Product walkthrough ── */
 .lp2-product-grid {
   display: grid;
@@ -5224,6 +5506,24 @@ body {
 }
 .lp2-cta-p { font-size: 16px; color: var(--lp-cta-p); line-height: 1.65; margin: 0 0 36px; }
 
+/* CTA ambient glow orb */
+.lp2-cta-glow-orb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 600px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(20,184,166,0.15), transparent 70%);
+  pointer-events: none;
+  animation: orbPulse 5s ease-in-out infinite alternate;
+  z-index: 0;
+}
+@keyframes orbPulse {
+  from { opacity: 0.6; transform: translate(-50%, -50%) scale(1); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+}
 /* ── Footer ── */
 .lp2-footer {
   background: var(--lp-footer-bg);
