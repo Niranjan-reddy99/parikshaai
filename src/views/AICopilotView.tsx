@@ -546,50 +546,56 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
               Deconstruct civil services syllabus concepts, explore comparative frameworks, or detect examiner MCQ traps.
             </p>
 
-            {/* 4 Rich Bento Inquiry Cards */}
-            <div className="pat-bento-grid">
-              {BENTO_CARDS.map((card) => {
-                const IconComp = card.icon;
-                return (
-                  <div
-                    key={card.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleSendMessage(card.prompt)}
-                    className={`pat-bento-card theme-${card.accent}`}
-                  >
-                    <div className="pat-bento-card-top">
-                      <div className="pat-bento-tag-wrap">
-                        <span className={`pat-bento-tag tag-${card.accent}`}>
-                          <span className={`pat-bento-dot dot-${card.accent}`} />
-                          <span>{card.tag}</span>
-                        </span>
-                        <span className="pat-bento-badge">{card.badge}</span>
-                      </div>
-
-                      <div className={`pat-bento-icon-cell icon-${card.accent}`}>
-                        <IconComp size={13} />
-                      </div>
-                    </div>
-
-                    <div className="pat-bento-card-body">
-                      <h3 className="pat-bento-title">{card.title}</h3>
-                      <p className="pat-bento-desc">{card.desc}</p>
-                    </div>
-
-                    <div className="pat-bento-card-footer">
-                      <span className="pat-bento-action-label">Strategize with AI</span>
-                      <div className="pat-bento-arrow-circle">
-                        <ArrowRight size={11} className="pat-bento-arrow" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Bottom Command Console in Hero (in normal document flow, no overlap) */}
+            {/* Prime Command Console */}
             {renderCommandConsole()}
+
+            {/* Suggested Inquiry Starters */}
+            <div className="pat-starters-section">
+              <div className="pat-starters-header">
+                <span className="pat-starters-title">Explore High-Yield Frameworks</span>
+              </div>
+
+              <div className="pat-bento-grid">
+                {BENTO_CARDS.map((card) => {
+                  const IconComp = card.icon;
+                  return (
+                    <div
+                      key={card.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSendMessage(card.prompt)}
+                      className={`pat-bento-card theme-${card.accent}`}
+                    >
+                      <div className="pat-bento-card-top">
+                        <div className="pat-bento-tag-wrap">
+                          <span className={`pat-bento-tag tag-${card.accent}`}>
+                            <span className={`pat-bento-dot dot-${card.accent}`} />
+                            <span>{card.tag}</span>
+                          </span>
+                          <span className="pat-bento-badge">{card.badge}</span>
+                        </div>
+
+                        <div className={`pat-bento-icon-cell icon-${card.accent}`}>
+                          <IconComp size={13} />
+                        </div>
+                      </div>
+
+                      <div className="pat-bento-card-body">
+                        <h3 className="pat-bento-title">{card.title}</h3>
+                        <p className="pat-bento-desc">{card.desc}</p>
+                      </div>
+
+                      <div className="pat-bento-card-footer">
+                        <span className="pat-bento-action-label">Strategize with AI</span>
+                        <div className="pat-bento-arrow-circle">
+                          <ArrowRight size={11} className="pat-bento-arrow" />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="pat-card-stream">

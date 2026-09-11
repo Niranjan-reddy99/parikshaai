@@ -10794,26 +10794,77 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   margin-right: auto;
 }
 
+/* ── Suggested Starters Section ────────────────────────────────────────────── */
+.pat-starters-section {
+  width: 100%;
+  max-width: 800px;
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pat-starters-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 4px;
+}
+
+.pat-starters-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pat-text-muted, #64748b);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+html[data-theme="dark"] .pat-starters-title {
+  color: #94a3b8;
+}
+
+/* ── Full-Screen Focus Mode for Copilot (Removes outer clutter) ────────────── */
+.app-shell-copilot-focus .app-content-scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.app-shell-copilot-focus .app-content-inner {
+  max-width: 860px !important;
+  margin: 0 auto !important;
+  padding: 14px 20px 32px !important;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
-   AI STRATEGY COPILOT — MOBILE RESPONSIVE ADAPTATIONS (PHONES & TABLETS)
+   AI STRATEGY COPILOT — ELITE NATIVE MOBILE EXPERIENCE (PHONES & TABLETS)
    ═══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
+  .app-shell-copilot-focus .app-content-inner {
+    padding: 8px 12px 18px !important;
+    max-width: 100% !important;
+  }
+
   .pat-page-container {
     overflow-x: clip;
     max-width: 100%;
-    padding: 0 0 16px !important;
+    padding: 0 !important;
   }
 
   .pat-page-ambient-glow {
-    width: 280px;
-    height: 180px;
-    filter: blur(32px);
+    width: 240px;
+    height: 140px;
+    filter: blur(28px);
   }
 
-  /* Top Navigation Bar on Mobile */
+  /* Native Mobile Topbar */
   .pat-top-bar {
-    padding: 4px 0 10px;
+    padding: 2px 0 8px;
     margin-bottom: 2px;
+    border-bottom: 1px solid var(--border-subtle, rgba(226, 232, 240, 0.6));
+  }
+
+  html[data-theme="dark"] .pat-top-bar {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
   }
 
   .pat-top-left,
@@ -10822,83 +10873,154 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   }
 
   .pat-back-btn {
-    padding: 5px 10px;
-    font-size: 12px;
-    gap: 4px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    gap: 5px;
+    border-radius: 8px;
   }
 
   .pat-top-badge {
-    font-size: 10px;
-    padding: 3px 8px;
+    font-size: 10.5px;
+    padding: 3.5px 9px;
     gap: 4px;
   }
 
   .pat-new-chat-btn {
-    padding: 4px 9px;
+    padding: 5px 10px;
     font-size: 11px;
+    border-radius: 8px;
   }
 
-  /* Hero Section on Mobile */
+  /* Hero Section on Mobile: Compact & Elegant */
   .pat-page-hero {
-    padding: 0 2px;
+    padding: 0;
     width: 100%;
   }
 
   .pat-strategic-hero-visual {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }
 
   .pat-hero-celestial-wrap {
-    width: 58px;
-    height: 58px;
+    width: 48px;
+    height: 48px;
   }
 
   .pat-hero-vector-art {
-    width: 54px;
-    height: 54px;
+    width: 44px;
+    height: 44px;
   }
 
   .pat-hero-backdrop-aurora {
-    width: 90px;
-    height: 90px;
-    filter: blur(20px);
+    width: 80px;
+    height: 80px;
+    filter: blur(18px);
   }
 
   .pat-hero-status-pill {
-    margin-top: 4px;
-    padding: 2.5px 9px;
+    margin-top: 3px;
+    padding: 2px 8px;
   }
 
   .pat-hero-status-label {
-    font-size: 10.5px;
+    font-size: 10px;
   }
 
   .pat-hero-headline {
-    font-size: 20px;
+    font-size: 19px;
     line-height: 1.25;
     letter-spacing: -0.02em;
-    margin: 3px 0 4px;
-    padding: 0 4px;
+    margin: 2px 0 3px;
+    padding: 0 2px;
   }
 
   .pat-hero-subtitle {
-    font-size: 12px;
-    line-height: 1.45;
-    margin: 0 0 12px;
-    padding: 0 6px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    margin: 0 0 10px;
+    padding: 0 4px;
   }
 
-  /* Bento Cards on Mobile: Clean 1-Column Stack */
-  .pat-bento-grid {
-    grid-template-columns: 1fr !important;
-    gap: 8px;
-    margin-bottom: 12px;
+  /* Command Console on Mobile: Touch-Friendly & High Contrast */
+  .pat-console-wrapper {
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .pat-console-card {
+    border-radius: 14px;
+    border-width: 1.5px;
+  }
+
+  textarea.pat-clean-textarea {
+    font-size: 16px !important; /* Standard fix: Prevents iOS auto-zoom */
+    padding: 10px 12px 4px;
+    min-height: 48px;
+    line-height: 1.4;
+  }
+
+  .pat-console-card-bottom {
+    padding: 2px 8px 8px 10px;
+  }
+
+  .pat-console-hints-text {
+    display: none !important;
+  }
+
+  .pat-console-actions-right {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .pat-mic-action-btn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  .pat-clean-send-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  /* Suggested Starters: Silky Smooth Horizontal Swipe Carousel */
+  .pat-starters-section {
+    margin-top: 14px;
+    gap: 6px;
     width: 100%;
   }
 
+  .pat-starters-title {
+    font-size: 10.5px;
+    padding-left: 2px;
+  }
+
+  .pat-bento-grid {
+    display: flex !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory !important;
+    -webkit-overflow-scrolling: touch !important;
+    gap: 10px !important;
+    padding: 2px 2px 8px !important;
+    width: 100% !important;
+    scrollbar-width: none !important;
+  }
+
+  .pat-bento-grid::-webkit-scrollbar {
+    display: none !important;
+  }
+
   .pat-bento-card {
-    padding: 10px 12px;
-    border-radius: 12px;
+    flex: 0 0 230px !important;
+    min-width: 230px !important;
+    max-width: 250px !important;
+    scroll-snap-align: start !important;
+    padding: 10px 12px !important;
+    border-radius: 12px !important;
   }
 
   .pat-bento-card-top {
@@ -10906,12 +11028,12 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   }
 
   .pat-bento-tag {
-    font-size: 9.5px;
+    font-size: 9px;
     padding: 2px 6px;
   }
 
   .pat-bento-badge {
-    font-size: 9px;
+    font-size: 8.5px;
     padding: 1.5px 5px;
   }
 
@@ -10925,17 +11047,21 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   }
 
   .pat-bento-title {
-    font-size: 13px;
+    font-size: 12.5px;
     line-height: 1.25;
   }
 
   .pat-bento-desc {
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .pat-bento-action-label {
-    font-size: 10.5px;
+    font-size: 10px;
   }
 
   .pat-bento-arrow-circle {
@@ -10943,48 +11069,9 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
     height: 18px;
   }
 
-  /* Input Console on Mobile */
-  .pat-console-card {
-    border-radius: 14px;
-  }
-
-  textarea.pat-clean-textarea {
-    font-size: 16px !important; /* Prevents iOS auto-zoom */
-    padding: 10px 12px 4px;
-    min-height: 46px;
-    line-height: 1.4;
-  }
-
-  .pat-console-card-bottom {
-    padding: 2px 8px 8px 10px;
-  }
-
-  .pat-console-hints-text {
-    display: none !important; /* Hide keyboard hints on touch devices */
-  }
-
-  .pat-console-actions-right {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
-  .pat-mic-action-btn {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 11.5px;
-    border-radius: 8px;
-  }
-
-  .pat-clean-send-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-  }
-
   /* Chat Messages on Mobile */
   .pat-stream-card {
-    padding: 12px 12px;
+    padding: 12px;
     border-radius: 12px;
   }
 
@@ -11015,7 +11102,7 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   }
 
   .pat-page-footer.is-chat-footer {
-    bottom: 64px; /* Space for mobile bottom bar */
+    bottom: 8px;
   }
 }
 

@@ -2601,15 +2601,16 @@ function AppContent() {
   ];
   const examFocusMode = view === "mock";
   const practiceFocusMode = view === "practice";
+  const copilotFocusMode = view === "ai-copilot";
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
-  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !copilotFocusMode && !showOnboarding;
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
     <ToastProvider>
       <div
-        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}${practiceFocusMode ? " app-shell-practice-focus" : ""}`}
+        className={`app-shell${showDesktopSidebar ? "" : " app-shell-sidebar-hidden"}${examFocusMode ? " app-shell-exam-focus" : ""}${practiceFocusMode ? " app-shell-practice-focus" : ""}${copilotFocusMode ? " app-shell-copilot-focus" : ""}`}
         style={{ display: "flex", flexDirection: "column", height: "100dvh", minHeight: "100dvh", overflow: "hidden", color: "var(--text)" }}
       >
         {showComingSoon && <ComingSoonModal onClose={() => setShowComingSoon(false)} />}
