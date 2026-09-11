@@ -355,7 +355,10 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             "   - 📊 **Concept Breakdown / Comparison Table**: Use a clean markdown table comparing key metrics (e.g., Current vs Constant prices, State vs All-India, 2024-25 vs 2025-26).\n"
             "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 2-3 critical distinctions (e.g., Current vs Constant prices, FRE vs PAE/PE, GSDP vs GSVA sectoral share).\n"
             "3. Ground all statistics and facts strictly in the verified references provided.\n"
-            "   NOTE: In official reports like the 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE). Treat these figures as the authoritative latest data for the 2026 Outlook."
+            "   - NOTE on Economic Reports: In official surveys like 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE).\n"
+            "4. RULER & HISTORICAL ACCURACY (TSPSC/APPSC State History):\n"
+            "   - When asked 'whose period', 'which ruler', or historical dynasty questions, strictly trace pronouns ('He', 'His period') to the exact king or dynasty named in the surrounding sentences or page headings.\n"
+            "   - In Ikshvaku history, the ruler whose period was known as the 'Golden Era in the history of Mahayana Buddhism' is **Matariputra Sri Veera Purusha Datta** (Ikshvaku dynasty). Do NOT confuse regional state rulers with pan-Indian dynasties (e.g. do NOT substitute the Gupta Empire or Vishnukundins)."
         )
 
         content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
@@ -404,37 +407,36 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 elif uri:
                     sources.append({"title": title, "uri": uri})
 
-            # 1. Primary: Use Discovery Engine native generative summary (100% covered by GenAI App Builder trial credits)
+            # 1. Primary: Use Discovery Engine native generative summary if confident
             summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
-            if summary_text and "No results could be found" not in summary_text:
+            is_valid_summary = (
+                summary_text
+                and "No results could be found" not in summary_text
+                and "cannot be answered" not in summary_text.lower()
+                and "does not contain" not in summary_text.lower()
+            )
+            if is_valid_summary:
                 return {
                     "response": summary_text,
                     "sources": sources,
                     "grounded": bool(sources),
                 }
 
-            # 2. If extractive segments exist, return structured high-yield notes directly without model billing
-            if extracted_text_chunks:
-                compiled_note = (
-                    f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
-                    + "\n\n---\n\n".join(extracted_text_chunks[:3])
-                )
-                return {
-                    "response": compiled_note,
-                    "sources": sources,
-                    "grounded": True,
-                }
-
-        # 3. If ungrounded or search timed out, and GEMINI_API_KEY (Google AI Studio Free Tier) is configured:
+        # 2. Intelligent Synthesis via Gemini: If Discovery Engine summary is hesitant or incomplete,
+        # synthesize with the rich extracted text chunks from the library:
         api_key = os.getenv("GEMINI_API_KEY")
         if api_key:
             try:
                 from google import genai
                 free_client = genai.Client(api_key=api_key)
+                doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else "No specific library chunks found."
                 full_prompt = (
                     f"{preamble}\n\n"
-                    f"Aspirant Question:\n{req.prompt}\n\n"
-                    f"(Note: Answer clearly and accurately based on standard civil services syllabus)."
+                    f"### VERIFIED DOCUMENT EXCERPTS FROM KNOWLEDGE LIBRARY:\n"
+                    f"{doc_context}\n\n"
+                    f"### ASPIRANT QUESTION:\n"
+                    f"{req.prompt}\n\n"
+                    f"INSTRUCTION: Use the verified excerpts above to identify the exact ruler/facts. If a pronoun ('He', 'His period') appears near a ruler's name or family lineage (e.g. Veera Purusha Datta in Ikshvaku dynasty), attribute it accurately."
                 )
                 free_resp = free_client.models.generate_content(
                     model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
@@ -443,10 +445,22 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 return {
                     "response": free_resp.text,
                     "sources": sources,
-                    "grounded": False,
+                    "grounded": bool(sources),
                 }
             except Exception as gen_err:
                 logger.error(f"Fallback generation error: {gen_err}")
+
+        # 3. If extracted text exists, return notes directly
+        if extracted_text_chunks:
+            compiled_note = (
+                f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
+                + "\n\n---\n\n".join(extracted_text_chunks[:3])
+            )
+            return {
+                "response": compiled_note,
+                "sources": sources,
+                "grounded": True,
+            }
 
         # 4. Graceful guidance if topic is not yet in the uploaded library
         return {
