@@ -510,3 +510,27 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             status_code=500,
             detail=f"Knowledge search error: {str(e)[:160]}"
         )
+
+
+class AIAskRequest(BaseModel):
+    query: Optional[str] = None
+    prompt: Optional[str] = None
+    conversation_history: Optional[List[Dict[str, Any]]] = None
+    exam_context: Optional[str] = "Civil Services Examination"
+    max_sources: Optional[int] = 3
+
+
+@router.post("/ask")
+def ai_ask_alias(req: AIAskRequest):
+    """
+    Unified query endpoint supporting both { query } and { prompt } schemas.
+    Routes directly to the grounded AI tutor engine.
+    """
+    text_query = (req.query or req.prompt or "").strip()
+    if not text_query:
+        raise HTTPException(status_code=400, detail="Query or prompt is required")
+    return grounded_ai_tutor(GroundedTutorRequest(
+        prompt=text_query,
+        exam_context=req.exam_context,
+        max_sources=req.max_sources or 3,
+    ))

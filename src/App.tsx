@@ -113,6 +113,9 @@ const PatternPracticeView = lazy(() =>
     default: m.PatternPracticeView,
   }))
 );
+const AICopilotView = lazy(() =>
+  import("./views/AICopilotView").then((m) => ({ default: m.AICopilotView }))
+);
 const ProfileView = lazy(() =>
   (isMobileUI ? import("./views/ProfileView.android") : import("./views/ProfileView"))
     .then((m) => ({ default: m.ProfileView }))
@@ -2856,6 +2859,11 @@ function AppContent() {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
                 >
+                  {view === "ai-copilot" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading AI Copilot..." />}>
+                      <AICopilotView onBack={() => setView("home")} setView={setView} />
+                    </Suspense>
+                  )}
                   {view === "dashboard" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading progress..." skeleton={<ProgressPageSkeleton />} />}>
                       <DashboardView
@@ -3307,7 +3315,7 @@ function AppContent() {
         {!isNativeRuntime && <PWAInstallBanner />}
         {!isNativeRuntime && <NotificationPermissionPrompt />}
         <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
-        <AITutorChatDrawer />
+        <AITutorChatDrawer onOpenCopilot={() => setView("ai-copilot")} currentView={view} />
       </div>
     </ToastProvider>
   );

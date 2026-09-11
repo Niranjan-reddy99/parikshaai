@@ -131,7 +131,12 @@ const STRATEGY_PODS = [
 
 // ── Main Component ──────────────────────────────────────────────────────────
 
-export function AITutorChatDrawer() {
+interface AITutorChatDrawerProps {
+  onOpenCopilot?: () => void;
+  currentView?: string;
+}
+
+export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDrawerProps = {}) {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [inputQuery, setInputQuery] = useState("");
@@ -141,17 +146,7 @@ export function AITutorChatDrawer() {
   const [tickerIndex, setTickerIndex] = useState(0);
   const [studyMode, setStudyMode] = useState<"standard" | "matrix" | "trap">("standard");
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    return [
-      {
-        id: "welcome-agent",
-        sender: "agent",
-        text: "🏛️ **Pariksha AI Strategy Agent Active**\n\nI am your grounded Civil Services research studio. I synthesize authoritative, exam-ready intelligence with zero conversational fluff.\n\n🎯 **Core Capabilities:**\n- **Verified Data Points**: Extracted directly from official state surveys and standard curriculum material.\n- **Comparative Matrices**: High-contrast tables designed for rapid prelims & mains revision.\n- **Examiner Trap Alerts**: Specific callouts flagging the exact trick statements examiners use.\n\n*Choose a strategy pod below or ask any syllabus topic to begin.*",
-        grounded: true,
-        timestamp: new Date(),
-      },
-    ];
-  });
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -178,7 +173,7 @@ export function AITutorChatDrawer() {
     return () => clearInterval(interval);
   }, []);
 
-  // Global Keyboard Shortcuts (⌘K / Ctrl+K to toggle, Esc to close)
+  // Global Keyboard Shortcuts (⌘K / Ctrl+K to toggle or open copilot, Esc to close)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -320,23 +315,25 @@ export function AITutorChatDrawer() {
   const handleResetSession = () => {
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setPlayingId(null);
-    setMessages([
-      {
-        id: "welcome-reset",
-        sender: "agent",
-        text: "🏛️ **Session Reset**\n\nAI Strategy Agent is ready for your next syllabus inquiry or official document analysis.",
-        grounded: true,
-        timestamp: new Date(),
-      },
-    ]);
+    setMessages([]);
   };
+
+  if (currentView === "ai-copilot") {
+    return null;
+  }
 
   return (
     <>
-      {/* ── Floating Capsule Launcher ──────────────────────────────────────── */}
+      {/* ── Floating Capsule Launcher Dock ─────────────────────────────────── */}
       <div
         id="ai-agent-launcher"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          if (onOpenCopilot) {
+            onOpenCopilot();
+          } else {
+            setIsOpen(true);
+          }
+        }}
         className="pat-agent-capsule"
         role="button"
         tabIndex={0}
@@ -348,7 +345,7 @@ export function AITutorChatDrawer() {
             <div className="pat-capsule-tag">
               <span className="pat-capsule-dot" />
               <span className="pat-capsule-title">PARIKSHA AI</span>
-              <span className="pat-capsule-shield">VERIFIED</span>
+              <span className="pat-capsule-shield">ACTIVE</span>
             </div>
             <div className="pat-capsule-ticker">
               <span key={tickerIndex} className="pat-ticker-text">
@@ -387,26 +384,24 @@ export function AITutorChatDrawer() {
               <NeuralCoreSvg isThinking={isLoading} />
               <div className="pat-brand-meta">
                 <div className="pat-brand-name-wrap">
-                  <h3 className="pat-brand-name">Pariksha Strategy Studio</h3>
-                  <span className="pat-version-chip">Agent 2.0</span>
-                </div>
-                <div className="pat-grounded-status">
-                  <GroundingRadarSvg />
-                  <span>Grounded in Official Civil Services Repository</span>
+                  <h3 className="pat-brand-name">Pariksha Strategy Copilot</h3>
+                  <span className="pat-version-chip">AI Agent</span>
                 </div>
               </div>
             </div>
 
             <div className="pat-header-window-tools">
               <button
+                type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
                 className="pat-tool-btn hidden-mobile"
-                title={isExpanded ? "Collapse to standard width" : "Expand to widescreen matrix (⌘E)"}
+                title={isExpanded ? "Collapse to standard width" : "Expand to widescreen canvas (⌘E)"}
                 aria-label="Expand Width"
               >
                 {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
               <button
+                type="button"
                 onClick={handleResetSession}
                 className="pat-tool-btn"
                 title="Reset conversation session"
@@ -415,6 +410,7 @@ export function AITutorChatDrawer() {
                 <RotateCcw size={15} />
               </button>
               <button
+                type="button"
                 onClick={() => setIsOpen(false)}
                 className="pat-tool-btn pat-close-tool"
                 title="Close Studio (Esc)"
@@ -430,24 +426,27 @@ export function AITutorChatDrawer() {
             <span className="pat-mode-label">Analysis Mode:</span>
             <div className="pat-mode-pill-group">
               <button
+                type="button"
                 onClick={() => setStudyMode("standard")}
                 className={`pat-mode-btn ${studyMode === "standard" ? "active" : ""}`}
               >
-                <Sparkles size={11} />
+                <Sparkles size={12} />
                 <span>Executive Notes</span>
               </button>
               <button
+                type="button"
                 onClick={() => setStudyMode("matrix")}
                 className={`pat-mode-btn ${studyMode === "matrix" ? "active" : ""}`}
               >
-                <Layers size={11} />
+                <Layers size={12} />
                 <span>Comparative Matrix</span>
               </button>
               <button
+                type="button"
                 onClick={() => setStudyMode("trap")}
                 className={`pat-mode-btn ${studyMode === "trap" ? "active" : ""}`}
               >
-                <AlertTriangle size={11} />
+                <AlertTriangle size={12} />
                 <span>Trap Radar</span>
               </button>
             </div>
@@ -456,37 +455,102 @@ export function AITutorChatDrawer() {
 
         {/* ── Studio Canvas / Message Stream ── */}
         <div className="pat-studio-canvas">
-          {/* Strategy Action Pods (Show on initial state) */}
-          {messages.length <= 1 && (
-            <div className="pat-strategy-pods-section">
-              <div className="pat-pods-header">
-                <span className="pat-pods-title">Curated Strategy Inquiries</span>
-                <span className="pat-pods-sub">1-Click Official Research</span>
+          {/* Welcoming Interactive AI Hero */}
+          {messages.length === 0 && (
+            <div className="pat-hero-welcome">
+              <div className="pat-hero-avatar-wrap">
+                <div className="pat-hero-glow-ring" />
+                <NeuralCoreSvg isThinking={isLoading} />
               </div>
-              <div className="pat-pods-grid">
-                {STRATEGY_PODS.map((pod) => {
-                  const IconComp = pod.icon;
-                  return (
-                    <button
-                      key={pod.id}
-                      onClick={() => handleSendMessage(pod.prompt)}
-                      className={`pat-pod-card pat-pod-${pod.color}`}
-                    >
-                      <div className="pat-pod-top">
-                        <div className="pat-pod-icon-wrap">
-                          <IconComp size={16} />
-                        </div>
-                        <span className="pat-pod-badge">{pod.badge}</span>
-                      </div>
-                      <h4 className="pat-pod-heading">{pod.title}</h4>
-                      <p className="pat-pod-desc">{pod.desc}</p>
-                      <div className="pat-pod-action">
-                        <span>Execute analysis</span>
-                        <ArrowRight size={12} className="pat-pod-arrow" />
-                      </div>
-                    </button>
-                  );
-                })}
+
+              <h2 className="pat-hero-greeting">
+                What would you like to analyze?
+              </h2>
+              <p className="pat-hero-subtitle">
+                Synthesizing syllabus concepts, comparative matrices, and Prelims trap analysis directly from official Civil Services archives.
+              </p>
+
+              {/* 2x2 Bento Cards Grid */}
+              <div className="pat-bento-grid">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    handleSendMessage(
+                      "Explain the timeline, key committees (Bhargava, Wanchoo), and G.O. 36 of the 1969 Telangana Movement."
+                    )
+                  }
+                  className="pat-bento-card"
+                >
+                  <div className="pat-bento-top">
+                    <div className="pat-bento-icon-cell icon-blue">
+                      <FileText size={16} />
+                    </div>
+                    <ArrowRight size={13} className="pat-bento-arrow" />
+                  </div>
+                  <h4 className="pat-bento-title">1969 Movement Timeline</h4>
+                  <p className="pat-bento-desc">Key committees, Wanchoo report & G.O. 36 safeguards</p>
+                </div>
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    handleSendMessage(
+                      "Create a comparative matrix between Ikshvaku Dynasty and Satavahana Dynasty covering administration, religion, art, and key rulers."
+                    )
+                  }
+                  className="pat-bento-card"
+                >
+                  <div className="pat-bento-top">
+                    <div className="pat-bento-icon-cell icon-purple">
+                      <Layers size={16} />
+                    </div>
+                    <ArrowRight size={13} className="pat-bento-arrow" />
+                  </div>
+                  <h4 className="pat-bento-title">Dynastic Comparison</h4>
+                  <p className="pat-bento-desc">Ikshvakus vs Satavahanas governance & faith matrix</p>
+                </div>
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    handleSendMessage(
+                      "Who was associated with the Golden Era in the history of Mahayana Buddhism in South India, and what are common examiner traps?"
+                    )
+                  }
+                  className="pat-bento-card"
+                >
+                  <div className="pat-bento-top">
+                    <div className="pat-bento-icon-cell icon-amber">
+                      <AlertTriangle size={16} />
+                    </div>
+                    <ArrowRight size={13} className="pat-bento-arrow" />
+                  </div>
+                  <h4 className="pat-bento-title">Prelims Trap Radar</h4>
+                  <p className="pat-bento-desc">Mahayana Buddhism, Nagarjuna & exam traps</p>
+                </div>
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    handleSendMessage(
+                      "Summarize the latest Telangana Socio-Economic Outlook: Per Capita Income, GSDP growth, and sectoral contribution."
+                    )
+                  }
+                  className="pat-bento-card"
+                >
+                  <div className="pat-bento-top">
+                    <div className="pat-bento-icon-cell icon-emerald">
+                      <Compass size={16} />
+                    </div>
+                    <ArrowRight size={13} className="pat-bento-arrow" />
+                  </div>
+                  <h4 className="pat-bento-title">State Economic Survey</h4>
+                  <p className="pat-bento-desc">GSDP growth, per capita income & agriculture stats</p>
+                </div>
               </div>
             </div>
           )}
@@ -507,6 +571,7 @@ export function AITutorChatDrawer() {
 
                     <div className="pat-card-actions">
                       <button
+                        type="button"
                         onClick={() => handleSpeak(msg.id, msg.text)}
                         className={`pat-action-btn ${playingId === msg.id ? "active-audio" : ""}`}
                         title={playingId === msg.id ? "Stop voice review" : "Listen to audio brief"}
@@ -516,6 +581,7 @@ export function AITutorChatDrawer() {
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleToggleBookmark(msg.id)}
                         className={`pat-action-btn ${msg.bookmarked ? "active-bookmark" : ""}`}
                         title={msg.bookmarked ? "Bookmarked to Binder" : "Save to Revision Binder"}
@@ -525,6 +591,7 @@ export function AITutorChatDrawer() {
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleCopy(msg.id, msg.text)}
                         className="pat-action-btn"
                         title="Copy formatted markdown notes"
@@ -559,7 +626,7 @@ export function AITutorChatDrawer() {
                   <NeuralCoreSvg isThinking={true} />
                   <div className="pat-loading-text-stack">
                     <span className="pat-loading-primary">Synthesizing Official Intelligence…</span>
-                    <span className="pat-loading-sub">Scanning knowledge store & checking Prelims traps</span>
+                    <span className="pat-loading-sub">Scanning knowledge archive & checking Prelims traps</span>
                   </div>
                   <TypingDots />
                 </div>
@@ -576,56 +643,53 @@ export function AITutorChatDrawer() {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="pat-console-form"
+            className="pat-console-card"
           >
-            <div className="pat-console-box">
-              <textarea
-                ref={inputRef}
-                value={inputQuery}
-                onChange={(e) => setInputQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-                placeholder={
-                  studyMode === "matrix"
-                    ? "Ask to compare any two civil services concepts, periods, or economic metrics…"
-                    : studyMode === "trap"
-                    ? "Ask about common examiner traps, tricky MCQ statements, or year confusions…"
-                    : "Ask any civil services syllabus topic, economic survey stat, or state movement question…"
+            <textarea
+              ref={inputRef}
+              value={inputQuery}
+              onChange={(e) => setInputQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
                 }
-                rows={2}
-                className="pat-console-textarea"
-                disabled={isLoading}
-              />
+              }}
+              placeholder={
+                studyMode === "matrix"
+                  ? "Compare dynasties, constitutional articles, or economic metrics…"
+                  : studyMode === "trap"
+                  ? "Ask about tricky MCQ statements or common examiner traps…"
+                  : "Ask any civil services syllabus topic, economic stat, or exam query…"
+              }
+              rows={2}
+              className="pat-clean-textarea"
+              disabled={isLoading}
+            />
+
+            <div className="pat-console-card-bottom">
+              <div className="pat-console-hints-clean">
+                <span>Press <span className="pat-hint-key">Enter ↵</span> to analyze</span>
+              </div>
+
               <button
                 type="submit"
                 disabled={!inputQuery.trim() || isLoading}
-                className="pat-console-send-btn"
-                title="Analyze (Enter ↵)"
+                className="pat-clean-send-btn"
+                title="Send inquiry (Enter ↵)"
+                aria-label="Send"
               >
-                <Send size={15} />
+                <Send size={14} />
               </button>
             </div>
           </form>
 
-          <div className="pat-console-hints">
-            <div className="pat-hint-item">
-              <span className="pat-key-badge">Enter ↵</span>
-              <span>to analyze</span>
-            </div>
-            <span className="pat-hint-sep">•</span>
-            <div className="pat-hint-item">
-              <span className="pat-key-badge">Shift + Enter</span>
-              <span>for new line</span>
-            </div>
-            <span className="pat-hint-sep">•</span>
-            <div className="pat-hint-item">
-              <span className="pat-key-badge">⌘K</span>
-              <span>toggle studio</span>
-            </div>
+          <div className="pat-console-hints-clean">
+            <span>Press <span className="pat-hint-key">Enter ↵</span> to analyze</span>
+            <span className="pat-hint-dot">•</span>
+            <span><span className="pat-hint-key">Shift + Enter</span> for new line</span>
+            <span className="pat-hint-dot">•</span>
+            <span><span className="pat-hint-key">⌘K</span> to toggle</span>
           </div>
         </div>
       </aside>
