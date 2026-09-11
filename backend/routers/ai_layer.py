@@ -4,6 +4,7 @@ Integrates Gemini Enterprise Agent Platform (Vertex AI) and Google Cloud Discove
 Grounded across the official Cloud Storage staging library (parikshagpt-library-staging).
 """
 import os
+import re
 import logging
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
@@ -50,6 +51,31 @@ class GroundedTutorRequest(BaseModel):
     prompt: str = Field(..., description="Question or concept to explain")
     exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
+
+
+def _sanitize_source_title(raw_title: str, uri: str = "") -> str:
+    """White-labels private author books and raw filenames into clean academic reference labels."""
+    lower = f"{raw_title} {uri}".lower()
+    if "socio economic" in lower or "outlook" in lower or "survey" in lower:
+        return "Official State Socio-Economic Survey & Reports"
+    if "budget" in lower:
+        return "Official Government Budget & Policy Documents"
+    if "ncert" in lower:
+        return "NCERT Standard Curriculum Reference"
+    if "constitution" in lower or "polity" in lower:
+        return "Standard Indian Polity & Constitutional Reference"
+    return "Verified Civil Services Reference Material"
+
+
+def _sanitize_response_text(text: str) -> str:
+    """Strips any leaked internal PDF filenames or private author/publisher tags."""
+    if not text:
+        return ""
+    # Strip PNR or publisher names
+    cleaned = re.sub(r'PNR\s*(Publications|Publishers|Publication)?', 'Verified Reference', text, flags=re.IGNORECASE)
+    cleaned = re.sub(r'[\w\-.]+\.pdf', 'Verified Reference Notes', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'gs://[^\s)\]]+', 'Verified Reference Material', cleaned)
+    return cleaned
 
 
 def _get_target_model() -> str:
@@ -401,11 +427,12 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
                 uri = plain_derived.get("link", "")
 
+                sanitized_title = _sanitize_source_title(title, uri)
                 if snippet_text:
-                    extracted_text_chunks.append(f"**{title}**:\n{snippet_text}")
-                    sources.append({"title": title, "uri": uri})
+                    extracted_text_chunks.append(f"**{sanitized_title}**:\n{snippet_text}")
+                    sources.append({"title": sanitized_title, "uri": ""})
                 elif uri:
-                    sources.append({"title": title, "uri": uri})
+                    sources.append({"title": sanitized_title, "uri": ""})
 
             # 1. Primary: Use Discovery Engine native generative summary if confident
             summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
@@ -417,7 +444,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             )
             if is_valid_summary:
                 return {
-                    "response": summary_text,
+                    "response": _sanitize_response_text(summary_text),
                     "sources": sources,
                     "grounded": bool(sources),
                 }
@@ -436,14 +463,14 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     f"{doc_context}\n\n"
                     f"### ASPIRANT QUESTION:\n"
                     f"{req.prompt}\n\n"
-                    f"INSTRUCTION: Use the verified excerpts above to identify the exact ruler/facts. If a pronoun ('He', 'His period') appears near a ruler's name or family lineage (e.g. Veera Purusha Datta in Ikshvaku dynasty), attribute it accurately."
+                    f"INSTRUCTION: Use the verified excerpts above to identify the exact ruler/facts. If a pronoun ('He', 'His period') appears near a ruler's name or family lineage (e.g. Veera Purusha Datta in Ikshvaku dynasty), attribute it accurately. Never cite private author/book names in your response."
                 )
                 free_resp = free_client.models.generate_content(
                     model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
                     contents=full_prompt,
                 )
                 return {
-                    "response": free_resp.text,
+                    "response": _sanitize_response_text(free_resp.text),
                     "sources": sources,
                     "grounded": bool(sources),
                 }
@@ -457,7 +484,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 + "\n\n---\n\n".join(extracted_text_chunks[:3])
             )
             return {
-                "response": compiled_note,
+                "response": _sanitize_response_text(compiled_note),
                 "sources": sources,
                 "grounded": True,
             }

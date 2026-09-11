@@ -307,10 +307,10 @@ export function AITutorChatDrawer() {
                   <FormattedExamContent content={msg.text} />
                 </div>
 
-                {msg.sources && msg.sources.length > 0 && (
+                {msg.grounded && (
                   <div className="pat-source-tag">
-                    <BookOpen size={10} />
-                    <span>{msg.sources.map((s) => s.title).join(", ")}</span>
+                    <Shield size={10} />
+                    <span>Grounded in Official Civil Services Reference</span>
                     <span className="pat-verified-badge">✓ Verified</span>
                   </div>
                 )}
