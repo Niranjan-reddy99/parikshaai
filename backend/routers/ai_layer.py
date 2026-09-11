@@ -381,64 +381,72 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             page_size=req.max_sources,
             content_search_spec=content_search_spec,
         )
-        search_response = client.search(search_request, timeout=12.0)
+        search_response = None
+        try:
+            search_response = client.search(search_request, timeout=25.0)
+        except Exception as search_err:
+            logger.warning(f"Discovery Engine search timeout or error: {search_err}")
 
         # Collect source documents and text segments
         extracted_text_chunks = []
-        for item in search_response.results:
-            doc_data = item.document
-            derived_data = getattr(doc_data, "derived_struct_data", {})
-            snippet_text = _extract_document_text(derived_data)
-            plain_derived = _to_plain_obj(derived_data) or {}
-            title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
-            uri = plain_derived.get("link", "")
+        if search_response:
+            for item in getattr(search_response, "results", []):
+                doc_data = item.document
+                derived_data = getattr(doc_data, "derived_struct_data", {})
+                snippet_text = _extract_document_text(derived_data)
+                plain_derived = _to_plain_obj(derived_data) or {}
+                title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
+                uri = plain_derived.get("link", "")
 
-            if snippet_text:
-                extracted_text_chunks.append(f"**{title}**:\n{snippet_text}")
-                sources.append({"title": title, "uri": uri})
-            elif uri:
-                sources.append({"title": title, "uri": uri})
+                if snippet_text:
+                    extracted_text_chunks.append(f"**{title}**:\n{snippet_text}")
+                    sources.append({"title": title, "uri": uri})
+                elif uri:
+                    sources.append({"title": title, "uri": uri})
 
-        # 1. Primary: Use Discovery Engine native generative summary (100% covered by GenAI App Builder trial credits)
-        summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
-        if summary_text and "No results could be found" not in summary_text:
-            return {
-                "response": summary_text,
-                "sources": sources,
-                "grounded": bool(sources),
-            }
+            # 1. Primary: Use Discovery Engine native generative summary (100% covered by GenAI App Builder trial credits)
+            summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
+            if summary_text and "No results could be found" not in summary_text:
+                return {
+                    "response": summary_text,
+                    "sources": sources,
+                    "grounded": bool(sources),
+                }
 
-        # 2. If extractive segments exist, return structured high-yield notes directly without model billing
-        if extracted_text_chunks:
-            compiled_note = (
-                f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
-                + "\n\n---\n\n".join(extracted_text_chunks[:3])
-            )
-            return {
-                "response": compiled_note,
-                "sources": sources,
-                "grounded": True,
-            }
+            # 2. If extractive segments exist, return structured high-yield notes directly without model billing
+            if extracted_text_chunks:
+                compiled_note = (
+                    f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
+                    + "\n\n---\n\n".join(extracted_text_chunks[:3])
+                )
+                return {
+                    "response": compiled_note,
+                    "sources": sources,
+                    "grounded": True,
+                }
 
-        # 3. If ungrounded and GEMINI_API_KEY (Google AI Studio Free Tier) is configured:
+        # 3. If ungrounded or search timed out, and GEMINI_API_KEY (Google AI Studio Free Tier) is configured:
         api_key = os.getenv("GEMINI_API_KEY")
         if api_key:
-            from google import genai
-            free_client = genai.Client(api_key=api_key)
-            full_prompt = (
-                f"{preamble}\n\n"
-                f"Aspirant Question:\n{req.prompt}\n\n"
-                f"(Note: Answer clearly and accurately based on standard civil services syllabus)."
-            )
-            free_resp = free_client.models.generate_content(
-                model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
-                contents=full_prompt,
-            )
-            return {
-                "response": free_resp.text,
-                "sources": [],
-                "grounded": False,
-            }
+            try:
+                from google import genai
+                free_client = genai.Client(api_key=api_key)
+                full_prompt = (
+                    f"{preamble}\n\n"
+                    f"Aspirant Question:\n{req.prompt}\n\n"
+                    f"(Note: Answer clearly and accurately based on standard civil services syllabus)."
+                )
+                free_resp = free_client.models.generate_content(
+                    model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
+                    contents=full_prompt,
+                )
+                return {
+                    "response": free_resp.text,
+                    "sources": sources,
+                    "grounded": False,
+                }
+            except Exception as gen_err:
+                logger.error(f"Fallback generation error: {gen_err}")
 
         # 4. Graceful guidance if topic is not yet in the uploaded library
         return {

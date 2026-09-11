@@ -115,7 +115,14 @@ export function AITutorChatDrawer() {
         }),
       });
 
-      if (!response.ok) throw new Error(`Server returned ${response.status}`);
+      if (!response.ok) {
+        let errDetail = "";
+        try {
+          const errJson = await response.json();
+          errDetail = errJson?.detail || errJson?.message || "";
+        } catch {}
+        throw new Error(errDetail || `Server status ${response.status}`);
+      }
 
       const data = await response.json();
       const tutorMessage: ChatMessage = {
@@ -128,12 +135,17 @@ export function AITutorChatDrawer() {
       };
       setMessages((prev) => [...prev, tutorMessage]);
     } catch (err: any) {
+      const isColdStart = err?.message?.includes("502") || err?.message?.includes("504") || err?.message?.includes("Failed to fetch");
+      const errNotice = isColdStart
+        ? "⏳ **AI Service is Waking Up:**\nThe staging backend was in standby mode. Please wait 15–20 seconds and send your question again!"
+        : `⚠️ **Notice:**\n${err?.message || "Could not complete search."}\n\n*If the staging backend just restarted, please try again in a few moments.*`;
+
       setMessages((prev) => [
         ...prev,
         {
           id: `err-${Date.now()}`,
           sender: "tutor",
-          text: "⚠️ **Connection Notice:**\nUnable to reach the AI Knowledge Layer right now. Please ensure the backend is running.",
+          text: errNotice,
           timestamp: new Date(),
         },
       ]);
