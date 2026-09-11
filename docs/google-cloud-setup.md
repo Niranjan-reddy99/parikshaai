@@ -122,7 +122,7 @@ GOOGLE_CLOUD_LOCATION="global"
 VERTEX_AI_LOCATION="us-central1"
 
 # Discovery Engine / Vertex AI Search
-DISCOVERY_ENGINE_DATA_STORE_ID="parikshagpt-library-staging"
+DISCOVERY_ENGINE_DATA_STORE_ID="parikshagpt-library-staging_1789050000362"
 DISCOVERY_ENGINE_SERVING_CONFIG="default_config"
 
 # Gemini Model Selection
@@ -202,7 +202,7 @@ Add these to your **Render Dashboard → Environment Variables**:
 | :--- | :--- | :--- |
 | `GOOGLE_CLOUD_PROJECT_ID` | `gen-lang-client-0116070427` | GCP Project ID |
 | `GOOGLE_CLOUD_LOCATION` | `global` | Location of Search App / Engine |
-| `DISCOVERY_ENGINE_DATA_STORE_ID` | `parikshagpt-library-staging` | Data Store ID |
+| `DISCOVERY_ENGINE_DATA_STORE_ID` | `parikshagpt-library-staging_1789050000362` | Data Store ID |
 | `DISCOVERY_ENGINE_ENGINE_ID` | `parikshagpt-knowledge-stag_1789050169025` | Vertex AI Search Engine / App ID |
 | `VERTEX_AI_LOCATION` | `us-central1` | Vertex AI Gemini region |
 | `GEMINI_MODEL_NAME` | `gemini-1.5-flash` | Gemini generative model |
