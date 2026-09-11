@@ -10794,5 +10794,230 @@ html[data-theme="dark"] .pat-bento-arrow-circle {
   margin-right: auto;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   AI STRATEGY COPILOT — MOBILE RESPONSIVE ADAPTATIONS (PHONES & TABLETS)
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .pat-page-container {
+    overflow-x: clip;
+    max-width: 100%;
+    padding: 0 0 16px !important;
+  }
+
+  .pat-page-ambient-glow {
+    width: 280px;
+    height: 180px;
+    filter: blur(32px);
+  }
+
+  /* Top Navigation Bar on Mobile */
+  .pat-top-bar {
+    padding: 4px 0 10px;
+    margin-bottom: 2px;
+  }
+
+  .pat-top-left,
+  .pat-top-actions {
+    min-width: auto;
+  }
+
+  .pat-back-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .pat-top-badge {
+    font-size: 10px;
+    padding: 3px 8px;
+    gap: 4px;
+  }
+
+  .pat-new-chat-btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  /* Hero Section on Mobile */
+  .pat-page-hero {
+    padding: 0 2px;
+    width: 100%;
+  }
+
+  .pat-strategic-hero-visual {
+    margin-bottom: 6px;
+  }
+
+  .pat-hero-celestial-wrap {
+    width: 58px;
+    height: 58px;
+  }
+
+  .pat-hero-vector-art {
+    width: 54px;
+    height: 54px;
+  }
+
+  .pat-hero-backdrop-aurora {
+    width: 90px;
+    height: 90px;
+    filter: blur(20px);
+  }
+
+  .pat-hero-status-pill {
+    margin-top: 4px;
+    padding: 2.5px 9px;
+  }
+
+  .pat-hero-status-label {
+    font-size: 10.5px;
+  }
+
+  .pat-hero-headline {
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    margin: 3px 0 4px;
+    padding: 0 4px;
+  }
+
+  .pat-hero-subtitle {
+    font-size: 12px;
+    line-height: 1.45;
+    margin: 0 0 12px;
+    padding: 0 6px;
+  }
+
+  /* Bento Cards on Mobile: Clean 1-Column Stack */
+  .pat-bento-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px;
+    margin-bottom: 12px;
+    width: 100%;
+  }
+
+  .pat-bento-card {
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .pat-bento-card-top {
+    margin-bottom: 4px;
+  }
+
+  .pat-bento-tag {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .pat-bento-badge {
+    font-size: 9px;
+    padding: 1.5px 5px;
+  }
+
+  .pat-bento-icon-cell {
+    width: 22px;
+    height: 22px;
+  }
+
+  .pat-bento-card-body {
+    margin-bottom: 4px;
+  }
+
+  .pat-bento-title {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+
+  .pat-bento-desc {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .pat-bento-action-label {
+    font-size: 10.5px;
+  }
+
+  .pat-bento-arrow-circle {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Input Console on Mobile */
+  .pat-console-card {
+    border-radius: 14px;
+  }
+
+  textarea.pat-clean-textarea {
+    font-size: 16px !important; /* Prevents iOS auto-zoom */
+    padding: 10px 12px 4px;
+    min-height: 46px;
+    line-height: 1.4;
+  }
+
+  .pat-console-card-bottom {
+    padding: 2px 8px 8px 10px;
+  }
+
+  .pat-console-hints-text {
+    display: none !important; /* Hide keyboard hints on touch devices */
+  }
+
+  .pat-console-actions-right {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .pat-mic-action-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    border-radius: 8px;
+  }
+
+  .pat-clean-send-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  /* Chat Messages on Mobile */
+  .pat-stream-card {
+    padding: 12px 12px;
+    border-radius: 12px;
+  }
+
+  .pat-user-card {
+    max-width: 90%;
+  }
+
+  .pat-card-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pat-card-actions {
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  .pat-action-btn {
+    padding: 2.5px 6px;
+    font-size: 10.5px;
+  }
+
+  .pat-stream-card table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pat-page-footer.is-chat-footer {
+    bottom: 64px; /* Space for mobile bottom bar */
+  }
+}
+
 
 
