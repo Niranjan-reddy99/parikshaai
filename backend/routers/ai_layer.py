@@ -63,15 +63,25 @@ def _get_target_model() -> str:
 
 
 def _generate_with_gemini(prompt: str) -> str:
-    configure_google_adc_from_env()
-    project = _get_project_id()
-    if not project:
-        raise HTTPException(
-            status_code=503,
-            detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
+    """
+    Generates content using Google AI Studio Free Tier if GEMINI_API_KEY is configured.
+    Direct Vertex AI Foundation Model API calls are restricted by default to prevent
+    unintended credit card charges outside GenAI App Builder trial credits.
+    """
+    api_key = os.getenv("GEMINI_API_KEY")
+    if api_key:
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        target_model = (os.getenv("GEMINI_MODEL_NAME") or "gemini-1.5-flash").rsplit("/", 1)[-1]
+        resp = client.models.generate_content(
+            model=target_model,
+            contents=prompt,
         )
+        return resp.text
 
-    try:
+    allow_direct_vertex = os.getenv("ALLOW_DIRECT_VERTEX_MODEL_BILLING", "false").lower() in {"1", "true", "yes"}
+    if allow_direct_vertex:
+        configure_google_adc_from_env()
         from ai_models import get_genai_client
         client = get_genai_client()
         target_model = _get_target_model()
@@ -80,11 +90,16 @@ def _generate_with_gemini(prompt: str) -> str:
             contents=prompt,
         )
         return response.text
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"GenAI generation error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"AI Tutor generation error: {str(e)[:120]}")
+
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Direct Vertex AI Foundation Model API calls are restricted to prevent credit card billing. "
+            "Your trial credits cover GenAI App Builder (Vertex AI Search & Conversation). "
+            "Please use /ai/grounded-tutor (which consumes GenAI App Builder credits) "
+            "or configure GEMINI_API_KEY for Google AI Studio Free Tier."
+        )
+    )
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -126,23 +141,16 @@ def get_ai_layer_status():
 @router.post("/tutor")
 def ai_tutor(req: AITutorRequest):
     """
-    Direct AI Tutor interaction via Gemini on Vertex AI.
-    Generates structured, pedagogical explanations for civil service aspirants.
+    AI Tutor interaction grounded via Vertex AI Search (GenAI App Builder).
+    Consumes GenAI App Builder trial credits rather than billing general platform foundation models.
     """
-    # Build prompt with civil service context if provided
-    system_instruction = (
-        "You are ParikshaGPT AI Tutor, an expert mentor for UPSC, APPSC, and TSPSC aspirants. "
-        "Provide clear, analytical, syllabus-aligned explanations. "
-        "Highlight core concepts, elimination techniques, and standard references."
+    grounded_req = GroundedTutorRequest(
+        prompt=req.prompt,
+        exam_context=req.context,
+        max_sources=3,
     )
-
-    full_prompt = f"{system_instruction}\n\n"
-    if req.context:
-        full_prompt += f"Context / Question:\n{req.context}\n\n"
-    full_prompt += f"Aspirant Request:\n{req.prompt}"
-
-    response_text = _generate_with_gemini(full_prompt)
-    return {"response": response_text}
+    result = grounded_ai_tutor(grounded_req)
+    return {"response": result.get("response", "")}
 
 
 def _to_plain_obj(val: Any) -> Any:
@@ -302,100 +310,154 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     configure_google_adc_from_env()
     project = _get_project_id()
 
-    if project:
-        try:
-            from google.cloud import discoveryengine_v1 as discoveryengine
+    if not project:
+        raise HTTPException(
+            status_code=503,
+            detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
+        )
 
-            location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
-            client_options = None
-            if location != "global":
-                from google.api_core.client_options import ClientOptions
-                client_options = ClientOptions(api_endpoint=f"{location}-discoveryengine.googleapis.com")
+    try:
+        from google.cloud import discoveryengine_v1 as discoveryengine
 
-            client = discoveryengine.SearchServiceClient(client_options=client_options)
-            data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
-            engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
-            serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
+        location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
+        client_options = None
+        if location != "global":
+            from google.api_core.client_options import ClientOptions
+            client_options = ClientOptions(api_endpoint=f"{location}-discoveryengine.googleapis.com")
 
-            if engine_id:
-                serving_config = (
-                    f"projects/{project}/locations/{location}/collections/default_collection"
-                    f"/engines/{engine_id}/servingConfigs/{serving_config_id}"
-                )
-            else:
-                serving_config = client.serving_config_path(
-                    project=project,
-                    location=location,
-                    data_store=data_store_id,
-                    serving_config=serving_config_id,
-                )
+        client = discoveryengine.SearchServiceClient(client_options=client_options)
+        data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
+        engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
+        serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
 
-            content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
-                snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
-                    return_snippet=True,
-                ),
-                extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
-                    max_extractive_answer_count=3,
-                    max_extractive_segment_count=5,
-                ),
-                summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
-                    summary_result_count=3,
-                    include_citations=True,
-                ),
+        if engine_id:
+            serving_config = (
+                f"projects/{project}/locations/{location}/collections/default_collection"
+                f"/engines/{engine_id}/servingConfigs/{serving_config_id}"
+            )
+        else:
+            serving_config = client.serving_config_path(
+                project=project,
+                location=location,
+                data_store=data_store_id,
+                serving_config=serving_config_id,
             )
 
-            search_request = discoveryengine.SearchRequest(
-                serving_config=serving_config,
-                query=req.prompt,
-                page_size=req.max_sources,
-                content_search_spec=content_search_spec,
+        # Build exam-oriented preamble instructions directly for GenAI App Builder (Vertex AI Search)
+        exam_target = f"Target Exam Context: {req.exam_context}\n\n" if req.exam_context else ""
+        preamble = (
+            f"{exam_target}"
+            "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
+            "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
+            "1. Avoid conversational filler. Dive directly into the answer.\n"
+            "2. Structure with clean visual sections:\n"
+            "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, percentages, dates, and names.\n"
+            "   - 📊 **Concept Breakdown / Comparison Table**: Use a clean markdown table comparing key metrics (e.g., Current vs Constant prices, State vs All-India, 2024-25 vs 2025-26).\n"
+            "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 2-3 critical distinctions (e.g., Current vs Constant prices, FRE vs PAE/PE, GSDP vs GSVA sectoral share).\n"
+            "3. Ground all statistics and facts strictly in the verified references provided.\n"
+            "   NOTE: In official reports like the 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE). Treat these figures as the authoritative latest data for the 2026 Outlook."
+        )
+
+        content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
+            snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
+                return_snippet=True,
+            ),
+            extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
+                max_extractive_answer_count=3,
+                max_extractive_segment_count=5,
+            ),
+            summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
+                summary_result_count=5,
+                include_citations=True,
+                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
+                    preamble=preamble
+                ),
+            ),
+        )
+
+        search_request = discoveryengine.SearchRequest(
+            serving_config=serving_config,
+            query=req.prompt,
+            page_size=req.max_sources,
+            content_search_spec=content_search_spec,
+        )
+        search_response = client.search(search_request, timeout=12.0)
+
+        # Collect source documents and text segments
+        extracted_text_chunks = []
+        for item in search_response.results:
+            doc_data = item.document
+            derived_data = getattr(doc_data, "derived_struct_data", {})
+            snippet_text = _extract_document_text(derived_data)
+            plain_derived = _to_plain_obj(derived_data) or {}
+            title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
+            uri = plain_derived.get("link", "")
+
+            if snippet_text:
+                extracted_text_chunks.append(f"**{title}**:\n{snippet_text}")
+                sources.append({"title": title, "uri": uri})
+            elif uri:
+                sources.append({"title": title, "uri": uri})
+
+        # 1. Primary: Use Discovery Engine native generative summary (100% covered by GenAI App Builder trial credits)
+        summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
+        if summary_text and "No results could be found" not in summary_text:
+            return {
+                "response": summary_text,
+                "sources": sources,
+                "grounded": bool(sources),
+            }
+
+        # 2. If extractive segments exist, return structured high-yield notes directly without model billing
+        if extracted_text_chunks:
+            compiled_note = (
+                f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
+                + "\n\n---\n\n".join(extracted_text_chunks[:3])
             )
-            search_response = client.search(search_request, timeout=10.0)
+            return {
+                "response": compiled_note,
+                "sources": sources,
+                "grounded": True,
+            }
 
-            # Include Discovery Engine generated summary if available
-            summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
-            if summary_text:
-                retrieved_context += f"\n[Official Reference Summary]\n{summary_text}\n"
+        # 3. If ungrounded and GEMINI_API_KEY (Google AI Studio Free Tier) is configured:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if api_key:
+            from google import genai
+            free_client = genai.Client(api_key=api_key)
+            full_prompt = (
+                f"{preamble}\n\n"
+                f"Aspirant Question:\n{req.prompt}\n\n"
+                f"(Note: Answer clearly and accurately based on standard civil services syllabus)."
+            )
+            free_resp = free_client.models.generate_content(
+                model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
+                contents=full_prompt,
+            )
+            return {
+                "response": free_resp.text,
+                "sources": [],
+                "grounded": False,
+            }
 
-            for item in search_response.results:
-                doc_data = item.document
-                derived_data = getattr(doc_data, "derived_struct_data", {})
-                snippet_text = _extract_document_text(derived_data)
-                plain_derived = _to_plain_obj(derived_data) or {}
-                title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
-                uri = plain_derived.get("link", "")
+        # 4. Graceful guidance if topic is not yet in the uploaded library
+        return {
+            "response": (
+                "🎯 **Verified Library Notice**\n\n"
+                f"No verified document matching this specific question was found in your current Knowledge Library (`parikshagpt-library-staging`).\n\n"
+                "💡 **How to expand coverage using your promotional credits**:\n"
+                "- Upload relevant syllabus PDFs, NCERTs, or State Economic Surveys to your Cloud Storage bucket (`gs://parikshagpt-library-staging/`).\n"
+                "- Vertex AI Search will automatically index them under your **GenAI App Builder promotional credits** without charging your card."
+            ),
+            "sources": [],
+            "grounded": False,
+        }
 
-                if snippet_text:
-                    retrieved_context += f"\n[Source Document: {title}]\n{snippet_text}\n"
-                    sources.append({"title": title, "uri": uri})
-                elif uri:
-                    sources.append({"title": title, "uri": uri})
-        except Exception as e:
-            logger.warning(f"Grounding retrieval skipped due to search error: {e}")
-
-    # 2. Synthesize response via Gemini
-    grounding_instruction = (
-        "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
-        "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
-        "1. Avoid conversational filler (e.g., 'Sure', 'Here is', 'Hope this helps'). Dive directly into the answer.\n"
-        "2. Structure with clean visual sections:\n"
-        "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, percentages, dates, and names.\n"
-        "   - 📊 **Concept Breakdown / Comparison Table**: Use a clean markdown table comparing key metrics (e.g., Current vs Constant prices, State vs All-India, 2024-25 vs 2025-26).\n"
-        "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 2-3 critical distinctions (e.g., Current vs Constant prices, FRE vs PAE/PE, GSDP vs GSVA sectoral share).\n"
-        "3. Ground all statistics and facts strictly in the verified references provided.\n"
-        "   NOTE: In official reports like the 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE). Treat these figures as the authoritative latest data for the 2026 Outlook. Do NOT claim the data is unavailable if 2024-25 FRE or 2025-26 PAE figures are present in the reference."
-    )
-
-    prompt = f"{grounding_instruction}\n\n"
-    if req.exam_context:
-        prompt += f"Target Exam Context: {req.exam_context}\n\n"
-    if retrieved_context:
-        prompt += f"Verified Library References:\n{retrieved_context}\n\n"
-    prompt += f"Aspirant Question:\n{req.prompt}"
-
-    response_text = _generate_with_gemini(prompt)
-    return {
-        "response": response_text,
-        "sources": sources,
-        "grounded": bool(sources),
-    }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"GenAI App Builder search error: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Knowledge search error: {str(e)[:160]}"
+        )
