@@ -51,6 +51,7 @@ class GroundedTutorRequest(BaseModel):
     prompt: str = Field(..., description="Question or concept to explain")
     exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
+    question_limit: Optional[int] = Field(10, ge=1, le=20, description="Max questions to retrieve when user asks for questions")
 
 
 def _sanitize_source_title(raw_title: str, uri: str = "") -> str:
@@ -389,12 +390,232 @@ def search_knowledge_layer(req: KnowledgeSearchRequest):
         raise HTTPException(status_code=500, detail=f"Knowledge search error: {str(e)[:180]}")
 
 
+# ── Question RAG Helpers (Supabase Grounding) ────────────────────────────────
+
+QUESTION_STOP_WORDS = {
+    'what', 'are', 'the', 'questions', 'question', 'on', 'of', 'for', 'about',
+    'in', 'give', 'me', 'show', 'display', 'find', 'get', 'some', 'top', '10',
+    'ten', '5', 'five', 'mcq', 'mcqs', 'pyq', 'pyqs', 'previous', 'year',
+    'years', 'please', 'can', 'you', 'i', 'want', 'to', 'practice', 'solve',
+    'test', 'quiz', 'ask', 'tell', 'all', 'related', 'with', 'from', 'exam', 'exams',
+    'syllabus', 'topic', 'topics', 'list', 'available', 'regarding'
+}
+
+QUESTION_INTENT_PATTERN = re.compile(
+    r'(?i)\b(questions?|pyqs?|mcqs?|previous\s+year|solve|practice|test|quiz|give\s+me.*questions|show.*questions|what\s+are\s+the.*questions)\b'
+)
+
+
+def _extract_question_search_intent(query_str: str) -> tuple[bool, int, str, List[str]]:
+    """
+    Detects if the query seeks questions/MCQs, extracts requested count (default 10),
+    and filters out stop words to derive keyphrase and search tokens.
+    """
+    is_question = bool(QUESTION_INTENT_PATTERN.search(query_str))
+
+    limit = 10
+    limit_match = re.search(r'\b(\d{1,2})\s*(?:questions?|pyqs?|mcqs?)\b', query_str, re.IGNORECASE)
+    if not limit_match:
+        limit_match = re.search(r'\b(?:top|show|give\s+me)\s*(\d{1,2})\b', query_str, re.IGNORECASE)
+    if limit_match:
+        try:
+            val = int(limit_match.group(1))
+            limit = min(max(val, 1), 20)
+        except ValueError:
+            pass
+
+    words = re.sub(r'[^a-zA-Z0-9\s]', ' ', query_str.lower()).split()
+    meaningful = [w for w in words if w not in QUESTION_STOP_WORDS and len(w) > 2]
+    tokens = []
+    for w in meaningful:
+        tokens.append(w)
+        if w.endswith('s') and len(w) > 3:
+            tokens.append(w[:-1])
+    tokens = list(dict.fromkeys(tokens))
+    phrase = " ".join([w for w in meaningful if not (w.isdigit() and len(w) <= 2)])
+
+    return is_question, limit, phrase, tokens
+
+
+def _get_supabase_client():
+    try:
+        from config import supabase
+        return supabase
+    except Exception:
+        url = os.getenv("SUPABASE_URL")
+        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+        if url and key:
+            try:
+                from supabase import create_client
+                return create_client(url, key)
+            except Exception:
+                pass
+    return None
+
+
+def _search_questions_in_supabase(phrase: str, tokens: List[str], limit: int = 10) -> List[Dict[str, Any]]:
+    client = _get_supabase_client()
+    if not client:
+        return []
+
+    cols = "id, question_text, option_a, option_b, option_c, option_d, correct_answer, subject, topic, concept, exam_name, exam_year, examiner_trap, why_asked"
+    results = []
+    seen_ids = set()
+
+    # 1. Multi-word phrase search
+    if phrase and len(tokens) > 1:
+        try:
+            resp = client.table("questions").select(cols).or_(
+                f"question_text.ilike.%{phrase}%,topic.ilike.%{phrase}%"
+            ).limit(limit).execute()
+            for row in (resp.data or []):
+                if row.get("id") and row["id"] not in seen_ids:
+                    results.append(row)
+                    seen_ids.add(row["id"])
+        except Exception as e:
+            logger.warning(f"Supabase question phrase search warning: {e}")
+
+    # 2. Individual token search if needed
+    for token in tokens:
+        if len(results) >= limit:
+            break
+        try:
+            resp = client.table("questions").select(cols).or_(
+                f"question_text.ilike.%{token}%,topic.ilike.%{token}%"
+            ).limit(limit - len(results)).execute()
+            for row in (resp.data or []):
+                if row.get("id") and row["id"] not in seen_ids:
+                    results.append(row)
+                    seen_ids.add(row["id"])
+                    if len(results) >= limit:
+                        break
+        except Exception as e:
+            logger.warning(f"Supabase question token search warning for '{token}': {e}")
+
+    return results
+
+
+def _synthesize_question_rag_with_gemini(
+    client,
+    prompt: str,
+    questions: List[Dict[str, Any]],
+    exam_context: Optional[str] = None
+) -> str:
+    q_blocks = []
+    for i, q in enumerate(questions, 1):
+        exam_tag = f"[{q.get('exam_name') or 'PYQ'} {q.get('exam_year') or ''}]".strip()
+        opts = []
+        for opt_key in ["a", "b", "c", "d"]:
+            val = q.get(f"option_{opt_key}")
+            if val:
+                opts.append(f"{opt_key.upper()}) {val}")
+        opts_str = "\n".join(opts) if opts else "Options not specified"
+        ans = q.get("correct_answer") or "See official key"
+        expl = q.get("why_asked") or q.get("concept") or q.get("examiner_trap") or ""
+        expl_part = f"\n*Context/Trap*: {expl[:250]}" if expl else ""
+        q_blocks.append(
+            f"Question {i} {exam_tag}:\n"
+            f"{q.get('question_text', '').strip()}\n"
+            f"{opts_str}\n"
+            f"Official Answer: {ans}{expl_part}"
+        )
+
+    questions_payload = "\n\n---\n\n".join(q_blocks)
+    exam_label = f"Exam Context: {exam_context}\n" if exam_context else ""
+
+    synthesis_prompt = (
+        f"You are ParikshaGPT AI Tutor — an elite Civil Services mentor producing high-yield exam breakdowns.\n"
+        f"{exam_label}"
+        f"The aspirant asked: '{prompt}'\n\n"
+        f"We have retrieved {len(questions)} verified questions from the official exam question bank:\n\n"
+        f"{questions_payload}\n\n"
+        "Produce an authoritative, beautifully structured breakdown using this EXACT format:\n\n"
+        "📌 **Topic Significance & Exam Weightage**\n"
+        "(2–3 crisp sentences explaining how this topic appears in UPSC & State PSC Prelims and its scoring potential)\n\n"
+        f"📝 **Previous Year Exam Questions ({len(questions)} PYQs)**\n"
+        "Present each question in numerical order:\n"
+        "### Question X: [Exam Name Year]\n"
+        "Question text\n"
+        "- A) Option A\n"
+        "- B) Option B\n"
+        "- C) Option C\n"
+        "- D) Option D\n"
+        "**Correct Answer: [Option]**\n"
+        "💡 *Key Takeaway*: (1 crisp sentence explaining why this answer is correct or the core concept tested)\n\n"
+        "⚠️ **High-Yield Examiner Traps & Subtle Details**\n"
+        "(3–4 bullet points highlighting tricks, frequently confused facts, or subtle traps examiners use on this topic)\n\n"
+        "STRICT RULES:\n"
+        "- Retain the exact question content from the retrieved questions.\n"
+        "- Do not make up questions that were not retrieved.\n"
+        "- Ensure clean formatting for civil services aspirants."
+    )
+
+    resp = _generate_content_safe(client, synthesis_prompt)
+    return getattr(resp, "text", "") or ""
+
+
+def _format_direct_questions_fallback(prompt: str, questions: List[Dict[str, Any]]) -> str:
+    lines = [
+        f"📌 **Retrieved Exam Questions ({len(questions)} PYQs)**\n",
+        f"Found {len(questions)} official questions from the question bank matching your query:\n"
+    ]
+    for i, q in enumerate(questions, 1):
+        exam_tag = f"[{q.get('exam_name') or 'PYQ'} {q.get('exam_year') or ''}]".strip()
+        lines.append(f"### Question {i}: {exam_tag}")
+        lines.append(f"{q.get('question_text', '').strip()}\n")
+        for opt in ["a", "b", "c", "d"]:
+            val = q.get(f"option_{opt}")
+            if val:
+                lines.append(f"- **{opt.upper()}**: {val}")
+        lines.append(f"\n**Correct Answer**: {q.get('correct_answer') or 'N/A'}")
+        takeaway = q.get("why_asked") or q.get("concept") or q.get("examiner_trap")
+        if takeaway:
+            lines.append(f"💡 *Takeaway*: {takeaway[:200]}")
+        lines.append("\n---\n")
+    return "\n".join(lines)
+
+
 @router.post("/grounded-tutor")
 def grounded_ai_tutor(req: GroundedTutorRequest):
     """
-    Retrieval-Augmented Tutor: Queries the Discovery Engine library for verified
-    curriculum documents, then synthesizes a grounded answer via Gemini.
+    Retrieval-Augmented Tutor:
+    1. If the query asks for questions/PYQs/MCQs, searches the verified Supabase question bank
+       and synthesizes them via Gemini 2.5 Flash.
+    2. Otherwise queries the Discovery Engine library for verified curriculum documents.
     """
+    # ── Check for Question Bank RAG request ──
+    is_q, count, phrase, tokens = _extract_question_search_intent(req.prompt)
+    target_limit = getattr(req, "question_limit", None) or count
+    if is_q and (phrase or tokens):
+        db_questions = _search_questions_in_supabase(phrase, tokens, limit=target_limit)
+        if db_questions:
+            gemini_client = _get_gemini_client()
+            if gemini_client:
+                try:
+                    synthesized = _synthesize_question_rag_with_gemini(
+                        gemini_client, req.prompt, db_questions, req.exam_context
+                    )
+                    if synthesized:
+                        return {
+                            "response": _sanitize_response_text(synthesized),
+                            "sources": [{"title": f"Official Exam Question Bank ({len(db_questions)} Questions)", "uri": ""}],
+                            "grounded": True,
+                            "questions_count": len(db_questions),
+                            "questions": db_questions,
+                        }
+                except Exception as gen_err:
+                    logger.warning(f"Gemini question synthesis failed, falling back to direct format: {gen_err}")
+
+            # Direct fallback without Gemini or if synthesis failed
+            direct_md = _format_direct_questions_fallback(req.prompt, db_questions)
+            return {
+                "response": direct_md,
+                "sources": [{"title": f"Official Exam Question Bank ({len(db_questions)} Questions)", "uri": ""}],
+                "grounded": True,
+                "questions_count": len(db_questions),
+                "questions": db_questions,
+            }
+
     # 1. Retrieve relevant library context if Discovery Engine is reachable
     retrieved_context = ""
     sources = []
@@ -642,6 +863,7 @@ class AIAskRequest(BaseModel):
     conversation_history: Optional[List[Dict[str, Any]]] = None
     exam_context: Optional[str] = "Civil Services Examination"
     max_sources: Optional[int] = 3
+    question_limit: Optional[int] = 10
 
 
 @router.post("/ask")
@@ -657,4 +879,5 @@ def ai_ask_alias(req: AIAskRequest):
         prompt=text_query,
         exam_context=req.exam_context,
         max_sources=req.max_sources or 3,
+        question_limit=req.question_limit or 10,
     ))

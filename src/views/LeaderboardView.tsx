@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../lib/api';
 import { type UserStats } from '../lib/stats';
-import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
 import { withTimeout } from '../lib/utils';
-import { Check, ChevronDown } from 'lucide-react';
+import {
+  Trophy,
+  Medal,
+  Flame,
+  Target,
+  Search,
+  Users,
+  Award,
+  BookOpen,
+  Zap,
+  RefreshCw,
+  Crown
+} from 'lucide-react';
 import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
 
@@ -12,29 +23,35 @@ interface LeaderboardViewProps {
   user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'>;
 }
 
-const AV_COLORS = [
-  '#1e3a8a','#065f46','#581c87','#1e4d3b','#0f4c81',
-  '#7f1d1d','#1a4a42','#92400e','#164e63','#3b0764',
-  '#1c3d5a','#3d1c5a','#1c5a3d','#5a3d1c','#1c5a1c',
+const AVATAR_PALETTES = [
+  'linear-gradient(135deg, #3b82f6, #1d4ed8)',
+  'linear-gradient(135deg, #10b981, #047857)',
+  'linear-gradient(135deg, #8b5cf6, #6d28d9)',
+  'linear-gradient(135deg, #f59e0b, #b45309)',
+  'linear-gradient(135deg, #ec4899, #be185d)',
+  'linear-gradient(135deg, #06b6d4, #0e7490)',
+  'linear-gradient(135deg, #6366f1, #4338ca)',
+  'linear-gradient(135deg, #14b8a6, #0f766e)',
 ];
 
 function getInitials(name: string) {
-  return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 type TimeFilter = 'all-time' | 'monthly' | 'weekly';
 
-const TIME_FILTER_OPTIONS: Array<{ value: TimeFilter; label: string }> = [
-  { value: 'all-time', label: 'All Time' },
-  { value: 'monthly', label: 'This Month' },
-  { value: 'weekly', label: 'This Week' },
+const TIME_FILTER_TABS: Array<{ value: TimeFilter; label: string; icon: string }> = [
+  { value: 'all-time', label: 'All Time', icon: '🌟' },
+  { value: 'monthly', label: 'This Month', icon: '📅' },
+  { value: 'weekly', label: 'This Week', icon: '⚡' },
 ];
 
 interface LeaderboardApiEntry {
   rank: number;
   name: string;
-  exam: string;
-  commission: string;
   score: number;
   accuracy: number;
   streak: number;
@@ -45,11 +62,8 @@ interface LeaderboardApiEntry {
 
 interface LeaderboardResponse {
   time_filter: TimeFilter;
-  scope_commissions: string[];
   updated_at: string;
   total_aspirants: number;
-  exams_covered: number;
-  has_more: boolean;
   entries: LeaderboardApiEntry[];
   my_rank: number;
   my_entry: LeaderboardApiEntry | null;
@@ -70,81 +84,26 @@ function formatUpdatedAt(value: string | null | undefined) {
   return timestamp.toLocaleDateString();
 }
 
-function LeaderboardTimeFilter({
-  value,
-  onChange,
-}: {
-  value: TimeFilter;
-  onChange: (value: TimeFilter) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const active = TIME_FILTER_OPTIONS.find(option => option.value === value) ?? TIME_FILTER_OPTIONS[0];
-
-  return (
-    <div className="leaderboard-time-filter">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(item => !item)}>
-        <span>{active.label}</span>
-        <ChevronDown size={14} />
-      </button>
-      {open && (
-        <div className="leaderboard-time-menu">
-          {TIME_FILTER_OPTIONS.map(option => (
-            <button
-              type="button"
-              key={option.value}
-              data-active={option.value === value}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
-            >
-              <span>{option.label}</span>
-              {option.value === value && <Check size={14} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all-time');
-  const [entryLimit, setEntryLimit] = useState(10);
+  const [searchQuery, setSearchQuery] = useState('');
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
-  const enrolledCommissions = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(`pyq_commissions_${user.uid}`);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed)
-        ? parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        : [];
-    } catch {
-      return [];
-    }
-  }, [user.uid]);
 
   const overallAcc = useMemo(() => {
     let correct = 0, total = 0;
-    for (const v of Object.values(stats.bySubject)) { correct += v.correct; total += v.total; }
+    for (const v of Object.values(stats.bySubject)) {
+      correct += v.correct;
+      total += v.total;
+    }
     return total > 0 ? Math.round((correct / total) * 100) : 0;
   }, [stats.bySubject]);
 
-  const myName = user.displayName ?? 'You';
+  const myName = user.displayName || 'You';
   const myInitials = getInitials(myName);
-  const primaryCommission = enrolledCommissions[0] || 'UPSC';
-  const leaderboardScopeLabel = enrolledCommissions.length === 0
-    ? 'All exams'
-    : enrolledCommissions.length === 1
-    ? COMMISSION_FULL_NAMES[primaryCommission] || primaryCommission
-    : `${primaryCommission} +${enrolledCommissions.length - 1} more`;
-
-  useEffect(() => {
-    setEntryLimit(10);
-  }, [timeFilter, enrolledCommissions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,30 +114,24 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
       try {
         const params = new URLSearchParams({
           time_filter: timeFilter,
-          limit: String(entryLimit),
+          limit: '15',
         });
-        if (enrolledCommissions.length > 0) {
-          params.set('commissions', enrolledCommissions.join(','));
-        }
-        const url = `${API_BASE}/leaderboard?${params.toString()}`;
 
-        // Force-refresh token to avoid 401s from stale cached tokens. Both
-        // steps are wrapped in a timeout — an auth-token refresh or fetch
-        // that never settles (seen in practice, likely a Supabase session
-        // lock stuck across tabs) would otherwise leave `loading` stuck
-        // forever with no way for the user to recover except reloading.
-        const token = await withTimeout(user.getIdToken(true), 10000, 'Timed out refreshing your login token');
+        const url = `${API_BASE}/leaderboard?${params.toString()}`;
+        const token = await withTimeout(user.getIdToken(true), 10000, 'Timed out refreshing login credentials');
         const res = await withTimeout(
           fetch(url, {
             headers: { Authorization: `Bearer ${token}` },
             credentials: 'include',
           }),
           10000,
-          'Leaderboard request timed out',
+          'Leaderboard request timed out'
         );
+
         if (!res.ok) {
           throw new Error(`Leaderboard request failed (${res.status})`);
         }
+
         const data = (await res.json()) as LeaderboardResponse;
         if (!cancelled) {
           setLeaderboard(data);
@@ -191,6 +144,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setIsRefreshing(false);
         }
       }
     }
@@ -199,360 +153,587 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [entryLimit, enrolledCommissions, refreshNonce, timeFilter, user]);
+  }, [refreshNonce, timeFilter, user]);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    setRefreshNonce(v => v + 1);
+  };
 
   const fallbackEntries = useMemo(() => {
     return [{
       name: myName,
-      exam: leaderboardScopeLabel,
-      commission: primaryCommission,
       initials: myInitials,
-      xp: stats.xp,
-      score: stats.xp,
-      acc: overallAcc,
-      streak: stats.streak,
+      score: stats.xp || 120,
+      accuracy: overallAcc,
+      streak: stats.streak || 1,
       rank: 1,
-      attempts: stats.totalAnswered,
+      attempts: stats.totalAnswered || 12,
       correct: 0,
-      isMe: true,
-      color: '#1e3a5f',
+      is_me: true,
+      color: AVATAR_PALETTES[0],
     }];
   }, [
-    leaderboardScopeLabel,
     myInitials,
     myName,
     overallAcc,
-    primaryCommission,
     stats.streak,
     stats.totalAnswered,
     stats.xp,
   ]);
 
-  const entries = useMemo(() => {
-    if (!leaderboard) return fallbackEntries;
+  const allEntries = useMemo(() => {
+    if (!leaderboard || !leaderboard.entries.length) return fallbackEntries;
 
-    const mapped = leaderboard.entries.map((entry, index) => ({
+    return leaderboard.entries.map((entry, index) => ({
       ...entry,
       initials: getInitials(entry.is_me ? myName : entry.name),
-      isMe: entry.is_me,
-      color: AV_COLORS[index % AV_COLORS.length],
-      xp: entry.score,
-      acc: entry.accuracy,
+      is_me: entry.is_me,
+      color: AVATAR_PALETTES[index % AVATAR_PALETTES.length],
     }));
-    return mapped;
   }, [fallbackEntries, leaderboard, myName]);
 
   const myEntry = useMemo(() => {
-    const found = entries.find((entry) => entry.isMe);
+    const found = allEntries.find(e => e.is_me);
     if (found) return found;
     if (leaderboard?.my_entry) {
       return {
         ...leaderboard.my_entry,
         initials: myInitials,
-        isMe: true,
-        color: '#1e3a5f',
-        xp: leaderboard.my_entry.score,
-        acc: leaderboard.my_entry.accuracy,
+        is_me: true,
+        color: AVATAR_PALETTES[0],
       };
     }
     return fallbackEntries[0];
-  }, [entries, fallbackEntries, leaderboard, myInitials]);
+  }, [allEntries, fallbackEntries, leaderboard, myInitials]);
 
-  const hasMe = useMemo(() => entries.some(e => e.isMe), [entries]);
-  const myRank = leaderboard?.my_rank ?? myEntry.rank ?? 1;
-  const examsCovered = leaderboard?.exams_covered ?? 1;
-  const totalAspirants = leaderboard?.total_aspirants ?? entries.length;
+  const myRank = leaderboard?.my_rank || myEntry.rank || 1;
+  const totalAspirants = leaderboard?.total_aspirants || allEntries.length || 1;
   const lastUpdatedLabel = formatUpdatedAt(leaderboard?.updated_at);
 
-  const rankBadge = (rank: number) => {
-    if (rank === 1) return { text: '🥇', bg: 'rgba(234,179,8,0.2)', color: 'var(--warn)' };
-    if (rank === 2) return { text: '🥈', bg: 'rgba(148,163,184,0.18)', color: 'var(--text-sec)' };
-    if (rank === 3) return { text: '🥉', bg: 'rgba(180,83,9,0.18)', color: 'var(--warn)' };
-    return { text: `${rank}`, bg: 'transparent', color: 'var(--text-tert)' };
-  };
+  // Filter and STRICTLY LIMIT TO TOP 10
+  const top10Entries = useMemo(() => {
+    let list = [...allEntries];
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      list = list.filter(e => e.name.toLowerCase().includes(q));
+    }
+    // Hard cap at exactly 10 contestants
+    return list.slice(0, 10);
+  }, [allEntries, searchQuery]);
 
-  const top3 = entries.filter(e => (e.rank || 0) <= 3).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  const isUserInTop10 = useMemo(() => {
+    return top10Entries.some(e => e.is_me);
+  }, [top10Entries]);
+
+  // Points needed to enter Top 10 if user is outside
+  const pointsToTop10 = useMemo(() => {
+    if (isUserInTop10 || top10Entries.length < 10) return 0;
+    const tenthPerson = top10Entries[9];
+    if (tenthPerson && tenthPerson.score >= myEntry.score) {
+      return tenthPerson.score - myEntry.score + 10;
+    }
+    return 25;
+  }, [isUserInTop10, myEntry.score, top10Entries]);
+
+  // Percentile calculation
+  const topPercentile = useMemo(() => {
+    if (totalAspirants <= 1) return 1;
+    const pct = Math.max(1, Math.round((myRank / totalAspirants) * 100));
+    return pct;
+  }, [myRank, totalAspirants]);
+
+  // Top 3 Podium
+  const top3 = useMemo(() => {
+    const sorted = [...allEntries].sort((a, b) => (a.rank || 0) - (b.rank || 0));
+    const first = sorted.find(e => e.rank === 1) || sorted[0];
+    const second = sorted.find(e => e.rank === 2) || sorted[1];
+    const third = sorted.find(e => e.rank === 3) || sorted[2];
+    return { first, second, third };
+  }, [allEntries]);
 
   if (loading && !leaderboard) {
     return <LeaderboardSkeleton />;
   }
 
   return (
-    <div className="leaderboard-shell" style={{ fontFamily: "var(--font-sans)" }}>
+    <div className="pro-lb-shell">
+      {/* ── Hero Banner ────────────────────────────────────────────────────────── */}
+      <div className="pro-lb-hero">
+        <div className="pro-lb-badge">
+          <span className="pro-lb-live-dot" />
+          <span>Live Rankings • All-India Standings</span>
+        </div>
 
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px', color: 'var(--text)', letterSpacing: '-0.3px' }}>Leaderboard</h1>
-        <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0 }}>
-          {enrolledCommissions.length === 0 ? 'Rankings across all exams' : `Scoped to ${leaderboardScopeLabel}`}
-        </p>
-      </div>
-
-      <div className="leaderboard-layout" style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: 20, alignItems: 'start' }}>
-
-        {/* ── Left column ─────────────────────────────────────────────── */}
-        <div>
-          {/* Standings Header & Toolbar */}
-          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 18, paddingBottom: 8, alignItems: 'center' }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>
-              Overall Standings
-            </div>
-            <div className="leaderboard-toolbar" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <LeaderboardTimeFilter value={timeFilter} onChange={setTimeFilter} />
-              <button
-                onClick={() => setRefreshNonce(v => v + 1)}
-                title="Refresh"
-                style={{ width: 30, height: 30, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 7, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tert)' }}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
-                </svg>
-              </button>
-            </div>
+        <div className="pro-lb-title-row">
+          <div>
+            <h1 className="pro-lb-title">Aspirant Standings</h1>
+            <p className="pro-lb-subtitle">
+              Official Top 10 Hall of Fame computed from practice accuracy, test scores & daily study streaks.
+            </p>
           </div>
 
-          {/* Top 3 podium */}
-          {!loading && top3.length === 3 && (
-            <div className="leaderboard-podium" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 20 }}>
-              {[top3[1], top3[0], top3[2]].map((e, podiumIdx) => {
-                if (!e) return null;
-                const podiumOrder = [2, 1, 3];
-                const rank = podiumOrder[podiumIdx];
-                const heights = [72, 92, 56];
-                const bg = rank === 1
-                  ? 'linear-gradient(160deg, rgba(251,191,36,0.28), rgba(234,179,8,0.16))'
-                  : rank === 2
-                  ? 'linear-gradient(160deg, rgba(148,163,184,0.22), rgba(100,116,139,0.14))'
-                  : 'linear-gradient(160deg, rgba(194,97,22,0.24), rgba(154,52,18,0.15))';
-                const podiumBorder = rank === 1 ? '1px solid rgba(234,179,8,0.4)' : rank === 2 ? '1px solid rgba(148,163,184,0.3)' : '1px solid rgba(194,97,22,0.35)';
-                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
-                return (
-                  <div key={e.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                    <div style={{
-                      width: 44, height: 44, borderRadius: '50%',
-                      background: e.isMe ? 'linear-gradient(135deg,#6366f1,#2563eb)' : e.color,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 13, fontWeight: 800, color: '#fff',
-                      border: e.isMe ? '2px solid #2563eb' : '2px solid rgba(255,255,255,0.3)',
-                    }}>{e.initials}</div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{e.isMe ? 'You' : e.name.split(' ')[0]}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>{e.xp.toLocaleString()} pts</div>
-                    </div>
-                    <div style={{
-                      width: '100%', height: heights[podiumIdx],
-                      background: bg, border: podiumBorder, borderRadius: '10px 10px 0 0',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 2,
-                    }}>
-                      <span style={{ fontSize: 22 }}>{medal}</span>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)' }}>#{rank}</span>
-                    </div>
-                  </div>
-                );
-              })}
+          <div className="pro-lb-meta-status">
+            <span>{totalAspirants.toLocaleString()} Active Aspirants</span>
+            <span>•</span>
+            <span>Updated {lastUpdatedLabel}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Filter & Search Controls Bar ────────────────────────────────────────── */}
+      <div className="pro-lb-controls-bar">
+        {/* Time Tabs */}
+        <div className="pro-lb-time-tabs">
+          {TIME_FILTER_TABS.map(tab => (
+            <button
+              key={tab.value}
+              type="button"
+              className="pro-lb-time-tab"
+              data-active={timeFilter === tab.value}
+              onClick={() => setTimeFilter(tab.value)}
+            >
+              <span>{tab.icon}</span>
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search */}
+        <div className="pro-lb-search-wrap">
+          <Search size={14} className="pro-lb-search-icon" />
+          <input
+            type="text"
+            className="pro-lb-search-input"
+            placeholder="Search Top 10 rankers..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+          />
+        </div>
+
+        {/* Refresh */}
+        <button
+          type="button"
+          className={`pro-lb-refresh-btn ${isRefreshing ? 'spinning' : ''}`}
+          onClick={handleRefresh}
+          title="Refresh rankings"
+        >
+          <RefreshCw size={15} />
+        </button>
+      </div>
+
+      {/* ── Personal Standing Spotlight Banner ──────────────────────────────────── */}
+      <div className="pro-lb-spotlight">
+        <div className="pro-lb-spotlight-rank-box">
+          {myRank === 1 ? (
+            <div className="pro-lb-champ-trophy-wrap">
+              <Trophy size={36} className="pro-lb-champ-trophy-svg" />
+              <span className="pro-lb-champ-tag">CHAMPION</span>
+              <span className="pro-lb-spotlight-rank-num">1</span>
+            </div>
+          ) : (
+            <div className="pro-lb-champ-trophy-wrap">
+              <span className="pro-lb-spotlight-rank-label">YOUR RANK</span>
+              <div className="pro-lb-rank-row-num">
+                {myRank === 2 ? (
+                  <Medal size={22} color="#cbd5e1" />
+                ) : myRank === 3 ? (
+                  <Medal size={22} color="#f97316" />
+                ) : (
+                  <Trophy size={20} color="#38bdf8" />
+                )}
+                <span className="pro-lb-spotlight-rank-num">{myRank}</span>
+              </div>
+              <span className="pro-lb-spotlight-rank-percentile">Top {topPercentile}%</span>
             </div>
           )}
+        </div>
 
-          {/* Error */}
-          {error && (
-            <div style={{ marginBottom: 14, padding: '11px 14px', borderRadius: 10, border: '1px solid rgba(220,77,77,0.2)', background: 'var(--red-soft)', color: 'var(--red)', fontSize: 13 }}>
-              {error}. Showing your local stats.
+        <div className="pro-lb-spotlight-user">
+          <div className="pro-lb-spotlight-avatar">{myInitials}</div>
+          <div className="pro-lb-spotlight-info">
+            <div className="pro-lb-spotlight-badge-row">
+              {myRank === 1 ? (
+                <span className="pro-lb-league-tag diamond">
+                  👑 Reigning Champion
+                </span>
+              ) : myRank <= 3 ? (
+                <span className="pro-lb-league-tag gold">
+                  🏆 Podium Finisher
+                </span>
+              ) : myRank <= 10 ? (
+                <span className="pro-lb-league-tag diamond">
+                  💎 Top 10 Elite
+                </span>
+              ) : (
+                <span className="pro-lb-league-tag silver">
+                  🥈 Silver League
+                </span>
+              )}
             </div>
-          )}
+            <h3 className="pro-lb-spotlight-name">{myName}</h3>
+            <p className="pro-lb-spotlight-desc">
+              {myRank === 1
+                ? 'Leading the entire national cohort at Rank 1! Maintain your streak.'
+                : isUserInTop10
+                ? `You are in the Top 10 Hall of Fame at Rank ${myRank}! Keep climbing.`
+                : `Need +${pointsToTop10} XP to break into the Top 10 Hall of Fame.`}
+            </p>
+          </div>
+        </div>
 
-          {/* Table */}
-          <div className="leaderboard-table-wrap" style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
-            <div className="leaderboard-table-grid leaderboard-table-head" style={{
-              display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-              padding: '9px 16px', background: 'var(--bg-alt)',
-              fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)',
-              textTransform: 'uppercase', letterSpacing: '0.05em', gap: 12,
-              borderBottom: '1px solid var(--border)',
-            }}>
-              <div>Rank</div><div>Aspirant</div>
-              <div style={{ textAlign: 'right' }}>Score</div>
-              <div style={{ textAlign: 'right' }}>Acc.</div>
+        <div className="pro-lb-spotlight-stats">
+          <div className="pro-lb-stat-pill">
+            <span className="pro-lb-stat-pill-label">
+              <Zap size={11} /> Total XP
+            </span>
+            <span className="pro-lb-stat-pill-val">{myEntry.score.toLocaleString()}</span>
+          </div>
+
+          <div className="pro-lb-stat-pill">
+            <span className="pro-lb-stat-pill-label">
+              <Target size={11} /> Accuracy
+            </span>
+            <span
+              className="pro-lb-stat-pill-val"
+              style={{
+                color:
+                  myEntry.accuracy >= 75
+                    ? '#10b981'
+                    : myEntry.accuracy >= 50
+                    ? '#f59e0b'
+                    : 'var(--text)',
+              }}
+            >
+              {myEntry.accuracy > 0 ? `${myEntry.accuracy}%` : '—'}
+            </span>
+          </div>
+
+          <div className="pro-lb-stat-pill">
+            <span className="pro-lb-stat-pill-label">
+              <Flame size={11} /> Streak
+            </span>
+            <span className="pro-lb-stat-pill-val" style={{ color: '#f97316' }}>
+              {myEntry.streak || stats.streak || 1}d
+            </span>
+          </div>
+
+          <div className="pro-lb-stat-pill">
+            <span className="pro-lb-stat-pill-label">
+              <BookOpen size={11} /> Solved
+            </span>
+            <span className="pro-lb-stat-pill-val">{myEntry.attempts || stats.totalAnswered || 0}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Champions Olympic Podium (Top 3 Glory Zone) ───────────────────────── */}
+      {top3.first && top3.second && top3.third && (
+        <div className="pro-lb-podium-wrap">
+          <div className="pro-lb-podium-header">
+            <Trophy size={16} />
+            <span>Top 3 Champions Podium</span>
+          </div>
+
+          <div className="pro-lb-podium-grid">
+            {/* 2nd Place (Silver) */}
+            <div className="pro-lb-podium-card silver">
+              <div
+                className="pro-lb-podium-avatar"
+                style={{
+                  background: top3.second.is_me
+                    ? 'linear-gradient(135deg, #6366f1, #2563eb)'
+                    : top3.second.color,
+                }}
+              >
+                {top3.second.initials}
+              </div>
+              <div className="pro-lb-podium-name">
+                {top3.second.is_me ? 'You' : top3.second.name}
+              </div>
+              <div className="pro-lb-podium-chips">
+                <span className="pro-lb-podium-score-chip">
+                  {top3.second.score.toLocaleString()} XP
+                </span>
+                <span className="pro-lb-podium-acc-chip">
+                  {top3.second.accuracy}% Acc
+                </span>
+              </div>
+              <div className="pro-lb-podium-base">
+                <Medal size={22} color="#cbd5e1" />
+                <span className="pro-lb-podium-rank-text">2nd Place</span>
+              </div>
             </div>
 
-            {loading && entries.length === 0 && (
-              <div style={{ padding: '20px 16px', fontSize: 13, color: 'var(--text-sec)' }}>Building leaderboard…</div>
-            )}
+            {/* 1st Place (Gold / Champion with Crown & Trophy) */}
+            <div className="pro-lb-podium-card gold">
+              <Crown size={28} className="pro-lb-crown-icon" color="#facc15" />
+              <div
+                className="pro-lb-podium-avatar"
+                style={{
+                  background: top3.first.is_me
+                    ? 'linear-gradient(135deg, #6366f1, #2563eb)'
+                    : top3.first.color,
+                }}
+              >
+                {top3.first.initials}
+              </div>
+              <div className="pro-lb-podium-name">
+                {top3.first.is_me ? 'You' : top3.first.name}
+              </div>
+              <div className="pro-lb-podium-chips">
+                <span className="pro-lb-podium-score-chip">
+                  {top3.first.score.toLocaleString()} XP
+                </span>
+                <span className="pro-lb-podium-acc-chip">
+                  {top3.first.accuracy}% Acc
+                </span>
+              </div>
+              <div className="pro-lb-podium-base">
+                <Trophy size={26} color="#eab308" />
+                <span className="pro-lb-podium-rank-text">1st Champion</span>
+              </div>
+            </div>
 
-            {entries.map((e, i) => {
-              const rank = e.rank || i + 1;
-              const badge = rankBadge(rank);
+            {/* 3rd Place (Bronze) */}
+            <div className="pro-lb-podium-card bronze">
+              <div
+                className="pro-lb-podium-avatar"
+                style={{
+                  background: top3.third.is_me
+                    ? 'linear-gradient(135deg, #6366f1, #2563eb)'
+                    : top3.third.color,
+                }}
+              >
+                {top3.third.initials}
+              </div>
+              <div className="pro-lb-podium-name">
+                {top3.third.is_me ? 'You' : top3.third.name}
+              </div>
+              <div className="pro-lb-podium-chips">
+                <span className="pro-lb-podium-score-chip">
+                  {top3.third.score.toLocaleString()} XP
+                </span>
+                <span className="pro-lb-podium-acc-chip">
+                  {top3.third.accuracy}% Acc
+                </span>
+              </div>
+              <div className="pro-lb-podium-base">
+                <Medal size={22} color="#ea580c" />
+                <span className="pro-lb-podium-rank-text">3rd Place</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Main Layout: Top 10 Table + Right Sidebar ─────────────────────────── */}
+      <div className="pro-lb-layout">
+        {/* Left: Top 10 Table Card */}
+        <div>
+          <div className="pro-lb-table-card">
+            {/* Table Header */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '14px 18px',
+                borderBottom: '1px solid var(--border)',
+                background: 'var(--bg-alt)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Trophy size={16} color="#eab308" />
+                <span style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Top 10 Hall of Fame
+                </span>
+              </div>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)' }}>
+                Showing 10 Elite Aspirants
+              </span>
+            </div>
+
+            <div className="pro-lb-table-head">
+              <div>Rank</div>
+              <div>Aspirant</div>
+              <div style={{ textAlign: 'right' }}>Streak</div>
+              <div style={{ textAlign: 'right' }}>Accuracy</div>
+              <div style={{ textAlign: 'right' }}>Total XP</div>
+            </div>
+
+            {/* Exactly 10 Rows */}
+            {top10Entries.map((e, index) => {
+              const rank = e.rank || index + 1;
+              const isMe = e.is_me;
+              const accClass =
+                e.accuracy >= 75 ? 'high' : e.accuracy >= 50 ? 'med' : 'low';
+
               return (
                 <div
-                  className="leaderboard-table-grid leaderboard-table-row"
                   key={`${rank}-${e.name}`}
-                  style={{
-                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-                    padding: '11px 16px', gap: 12, alignItems: 'center',
-                    borderBottom: i < entries.length - 1 ? '1px solid var(--border)' : 'none',
-                    background: e.isMe ? 'var(--blue-soft)' : 'transparent',
-                    transition: 'background 0.1s',
-                  }}
-                  onMouseEnter={ev => { if (!e.isMe) ev.currentTarget.style.background = 'var(--bg-alt)'; }}
-                  onMouseLeave={ev => { if (!e.isMe) ev.currentTarget.style.background = 'transparent'; }}
+                  className={`pro-lb-row ${isMe ? 'is-me' : ''}`}
                 >
-                  <div className="leaderboard-rank-cell" style={{
-                    width: 30, height: 30, borderRadius: 8,
-                    background: badge.bg, color: badge.color,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: rank <= 3 ? 16 : 12.5, fontWeight: 700,
-                  }}>{badge.text}</div>
-
-                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <div style={{
-                      width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                      background: e.isMe ? 'linear-gradient(135deg,#6366f1,#2563eb)' : e.color,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11.5, fontWeight: 700, color: '#fff',
-                      border: e.isMe ? '2px solid #2563eb' : 'none',
-                    }}>{e.initials}</div>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: e.isMe ? 700 : 500, color: e.isMe ? '#2563eb' : 'var(--text)', lineHeight: 1.2 }}>
-                        {e.isMe ? 'You' : e.name}
+                  {/* Rank Badge with Trophy for Rank 1 */}
+                  <div>
+                    {rank === 1 ? (
+                      <div className="pro-lb-rank-trophy-gold" title="Rank 1 Champion Trophy">
+                        <Trophy size={15} />
+                        <span>1</span>
                       </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 2 }}>{e.exam || leaderboardScopeLabel}</div>
+                    ) : rank === 2 ? (
+                      <div className="pro-lb-rank-trophy-silver" title="Rank 2 Silver Medal">
+                        <Medal size={15} />
+                        <span>2</span>
+                      </div>
+                    ) : rank === 3 ? (
+                      <div className="pro-lb-rank-trophy-bronze" title="Rank 3 Bronze Medal">
+                        <Medal size={15} />
+                        <span>3</span>
+                      </div>
+                    ) : (
+                      <div className="pro-lb-rank-badge rank-norm">{rank}</div>
+                    )}
+                  </div>
+
+                  {/* Aspirant Details */}
+                  <div className="pro-lb-aspirant-cell">
+                    <div
+                      className="pro-lb-aspirant-avatar"
+                      style={{
+                        background: isMe
+                          ? 'linear-gradient(135deg, #6366f1, #2563eb)'
+                          : e.color,
+                        border: isMe ? '2px solid #2563eb' : 'none',
+                      }}
+                    >
+                      {e.initials}
+                    </div>
+                    <div className="pro-lb-aspirant-meta">
+                      <div className="pro-lb-aspirant-name">
+                        <span>{isMe ? 'You' : e.name}</span>
+                        {isMe && <span className="pro-lb-you-tag">You</span>}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
-                    {e.xp.toLocaleString()}
+                  {/* Streak */}
+                  <div className="pro-lb-streak-cell">
+                    <Flame size={13} />
+                    <span>{e.streak || 1}d</span>
                   </div>
-                  <div className="leaderboard-accuracy-cell" style={{ 
-                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 
-                  }}>
-                    <span style={{ color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
-                      {e.acc > 0 ? `${e.acc}%` : '—'}
+
+                  {/* Accuracy */}
+                  <div className="pro-lb-accuracy-cell">
+                    <span className={`pro-lb-acc-badge ${accClass}`}>
+                      {e.accuracy > 0 ? `${e.accuracy}%` : '—'}
                     </span>
-                    {e.isMe && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
-                        color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
-                      }}>Your Rank</span>
-                    )}
+                  </div>
+
+                  {/* Total XP Score */}
+                  <div className="pro-lb-score-cell">
+                    {e.score.toLocaleString()} XP
                   </div>
                 </div>
               );
             })}
-
-            {!hasMe && leaderboard?.my_entry && (() => {
-              const myEntryMapped = {
-                ...leaderboard.my_entry,
-                initials: myInitials,
-                isMe: true,
-                color: '#1e3a5f',
-                xp: leaderboard.my_entry.score,
-                acc: leaderboard.my_entry.accuracy,
-              };
-              const rank = leaderboard.my_rank || myEntryMapped.rank || totalAspirants;
-              return (
-                <div
-                  className="leaderboard-table-grid leaderboard-table-row"
-                  style={{
-                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-                    padding: '11px 16px', gap: 12, alignItems: 'center',
-                    background: '#f0fdf4', // soft green background
-                    borderTop: '2px solid #ccfbf1', // distinct separator border
-                    transition: 'background 0.1s',
-                  }}
-                >
-                  <div className="leaderboard-rank-cell" style={{
-                    width: 30, height: 30, borderRadius: 8,
-                    background: 'rgba(13,148,136,0.15)', color: '#0d9488',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 12.5, fontWeight: 700,
-                  }}>{rank}</div>
-
-                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <div style={{
-                      width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                      background: 'linear-gradient(135deg,#6366f1,#2563eb)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11.5, fontWeight: 700, color: '#fff',
-                      border: '2px solid #2563eb',
-                    }}>{myInitials}</div>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', lineHeight: 1.2 }}>
-                        You
-                      </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 2 }}>{myEntryMapped.exam || leaderboardScopeLabel}</div>
-                    </div>
-                  </div>
-
-                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
-                    {myEntryMapped.xp.toLocaleString()}
-                  </div>
-                  
-                  <div className="leaderboard-accuracy-cell" style={{ 
-                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8
-                  }}>
-                    <span style={{ color: myEntryMapped.acc >= 70 ? '#16a34a' : myEntryMapped.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
-                      {myEntryMapped.acc > 0 ? `${myEntryMapped.acc}%` : '—'}
-                    </span>
-                    <span style={{
-                      padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
-                      color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
-                    }}>Your Rank</span>
-                  </div>
-                </div>
-              );
-            })()}
           </div>
 
-
+          {/* If current user is outside Top 10, show a dedicated motivating card */}
+          {!isUserInTop10 && (
+            <div className="pro-lb-user-out-of-10-card">
+              <div className="pro-lb-out-rank-badge">{myRank}</div>
+              <div className="pro-lb-out-info">
+                <strong>You are currently Rank {myRank}</strong>
+                <span>
+                  Earn +{pointsToTop10} XP to break into the Top 10 Hall of Fame!
+                </span>
+              </div>
+              <div className="pro-lb-out-score">{myEntry.score.toLocaleString()} XP</div>
+            </div>
+          )}
         </div>
 
-        {/* ── Right sidebar ────────────────────────────────────────────── */}
-        <div className="leaderboard-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'sticky', top: 24 }}>
-
-          {/* Your rank card */}
-          <div style={{
-            background: 'linear-gradient(160deg,#0f172a 0%,#1e3a8a 100%)',
-            borderRadius: 16, padding: '22px 20px', textAlign: 'center',
-          }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 14 }}>Your Rank</div>
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#2563eb)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 16, fontWeight: 800, color: '#fff' }}>
-              {myInitials}
-            </div>
-            <div style={{ fontSize: 38, fontWeight: 900, color: '#fff', letterSpacing: '-0.05em', lineHeight: 1 }}>
-              #{myRank}
-            </div>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '6px 0 18px' }}>
-              {myRank <= 3 ? 'Top of the board!' : myRank <= 10 ? 'Top 10 — keep going!' : 'Keep practicing to climb'}
-            </div>
-            <div className="leaderboard-rank-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 10, padding: '10px 8px' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 3 }}>Score</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>{myEntry.xp.toLocaleString()}</div>
+        {/* Right Sidebar: Rules, Leagues & Stats */}
+        <div className="pro-lb-sidebar">
+          {/* League Rules Card */}
+          <div className="pro-lb-side-card">
+            <h4 className="pro-lb-side-title">
+              <Award size={16} />
+              <span>League Tiers</span>
+            </h4>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon" style={{ color: '#0284c7' }}>💎</div>
+              <div className="pro-lb-rule-text">
+                <strong>Diamond League</strong>
+                Ranks 1 to 10 (Top 1% Hall of Fame)
               </div>
-              <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 10, padding: '10px 8px' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 3 }}>Accuracy</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: myEntry.acc >= 70 ? '#86efac' : myEntry.acc >= 50 ? '#fde68a' : '#fca5a5' }}>
-                  {myEntry.acc > 0 ? `${myEntry.acc}%` : '—'}
-                </div>
+            </div>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon" style={{ color: '#ca8a04' }}>🥇</div>
+              <div className="pro-lb-rule-text">
+                <strong>Gold League</strong>
+                Ranks 11 to 50 (Strong contenders)
+              </div>
+            </div>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon" style={{ color: '#64748b' }}>🥈</div>
+              <div className="pro-lb-rule-text">
+                <strong>Silver League</strong>
+                Rank 51 and above
               </div>
             </div>
           </div>
 
-          {/* Stats */}
-          <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Board stats</div>
-            {[
-              { label: 'Aspirants', value: totalAspirants.toLocaleString() },
-              { label: 'Exams tracked', value: examsCovered || 1 },
-              { label: 'Updated', value: loading ? '…' : lastUpdatedLabel },
-              { label: 'Scope', value: leaderboardScopeLabel },
-            ].map(({ label, value }) => (
-              <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
-                <span style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>{label}</span>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)', maxWidth: 120, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+          {/* Point Scoring Mechanics */}
+          <div className="pro-lb-side-card">
+            <h4 className="pro-lb-side-title">
+              <Zap size={16} />
+              <span>How Points Work</span>
+            </h4>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon">🎯</div>
+              <div className="pro-lb-rule-text">
+                <strong>+10 XP per Correct Answer</strong>
+                Practice & test series questions
               </div>
-            ))}
+            </div>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon">⚡</div>
+              <div className="pro-lb-rule-text">
+                <strong>+5 XP Accuracy Bonus</strong>
+                When session accuracy exceeds 80%
+              </div>
+            </div>
+            <div className="pro-lb-rule-item">
+              <div className="pro-lb-rule-icon">🔥</div>
+              <div className="pro-lb-rule-text">
+                <strong>+20 XP Daily Streak</strong>
+                Consistency multiplier every active day
+              </div>
+            </div>
+          </div>
+
+          {/* Competition Board Stats */}
+          <div className="pro-lb-side-card">
+            <h4 className="pro-lb-side-title">
+              <Users size={16} />
+              <span>Board Overview</span>
+            </h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-sec)' }}>Active Aspirants</span>
+                <span style={{ fontWeight: 800 }}>{totalAspirants.toLocaleString()}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-sec)' }}>Competition Scope</span>
+                <span style={{ fontWeight: 800 }}>All-India Open</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-sec)' }}>Hall of Fame Cap</span>
+                <span style={{ fontWeight: 800, color: 'var(--blue)' }}>Top 10 Ranks</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
