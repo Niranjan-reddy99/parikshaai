@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
   // new deploy is visible immediately. Only the content-hashed JS/CSS/asset
   // bundles are cached, which is safe: a hash never gets reused across deploys,
   // so a cached one is never stale, just eventually unused.
-  const disablePwa = false;
+  const disablePwa = mode === 'development';
   return {
     plugins: [
       react(),
@@ -112,7 +112,7 @@ export default defineConfig(({ mode }) => {
           // BACKEND_URL takes priority so VITE_API_URL can be set to a relative path (/api)
           // when tunneling — otherwise the two collide.
           // Falls back to production when nothing is set.
-          target: env.BACKEND_URL || (env.VITE_API_URL?.startsWith('http') ? env.VITE_API_URL : null) || 'https://api.parikshagpt.in',
+          target: env.BACKEND_URL || (env.VITE_API_URL?.startsWith('http') ? env.VITE_API_URL : null) || (mode === 'development' ? 'http://127.0.0.1:8000' : 'https://api.parikshagpt.in'),
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api/, ''),
         },

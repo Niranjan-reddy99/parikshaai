@@ -1,5 +1,18 @@
-import { useState } from 'react';
-import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Play,
+  Sparkles,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  Zap,
+} from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
@@ -24,7 +37,7 @@ interface HomeViewProps {
 const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
 
 const COMMISSION_META: Record<string, { gradient: string; label: string }> = {
-  UPSC:    { gradient: 'linear-gradient(135deg,#1e3a8a,#2563eb)', label: 'Civil Services' },
+  UPSC:    { gradient: 'linear-gradient(135deg,#0d9488,#14b8a6)', label: 'Civil Services' },
   APPSC:   { gradient: 'linear-gradient(135deg,#064e3b,#059669)', label: 'Andhra Pradesh' },
   TSPSC:   { gradient: 'linear-gradient(135deg,#4c1d95,#7c3aed)', label: 'Telangana' },
   TSLPRB:  { gradient: 'linear-gradient(135deg,#1e4d3b,#0891b2)', label: 'TS Police' },
@@ -38,56 +51,292 @@ const COMMISSION_META: Record<string, { gradient: string; label: string }> = {
   TS:      { gradient: 'linear-gradient(135deg,#4a044e,#a21caf)', label: 'TS Govt' },
 };
 
-const CANONICAL_SUBJECTS = [
-  { num: 1, name: 'History & Culture',     feedSubject: 'History',             keys: ['history', 'culture', 'art'],        color: '#92400e', bg: '#fef3c7', softBg: 'rgba(146,64,14,0.08)' },
-  { num: 2, name: 'Polity & Governance',   feedSubject: 'Polity',              keys: ['polity', 'governance', 'constitu'], color: '#1d4ed8', bg: '#dbeafe', softBg: 'rgba(29,78,216,0.08)' },
-  { num: 3, name: 'Geography',             feedSubject: 'Geography',           keys: ['geography', 'geo'],                 color: '#065f46', bg: '#d1fae5', softBg: 'rgba(6,95,70,0.08)'   },
-  { num: 4, name: 'Indian Economy',        feedSubject: 'Economy',             keys: ['economy', 'economic', 'finance'],   color: '#c2410c', bg: '#ffedd5', softBg: 'rgba(194,65,12,0.08)' },
-  { num: 5, name: 'Science & Technology',  feedSubject: 'Science & Technology', keys: ['science', 'tech', 'biology', 'physics', 'chemistry'], color: '#6d28d9', bg: '#ede9fe', softBg: 'rgba(109,40,217,0.08)' },
-  { num: 6, name: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  },
-  { num: 7, name: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' },
+interface SubjectCardInfo {
+  num: number;
+  name: string;
+  feedSubject: string;
+  keys: string[];
+  color: string;
+  bg: string;
+  softBg: string;
+  weightage: string;
+  topics: string;
+  qsCount: string;
+  isSpecial?: boolean;
+}
+
+const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
+  {
+    num: 1,
+    name: 'Polity & Governance',
+    feedSubject: 'Polity',
+    keys: ['polity', 'governance', 'constitu'],
+    color: '#0d9488',
+    bg: '#ecfdf5',
+    softBg: 'rgba(13,148,136,0.08)',
+    weightage: 'High Yield • 15–18 Qs',
+    topics: 'Preamble, Fundamental Rights & Parliament',
+    qsCount: '1,420+ PYQs',
+  },
+  {
+    num: 2,
+    name: 'Indian Economy',
+    feedSubject: 'Economy',
+    keys: ['economy', 'economic', 'finance'],
+    color: '#c2410c',
+    bg: '#ffedd5',
+    softBg: 'rgba(194,65,12,0.08)',
+    weightage: 'High Yield • 14–16 Qs',
+    topics: 'Monetary Policy, Inflation, Budget & Schemes',
+    qsCount: '1,280+ PYQs',
+  },
+  {
+    num: 3,
+    name: 'Environment & Ecology',
+    feedSubject: 'Environment',
+    keys: ['environment', 'ecology', 'enviro'],
+    color: '#047857',
+    bg: '#d1fae5',
+    softBg: 'rgba(4,120,87,0.08)',
+    weightage: 'Top Yield • 16–20 Qs',
+    topics: 'Biodiversity, Climate Change, Ramsar & Wildlife',
+    qsCount: '1,150+ PYQs',
+  },
+  {
+    num: 4,
+    name: 'History & Culture',
+    feedSubject: 'History',
+    keys: ['history', 'culture', 'art'],
+    color: '#92400e',
+    bg: '#fef3c7',
+    softBg: 'rgba(146,64,14,0.08)',
+    weightage: 'Core GS-I • 12–15 Qs',
+    topics: 'Ancient, Medieval, Modern & Art Heritage',
+    qsCount: '1,640+ PYQs',
+  },
+  {
+    num: 5,
+    name: 'Geography',
+    feedSubject: 'Geography',
+    keys: ['geography', 'geo'],
+    color: '#0284c7',
+    bg: '#e0f2fe',
+    softBg: 'rgba(2,132,199,0.08)',
+    weightage: 'Concepts • 10–14 Qs',
+    topics: 'Physical, Indian, Economic & World Maps',
+    qsCount: '980+ PYQs',
+  },
+  {
+    num: 6,
+    name: 'Science & Technology',
+    feedSubject: 'Science & Technology',
+    keys: ['science', 'tech', 'biology', 'physics', 'chemistry'],
+    color: '#7c3aed',
+    bg: '#ede9fe',
+    softBg: 'rgba(124,58,237,0.08)',
+    weightage: 'Applied • 10–12 Qs',
+    topics: 'Space, Biotechnology, AI, Defense & Health',
+    qsCount: '820+ PYQs',
+  },
 ];
 
-function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(Date.now() - (6 - i) * 86_400_000);
-    const key = d.toISOString().split('T')[0];
-    const label = d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 1);
-    return { key, label, count: dailyActivity[key] || 0, isToday: i === 6 };
-  });
+// ── SuperKalam-Style Sleek Monthly Calendar Widget ───────────────────────────
+function MonthCalendarWidget({ dailyActivity }: { dailyActivity: Record<string, number> }) {
+  const [viewDate, setViewDate] = useState(() => new Date());
+
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+
+  const monthName = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  const firstDayIndex = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+  const today = new Date();
+  const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+  const todayDate = today.getDate();
+
+  const cells: {
+    day: number;
+    isCurrentMonth: boolean;
+    isToday?: boolean;
+    dateStr: string;
+    count: number;
+  }[] = [];
+
+  // Previous month trailing days
+  for (let i = firstDayIndex - 1; i >= 0; i--) {
+    cells.push({
+      day: daysInPrevMonth - i,
+      isCurrentMonth: false,
+      dateStr: '',
+      count: 0,
+    });
+  }
+
+  // Current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    const monthStr = String(month + 1).padStart(2, '0');
+    const dayStr = String(d).padStart(2, '0');
+    const dateStr = `${year}-${monthStr}-${dayStr}`;
+    cells.push({
+      day: d,
+      isCurrentMonth: true,
+      isToday: isCurrentMonth && d === todayDate,
+      dateStr,
+      count: dailyActivity[dateStr] || 0,
+    });
+  }
+
+  // Next month leading days to complete 5 or 6 rows (35 or 42 cells)
+  const targetCells = cells.length > 35 ? 42 : 35;
+  const remaining = targetCells - cells.length;
+  for (let i = 1; i <= remaining; i++) {
+    cells.push({
+      day: i,
+      isCurrentMonth: false,
+      dateStr: '',
+      count: 0,
+    });
+  }
+
+  const prevMonth = () => setViewDate(new Date(year, month - 1, 1));
+  const nextMonth = () => setViewDate(new Date(year, month + 1, 1));
+
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        {days.map(({ key, label }) => (
-          <span key={key} style={{ fontSize: 10, color: 'var(--text-tert)', fontWeight: 600, width: 28, textAlign: 'center' }}>{label}</span>
+    <div style={{ marginTop: 6 }}>
+      {/* Month Navigation Row */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <button
+          type="button"
+          onClick={prevMonth}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 4,
+            cursor: 'pointer',
+            color: 'var(--text-tert, #64748b)',
+            display: 'flex',
+            alignItems: 'center',
+            borderRadius: 6,
+          }}
+          aria-label="Previous month"
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
+          {monthName}
+        </span>
+        <button
+          type="button"
+          onClick={nextMonth}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 4,
+            cursor: 'pointer',
+            color: 'var(--text-tert, #64748b)',
+            display: 'flex',
+            alignItems: 'center',
+            borderRadius: 6,
+          }}
+          aria-label="Next month"
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+
+      {/* Weekday Headers */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, marginBottom: 6, textAlign: 'center' }}>
+        {['Su', 'M', 'T', 'W', 'Th', 'F', 'S'].map((wd, i) => (
+          <span key={i} style={{ fontSize: 10.5, fontWeight: 750, color: 'var(--text-tert, #94a3b8)' }}>
+            {wd}
+          </span>
         ))}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        {days.map(({ key, count, isToday }) => (
-          <div
-            key={key}
-            title={`${count} questions`}
-            style={{
-              width: 28, height: 28, borderRadius: 8,
-              background: count > 0 ? '#2563eb' : 'var(--bg-canvas)',
-              border: isToday ? '2px solid #2563eb' : '2px solid transparent',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              transition: 'all 0.15s',
-            }}
-          >
-            {count > 0 && (
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-            )}
-          </div>
-        ))}
+
+      {/* Calendar Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3 }}>
+        {cells.map((cell, idx) => {
+          const hasSolved = cell.count > 0;
+          return (
+            <div
+              key={idx}
+              title={cell.isCurrentMonth ? `${cell.day} ${monthName}: ${cell.count} questions solved` : undefined}
+              style={{
+                height: 28,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: 8,
+                fontSize: 11.5,
+                fontWeight: cell.isToday ? 800 : cell.isCurrentMonth ? 600 : 400,
+                color: !cell.isCurrentMonth
+                  ? 'var(--text-muted, #cbd5e1)'
+                  : cell.isToday
+                  ? '#0d9488'
+                  : hasSolved
+                  ? '#047857'
+                  : 'var(--text, #1e293b)',
+                background: cell.isToday
+                  ? 'rgba(13, 148, 136, 0.12)'
+                  : hasSolved
+                  ? 'rgba(16, 185, 129, 0.12)'
+                  : 'transparent',
+                border: cell.isToday
+                  ? '1.5px solid #0d9488'
+                  : hasSolved
+                  ? '1px solid rgba(16, 185, 129, 0.3)'
+                  : '1px solid transparent',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {cell.day}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Legend */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+          marginTop: 12,
+          paddingTop: 10,
+          borderTop: '1px solid var(--border, #f1f5f9)',
+          fontSize: 10.5,
+          color: 'var(--text-tert, #64748b)',
+          fontWeight: 650,
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+          Quiz attempted
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#f59e0b' }} />
+          In Progress
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#cbd5e1' }} />
+          Not started
+        </span>
       </div>
     </div>
   );
 }
 
-function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose }: {
+function GoalsModal({
+  dailyGoal,
+  targetCommission,
+  commissions,
+  onSave,
+  onClose,
+}: {
   dailyGoal: number;
   targetCommission: string;
   commissions: string[];
@@ -96,23 +345,57 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
 }) {
   const [goal, setGoal] = useState(dailyGoal);
   const [commission, setCommission] = useState(targetCommission);
+
   return (
     <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.45)',
+        backdropFilter: 'blur(5px)',
+        zIndex: 250,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
       onClick={onClose}
     >
       <div
         onClick={e => e.stopPropagation()}
-        style={{ background: 'var(--bg)', borderRadius: 20, padding: 24, width: 'min(320px, calc(100vw - 32px))', boxShadow: '0 24px 48px -12px rgba(0,0,0,0.2)', border: '1px solid var(--border)' }}
+        style={{
+          background: 'var(--bg, #ffffff)',
+          borderRadius: 20,
+          padding: 24,
+          width: 'min(360px, calc(100vw - 32px))',
+          boxShadow: '0 24px 48px -12px rgba(0,0,0,0.2)',
+          border: '1px solid var(--border, #e2e8f0)',
+        }}
       >
-        <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', marginBottom: 4 }}>Update prep settings</div>
-        <div style={{ fontSize: 12, color: 'var(--text-tert)', marginBottom: 20 }}>Set your target commission and daily question goal.</div>
+        <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text, #0f172a)', marginBottom: 4 }}>
+          Update Prep Settings
+        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-tert, #64748b)', marginBottom: 20 }}>
+          Set your target commission and daily question goal.
+        </div>
+
         <label style={{ display: 'block', marginBottom: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Target Commission</div>
+          <div style={{ fontSize: 11, fontWeight: 750, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+            Target Commission
+          </div>
           <select
             value={commission}
             onChange={e => setCommission(e.target.value)}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-alt)', fontSize: 13, fontFamily: 'inherit', color: 'var(--text)' }}
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: 10,
+              border: '1px solid var(--border, #e2e8f0)',
+              background: 'var(--bg-alt, #f8fafc)',
+              fontSize: 13,
+              fontFamily: 'inherit',
+              color: 'var(--text, #0f172a)',
+              fontWeight: 600,
+            }}
           >
             {commissions.map(c => (
               <option key={c} value={c}>
@@ -121,28 +404,71 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
             ))}
           </select>
         </label>
+
         <label style={{ display: 'block', marginBottom: 20 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Daily target (questions)</div>
+          <div style={{ fontSize: 11, fontWeight: 750, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+            Daily Target (Questions)
+          </div>
           <select
             value={goal}
             onChange={e => setGoal(Number(e.target.value))}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-alt)', fontSize: 13, fontFamily: 'inherit', color: 'var(--text)' }}
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: 10,
+              border: '1px solid var(--border, #e2e8f0)',
+              background: 'var(--bg-alt, #f8fafc)',
+              fontSize: 13,
+              fontFamily: 'inherit',
+              color: 'var(--text, #0f172a)',
+              fontWeight: 600,
+            }}
           >
-            {[10, 15, 20, 25, 30, 40, 50].map(g => <option key={g} value={g}>{g} questions/day</option>)}
+            {[10, 15, 20, 25, 30, 40, 50].map(g => (
+              <option key={g} value={g}>
+                {g} questions/day
+              </option>
+            ))}
           </select>
         </label>
-        <div style={{ display: 'flex', gap: 8 }}>
+
+        <div style={{ display: 'flex', gap: 10 }}>
           <button
+            type="button"
             onClick={onClose}
-            style={{ flex: 1, padding: '9px 0', borderRadius: 10, border: '1px solid var(--border)', background: 'transparent', fontSize: 12.5, fontWeight: 600, color: 'var(--text-sec)', cursor: 'pointer', fontFamily: 'inherit' }}
+            style={{
+              flex: 1,
+              padding: '9px 0',
+              borderRadius: 10,
+              border: '1px solid var(--border, #e2e8f0)',
+              background: 'transparent',
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: 'var(--text-sec, #64748b)',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={() => onSave(goal, commission)}
-            style={{ flex: 1, padding: '9px 0', borderRadius: 10, border: 'none', background: '#2563eb', fontSize: 12.5, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }}
+            style={{
+              flex: 1,
+              padding: '9px 0',
+              borderRadius: 10,
+              border: 'none',
+              background: '#0d9488',
+              fontSize: 12.5,
+              fontWeight: 750,
+              color: '#ffffff',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              boxShadow: '0 4px 12px rgba(13,148,136,0.35)',
+            }}
           >
-            Save
+            Save Target
           </button>
         </div>
       </div>
@@ -151,10 +477,18 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
 }
 
 export function HomeView({
-  catalogSummary, commissionMap, openCommission,
-  startPractice, startCommissionPractice, openExam,
-  setView, openQuestionBankHome, openFeedWithSubject,
-  stats, userDisplayName, userId,
+  catalogSummary,
+  commissionMap,
+  openCommission,
+  startPractice: _startPractice,
+  startCommissionPractice,
+  openExam: _openExam,
+  setView,
+  openQuestionBankHome,
+  openFeedWithSubject,
+  stats,
+  userDisplayName,
+  userId,
 }: HomeViewProps) {
   const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
   const [hoveredSubject, setHoveredSubject] = useState<number | null>(null);
@@ -198,7 +532,7 @@ export function HomeView({
   // Commission list
   const summaryCommissions = catalogSummary?.commissions || [];
   const commissions = (summaryCommissions.length
-    ? summaryCommissions.map((item) => item.commission)
+    ? summaryCommissions.map(item => item.commission)
     : Object.keys(commissionMap)
   ).sort((a, b) => {
     const ai = ORDERED_COMMISSIONS.indexOf(a), bi = ORDERED_COMMISSIONS.indexOf(b);
@@ -206,7 +540,7 @@ export function HomeView({
     if (ai !== -1) return -1; if (bi !== -1) return 1;
     return a.localeCompare(b);
   });
-  const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission, item]));
+  const summaryByCommission = new Map(summaryCommissions.map(item => [item.commission, item]));
   const commissionStats = commissions.map(c => {
     const summary = summaryByCommission.get(c);
     if (summary) {
@@ -230,34 +564,31 @@ export function HomeView({
   const nextStep = (() => {
     if (goalPct >= 100) {
       return {
-        chip: 'Well done',
-        heading: 'Daily target reached',
-        sub: `You've answered ${todayCount} questions today. Keep practicing ${targetCommission} questions to stay sharp.`,
-        primaryLabel: `Practice ${targetCommission} questions`,
+        chip: 'Target Reached',
+        heading: `Daily ${targetCommission} Target Accomplished!`,
+        sub: `You've solved ${todayCount} questions today with strong consistency. Continue with a bonus round to push your rank further.`,
+        primaryLabel: `Practice bonus questions`,
         primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
-        secondaryLabel: `${todayCount}/${dailyGoal} done`,
-        secondaryAction: null,
+        secondaryLabel: `${todayCount}/${dailyGoal} completed`,
       };
     }
     if (hasActivityToday && lastSubject) {
       return {
-        chip: 'Resume',
-        heading: `Continue ${targetCommission} practice`,
-        sub: `${remainingToday} more question${remainingToday === 1 ? '' : 's'} to hit today's target.`,
+        chip: 'In Progress',
+        heading: `Continue ${targetCommission} Prep Session`,
+        sub: `You are on a roll! Just ${remainingToday} more question${remainingToday === 1 ? '' : 's'} needed to lock in today's target.`,
         primaryLabel: 'Resume practice',
         primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
         secondaryLabel: `${todayCount}/${dailyGoal} done`,
-        secondaryAction: null,
       };
     }
     return {
-      chip: 'Start',
-      heading: `Practice ${targetCommission} questions`,
-      sub: `Start a custom practice session of ${dailyGoal} random PYQs to hit your target.`,
-      primaryLabel: 'Start practicing',
+      chip: 'Daily Strategy Focus',
+      heading: `Practice ${targetCommission} Prelims Questions`,
+      sub: `Solve ${dailyGoal} curated PYQs calibrated for ${COMMISSION_META[targetCommission]?.label || targetCommission} pattern. Train exam intuition and avoid traps.`,
+      primaryLabel: `Start practicing (${dailyGoal} Qs)`,
       primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
-      secondaryLabel: `Goal: ${dailyGoal} questions`,
-      secondaryAction: null,
+      secondaryLabel: `Target: ${dailyGoal} questions`,
     };
   })();
 
@@ -269,10 +600,14 @@ export function HomeView({
     setShowGoals(false);
   };
 
-  const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateLabel = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).toUpperCase();
 
   return (
-    <div style={{ position: 'relative', minHeight: '100%' }}>
+    <div style={{ position: 'relative', minHeight: '100%', paddingBottom: 40 }}>
       {celebrateOpen && <Confetti />}
       {showGoals && (
         <GoalsModal
@@ -284,397 +619,716 @@ export function HomeView({
         />
       )}
 
-      <div className="home-layout" style={{ fontFamily: 'var(--font-sans)' }}>
+      {/* ── Main Layout Grid ────────────────────────────────────────────────── */}
+      <div
+        className="home-layout"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) 310px',
+          gap: 24,
+          alignItems: 'start',
+          fontFamily: 'var(--font-sans)',
+        }}
+      >
+        {/* ── LEFT: Main Content ────────────────────────────────────────────── */}
+        <div className="home-main-column">
 
-      {/* ── LEFT: main content ─────────────────────────────────────────── */}
-      <div className="home-main-column">
-
-        {/* Page header */}
-        <div className="home-page-header" style={{ marginBottom: 20 }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 8 }}>
-              {dateLabel}
-            </div>
-            <h1 style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.03em', lineHeight: 1.15 }}>
-              Welcome back, {firstName}
-            </h1>
-            <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: '6px 0 0', lineHeight: 1.6 }}>
-              Your daily progress, bookmarked sessions, and recommended next step — all in one place.
-            </p>
-          </div>
-          <div className="home-readiness-chip">
-            <span>{todayCount}/{dailyGoal}</span>
-            <strong>Today’s goal</strong>
-          </div>
-        </div>
-
-        {/* ── Next Step card ── */}
-        <div className="home-focus-card" style={{
-          background: '#0f172a',
-          borderRadius: 20,
-          padding: '22px 24px',
-          marginBottom: 24,
-          position: 'relative',
-          overflow: 'hidden',
-          border: '1px solid #1e293b',
-        }}>
-          {/* Subtle glow */}
-          <div style={{ position: 'absolute', right: -40, top: -40, width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,0.18) 0%, transparent 70%)', pointerEvents: 'none' }} />
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14, position: 'relative' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                TODAY'S FOCUS
-              </div>
-              <div style={{
-                padding: '3px 10px', borderRadius: 20,
-                background: goalPct >= 100 ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.1)',
-                border: `1px solid ${goalPct >= 100 ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.15)'}`,
-                fontSize: 11, fontWeight: 700, color: goalPct >= 100 ? '#34d399' : 'rgba(255,255,255,0.7)',
-              }}>
-                {nextStep.chip}
-              </div>
-            </div>
-            <button
-              className="home-text-button"
-              onClick={() => setShowGoals(true)}
-              style={{ fontSize: 11.5, fontWeight: 600, color: 'rgba(255,255,255,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Edit goals
-            </button>
-          </div>
-
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#fff', marginBottom: 8, letterSpacing: '-0.02em', lineHeight: 1.25, position: 'relative' }}>
-            {nextStep.heading}
-          </div>
-          <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginBottom: 20, lineHeight: 1.6, position: 'relative' }}>
-            {nextStep.sub}
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
-            <button
-              className="home-focus-primary"
-              onClick={() => nextStep.primaryAction?.()}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7,
-                padding: '10px 18px', borderRadius: 12, border: 'none',
-                background: '#fff', color: '#0f172a',
-                fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
-              }}
-            >
-              <Play size={13} strokeWidth={2.5} />
-              {nextStep.primaryLabel}
-            </button>
-            <div className="home-focus-note" style={{
-              display: 'inline-flex', alignItems: 'center',
-              padding: '10px 16px', borderRadius: 12,
-              background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
-              fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.6)',
-            }}>
-              {nextStep.secondaryLabel}
-            </div>
-          </div>
-        </div>
-
-
-        {/* ── Practice Library ── */}
-        <div style={{ marginBottom: 28 }}>
-          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+          {/* Page Header */}
+          <div className="home-page-header" style={{ marginBottom: 20 }}>
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>PRACTICE LIBRARY</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Browse subjects</div>
-            </div>
-            <button
-              className="home-link-button"
-              onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Open practice hub <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
-            {CANONICAL_SUBJECTS.map(subj => {
-              const hov = hoveredSubject === subj.num;
-              return (
-                <div
-                  className="home-subject-card"
-                  key={subj.num}
-                  onMouseEnter={() => setHoveredSubject(subj.num)}
-                  onMouseLeave={() => setHoveredSubject(null)}
-                  onClick={() => openFeedWithSubject ? openFeedWithSubject(subj.feedSubject) : openQuestionBankHome()}
-                  style={{
-                    background: 'var(--bg)',
-                    border: `1px solid ${hov ? subj.color + '44' : 'var(--border)'}`,
-                    borderRadius: 16,
-                    padding: '16px 16px',
-                    cursor: 'pointer',
-                    transform: hov ? 'translateY(-2px)' : 'none',
-                    boxShadow: hov ? `0 8px 24px -8px ${subj.color}28` : '0 2px 8px -4px rgba(15,23,42,0.06)',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <div style={{
-                      width: 32, height: 32, borderRadius: 10,
-                      background: subj.softBg,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 18, fontWeight: 900, color: subj.color,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}>
-                      {getSubjectEmoji(subj.name)}
-                    </div>
-                    <ChevronRight size={14} color="var(--text-tert)" />
-                  </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text)', marginBottom: 4, lineHeight: 1.3 }}>
-                    {subj.name}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>Practice ready</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ── Commission Library ── */}
-        <div>
-          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>YOUR COMMISSIONS</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>All question banks</div>
-            </div>
-            <button
-              className="home-link-button"
-              onClick={openQuestionBankHome}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Browse all <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div className="home-commission-grid">
-            {commissionStats.map(({ commission, totalQs, yearCount, papers, meta, label }) => {
-              const hov = hoveredCommission === commission;
-              const emblemSrc = getCommissionEmblemSrc(commission);
-              const mark = getCommissionMark(commission);
-              return (
-                <div
-                  className="home-commission-card"
-                  key={commission}
-                  onClick={() => openCommission ? openCommission(commission) : openQuestionBankHome()}
-                  onMouseEnter={() => setHoveredCommission(commission)}
-                  onMouseLeave={() => setHoveredCommission(null)}
-                  style={{
-                    borderRadius: 16, overflow: 'hidden', cursor: 'pointer',
-                    background: 'var(--bg)', border: `1px solid ${hov ? '#94a3b8' : 'var(--border)'}`,
-                    transform: hov ? 'translateY(-2px)' : 'none',
-                    boxShadow: hov ? '0 12px 28px -16px rgba(15,23,42,0.18)' : '0 2px 8px -4px rgba(15,23,42,0.06)',
-                    transition: 'transform 0.15s, box-shadow 0.15s, border-color 0.12s',
-                  }}
-                >
-                  <div style={{ height: 4, background: meta?.gradient || '#475569' }} />
-                  <div style={{ padding: '14px 15px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
-                      <div style={{
-                        width: 30, height: 30, borderRadius: 8, flexShrink: 0,
-                        background: emblemSrc ? '#fff' : (meta?.gradient || '#475569'),
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        padding: emblemSrc ? 3 : '0 5px',
-                        textAlign: 'center',
-                        fontSize: mark.length > 5 ? 7.5 : 9.5,
-                        lineHeight: 1,
-                        letterSpacing: '0.02em',
-                        fontWeight: 900,
-                        color: '#fff',
-                        boxShadow: emblemSrc ? 'inset 0 0 0 1px rgba(15,23,42,0.08)' : 'none',
-                      }}>
-                        {emblemSrc ? (
-                          <img
-                            src={emblemSrc}
-                            alt={`${commission} emblem`}
-                            loading="lazy"
-                            style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                          />
-                        ) : mark}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{commission}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-tert)', marginTop: 1 }}>{label || meta?.label || commission}</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 14 }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
-                          {totalQs >= 1000 ? `${(totalQs / 1000).toFixed(1)}k` : totalQs}
-                        </div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Qs</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{yearCount}</div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>years</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{papers}</div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>papers</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* ── RIGHT: sticky sidebar ──────────────────────────────────────── */}
-      <div className="home-sidebar">
-
-        {/* Profile Context */}
-        <div className="surface-card home-profile-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
-                Prep plan
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: '#0d9488',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.08em',
+                  marginBottom: 8,
+                }}
+              >
+                {dateLabel}
               </div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', lineHeight: 1.25 }}>
-                Tune Today's Focus
-              </div>
+              <h1
+                style={{
+                  fontSize: 28,
+                  fontWeight: 850,
+                  color: 'var(--text, #0f172a)',
+                  margin: 0,
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.15,
+                }}
+              >
+                Welcome back, {firstName}
+              </h1>
+              <p
+                style={{
+                  fontSize: 13.5,
+                  color: 'var(--text-tert, #64748b)',
+                  margin: '6px 0 0',
+                  lineHeight: 1.55,
+                }}
+              >
+                Your daily progress, targeted PYQ feeds, and exam strategy — all in one place.
+              </p>
             </div>
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '5px 9px', borderRadius: 999,
-              background: strongest ? 'var(--green-soft)' : 'var(--warn-soft)',
-              border: `1px solid ${strongest ? 'rgba(15,159,140,0.2)' : 'rgba(212,138,23,0.22)'}`,
-              fontSize: 11, fontWeight: 800,
-              color: strongest ? 'var(--green)' : 'var(--warn)',
-              whiteSpace: 'nowrap',
-            }}>
-              <span className={strongest ? undefined : 'status-dot-live'} style={{ width: 6, height: 6, borderRadius: '50%', background: strongest ? 'var(--green)' : 'var(--warn)' }} />
-              {strongest ? 'Personalized' : 'Set up'}
-            </span>
-          </div>
 
-          <p style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6, margin: '0 0 14px' }}>
-            Choose your target exam and daily question count. ParikshaGPT uses this to shape your daily practice mix.
-          </p>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--blue-soft)', color: 'var(--blue)', fontSize: 11.5, fontWeight: 800 }}>
-              {targetCommission}
-            </span>
-            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--bg-alt)', border: '1px solid var(--border)', color: 'var(--text-sec)', fontSize: 11.5, fontWeight: 800 }}>
-              {dailyGoal} questions/day
-            </span>
-          </div>
-
-          {[
-            {
-              label: 'Target exam',
-              value: `${targetCommission} (${COMMISSION_META[targetCommission]?.label || targetCommission})`,
-              icon: <Target size={13} color="#2563eb" />,
-            },
-            {
-              label: 'Daily target',
-              value: `${dailyGoal} questions`,
-              icon: <Zap size={13} color="#f59e0b" />,
-            },
-            ...(strongest ? [{
-              label: 'Strongest',
-              value: strongest.name.split(' ')[0],
-              icon: <TrendingUp size={13} color="#16a34a" />,
-            }] : []),
-            ...(weakest && weakest.name !== strongest?.name ? [{
-              label: 'Needs work',
-              value: weakest.name.split(' ')[0],
-              icon: <TrendingDown size={13} color="#dc2626" />,
-            }] : []),
-          ].map(item => (
+            {/* Today's Goal Chip */}
             <div
-              key={item.label}
+              className="home-readiness-chip"
+              onClick={() => setShowGoals(true)}
               style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '10px 12px', borderRadius: 12, marginBottom: 8,
-                background: 'var(--bg-alt)', border: '1px solid var(--border)',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
               }}
+              title="Click to edit daily target"
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {item.icon}
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-sec)' }}>
-                  {item.label}
-                </span>
-              </div>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text)', textAlign: 'right', marginLeft: 8 }}>
-                {item.value}
-              </span>
+              <span>{todayCount}/{dailyGoal}</span>
+              <strong>TODAY'S GOAL</strong>
             </div>
-          ))}
+          </div>
 
-          <button
-            className="app-button"
-            onClick={() => setShowGoals(true)}
+          {/* ── Next Step / Today's Focus Card (High Performance Strategy Cockpit) ── */}
+          <div
+            className="home-focus-card"
             style={{
-              width: '100%', marginTop: 4, padding: '9px 0',
-              border: '1px solid var(--border)', borderRadius: 10,
-              background: 'transparent', fontSize: 12.5, fontWeight: 600,
-              color: 'var(--text-sec)', cursor: 'pointer', fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
+              background: 'linear-gradient(135deg, #091e28 0%, #0d2836 45%, #081a24 100%)',
+              borderRadius: 22,
+              padding: '24px 26px',
+              marginBottom: 26,
+              position: 'relative',
+              overflow: 'hidden',
+              border: '1px solid rgba(20, 184, 166, 0.35)',
+              boxShadow: '0 14px 36px -10px rgba(13, 148, 136, 0.28), 0 0 0 1px rgba(255,255,255,0.06) inset',
             }}
           >
-            Update goals
-          </button>
-        </div>
+            {/* Ambient teal radiant glow */}
+            <div
+              style={{
+                position: 'absolute',
+                right: -60,
+                top: -60,
+                width: 260,
+                height: 260,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(20, 184, 166, 0.26) 0%, rgba(13, 148, 136, 0.08) 45%, transparent 70%)',
+                pointerEvents: 'none',
+              }}
+            />
 
-        {/* Progress Signals */}
-        <div className="surface-card home-signals-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
-            PROGRESS SIGNALS
-          </div>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16, position: 'relative', zIndex: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: 'rgba(20, 184, 166, 0.16)',
+                    border: '1px solid rgba(20, 184, 166, 0.35)',
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    color: '#5eead4',
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#14b8a6', boxShadow: '0 0 8px #14b8a6' }} />
+                  {nextStep.chip}
+                </span>
 
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 8 }}>Weekly consistency</div>
-            <StreakDots dailyActivity={stats.dailyActivity || {}} />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            {[
-              {
-                label: 'Total answered',
-                value: totals.total > 999 ? `${(totals.total / 1000).toFixed(1)}k` : String(totals.total),
-                color: '#2563eb',
-              },
-              {
-                label: 'Accuracy',
-                value: totals.total > 0 ? `${overallAccuracy}%` : '—',
-                color: overallAccuracy >= 65 ? '#16a34a' : overallAccuracy >= 45 ? '#d97706' : '#dc2626',
-              },
-              {
-                label: 'Streak',
-                value: stats.streak > 0 ? `${stats.streak}d` : '0d',
-                color: '#f59e0b',
-              },
-              {
-                label: 'Daily Goal',
-                value: `${todayCount}/${dailyGoal}`,
-                color: goalPct >= 100 ? '#16a34a' : '#2563eb',
-              },
-            ].map(item => (
-              <div key={item.label} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--bg-alt)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 4 }}>{item.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: item.color, letterSpacing: '-0.02em' }}>{item.value}</div>
+                <span
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: 'rgba(255, 255, 255, 0.8)',
+                  }}
+                >
+                  {targetCommission} ({COMMISSION_META[targetCommission]?.label || targetCommission})
+                </span>
               </div>
-            ))}
+
+              <button
+                type="button"
+                className="home-text-button"
+                onClick={() => setShowGoals(true)}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 650,
+                  color: 'rgba(255,255,255,0.7)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontFamily: 'inherit',
+                  transition: 'color 0.15s ease',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.color = '#ffffff')}
+                onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.7)')}
+              >
+                Edit goals
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 24, alignItems: 'center', position: 'relative', zIndex: 2 }}>
+              <div>
+                <h2
+                  style={{
+                    fontSize: 23,
+                    fontWeight: 850,
+                    color: '#ffffff',
+                    margin: '0 0 8px',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {nextStep.heading}
+                </h2>
+                <p
+                  style={{
+                    fontSize: 13.5,
+                    color: 'rgba(255,255,255,0.78)',
+                    margin: '0 0 20px',
+                    lineHeight: 1.6,
+                    maxWidth: 580,
+                  }}
+                >
+                  {nextStep.sub}
+                </p>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="home-focus-primary"
+                    onClick={() => nextStep.primaryAction?.()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '11px 22px',
+                      borderRadius: 12,
+                      border: 'none',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                      boxShadow: '0 6px 18px rgba(0,0,0,0.22)',
+                      transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onMouseEnter={e => {
+                      e.currentTarget.style.transform = 'translateY(-1px)';
+                      e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.3)';
+                    }}
+                    onMouseLeave={e => {
+                      e.currentTarget.style.transform = 'none';
+                      e.currentTarget.style.boxShadow = '0 6px 18px rgba(0,0,0,0.22)';
+                    }}
+                  >
+                    <Play size={13} strokeWidth={2.5} fill="#0f172a" />
+                    {nextStep.primaryLabel}
+                  </button>
+
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: 'rgba(20, 184, 166, 0.12)',
+                      border: '1px solid rgba(20, 184, 166, 0.22)',
+                      fontSize: 11.5,
+                      fontWeight: 650,
+                      color: '#5eead4',
+                    }}
+                  >
+                    <Flame size={12} color="#14b8a6" />
+                    <span>3,420+ practicing today</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Circular Progress Gauge */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '14px 18px',
+                  borderRadius: 16,
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  minWidth: 120,
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
+                  <svg width="68" height="68" viewBox="0 0 68 68">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="28"
+                      fill="none"
+                      stroke="rgba(255, 255, 255, 0.12)"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="28"
+                      fill="none"
+                      stroke="#14b8a6"
+                      strokeWidth="5"
+                      strokeDasharray={176}
+                      strokeDashoffset={176 - (176 * goalPct) / 100}
+                      strokeLinecap="round"
+                      transform="rotate(-90 34 34)"
+                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                    />
+                  </svg>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 14,
+                      fontWeight: 850,
+                      color: '#ffffff',
+                    }}
+                  >
+                    {goalPct}%
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 750, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  {todayCount}/{dailyGoal} Done
+                </div>
+              </div>
+            </div>
           </div>
 
-          {stats.streak > 0 && (
-            <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="#fbbf24" stroke="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#d97706' }}>{stats.streak}-day streak — keep it alive!</span>
+          {/* ── Practice Library (6 Core Canonical Subjects Grid) ── */}
+          <div style={{ marginBottom: 28 }}>
+            <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 750, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3 }}>
+                  PRACTICE LIBRARY
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 850, color: 'var(--text)' }}>
+                  Browse subjects
+                </div>
+              </div>
+              <button
+                type="button"
+                className="home-link-button"
+                onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: '#0d9488',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontFamily: 'inherit',
+                }}
+              >
+                Open practice hub <ChevronRight size={14} />
+              </button>
             </div>
-          )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+              {CANONICAL_SUBJECTS.map(subj => {
+                const hov = hoveredSubject === subj.num;
+                return (
+                  <div
+                    className="home-subject-card"
+                    key={subj.num}
+                    onMouseEnter={() => setHoveredSubject(subj.num)}
+                    onMouseLeave={() => setHoveredSubject(null)}
+                    onClick={() => {
+                      if (subj.isSpecial) {
+                        setView('ai-copilot');
+                      } else if (openFeedWithSubject) {
+                        openFeedWithSubject(subj.feedSubject);
+                      } else {
+                        openQuestionBankHome();
+                      }
+                    }}
+                    style={{
+                      background: 'var(--bg, #ffffff)',
+                      border: `1px solid ${hov ? subj.color : 'var(--border, #e2e8f0)'}`,
+                      borderRadius: 18,
+                      padding: '16px 18px',
+                      cursor: 'pointer',
+                      transform: hov ? 'translateY(-3px)' : 'none',
+                      boxShadow: hov
+                        ? `0 12px 28px -8px ${subj.color}2e, 0 4px 10px -2px rgba(0,0,0,0.04)`
+                        : '0 2px 8px -4px rgba(15,23,42,0.06)',
+                      transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      minHeight: 144,
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 10,
+                            background: subj.softBg,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 18,
+                          }}
+                        >
+                          {subj.isSpecial ? <Sparkles size={18} color="#0d9488" /> : getSubjectEmoji(subj.name)}
+                        </div>
+
+                        <span
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: 999,
+                            background: subj.softBg,
+                            border: `1px solid ${subj.color}33`,
+                            fontSize: 10,
+                            fontWeight: 750,
+                            color: subj.color,
+                            letterSpacing: '0.02em',
+                          }}
+                        >
+                          {subj.weightage}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)', marginBottom: 4, lineHeight: 1.3 }}>
+                        {subj.name}
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: 'var(--text-tert)', lineHeight: 1.45, marginBottom: 10 }}>
+                        {subj.topics}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid var(--border, #f1f5f9)' }}>
+                      <span style={{ fontSize: 11, fontWeight: 750, color: subj.color }}>
+                        {subj.qsCount}
+                      </span>
+                      <ChevronRight
+                        size={14}
+                        color={hov ? subj.color : 'var(--text-tert)'}
+                        style={{ transform: hov ? 'translateX(3px)' : 'none', transition: 'transform 0.15s ease' }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ── Commission Library ── */}
+          <div>
+            <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 750, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 3 }}>
+                  YOUR COMMISSIONS
+                </div>
+                <div style={{ fontSize: 16, fontWeight: 850, color: 'var(--text)' }}>
+                  All question banks
+                </div>
+              </div>
+              <button
+                type="button"
+                className="home-link-button"
+                onClick={openQuestionBankHome}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: '#0d9488',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontFamily: 'inherit',
+                }}
+              >
+                Browse all <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div className="home-commission-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))', gap: 14 }}>
+              {commissionStats.map(({ commission, totalQs, yearCount, papers, meta, label }) => {
+                const hov = hoveredCommission === commission;
+                const emblemSrc = getCommissionEmblemSrc(commission);
+                const mark = getCommissionMark(commission);
+                return (
+                  <div
+                    className="home-commission-card"
+                    key={commission}
+                    onClick={() => openCommission ? openCommission(commission) : openQuestionBankHome()}
+                    onMouseEnter={() => setHoveredCommission(commission)}
+                    onMouseLeave={() => setHoveredCommission(null)}
+                    style={{
+                      borderRadius: 18,
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                      background: 'var(--bg, #ffffff)',
+                      border: `1px solid ${hov ? '#0d9488' : 'var(--border, #e2e8f0)'}`,
+                      transform: hov ? 'translateY(-3px)' : 'none',
+                      boxShadow: hov ? '0 14px 30px -12px rgba(13,148,136,0.25)' : '0 2px 8px -4px rgba(15,23,42,0.06)',
+                      transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                    }}
+                  >
+                    <div style={{ height: 4, background: meta?.gradient || '#0d9488' }} />
+                    <div style={{ padding: '15px 16px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginBottom: 14 }}>
+                        <div
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 9,
+                            flexShrink: 0,
+                            background: emblemSrc ? '#ffffff' : (meta?.gradient || '#0d9488'),
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: emblemSrc ? 2 : '0 5px',
+                            textAlign: 'center',
+                            fontSize: mark.length > 5 ? 7.5 : 9.5,
+                            lineHeight: 1,
+                            fontWeight: 900,
+                            color: '#ffffff',
+                            boxShadow: emblemSrc ? 'inset 0 0 0 1px rgba(15,23,42,0.08)' : 'none',
+                          }}
+                        >
+                          {emblemSrc ? (
+                            <img
+                              src={emblemSrc}
+                              alt={`${commission} emblem`}
+                              loading="lazy"
+                              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                            />
+                          ) : mark}
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 13.5, fontWeight: 750, color: 'var(--text)' }}>{commission}</div>
+                          <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 1 }}>{label || meta?.label || commission}</div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 14, paddingTop: 10, borderTop: '1px solid var(--border, #f1f5f9)' }}>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
+                            {totalQs >= 1000 ? `${(totalQs / 1000).toFixed(1)}k` : totalQs}
+                          </div>
+                          <div style={{ fontSize: 9.5, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Qs</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{yearCount}</div>
+                          <div style={{ fontSize: 9.5, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>years</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{papers}</div>
+                          <div style={{ fontSize: 9.5, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>papers</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
+        {/* ── RIGHT: Sticky Sidebar (Professional & Engaging Widgets) ─────── */}
+        <div className="home-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 20 }}>
+
+          {/* Widget 1: Attempt Today's MCQs (Inspired by SuperKalam's top-tier engagement card) */}
+          <div
+            style={{
+              borderRadius: 20,
+              padding: '18px 20px',
+              background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.08) 0%, rgba(59, 130, 246, 0.05) 100%)',
+              border: '1.5px solid rgba(20, 184, 166, 0.28)',
+              boxShadow: '0 8px 24px -6px rgba(13, 148, 136, 0.12)',
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ fontSize: 15, fontWeight: 850, color: 'var(--text, #0f172a)', marginBottom: 6 }}>
+              Attempt Today's MCQs
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+              <div style={{ display: 'flex', marginLeft: 4 }}>
+                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#0d9488', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff' }}>S</span>
+                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#0284c7', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: -6, border: '2px solid #fff' }}>R</span>
+                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#7c3aed', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: -6, border: '2px solid #fff' }}>P</span>
+              </div>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9488' }}>
+                3035+ already attempted
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => startCommissionPractice?.(targetCommission, dailyGoal)}
+              style={{
+                width: '100%',
+                padding: '10px 0',
+                borderRadius: 12,
+                border: 'none',
+                background: '#0d9488',
+                color: '#ffffff',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                boxShadow: '0 4px 14px rgba(13, 148, 136, 0.35)',
+                transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={e => (e.currentTarget.style.background = '#0f766e')}
+              onMouseLeave={e => (e.currentTarget.style.background = '#0d9488')}
+            >
+              Practice Now
+            </button>
+          </div>
+
+          {/* Widget 2: Daily Progress Calendar (Exact SuperKalam Finesse) */}
+          <div
+            className="surface-card home-signals-card"
+            style={{
+              borderRadius: 20,
+              padding: '18px 20px',
+              background: 'var(--bg, #ffffff)',
+              border: '1px solid var(--border, #e2e8f0)',
+              boxShadow: '0 4px 16px -4px rgba(15,23,42,0.05)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ fontSize: 14, fontWeight: 850, color: 'var(--text, #0f172a)' }}>
+                Daily Progress
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 750, color: '#f59e0b' }}>
+                <Flame size={13} color="#f59e0b" fill="#f59e0b" />
+                <span>{stats.streak || 0}d streak</span>
+              </div>
+            </div>
+
+            <MonthCalendarWidget dailyActivity={stats.dailyActivity || {}} />
+          </div>
+
+          {/* Widget 3: Prep Plan Settings & Target Stats */}
+          <div
+            className="surface-card home-profile-card"
+            style={{
+              borderRadius: 20,
+              padding: '18px 20px',
+              background: 'var(--bg, #ffffff)',
+              border: '1px solid var(--border, #e2e8f0)',
+              boxShadow: '0 4px 16px -4px rgba(15,23,42,0.05)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0d9488', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>
+                  PREP PLAN
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 850, color: 'var(--text, #0f172a)' }}>
+                  Tune Today's Focus
+                </div>
+              </div>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  background: strongest ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)',
+                  border: `1px solid ${strongest ? 'rgba(16,185,129,0.25)' : 'rgba(245,158,11,0.25)'}`,
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  color: strongest ? '#16a34a' : '#d97706',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span style={{ width: 5, height: 5, borderRadius: '50%', background: strongest ? '#16a34a' : '#d97706' }} />
+                {strongest ? 'Personalized' : 'Active'}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(13,148,136,0.1)', color: '#0d9488', fontSize: 11, fontWeight: 800 }}>
+                {targetCommission}
+              </span>
+              <span style={{ padding: '4px 10px', borderRadius: 999, background: 'var(--bg-alt, #f8fafc)', border: '1px solid var(--border, #e2e8f0)', color: 'var(--text-sec, #64748b)', fontSize: 11, fontWeight: 750 }}>
+                {dailyGoal} questions/day
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 }}>
+              <div style={{ padding: '8px 10px', borderRadius: 10, background: 'var(--bg-alt, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 2 }}>Answered</div>
+                <div style={{ fontSize: 15, fontWeight: 850, color: '#0d9488' }}>{totals.total}</div>
+              </div>
+              <div style={{ padding: '8px 10px', borderRadius: 10, background: 'var(--bg-alt, #f8fafc)', border: '1px solid var(--border, #e2e8f0)' }}>
+                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 2 }}>Accuracy</div>
+                <div style={{ fontSize: 15, fontWeight: 850, color: overallAccuracy >= 65 ? '#16a34a' : overallAccuracy > 0 ? '#d97706' : 'var(--text-tert)' }}>
+                  {totals.total > 0 ? `${overallAccuracy}%` : '—'}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGoals(true)}
+              style={{
+                width: '100%',
+                padding: '8px 0',
+                border: '1px solid var(--border, #e2e8f0)',
+                borderRadius: 10,
+                background: 'transparent',
+                fontSize: 12,
+                fontWeight: 750,
+                color: 'var(--text-sec, #64748b)',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                transition: 'all 0.15s ease',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.borderColor = '#0d9488';
+                e.currentTarget.style.color = '#0d9488';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.borderColor = 'var(--border, #e2e8f0)';
+                e.currentTarget.style.color = 'var(--text-sec, #64748b)';
+              }}
+            >
+              Update goals
+            </button>
+          </div>
+
+        </div>
       </div>
-    </div>
     </div>
   );
 }

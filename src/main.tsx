@@ -165,7 +165,8 @@ window.addEventListener('unhandledrejection', (event) => {
   reloadOnceForChunkMismatch();
 });
 
-if (import.meta.env.VITE_ENABLE_PWA !== 'true' && 'serviceWorker' in navigator) {
+const isLocalDevHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+if ((isLocalDevHost || import.meta.env.VITE_ENABLE_PWA !== 'true') && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.getRegistrations().then((registrations) => {
     registrations.forEach((registration) => {
       void registration.unregister();

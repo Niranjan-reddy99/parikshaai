@@ -21,7 +21,7 @@ LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "parikshagpt-library-staging_1789050000362")
 ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "parikshagpt-knowledge-stag_1789050169025")
 SERVING_CONFIG_ID = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", "default_config")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
 VERTEX_LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
 
 
@@ -88,44 +88,45 @@ def _get_target_model() -> str:
     return f"publishers/google/models/{raw}"
 
 
-def _generate_with_gemini(prompt: str) -> str:
-    """
-    Generates content using Google AI Studio Free Tier if GEMINI_API_KEY is configured.
-    Direct Vertex AI Foundation Model API calls are restricted by default to prevent
-    unintended credit card charges outside GenAI App Builder trial credits.
-    """
+def _get_gemini_client():
+    """Returns an authenticated genai Client via GEMINI_API_KEY or Vertex AI."""
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key:
         from google import genai
-        client = genai.Client(api_key=api_key)
-        target_model = (os.getenv("GEMINI_MODEL_NAME") or "gemini-1.5-flash").rsplit("/", 1)[-1]
+        return genai.Client(api_key=api_key)
+
+    project = _get_project_id()
+    if project:
+        from google import genai
+        configure_google_adc_from_env()
+        location = os.getenv("VERTEX_AI_LOCATION", "us-central1")
+        return genai.Client(vertexai=True, project=project, location=location)
+    return None
+
+
+def _get_gemini_model_name() -> str:
+    raw = (os.getenv("GEMINI_MODEL_NAME") or "gemini-2.5-flash").strip()
+    return raw.rsplit("/", 1)[-1]
+
+
+def _generate_with_gemini(prompt: str) -> str:
+    """
+    Generates content using Google AI Studio Free Tier or Vertex AI Gemini.
+    """
+    client = _get_gemini_client()
+    if client:
+        target_model = _get_gemini_model_name()
         resp = client.models.generate_content(
             model=target_model,
             contents=prompt,
         )
         return resp.text
 
-    allow_direct_vertex = os.getenv("ALLOW_DIRECT_VERTEX_MODEL_BILLING", "false").lower() in {"1", "true", "yes"}
-    if allow_direct_vertex:
-        configure_google_adc_from_env()
-        from ai_models import get_genai_client
-        client = get_genai_client()
-        target_model = _get_target_model()
-        response = client.models.generate_content(
-            model=target_model,
-            contents=prompt,
-        )
-        return response.text
-
     raise HTTPException(
         status_code=403,
-        detail=(
-            "Direct Vertex AI Foundation Model API calls are restricted to prevent credit card billing. "
-            "Your trial credits cover GenAI App Builder (Vertex AI Search & Conversation). "
-            "Please use /ai/grounded-tutor (which consumes GenAI App Builder credits) "
-            "or configure GEMINI_API_KEY for Google AI Studio Free Tier."
-        )
+        detail="Neither GEMINI_API_KEY nor GOOGLE_CLOUD_PROJECT with Vertex AI credentials is configured."
     )
+
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -370,22 +371,37 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             )
 
         # Build exam-oriented preamble instructions directly for GenAI App Builder (Vertex AI Search)
+        # Build exam-oriented preamble instructions directly for GenAI App Builder (Vertex AI Search)
         exam_target = f"Target Exam Context: {req.exam_context}\n\n" if req.exam_context else ""
         preamble = (
             f"{exam_target}"
-            "You are ParikshaGPT AI Tutor — an elite exam strategy mentor for civil service aspirants (UPSC, APPSC, TSPSC).\n"
-            "Format your answer to be EXAM-ORIENTED, SHORT, CRISP, AND HIGH-YIELD:\n"
-            "1. Avoid conversational filler. Dive directly into the answer.\n"
-            "2. Structure with clean visual sections:\n"
-            "   - 🎯 **Key High-Yield Facts & Data**: Use short bullet points with bold numbers, percentages, dates, and names.\n"
-            "   - 📊 **Concept Breakdown / Comparison Table**: Use a clean markdown table comparing key metrics (e.g., Current vs Constant prices, State vs All-India, 2024-25 vs 2025-26).\n"
-            "   - ⚠️ **Examiner Traps / Common MCQ Pitfalls**: Highlight 2-3 critical distinctions (e.g., Current vs Constant prices, FRE vs PAE/PE, GSDP vs GSVA sectoral share).\n"
-            "3. Ground all statistics and facts strictly in the verified references provided.\n"
-            "   - NOTE on Economic Reports: In official surveys like 'Telangana Socio Economic Outlook 2026', the latest figures are the 2024-25 First Revised Estimates (FRE) and 2025-26 Provisional Advance Estimates (PAE).\n"
-            "4. RULER & HISTORICAL ACCURACY (TSPSC/APPSC State History):\n"
-            "   - When asked 'whose period', 'which ruler', or historical dynasty questions, strictly trace pronouns ('He', 'His period') to the exact king or dynasty named in the surrounding sentences or page headings.\n"
-            "   - In Ikshvaku history, the ruler whose period was known as the 'Golden Era in the history of Mahayana Buddhism' is **Matariputra Sri Veera Purusha Datta** (Ikshvaku dynasty). Do NOT confuse regional state rulers with pan-Indian dynasties (e.g. do NOT substitute the Gupta Empire or Vishnukundins)."
+            "You are ParikshaGPT AI Tutor — a senior faculty at an elite IAS Academy producing ready-to-revise study notes for civil service aspirants (UPSC, APPSC, TSPSC).\n\n"
+            "GOLDEN RULE: Respond EXACTLY like a VisionIAS / InsightsIAS high-yield ready-reckoner sheet — NOT like a Wikipedia article or an essay.\n\n"
+            "STRICT FORMAT (always use this exact structure):\n\n"
+            "📌 **At a Glance** (3–4 crisp bullets — core significance, exam relevance, key figures)\n\n"
+            "🗓️ **Key Milestones** (bullet list: **Bold Date/Year** → 1-sentence event + significance. If >10 events, group into phases with sub-bullets. Never write multi-sentence paragraphs per event.)\n\n"
+            "📊 **Quick-Revision Table** (max 6 rows, 4 columns: Date/Year | Key Event | Key Leaders/Bodies | Outcome. Keep every cell ≤10 words. No paragraphs in cells.)\n\n"
+            "⚠️ **MCQ Traps & High-Yield Pointers** (4–6 bullets: tricky dates, misattributed facts, examiner-favourite subtleties)\n\n"
+            "STRICT RULES:\n"
+            "- Do NOT write essay paragraphs. Every point must be a bullet or a table row.\n"
+            "- Do NOT repeat the same fact in multiple sections.\n"
+            "- Keep the total response under 600 words unless the topic genuinely demands more depth.\n"
+            "- Ground all facts in the verified references provided.\n"
+            "- Do NOT mention internal PDF filenames, private author names, or source document titles.\n"
+            "- HISTORICAL ACCURACY: For TSPSC/APPSC dynasty questions, trace pronouns ('He', 'His period') to the exact ruler named in the context. In Ikshvaku history, the 'Golden Era of Mahayana Buddhism' ruler is Matariputra Sri Veera Purusha Datta — never substitute with Gupta or Vishnukundin rulers."
         )
+
+        gemini_client = _get_gemini_client()
+        summary_spec = None
+        # Only request Discovery Engine native summary if Gemini client is unavailable as a fallback
+        if not gemini_client:
+            summary_spec = discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
+                summary_result_count=5,
+                include_citations=True,
+                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
+                    preamble=preamble
+                ),
+            )
 
         content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
             snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
@@ -395,13 +411,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 max_extractive_answer_count=3,
                 max_extractive_segment_count=5,
             ),
-            summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
-                summary_result_count=5,
-                include_citations=True,
-                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
-                    preamble=preamble
-                ),
-            ),
+            summary_spec=summary_spec,
         )
 
         search_request = discoveryengine.SearchRequest(
@@ -412,7 +422,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
         )
         search_response = None
         try:
-            search_response = client.search(search_request, timeout=25.0)
+            search_response = client.search(search_request, timeout=12.0)
         except Exception as search_err:
             logger.warning(f"Discovery Engine search timeout or error: {search_err}")
 
@@ -434,7 +444,43 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 elif uri:
                     sources.append({"title": sanitized_title, "uri": ""})
 
-            # 1. Primary: Use Discovery Engine native generative summary if confident
+        # 1. Comprehensive Synthesis via Gemini 2.5 Flash:
+        # Generates an exhaustive, high-yield answer grounded with retrieved library context
+        if gemini_client:
+            try:
+                doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else ""
+                library_section = (
+                    f"### VERIFIED EXCERPTS FROM OFFICIAL CURRICULUM DOCUMENTS:\n{doc_context}\n\n"
+                    if doc_context
+                    else ""
+                )
+                full_prompt = (
+                    f"{preamble}\n\n"
+                    f"{library_section}"
+                    f"### ASPIRANT QUESTION:\n"
+                    f"{req.prompt}\n\n"
+                    f"OUTPUT REMINDER — produce REVISION NOTES, not an essay:\n"
+                    f"- Use the exact 4-section structure from the preamble (At a Glance → Key Milestones → Quick-Revision Table → MCQ Traps).\n"
+                    f"- Every point must be a bullet. Every table cell must be ≤10 words. No paragraph prose.\n"
+                    f"- For timelines/events lists: bold the date, then one crisp sentence of significance. Group by phase if needed.\n"
+                    f"- Total response: aim for 400–600 words. Quality over quantity."
+                )
+                target_model = _get_gemini_model_name()
+                gemini_resp = gemini_client.models.generate_content(
+                    model=target_model,
+                    contents=full_prompt,
+                )
+                if gemini_resp and gemini_resp.text:
+                    return {
+                        "response": _sanitize_response_text(gemini_resp.text),
+                        "sources": sources,
+                        "grounded": bool(sources),
+                    }
+            except Exception as gen_err:
+                logger.error(f"Gemini comprehensive synthesis error: {gen_err}", exc_info=True)
+
+        # 2. Fallback: Discovery Engine native summary if available
+        if search_response:
             summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
             is_valid_summary = (
                 summary_text
@@ -449,35 +495,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "grounded": bool(sources),
                 }
 
-        # 2. Intelligent Synthesis via Gemini: If Discovery Engine summary is hesitant or incomplete,
-        # synthesize with the rich extracted text chunks from the library:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if api_key:
-            try:
-                from google import genai
-                free_client = genai.Client(api_key=api_key)
-                doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else "No specific library chunks found."
-                full_prompt = (
-                    f"{preamble}\n\n"
-                    f"### VERIFIED DOCUMENT EXCERPTS FROM KNOWLEDGE LIBRARY:\n"
-                    f"{doc_context}\n\n"
-                    f"### ASPIRANT QUESTION:\n"
-                    f"{req.prompt}\n\n"
-                    f"INSTRUCTION: Use the verified excerpts above to identify the exact ruler/facts. If a pronoun ('He', 'His period') appears near a ruler's name or family lineage (e.g. Veera Purusha Datta in Ikshvaku dynasty), attribute it accurately. Never cite private author/book names in your response."
-                )
-                free_resp = free_client.models.generate_content(
-                    model=os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash").rsplit("/", 1)[-1],
-                    contents=full_prompt,
-                )
-                return {
-                    "response": _sanitize_response_text(free_resp.text),
-                    "sources": sources,
-                    "grounded": bool(sources),
-                }
-            except Exception as gen_err:
-                logger.error(f"Fallback generation error: {gen_err}")
-
-        # 3. If extracted text exists, return notes directly
+        # 3. Fallback: Extracted text notes directly
         if extracted_text_chunks:
             compiled_note = (
                 f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
@@ -488,7 +506,6 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 "sources": sources,
                 "grounded": True,
             }
-
         # 4. Graceful guidance if topic is not yet in the uploaded library
         return {
             "response": (

@@ -1,5 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, LogOut, MessageSquare, PanelLeftClose, X } from 'lucide-react';
+import {
+  Home,
+  Sparkles,
+  Search,
+  Bookmark,
+  Activity,
+  BarChart3,
+  Trophy,
+  Crown,
+  Newspaper,
+  Radio,
+  HelpCircle,
+  ChevronRight,
+  PanelLeftClose,
+  Sun,
+  Moon,
+  LogOut,
+  User as UserIcon,
+  Download,
+  X,
+  MessageSquare,
+} from 'lucide-react';
 import { type AppUser, type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
 import { API_BASE, adminHeaders } from '../lib/adminApi';
@@ -34,112 +55,74 @@ interface NavbarProps {
   onToggleSidebar?: () => void;
 }
 
-function NavIcon({ name }: { name: string }) {
-  const icons: Record<string, React.ReactNode> = {
-    home: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 12 12 3l9 9" /><path d="M5 10v10h14V10" />
-      </svg>
-    ),
-    search: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
-      </svg>
-    ),
-    chart: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 3v18h18" /><polyline points="7 14 11 10 15 13 21 7" />
-      </svg>
-    ),
-    trophy: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6 9H4.5A2.5 2.5 0 0 1 2 6.5V5h4" /><path d="M18 9h1.5A2.5 2.5 0 0 0 22 6.5V5h-4" />
-        <path d="M4 22h16" /><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-      </svg>
-    ),
-    feed: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 11a9 9 0 0 1 9 9" /><path d="M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" />
-      </svg>
-    ),
-    newspaper: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
-        <path d="M18 14h-8" /><path d="M15 18h-5" /><path d="M10 6h8v4h-8V6Z" />
-      </svg>
-    ),
-    bookmark: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-      </svg>
-    ),
-    pulse: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-      </svg>
-    ),
-    users: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-        <path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-      </svg>
-    ),
-    crown: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m2 6 5 12h10l5-12-6 5-4-7-4 7-6-5Z" />
-        <path d="M7 18h10" />
-      </svg>
-    ),
-    wrench: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-      </svg>
-    ),
-    sparkles: (
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-        <path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>
-      </svg>
-    ),
-  };
-  return <>{icons[name] || null}</>;
-}
+function UserAvatar({
+  displayName,
+  email,
+  photoURL,
+  size = 30,
+}: {
+  displayName: string | null;
+  email: string | null;
+  photoURL?: string | null;
+  size?: number;
+}) {
+  if (photoURL) {
+    return (
+      <img
+        src={photoURL}
+        alt={displayName || 'User'}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: '50%',
+          objectFit: 'cover',
+          border: '1.5px solid var(--border)',
+          flexShrink: 0,
+        }}
+      />
+    );
+  }
 
-function UserAvatar({ displayName, email, size = 32 }: { displayName: string | null; email: string | null; size?: number }) {
   const initials = displayName
     ? displayName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()
-    : email?.[0]?.toUpperCase() ?? '?';
-
-  const colors = [
-    { bg: 'rgba(37,99,235,0.15)',  fg: '#60a5fa' },
-    { bg: 'rgba(22,163,74,0.15)',  fg: '#4ade80' },
-    { bg: 'rgba(217,119,6,0.15)',  fg: '#fbbf24' },
-    { bg: 'rgba(124,58,237,0.15)', fg: '#a78bfa' },
-    { bg: 'rgba(225,29,72,0.15)',  fg: '#fb7185' },
-    { bg: 'rgba(8,145,178,0.15)',  fg: '#22d3ee' },
-  ];
-  const colorIndex = (initials.charCodeAt(0) || 0) % colors.length;
-  const { bg, fg } = colors[colorIndex];
+    : email?.[0]?.toUpperCase() ?? 'A';
 
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="16" fill={bg} />
-      <text x="16" y="20.5" textAnchor="middle" fill={fg} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">
-        {initials}
-      </text>
-    </svg>
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
+        color: '#ffffff',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: size * 0.42,
+        fontWeight: 700,
+        fontFamily: 'Inter, -apple-system, sans-serif',
+        boxShadow: '0 2px 6px rgba(37,99,235,0.25)',
+        flexShrink: 0,
+      }}
+    >
+      {initials}
+    </div>
   );
 }
 
 function SectionLabel({ label }: { label: string }) {
   return (
-    <div style={{
-      fontSize: 10, fontWeight: 700, color: 'var(--text-tert)',
-      textTransform: 'uppercase', letterSpacing: '0.07em',
-      padding: '0 10px', marginBottom: 4, marginTop: 16,
-    }}>
+    <div
+      style={{
+        fontSize: 10.5,
+        fontWeight: 700,
+        color: 'var(--text-tert, #94a3b8)',
+        textTransform: 'uppercase',
+        letterSpacing: '0.08em',
+        padding: '14px 12px 5px 12px',
+        userSelect: 'none',
+      }}
+    >
       {label}
     </div>
   );
@@ -147,17 +130,23 @@ function SectionLabel({ label }: { label: string }) {
 
 interface NavItemDef {
   id: string;
-  icon: string;
+  icon: React.ReactNode;
   label: string;
-  badge?: { text: string; color: string; bg: string };
+  badge?: { text: string; color: string; bg: string; pulse?: boolean };
   onClick: () => void;
   isActive: boolean;
   locked?: boolean;
 }
 
 export function Navbar({
-  user, view, xp,
-  setView, openQuestionBankHome, openPatternPractice: _openPatternPractice, handleLogout,
+  user,
+  view,
+  xp,
+  streak: _streak,
+  setView,
+  openQuestionBankHome,
+  openPatternPractice,
+  handleLogout,
   onOpenFeed,
   onComingSoon,
   mode = 'sidebar',
@@ -168,6 +157,20 @@ export function Navbar({
   onToggleSidebar,
 }: NavbarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close profile popover when clicking outside
+  useEffect(() => {
+    if (!profileOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [profileOpen]);
 
   // ── PWA install prompt ────────────────────────────────────────────────────
   const installPromptRef = useRef<any>(null);
@@ -180,7 +183,10 @@ export function Navbar({
       installPromptRef.current = e;
       setCanInstall(true);
     };
-    const onInstalled = () => { setInstalled(true); setCanInstall(false); };
+    const onInstalled = () => {
+      setInstalled(true);
+      setCanInstall(false);
+    };
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
     return () => {
@@ -193,7 +199,10 @@ export function Navbar({
     if (!installPromptRef.current) return;
     installPromptRef.current.prompt();
     const { outcome } = await installPromptRef.current.userChoice;
-    if (outcome === 'accepted') { setInstalled(true); setCanInstall(false); }
+    if (outcome === 'accepted') {
+      setInstalled(true);
+      setCanInstall(false);
+    }
     installPromptRef.current = null;
   };
 
@@ -213,426 +222,755 @@ export function Navbar({
       });
       setFeedbackStatus('sent');
       setFeedbackText('');
-      setTimeout(() => { setShowFeedback(false); setFeedbackStatus('idle'); }, 1800);
+      setTimeout(() => {
+        setShowFeedback(false);
+        setFeedbackStatus('idle');
+      }, 1800);
     } catch {
       setFeedbackStatus('error');
     }
   };
+
   const { level, levelName, xpNext } = xpToLevel(xp);
   const xpProgress = Math.min(100, Math.round((xp / xpNext) * 100));
   const isDrawer = mode === 'drawer';
 
+  // Active view matches for ParikshaGPT's actual features
   const isHomeActive = ['home', 'commission', 'exam-detail'].includes(view);
+  const isCopilotActive = view === 'ai-copilot';
+  const isBrowseActive = view === 'browse';
+  const isBookmarksActive = view === 'bookmarks';
+  const isPatternActive = view === 'pattern-practice';
+  const isDashboardActive = view === 'dashboard';
+  const isLeaderboardActive = view === 'leaderboard';
+  const isFeedActive = view === 'feed';
+  const isCurrentAffairsActive = view === 'current-affairs';
+  const isPremiumActive = view === 'premium';
 
-  const navItemStyle = (active: boolean, hovered: boolean): React.CSSProperties => ({
-    display: 'flex',
-    alignItems: 'center',
-    gap: 9,
-    minHeight: 38,
-    padding: '0 10px',
-    borderRadius: 9,
-    cursor: 'pointer',
-    fontSize: 13,
-    fontWeight: active ? 600 : 500,
-    color: active ? 'var(--text)' : hovered ? 'var(--text-sec)' : 'var(--text-tert)',
-    background: active ? 'var(--bg-alt)' : hovered ? 'var(--bg-alt)' : 'transparent',
-    marginBottom: 2,
-    userSelect: 'none' as const,
-    transition: 'background 0.15s ease, color 0.15s ease, transform 0.15s ease',
-    transform: hovered && !active ? 'translateX(2px)' : 'none',
-    borderLeft: `2px solid ${active ? '#2563eb' : 'transparent'}`,
-  });
-
+  // 1. PRACTICE Section (ParikshaGPT Core Exam Practice)
   const practiceItems: NavItemDef[] = [
     {
-      id: 'ai-copilot', icon: 'sparkles', label: 'AI Strategy Copilot', isActive: view === 'ai-copilot',
-      badge: { text: 'AI', color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
-      onClick: () => setView('ai-copilot'),
-    },
-    {
-      id: 'home', icon: 'home', label: 'Browse Exams', isActive: isHomeActive,
+      id: 'home',
+      icon: <Home style={{ width: 17, height: 17 }} />,
+      label: 'Browse Exams',
+      isActive: isHomeActive,
       onClick: () => setView('home'),
     },
     {
-      id: 'browse', icon: 'search', label: 'Question Bank', isActive: view === 'browse',
+      id: 'ai-copilot',
+      icon: <Sparkles style={{ width: 17, height: 17, color: isCopilotActive ? '#14b8a6' : '#0d9488' }} />,
+      label: 'Ask Pariksha AI',
+      isActive: isCopilotActive,
+      badge: {
+        text: 'AI',
+        color: '#ffffff',
+        bg: 'linear-gradient(135deg, #0d9488, #14b8a6)',
+        pulse: true,
+      },
+      onClick: () => setView('ai-copilot'),
+    },
+    {
+      id: 'browse',
+      icon: <Search style={{ width: 17, height: 17 }} />,
+      label: 'Question Bank',
+      isActive: isBrowseActive,
       onClick: () => openQuestionBankHome(),
     },
     {
-      id: 'bookmarks', icon: 'bookmark', label: 'Bookmarks', isActive: view === 'bookmarks',
+      id: 'bookmarks',
+      icon: <Bookmark style={{ width: 17, height: 17 }} />,
+      label: 'Bookmarks',
+      isActive: isBookmarksActive,
       onClick: () => setView('bookmarks'),
     },
     {
-      id: 'pattern', icon: 'pulse', label: 'Pattern Practice', isActive: false,
-      badge: { text: 'SOON', color: '#9ca3af', bg: 'rgba(156,163,175,0.12)' },
+      id: 'pattern',
+      icon: <Activity style={{ width: 17, height: 17 }} />,
+      label: 'Pattern Practice',
+      isActive: false,
+      badge: { text: 'SOON', color: 'var(--text-tert, #94a3b8)', bg: 'rgba(148,163,184,0.14)' },
       onClick: () => onComingSoon(),
       locked: true,
     },
   ];
 
+  // 2. TRACK Section (ParikshaGPT Progress & Rankings)
   const trackItems: NavItemDef[] = [
     {
-      id: 'dashboard', icon: 'chart', label: 'My Progress', isActive: view === 'dashboard',
+      id: 'dashboard',
+      icon: <BarChart3 style={{ width: 17, height: 17 }} />,
+      label: 'My Progress',
+      isActive: isDashboardActive,
       onClick: () => setView('dashboard'),
     },
     {
-      id: 'leaderboard', icon: 'trophy', label: 'Leaderboard', isActive: view === 'leaderboard',
+      id: 'leaderboard',
+      icon: <Trophy style={{ width: 17, height: 17 }} />,
+      label: 'Leaderboard',
+      isActive: isLeaderboardActive,
       onClick: () => setView('leaderboard'),
     },
   ];
 
-  const planItems: NavItemDef[] = [
+  // 3. UPDATES & COMMUNITY (ParikshaGPT Content)
+  const contentItems: NavItemDef[] = [
+    {
+      id: 'current-affairs',
+      icon: <Newspaper style={{ width: 17, height: 17 }} />,
+      label: 'Current Affairs',
+      isActive: isCurrentAffairsActive,
+      onClick: () => setView('current-affairs'),
+    },
+    {
+      id: 'feed',
+      icon: <Radio style={{ width: 17, height: 17 }} />,
+      label: 'PYQ Feed',
+      isActive: isFeedActive,
+      badge: !isPremium ? { text: 'PRO', color: '#2563eb', bg: 'rgba(37,99,235,0.1)' } : undefined,
+      onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
+    },
     {
       id: 'premium',
-      icon: 'crown',
+      icon: <Crown style={{ width: 17, height: 17 }} />,
       label: 'Premium',
-      isActive: view === 'premium',
+      isActive: isPremiumActive,
       badge: isPremium
-        ? { text: 'ACTIVE', color: 'var(--blue)', bg: 'var(--blue-soft)' }
-        : { text: 'UPGRADE', color: 'var(--blue)', bg: 'var(--blue-soft)' },
+        ? { text: 'ACTIVE', color: '#16a34a', bg: 'rgba(22,163,74,0.1)' }
+        : { text: 'UPGRADE', color: '#2563eb', bg: 'rgba(37,99,235,0.1)' },
       onClick: () => setView('premium'),
     },
   ];
 
-  const communityItems: NavItemDef[] = [
-    {
-      id: 'current-affairs', icon: 'newspaper', label: 'Current Affairs', isActive: view === 'current-affairs',
-      onClick: () => setView('current-affairs'),
-    },
-    {
-      id: 'feed', icon: 'feed', label: 'PYQ Feed', isActive: view === 'feed',
-      badge: !isPremium ? { text: 'PRO', color: 'var(--blue)', bg: 'var(--blue-soft)' } : undefined,
-      onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
-    },
-  ];
+  // 4. Support Item
+  const supportItem: NavItemDef = {
+    id: 'help-support',
+    icon: <HelpCircle style={{ width: 17, height: 17 }} />,
+    label: 'Help & Feedback',
+    isActive: false,
+    onClick: () => setShowFeedback(true),
+  };
 
-  function renderItem(item: NavItemDef) {
+  const renderItem = (item: NavItemDef) => {
     const active = item.isActive;
     const hovered = hoveredItem === item.id && !item.locked;
+
     return (
       <div
         key={item.id}
         onClick={() => {
-          if (item.locked) return;
+          if (item.locked) {
+            item.onClick();
+            return;
+          }
           item.onClick();
           onNavigate?.();
         }}
         onMouseEnter={() => setHoveredItem(item.id)}
         onMouseLeave={() => setHoveredItem(null)}
+        title={item.locked ? 'Coming Soon' : undefined}
         style={{
-          ...navItemStyle(active, hovered),
-          ...(item.locked ? { opacity: 0.45, cursor: 'default', pointerEvents: 'none' } : {}),
+          display: 'flex',
+          alignItems: 'center',
+          gap: 11,
+          minHeight: 38,
+          padding: '0 12px',
+          borderRadius: 10,
+          cursor: item.locked ? 'not-allowed' : 'pointer',
+          fontSize: 13.5,
+          fontWeight: active ? 600 : 500,
+          color: active
+            ? '#2563eb'
+            : hovered
+            ? 'var(--text, #0f172a)'
+            : 'var(--text-sec, #475569)',
+          background: active
+            ? 'rgba(37, 99, 235, 0.08)'
+            : hovered && !item.locked
+            ? 'var(--bg-alt, rgba(0, 0, 0, 0.04))'
+            : 'transparent',
+          marginBottom: 2,
+          userSelect: 'none',
+          transition: 'all 0.16s cubic-bezier(0.16, 1, 0.3, 1)',
+          transform: hovered && !active && !item.locked ? 'translateX(3px)' : 'none',
+          opacity: item.locked ? 0.36 : 1,
+          filter: item.locked ? 'grayscale(0.85)' : 'none',
         }}
-        title={item.locked ? 'Coming soon' : undefined}
       >
-        <span style={{ width: 15, height: 15, flexShrink: 0, color: active ? '#2563eb' : 'currentColor' }}>
-          <NavIcon name={item.icon} />
+        <span
+          style={{
+            width: 18,
+            height: 18,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            color: active ? '#2563eb' : hovered ? '#2563eb' : 'currentColor',
+            transition: 'color 0.16s ease',
+          }}
+        >
+          {item.icon}
         </span>
-        <span style={{ flex: 1 }}>{item.label}</span>
+        <span style={{ flex: 1, letterSpacing: '-0.01em' }}>{item.label}</span>
         {item.badge && (
-          <span style={{ padding: '1px 5px', background: item.badge.bg, color: item.badge.color, borderRadius: 3, fontSize: 9, fontWeight: 700 }}>
+          <span
+            style={{
+              padding: '2px 7px',
+              background: item.badge.bg,
+              color: item.badge.color,
+              borderRadius: 6,
+              fontSize: 9.5,
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              boxShadow: item.badge.pulse ? '0 2px 8px rgba(37,99,235,0.3)' : 'none',
+            }}
+          >
             {item.badge.text}
           </span>
         )}
       </div>
     );
-  }
+  };
+
+  const displayName = user.displayName || user.email?.split('@')[0] || 'Aspirant';
 
   return (
-    <aside style={{
-      background: isDrawer ? 'transparent' : 'var(--nav-bg)',
-      backdropFilter: 'blur(18px)',
-      borderRight: isDrawer ? 'none' : '1px solid var(--border)',
-      display: 'flex',
-      flexDirection: 'column',
-      overflow: 'hidden',
-      zIndex: 20,
-      height: '100%',
-      width: isDrawer ? '100%' : 248,
-    }}>
-
-      {/* Brand logo */}
-      <div style={{
-        padding: isDrawer ? '20px 18px 14px' : '18px 16px 14px',
-        borderBottom: '1px solid var(--border)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 9, flexShrink: 0,
-      }}>
-        <div 
-          onClick={() => { setView('home'); onNavigate?.(); }}
-          style={{ display: 'flex', alignItems: 'center', gap: 9, cursor: 'pointer' }}
+    <aside
+      style={{
+        background: isDrawer ? 'transparent' : 'var(--nav-bg, #ffffff)',
+        backdropFilter: 'blur(20px)',
+        borderRight: isDrawer ? 'none' : '1px solid var(--border, #e2e8f0)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        zIndex: 20,
+        height: '100%',
+        width: isDrawer ? '100%' : 252,
+      }}
+    >
+      {/* ── Brand Header ──────────────────────────────────────────────────────── */}
+      <div
+        style={{
+          padding: isDrawer ? '18px 16px 14px' : '18px 16px 14px',
+          borderBottom: '1px solid var(--border, #e2e8f0)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexShrink: 0,
+        }}
+      >
+        <div
+          onClick={() => {
+            setView('home');
+            onNavigate?.();
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            cursor: 'pointer',
+          }}
+          title="ParikshaGPT Home"
         >
-          <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 800, letterSpacing: 0, color: 'var(--text)', lineHeight: 1 }}>
-              Pariksha<span style={{ color: '#14b8a6' }}>GPT</span>
-            </div>
+          <img src="/pwa-192x192.png" alt="" width="28" height="28" aria-hidden="true" style={{ borderRadius: 6 }} />
+          <div style={{ display: 'flex', alignItems: 'baseline' }}>
+            <span
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: 'var(--text, #0f172a)',
+                lineHeight: 1,
+              }}
+            >
+              Pariksha
+            </span>
+            <span
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
+                color: '#14b8a6',
+                lineHeight: 1,
+              }}
+            >
+              GPT
+            </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {/* Sidebar Collapse Button */}
+        {!isDrawer && onToggleSidebar && (
           <button
-            className="app-button app-icon-button"
             type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            title="Toggle theme"
+            onClick={onToggleSidebar}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
             style={{
-              background: 'var(--bg-alt)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-sec)',
+              background: 'transparent',
+              border: '1px solid transparent',
+              color: 'var(--text-tert, #94a3b8)',
               cursor: 'pointer',
-              width: 34,
-              height: 34,
-              minWidth: 34,
-              padding: 0,
+              width: 32,
+              height: 32,
               borderRadius: 8,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               transition: 'all 0.15s ease',
             }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = 'var(--bg-alt, rgba(0,0,0,0.05))';
+              e.currentTarget.style.color = 'var(--text, #0f172a)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.color = 'var(--text-tert, #94a3b8)';
+            }}
           >
-            {theme === 'light' ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            )}
+            <PanelLeftClose style={{ width: 17, height: 17 }} />
           </button>
-          {!isDrawer && onToggleSidebar && (
-            <button
-              className="app-button app-icon-button"
-              type="button"
-              onClick={onToggleSidebar}
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-              style={{
-                background: 'transparent',
-                border: '1px solid transparent',
-                color: 'var(--text-tert)',
-                cursor: 'pointer',
-                width: 34,
-                height: 34,
-                minWidth: 34,
-                padding: 0,
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <PanelLeftClose style={{ width: 15, height: 15 }} />
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Navigation */}
-      <nav style={{ flex: 1, overflowY: 'auto', padding: '8px 8px 8px' }}>
-
-        {/* PRACTICE */}
+      {/* ── Navigation Items ──────────────────────────────────────────────────── */}
+      <nav
+        style={{
+          flex: 1,
+          overflowY: 'auto',
+          padding: '10px 10px 14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 1,
+        }}
+      >
+        {/* Practice Group */}
         <SectionLabel label="Practice" />
         {practiceItems.map(renderItem)}
 
-        {/* TRACK */}
+        {/* Track Group */}
         <SectionLabel label="Track" />
         {trackItems.map(renderItem)}
 
-        {/* PLAN */}
-        <SectionLabel label="Plan" />
-        {planItems.map(renderItem)}
+        {/* Updates & Plan Group */}
+        <SectionLabel label="Updates & Plan" />
+        {contentItems.map(renderItem)}
 
-        {/* COMMUNITY */}
-        <SectionLabel label="Community" />
-        {communityItems.map(renderItem)}
+        {/* Spacer */}
+        <div style={{ height: 12 }} />
 
+        {/* Support */}
+        {renderItem(supportItem)}
       </nav>
 
-      {/* Profile footer */}
+      {/* ── Bottom User Profile Bar (SuperKalam-Style with Expandable Card) ───── */}
       <div
+        ref={profileMenuRef}
         style={{
-          padding: '12px 10px 10px',
-          borderTop: '1px solid var(--border)',
-          background: isDrawer ? 'transparent' : 'var(--nav-footer-bg)',
-          boxShadow: isDrawer ? 'none' : '0 -12px 28px -30px rgba(15,23,42,0.28)',
+          position: 'relative',
+          padding: '10px 12px',
+          borderTop: '1px solid var(--border, #e2e8f0)',
+          background: isDrawer ? 'transparent' : 'var(--nav-footer-bg, var(--bg, #ffffff))',
           flexShrink: 0,
         }}
       >
-        <div style={{ marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 8px', borderRadius: 8 }}>
-            <UserAvatar displayName={user.displayName} email={user.email} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user.displayName || 'Aspirant'}
-              </div>
-              <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 1 }}>
-                Lv.{level} · {levelName}
-              </div>
-            </div>
-          </div>
-          <div style={{ padding: '0 8px 6px' }}>
-            <div style={{ height: 3, background: 'var(--bg-canvas)', borderRadius: 2 }}>
-              <div style={{ height: '100%', width: `${xpProgress}%`, background: '#2563eb', borderRadius: 2, transition: 'width 0.4s ease' }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3 }}>
-              <span style={{ fontSize: 9.5, color: 'var(--text-tert)', fontWeight: 600 }}>{xp} XP</span>
-              <span style={{ fontSize: 9.5, color: 'var(--text-tert)' }}>next: {xpNext}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Install App + Feedback row */}
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          {canInstall && !installed && (
-            <button
-              type="button"
-              onClick={handleInstall}
+        {/* Profile Popover / Quick Controls Sheet */}
+        {profileOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 'calc(100% + 10px)',
+              left: 10,
+              right: 10,
+              background: 'var(--bg, #ffffff)',
+              border: '1px solid var(--border, #e2e8f0)',
+              borderRadius: 14,
+              padding: 14,
+              boxShadow: '0 16px 36px -8px rgba(15, 23, 42, 0.22)',
+              zIndex: 100,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              animation: 'slideUp 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
+            }}
+          >
+            {/* User Level & XP Progress */}
+            <div
               style={{
-                flex: 1, minHeight: 34, padding: '0 10px', borderRadius: 9,
-                border: '1px solid rgba(37,99,235,0.3)',
-                background: 'rgba(37,99,235,0.08)',
-                color: '#2563eb', fontSize: 12, fontWeight: 700,
-                fontFamily: 'inherit', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                transition: 'background 0.15s',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: 8,
+                borderBottom: '1px solid var(--border, #e2e8f0)',
               }}
             >
-              <Download style={{ width: 12, height: 12 }} /> Install App
-            </button>
-          )}
-          {installed && (
-            <div style={{
-              flex: 1, minHeight: 34, padding: '0 10px', borderRadius: 9,
-              border: '1px solid rgba(34,197,94,0.25)',
-              background: 'rgba(34,197,94,0.07)',
-              color: '#16a34a', fontSize: 12, fontWeight: 700,
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-            }}>
-              ✓ Installed
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text, #0f172a)' }}>
+                  {displayName}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-tert, #94a3b8)', marginTop: 1 }}>
+                  Lv.{level} · {levelName}
+                </div>
+              </div>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#2563eb',
+                  background: 'rgba(37,99,235,0.08)',
+                  padding: '2px 8px',
+                  borderRadius: 6,
+                }}
+              >
+                {xp} XP
+              </span>
             </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowFeedback(true)}
-            style={{
-              flex: canInstall && !installed ? 0 : 1,
-              minHeight: 34, padding: '0 10px', borderRadius: 9,
-              border: '1px solid var(--border)',
-              background: 'var(--bg-alt)',
-              color: 'var(--text-sec)', fontSize: 12, fontWeight: 700,
-              fontFamily: 'inherit', cursor: 'pointer',
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-            }}
-          >
-            <MessageSquare style={{ width: 12, height: 12 }} />
-            {canInstall && !installed ? '' : 'Feedback'}
-          </button>
-        </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8 }}>
-          <button
-            type="button"
-            onClick={() => {
-              setView('profile');
-              onNavigate?.();
-            }}
+            {/* XP Progress Bar */}
+            <div>
+              <div
+                style={{
+                  height: 4,
+                  background: 'var(--border, #e2e8f0)',
+                  borderRadius: 3,
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${xpProgress}%`,
+                    background: 'linear-gradient(90deg, #2563eb, #06b6d4)',
+                    borderRadius: 3,
+                    transition: 'width 0.4s ease',
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  marginTop: 4,
+                  fontSize: 10,
+                  color: 'var(--text-tert, #94a3b8)',
+                }}
+              >
+                <span>Level {level}</span>
+                <span>Next level: {xpNext} XP</span>
+              </div>
+            </div>
+
+            {/* Quick Actions List */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+              {/* Profile Page */}
+              <button
+                type="button"
+                onClick={() => {
+                  setView('profile');
+                  setProfileOpen(false);
+                  onNavigate?.();
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--text, #0f172a)',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'background 0.12s ease',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-alt, rgba(0,0,0,0.04))')}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              >
+                <UserIcon style={{ width: 14, height: 14, color: 'var(--text-sec)' }} />
+                <span>Profile & Settings</span>
+              </button>
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--text, #0f172a)',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'background 0.12s ease',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-alt, rgba(0,0,0,0.04))')}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {theme === 'light' ? (
+                    <Moon style={{ width: 14, height: 14, color: 'var(--text-sec)' }} />
+                  ) : (
+                    <Sun style={{ width: 14, height: 14, color: '#f59e0b' }} />
+                  )}
+                  <span>Appearance</span>
+                </span>
+                <span style={{ fontSize: 11, color: 'var(--text-tert)', textTransform: 'capitalize' }}>
+                  {theme}
+                </span>
+              </button>
+
+              {/* PWA Install Button (if available) */}
+              {canInstall && !installed && (
+                <button
+                  type="button"
+                  onClick={handleInstall}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(37,99,235,0.3)',
+                    background: 'rgba(37,99,235,0.06)',
+                    color: '#2563eb',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    transition: 'background 0.12s ease',
+                  }}
+                >
+                  <Download style={{ width: 14, height: 14 }} />
+                  <span>Install Web App</span>
+                </button>
+              )}
+
+              {/* Sign Out */}
+              <button
+                type="button"
+                onClick={() => {
+                  handleLogout();
+                  setProfileOpen(false);
+                  onNavigate?.();
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#ef4444',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'background 0.12s ease',
+                  marginTop: 2,
+                }}
+                onMouseEnter={e => (e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)')}
+                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              >
+                <LogOut style={{ width: 14, height: 14 }} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Clickable Profile Card exactly like SuperKalam */}
+        <button
+          type="button"
+          onClick={() => setProfileOpen(prev => !prev)}
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '7px 8px',
+            borderRadius: 10,
+            border: '1px solid transparent',
+            background: profileOpen ? 'var(--bg-alt, rgba(0,0,0,0.05))' : 'transparent',
+            cursor: 'pointer',
+            textAlign: 'left',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={e => {
+            if (!profileOpen) e.currentTarget.style.background = 'var(--bg-alt, rgba(0,0,0,0.04))';
+          }}
+          onMouseLeave={e => {
+            if (!profileOpen) e.currentTarget.style.background = 'transparent';
+          }}
+        >
+          <UserAvatar
+            displayName={user.displayName}
+            email={user.email}
+            photoURL={user.photoURL}
+            size={32}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: 'var(--text, #0f172a)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {displayName}
+            </div>
+          </div>
+          <div
             style={{
-              minHeight: 38, padding: '0 12px', borderRadius: 10,
-              border: '1px solid var(--border)', background: 'var(--bg-alt)',
-              color: 'var(--text)', fontSize: 12.5, fontWeight: 700,
-              fontFamily: 'inherit', cursor: 'pointer',
+              color: 'var(--text-tert, #94a3b8)',
+              display: 'flex',
+              alignItems: 'center',
+              transform: profileOpen ? 'rotate(-90deg)' : 'none',
+              transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
             }}
+            aria-hidden="true"
           >
-            Profile
-          </button>
-          <button
-            type="button"
-            onClick={() => { handleLogout(); onNavigate?.(); }}
-            onMouseEnter={() => setHoveredItem('logout')}
-            onMouseLeave={() => setHoveredItem(null)}
-            style={{
-              minHeight: 38, padding: '0 12px', borderRadius: 10,
-              border: `1px solid ${hoveredItem === 'logout' ? 'var(--red)' : 'var(--border)'}`,
-              background: hoveredItem === 'logout' ? 'var(--red-soft)' : 'var(--nav-signout-bg)',
-              color: hoveredItem === 'logout' ? 'var(--red)' : 'var(--text-tert)',
-              display: 'inline-flex', alignItems: 'center', gap: 7,
-              fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit',
-              cursor: 'pointer', transition: 'all 0.12s ease',
-            }}
-          >
-            <LogOut style={{ width: 12, height: 12 }} /> Sign out
-          </button>
-        </div>
+            <ChevronRight style={{ width: 16, height: 16 }} />
+          </div>
+        </button>
       </div>
 
-      {/* Feedback modal */}
+      {/* ── Feedback & Support Modal ──────────────────────────────────────────── */}
       {showFeedback && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 200,
-          display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-          padding: 16, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-        }}
-          onClick={() => { setShowFeedback(false); setFeedbackStatus('idle'); }}
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 300,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            background: 'rgba(0,0,0,0.5)',
+            backdropFilter: 'blur(6px)',
+          }}
+          onClick={() => {
+            setShowFeedback(false);
+            setFeedbackStatus('idle');
+          }}
         >
           <div
             style={{
-              width: '100%', maxWidth: 440,
-              background: 'var(--bg)',
-              border: '1px solid var(--border)',
-              borderRadius: 18, padding: 20,
-              boxShadow: '0 24px 80px rgba(0,0,0,0.6)',
+              width: '100%',
+              maxWidth: 440,
+              background: 'var(--bg, #ffffff)',
+              border: '1px solid var(--border, #e2e8f0)',
+              borderRadius: 18,
+              padding: 22,
+              boxShadow: '0 24px 80px rgba(0,0,0,0.3)',
             }}
             onClick={e => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text)' }}>Send Feedback</div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
+                Help & Aspirant Feedback
+              </div>
               <button
-                onClick={() => { setShowFeedback(false); setFeedbackStatus('idle'); }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tert)', padding: 4 }}
+                type="button"
+                onClick={() => {
+                  setShowFeedback(false);
+                  setFeedbackStatus('idle');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--text-tert)',
+                  padding: 4,
+                }}
               >
-                <X style={{ width: 16, height: 16 }} />
+                <X style={{ width: 18, height: 18 }} />
               </button>
             </div>
             {feedbackStatus === 'sent' ? (
-              <div style={{ textAlign: 'center', padding: '16px 0', color: '#22c55e', fontWeight: 700, fontSize: 14 }}>
-                ✓ Thanks — feedback received!
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '24px 0',
+                  color: '#16a34a',
+                  fontWeight: 700,
+                  fontSize: 15,
+                }}
+              >
+                ✓ Thanks — your message has been sent to our team!
               </div>
             ) : (
               <>
+                <p
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--text-sec, #64748b)',
+                    lineHeight: 1.5,
+                    margin: '0 0 12px',
+                  }}
+                >
+                  Need guidance on test strategy, PYQs, or have suggestions for ParikshaGPT? Let us know below:
+                </p>
                 <textarea
                   value={feedbackText}
                   onChange={e => setFeedbackText(e.target.value)}
-                  placeholder="What's working, what's broken, what you'd love to see..."
+                  placeholder="Type your question, suggestion, or feedback here..."
                   rows={4}
                   style={{
-                    width: '100%', boxSizing: 'border-box',
-                    background: 'var(--bg-alt)', border: '1px solid var(--border)',
-                    borderRadius: 10, color: 'var(--text)', fontSize: 13,
-                    padding: '10px 12px', resize: 'vertical', fontFamily: 'inherit',
-                    outline: 'none', marginBottom: 10,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    background: 'var(--bg-alt, #f8fafc)',
+                    border: '1px solid var(--border, #e2e8f0)',
+                    borderRadius: 10,
+                    color: 'var(--text, #0f172a)',
+                    fontSize: 13,
+                    padding: '12px 14px',
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                    outline: 'none',
+                    marginBottom: 12,
                   }}
                 />
                 {feedbackStatus === 'error' && (
-                  <div style={{ fontSize: 12, color: '#f87171', marginBottom: 8 }}>
-                    Something went wrong — try again.
+                  <div style={{ fontSize: 12, color: '#ef4444', marginBottom: 8 }}>
+                    Something went wrong — please try again.
                   </div>
                 )}
                 <button
+                  type="button"
                   onClick={submitFeedback}
                   disabled={!feedbackText.trim() || feedbackStatus === 'sending'}
                   style={{
-                    width: '100%', padding: '10px', borderRadius: 10, border: 'none',
-                    background: feedbackText.trim() ? '#2563eb' : 'var(--border)',
-                    color: feedbackText.trim() ? '#fff' : 'var(--text-tert)',
-                    fontSize: 13, fontWeight: 700, fontFamily: 'inherit',
+                    width: '100%',
+                    padding: '11px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: feedbackText.trim() ? '#2563eb' : 'var(--border, #e2e8f0)',
+                    color: feedbackText.trim() ? '#ffffff' : 'var(--text-tert)',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
                     cursor: feedbackText.trim() ? 'pointer' : 'not-allowed',
+                    boxShadow: feedbackText.trim() ? '0 4px 14px rgba(37,99,235,0.35)' : 'none',
                   }}
                 >
-                  {feedbackStatus === 'sending' ? 'Sending…' : 'Send Feedback'}
+                  {feedbackStatus === 'sending' ? 'Sending...' : 'Send Message'}
                 </button>
               </>
             )}

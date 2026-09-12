@@ -19,6 +19,7 @@ import {
   Compass,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
+import { isMobileUI } from "../lib/platform";
 import { TypingDots } from "./ui/TypingDots";
 
 // ── Custom Animated Vector SVGs ─────────────────────────────────────────────
@@ -324,40 +325,28 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
 
   return (
     <>
-      {/* ── Floating Capsule Launcher Dock ─────────────────────────────────── */}
-      <div
-        id="ai-agent-launcher"
-        onClick={() => {
-          if (onOpenCopilot) {
-            onOpenCopilot();
-          } else {
-            setIsOpen(true);
-          }
-        }}
-        className="pat-agent-capsule"
-        role="button"
-        tabIndex={0}
-        aria-label="Open Pariksha AI Strategy Agent"
-      >
-        <div className="pat-capsule-glass">
-          <NeuralCoreSvg isThinking={isLoading} />
-          <div className="pat-capsule-content">
-            <div className="pat-capsule-tag">
-              <span className="pat-capsule-dot" />
-              <span className="pat-capsule-title">PARIKSHA AI</span>
-              <span className="pat-capsule-shield">ACTIVE</span>
-            </div>
-            <div className="pat-capsule-ticker">
-              <span key={tickerIndex} className="pat-ticker-text">
-                {TICKER_PROMPTS[tickerIndex]}
-              </span>
-            </div>
-          </div>
-          <div className="pat-capsule-kbadge" title="Keyboard Shortcut">
-            <span>⌘K</span>
+      {/* ── Mobile-Only Floating Action Button (Like Ask SuperKalam) ───────────── */}
+      {isMobileUI && (
+        <div
+          id="ai-agent-launcher"
+          onClick={() => {
+            if (onOpenCopilot) {
+              onOpenCopilot();
+            } else {
+              setIsOpen(true);
+            }
+          }}
+          className="pat-agent-capsule"
+          role="button"
+          tabIndex={0}
+          aria-label="Ask Pariksha AI"
+        >
+          <div className="pat-capsule-glass">
+            <Sparkles style={{ width: 16, height: 16, color: '#14b8a6', flexShrink: 0 }} />
+            <span className="pat-mobile-ask-text">Ask Pariksha AI</span>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ── Backdrop Overlay ───────────────────────────────────────────────── */}
       {isOpen && (

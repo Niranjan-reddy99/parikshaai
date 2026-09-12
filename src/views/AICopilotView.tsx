@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  Send,
+  ArrowUp,
+  ArrowRight,
+  ArrowLeft,
+  ChevronDown,
+  Plus,
   RotateCcw,
   Copy,
   Check,
@@ -8,23 +12,80 @@ import {
   VolumeX,
   Bookmark,
   BookmarkCheck,
-  Sparkles,
-  ArrowRight,
-  ArrowLeft,
-  AlertTriangle,
-  FileText,
-  Layers,
-  Compass,
   Mic,
   MicOff,
-  Radio,
+  Zap,
+  History,
+  AlertTriangle,
+  FileText,
+  BookOpen,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
-import { TypingDots } from "../components/ui/TypingDots";
 
-// ── Custom Animated Vector SVGs & Strategic Intelligence Visual ─────────────
+// ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
 
-function NeuralCoreSvg({ isThinking = false, size = 38 }: { isThinking?: boolean; size?: number }) {
+function ParikshaAiLogoSvg({ size = 66, isThinking = false }: { size?: number; isThinking?: boolean }) {
+  return (
+    <div className={`pat-hero-celestial-wrap ${isThinking ? "is-thinking" : ""}`} style={{ width: size, height: size }}>
+      <svg
+        viewBox="0 0 120 120"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pat-hero-vector-art"
+      >
+        {/* Outer Gyro Orbit Ring */}
+        <circle cx="60" cy="60" r="48" stroke="url(#hero-grad-outer)" strokeWidth="1.4" strokeDasharray="8 6" className="pat-ring-spin-cw" />
+        
+        {/* Middle Counter-rotating Ellipse Orbit */}
+        <ellipse cx="60" cy="60" rx="42" ry="18" stroke="url(#hero-grad-mid1)" strokeWidth="1.4" className="pat-orbit-tilt-1" />
+        
+        {/* Complementary Ellipse Orbit */}
+        <ellipse cx="60" cy="60" rx="18" ry="42" stroke="url(#hero-grad-mid2)" strokeWidth="1.4" className="pat-orbit-tilt-2" />
+
+        {/* Inner Resonator Ring */}
+        <circle cx="60" cy="60" r="26" stroke="url(#hero-grad-inner)" strokeWidth="1.2" strokeDasharray="4 4" className="pat-ring-spin-ccw" />
+
+        {/* Central Radiant Intelligence Core Sphere */}
+        <circle cx="60" cy="60" r="16" fill="url(#hero-core-radial)" className="pat-core-pulse" />
+        <circle cx="60" cy="60" r="11" fill="url(#hero-core-inner-glow)" />
+        <circle cx="60" cy="60" r="5" fill="#ffffff" opacity="0.9" />
+
+        {/* Gradients */}
+        <defs>
+          <linearGradient id="hero-grad-outer" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#38bdf8" />
+            <stop offset="0.5" stopColor="#818cf8" />
+            <stop offset="1" stopColor="#c084fc" />
+          </linearGradient>
+          <linearGradient id="hero-grad-mid1" x1="18" y1="40" x2="102" y2="80" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#6366f1" />
+            <stop offset="1" stopColor="#ec4899" />
+          </linearGradient>
+          <linearGradient id="hero-grad-mid2" x1="40" y1="18" x2="80" y2="102" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#06b6d4" />
+            <stop offset="1" stopColor="#3b82f6" />
+          </linearGradient>
+          <linearGradient id="hero-grad-inner" x1="34" y1="34" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#a855f7" />
+            <stop offset="1" stopColor="#38bdf8" />
+          </linearGradient>
+          <radialGradient id="hero-core-radial" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 60) scale(16)">
+            <stop stopColor="#60a5fa" />
+            <stop offset="0.7" stopColor="#2563eb" />
+            <stop offset="1" stopColor="#1d4ed8" />
+          </radialGradient>
+          <radialGradient id="hero-core-inner-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(58 58) scale(11)">
+            <stop stopColor="#ffffff" stopOpacity="0.8" />
+            <stop offset="0.4" stopColor="#93c5fd" stopOpacity="0.6" />
+            <stop offset="1" stopColor="#3b82f6" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+      </svg>
+    </div>
+  );
+}
+
+function NeuralCoreSvg({ isThinking = false, size = 22 }: { isThinking?: boolean; size?: number }) {
   return (
     <div className={`pat-neural-svg-wrap ${isThinking ? "is-thinking" : ""}`} style={{ width: size, height: size }}>
       <svg
@@ -57,92 +118,6 @@ function NeuralCoreSvg({ isThinking = false, size = 38 }: { isThinking?: boolean
   );
 }
 
-function StrategicHeroVisual({ isThinking = false, isListening = false }: { isThinking?: boolean; isListening?: boolean }) {
-  return (
-    <div className="pat-strategic-hero-visual">
-      {/* Outer ambient radiant backdrop glow */}
-      <div className={`pat-hero-backdrop-aurora ${isListening ? "is-listening-glow" : ""} ${isThinking ? "is-thinking-glow" : ""}`} />
-
-      {/* Luminous Organic AI Celestial Core (Border-free) */}
-      <div className="pat-hero-celestial-wrap">
-        <svg
-          viewBox="0 0 120 120"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="pat-hero-vector-art"
-        >
-          {/* Outer Gyro Orbit Ring */}
-          <circle cx="60" cy="60" r="48" stroke="url(#hero-grad-outer)" strokeWidth="1.4" strokeDasharray="8 6" className="pat-ring-spin-cw" />
-          
-          {/* Middle Counter-rotating Ellipse Orbit */}
-          <ellipse cx="60" cy="60" rx="42" ry="18" stroke="url(#hero-grad-mid1)" strokeWidth="1.4" className="pat-orbit-tilt-1" />
-          
-          {/* Complementary Ellipse Orbit */}
-          <ellipse cx="60" cy="60" rx="18" ry="42" stroke="url(#hero-grad-mid2)" strokeWidth="1.4" className="pat-orbit-tilt-2" />
-
-          {/* Inner Resonator Ring */}
-          <circle cx="60" cy="60" r="26" stroke="url(#hero-grad-inner)" strokeWidth="1.2" strokeDasharray="4 4" className="pat-ring-spin-ccw" />
-
-          {/* Central Radiant Intelligence Core Sphere */}
-          <circle cx="60" cy="60" r="16" fill="url(#hero-core-radial)" className="pat-core-pulse" />
-          <circle cx="60" cy="60" r="11" fill="url(#hero-core-inner-glow)" />
-          <circle cx="60" cy="60" r="5" fill="#ffffff" opacity="0.9" />
-
-          {/* Gradients */}
-          <defs>
-            <linearGradient id="hero-grad-outer" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#38bdf8" />
-              <stop offset="0.5" stopColor="#818cf8" />
-              <stop offset="1" stopColor="#c084fc" />
-            </linearGradient>
-            <linearGradient id="hero-grad-mid1" x1="18" y1="40" x2="102" y2="80" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#6366f1" />
-              <stop offset="1" stopColor="#ec4899" />
-            </linearGradient>
-            <linearGradient id="hero-grad-mid2" x1="40" y1="18" x2="80" y2="102" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#06b6d4" />
-              <stop offset="1" stopColor="#3b82f6" />
-            </linearGradient>
-            <linearGradient id="hero-grad-inner" x1="34" y1="34" x2="86" y2="86" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#a855f7" />
-              <stop offset="1" stopColor="#38bdf8" />
-            </linearGradient>
-            <radialGradient id="hero-core-radial" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 60) scale(16)">
-              <stop stopColor="#60a5fa" />
-              <stop offset="0.7" stopColor="#2563eb" />
-              <stop offset="1" stopColor="#1d4ed8" />
-            </radialGradient>
-            <radialGradient id="hero-core-inner-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(58 58) scale(11)">
-              <stop stopColor="#ffffff" stopOpacity="0.8" />
-              <stop offset="0.4" stopColor="#93c5fd" stopOpacity="0.6" />
-              <stop offset="1" stopColor="#3b82f6" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-        </svg>
-
-        {/* Dynamic Voice Waveform Equalizer (shown below orb when listening) */}
-        {isListening && (
-          <div className="pat-hero-equalizer">
-            <span className="pat-eq-bar eq-1" />
-            <span className="pat-eq-bar eq-2" />
-            <span className="pat-eq-bar eq-3" />
-            <span className="pat-eq-bar eq-4" />
-            <span className="pat-eq-bar eq-5" />
-          </div>
-        )}
-      </div>
-
-      {/* Sleek Status Capsule Pill */}
-      <div className={`pat-hero-status-pill ${isListening ? "is-live-voice" : ""}`}>
-        <span className="pat-hero-pulse-dot" />
-        <span className="pat-hero-status-label">
-          {isListening ? "Listening to Voice…" : isThinking ? "Synthesizing Intelligence…" : "AI Strategic Core • Active"}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 // ── Types ───────────────────────────────────────────────────────────────────
 
 interface ChatMessage {
@@ -152,51 +127,6 @@ interface ChatMessage {
   timestamp: Date;
   bookmarked?: boolean;
 }
-
-// ── Curated Bento Inquiry Prompts ───────────────────────────────────────────
-
-const BENTO_CARDS = [
-  {
-    id: "movement",
-    tag: "Telangana Movement",
-    badge: "Paper VI",
-    title: "1969 Movement Timeline",
-    desc: "Key committees, Wanchoo report & G.O. 36 safeguards",
-    prompt: "Explain the timeline, key committees (Bhargava, Wanchoo), and G.O. 36 of the 1969 Telangana Movement.",
-    icon: FileText,
-    accent: "blue",
-  },
-  {
-    id: "dynasty",
-    tag: "Ancient History",
-    badge: "Paper II",
-    title: "Dynastic Comparison",
-    desc: "Ikshvakus vs Satavahanas governance & faith matrix",
-    prompt: "Create a comparative matrix between Ikshvaku Dynasty and Satavahana Dynasty covering administration, religion, art, and key rulers.",
-    icon: Layers,
-    accent: "purple",
-  },
-  {
-    id: "traps",
-    tag: "Prelims Trap Radar",
-    badge: "High Yield",
-    title: "Mahayana Buddhism Traps",
-    desc: "Nagarjuna period, royal patronage & MCQ distractors",
-    prompt: "Who was associated with the Golden Era in the history of Mahayana Buddhism in South India, and what are common examiner traps?",
-    icon: AlertTriangle,
-    accent: "amber",
-  },
-  {
-    id: "survey",
-    tag: "Socio-Economic Outlook",
-    badge: "Economy",
-    title: "State Economic Survey",
-    desc: "GSDP growth, per capita income & agriculture stats",
-    prompt: "Summarize the latest Telangana Socio-Economic Outlook: Per Capita Income, GSDP growth, and sectoral contribution.",
-    icon: Compass,
-    accent: "emerald",
-  },
-];
 
 export interface AICopilotViewProps {
   onBack?: () => void;
@@ -213,7 +143,6 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
   // Voice Mode states
   const [voiceModeActive, setVoiceModeActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [speechTranscript, setSpeechTranscript] = useState("");
   const recognitionRef = useRef<any>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -244,7 +173,6 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
         for (let i = event.resultIndex; i < event.results.length; i++) {
           transcript += event.results[i][0].transcript;
         }
-        setSpeechTranscript(transcript);
         setInputQuery(transcript);
       };
 
@@ -270,7 +198,6 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
       recognitionRef.current.stop();
       setIsListening(false);
     } else {
-      setSpeechTranscript("");
       try {
         recognitionRef.current.start();
       } catch (e) {
@@ -298,7 +225,6 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
 
     setMessages((prev) => [...prev, userMessage]);
     setInputQuery("");
-    setSpeechTranscript("");
     setIsLoading(true);
 
     try {
@@ -335,7 +261,6 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
 
       setMessages((prev) => [...prev, agentMessage]);
 
-      // If voice mode is active, automatically read the briefing back
       if (voiceModeActive && window.speechSynthesis) {
         handleSpeak(agentMessage.id, responseText);
       }
@@ -421,17 +346,17 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
     }
   };
 
-  // ── Ultra-Clean Command Console (ChatGPT / Claude style) ───────────────────
-  const renderCommandConsole = () => (
-    <div className="pat-console-wrapper">
+  // ── SuperKalam-Style Bottom Composer ───────────────────────────────────────
+  const renderSuperKalamComposer = () => (
+    <div className="pat-sk-composer-wrap">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           handleSendMessage();
         }}
-        className="pat-console-card"
+        className="pat-sk-composer-card"
       >
-        {/* Textarea Input */}
+        {/* Clean Textarea */}
         <textarea
           ref={inputRef}
           value={inputQuery}
@@ -445,47 +370,50 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
           placeholder={
             isListening
               ? "Listening… speak your query aloud"
-              : "Ask any civil services question, syllabus concept, or strategy query…"
+              : "Ask anything..."
           }
-          rows={2}
-          className="pat-clean-textarea"
+          rows={messages.length === 0 ? 2 : 1}
+          className="pat-sk-textarea"
           disabled={isLoading}
         />
 
-        {/* Bottom Actions Toolbar */}
-        <div className="pat-console-card-bottom">
-          <div className="pat-console-bottom-left">
-            <span className="pat-console-hints-text">
-              {isListening ? (
-                <span className="pat-voice-pulse-status">🎙️ Listening to your voice… Speak clearly</span>
-              ) : (
-                <>Press <span className="pat-hint-key">Enter ↵</span> to analyze <span className="pat-hint-dot">•</span> <span className="pat-hint-key">Shift + Enter</span> for new line</>
-              )}
+        {/* Action Toolbar */}
+        <div className="pat-sk-composer-bottom">
+          <div className="pat-sk-bottom-left">
+            <span className="pat-sk-engine-pill">
+              AI Strategy Engine
             </span>
           </div>
 
-          <div className="pat-console-actions-right">
+          <div className="pat-sk-bottom-right">
             {/* Voice Dictation Button */}
             <button
               type="button"
               onClick={toggleListening}
-              className={`pat-mic-action-btn ${isListening ? "is-active-mic" : ""}`}
-              title={isListening ? "Stop listening" : "Click to speak with voice"}
+              className={`pat-sk-mic-btn ${isListening ? "is-active-mic" : ""}`}
+              title={isListening ? "Stop listening" : "Try asking by voice"}
               aria-label="Voice input"
             >
-              {isListening ? <MicOff size={14} /> : <Mic size={14} />}
-              <span className="pat-mic-action-label">{isListening ? "Listening…" : "Voice"}</span>
+              {isListening ? <MicOff size={18} /> : <Mic size={18} />}
             </button>
 
-            {/* Send Button */}
+            {/* Blue Circular Send Button with Up Arrow */}
             <button
               type="submit"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSendMessage();
+              }}
               disabled={!inputQuery.trim() || isLoading}
-              className="pat-clean-send-btn"
+              className="pat-sk-send-btn"
               title="Send inquiry (Enter ↵)"
-              aria-label="Send inquiry"
+              aria-label="Send"
             >
-              <Send size={15} />
+              {isLoading ? (
+                <div className="pat-sk-send-spinner" />
+              ) : (
+                <ArrowUp size={18} strokeWidth={2.8} />
+              )}
             </button>
           </div>
         </div>
@@ -494,173 +422,140 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
   );
 
   return (
-    <div className={`pat-page-container ${messages.length === 0 ? "is-empty-hero" : "has-messages"}`}>
-      {/* Ambient background glow */}
-      <div className="pat-page-ambient-glow" />
-
-      {/* Top Navigation Strip with Back Button & Session Controls */}
-      <div className="pat-top-bar">
-        <div className="pat-top-left">
+    <div className={`pat-sk-page ${messages.length === 0 ? "is-empty-state" : "has-active-chat"}`}>
+      {/* Top Bar with Back, Queries Pill & History Controls */}
+      <header className="pat-sk-topbar">
+        <div className="pat-sk-topbar-left">
           <button
             type="button"
             onClick={handleBack}
-            className="pat-back-btn"
-            title="Back to previous page"
+            className="pat-sk-back-btn"
+            title="Back"
             aria-label="Back"
           >
-            <ArrowLeft size={16} />
-            <span>Back</span>
+            <ArrowLeft size={17} />
+            <span className="pat-sk-back-label">Back</span>
           </button>
         </div>
 
-        <div className="pat-top-branding">
-          <div className="pat-top-badge">
-            <Sparkles size={12} className="pat-badge-sparkle" />
-            <span>AI Strategy Copilot</span>
+        <div className="pat-sk-topbar-center">
+          {/* Purple Queries / Pro Badge Pill */}
+          <div className="pat-sk-queries-pill">
+            <Zap size={13} className="pat-sk-zap-icon" />
+            <span>Unlimited Queries</span>
           </div>
         </div>
 
-        <div className="pat-top-actions">
+        <div className="pat-sk-topbar-right">
           {messages.length > 0 && (
             <button
               type="button"
               onClick={handleResetSession}
-              className="pat-new-chat-btn"
-              title="Start a fresh inquiry session"
+              className="pat-sk-topbar-action-btn"
+              title="Start a fresh chat session"
             >
-              <RotateCcw size={12} />
-              <span>New Session</span>
+              <RotateCcw size={14} />
+              <span>New chat</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (messages.length > 0) {
+                navigator.clipboard.writeText(window.location.href);
+                alert("Session URL copied to clipboard!");
+              }
+            }}
+            className="pat-sk-topbar-action-btn pat-sk-history-btn"
+            title="Session History"
+          >
+            <History size={14} />
+            <span>History</span>
+          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Workspace Body */}
-      <main className="pat-page-body">
+      {/* Main Container */}
+      <main className="pat-sk-main">
         {messages.length === 0 ? (
-          <div className="pat-page-hero">
-            <StrategicHeroVisual isThinking={isLoading} isListening={isListening} />
-
-            <h1 className="pat-hero-headline">Where would you like to strategize today?</h1>
-            <p className="pat-hero-subtitle">
-              Deconstruct civil services syllabus concepts, explore comparative frameworks, or detect examiner MCQ traps.
-            </p>
-
-            {/* Prime Command Console */}
-            {renderCommandConsole()}
-
-            {/* Suggested Inquiry Starters */}
-            <div className="pat-starters-section">
-              <div className="pat-starters-header">
-                <span className="pat-starters-title">Explore High-Yield Frameworks</span>
-              </div>
-
-              <div className="pat-bento-grid">
-                {BENTO_CARDS.map((card) => {
-                  const IconComp = card.icon;
-                  return (
-                    <div
-                      key={card.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => handleSendMessage(card.prompt)}
-                      className={`pat-bento-card theme-${card.accent}`}
-                    >
-                      <div className="pat-bento-card-top">
-                        <div className="pat-bento-tag-wrap">
-                          <span className={`pat-bento-tag tag-${card.accent}`}>
-                            <span className={`pat-bento-dot dot-${card.accent}`} />
-                            <span>{card.tag}</span>
-                          </span>
-                          <span className="pat-bento-badge">{card.badge}</span>
-                        </div>
-
-                        <div className={`pat-bento-icon-cell icon-${card.accent}`}>
-                          <IconComp size={13} />
-                        </div>
-                      </div>
-
-                      <div className="pat-bento-card-body">
-                        <h3 className="pat-bento-title">{card.title}</h3>
-                        <p className="pat-bento-desc">{card.desc}</p>
-                      </div>
-
-                      <div className="pat-bento-card-footer">
-                        <span className="pat-bento-action-label">Strategize with AI</span>
-                        <div className="pat-bento-arrow-circle">
-                          <ArrowRight size={11} className="pat-bento-arrow" />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          <div className="pat-sk-hero-view">
+            {/* Pariksha AI Animated Logo & Clean Title */}
+            <div className="pat-sk-hero-branding">
+              <ParikshaAiLogoSvg size={74} isThinking={isLoading} />
+              <h1 className="pat-sk-hero-title">Ask Pariksha AI</h1>
+              <p className="pat-sk-hero-tagline">
+                Your dedicated intelligence engine for civil services strategy, PYQ pattern insights, and syllabus concepts.
+              </p>
             </div>
           </div>
         ) : (
-          <div className="pat-card-stream">
+          <div className="pat-sk-chat-stream">
             {messages.map((msg) => (
-              <article
+              <div
                 key={msg.id}
-                className={`pat-stream-card ${msg.sender === "user" ? "pat-user-card" : "pat-agent-card"}`}
+                className={`pat-sk-message-row ${msg.sender === "user" ? "is-user-row" : "is-agent-row"}`}
               >
-                {msg.sender === "agent" && (
-                  <div className="pat-card-header">
-                    <div className="pat-agent-badge">
-                      <NeuralCoreSvg size={20} />
-                      <span className="pat-agent-name">Pariksha Strategy Synthesis</span>
+                {msg.sender === "user" ? (
+                  <div className="pat-sk-user-bubble">
+                    {msg.text}
+                  </div>
+                ) : (
+                  <div className="pat-sk-agent-card">
+                    {/* Header with Pariksha badge & Action buttons */}
+                    <div className="pat-sk-agent-header">
+                      <div className="pat-sk-agent-badge">
+                        <NeuralCoreSvg size={22} />
+                        <span className="pat-sk-agent-title">Pariksha Strategy Engine</span>
+                      </div>
+
+                      <div className="pat-sk-agent-actions">
+                        <button
+                          type="button"
+                          onClick={() => handleSpeak(msg.id, msg.text)}
+                          className={`pat-sk-action-btn ${playingId === msg.id ? "is-playing" : ""}`}
+                          title={playingId === msg.id ? "Stop voice audio" : "Listen to audio briefing"}
+                        >
+                          {playingId === msg.id ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                          <span>{playingId === msg.id ? "Stop" : "Listen"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBookmark(msg.id)}
+                          className={`pat-sk-action-btn ${msg.bookmarked ? "is-bookmarked" : ""}`}
+                          title={msg.bookmarked ? "Saved to Revision Binder" : "Save to Revision Binder"}
+                        >
+                          {msg.bookmarked ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}
+                          <span>{msg.bookmarked ? "Saved" : "Save"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(msg.id, msg.text)}
+                          className="pat-sk-action-btn"
+                          title="Copy response"
+                        >
+                          {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
+                          <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="pat-card-actions">
-                      <button
-                        type="button"
-                        onClick={() => handleSpeak(msg.id, msg.text)}
-                        className={`pat-action-btn ${playingId === msg.id ? "active-audio" : ""}`}
-                        title={playingId === msg.id ? "Stop voice review" : "Listen to audio briefing"}
-                      >
-                        {playingId === msg.id ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                        <span>{playingId === msg.id ? "Stop" : "Listen"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleBookmark(msg.id)}
-                        className={`pat-action-btn ${msg.bookmarked ? "active-bookmark" : ""}`}
-                        title={msg.bookmarked ? "Saved to Binder" : "Save to Revision Binder"}
-                      >
-                        {msg.bookmarked ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}
-                        <span>{msg.bookmarked ? "Saved" : "Save"}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(msg.id, msg.text)}
-                        className="pat-action-btn"
-                        title="Copy formatted markdown"
-                      >
-                        {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
-                      </button>
+                    {/* Markdown Body */}
+                    <div className="pat-sk-agent-content">
+                      <FormattedExamContent content={msg.text} />
                     </div>
                   </div>
                 )}
-
-                <div className="pat-card-body">
-                  <FormattedExamContent content={msg.text} />
-                </div>
-              </article>
+              </div>
             ))}
 
+            {/* SuperKalam-Style Animated "Thinking.." state */}
             {isLoading && (
-              <div className="pat-stream-card pat-agent-card pat-loading-card">
-                <div className="pat-loading-indicator">
-                  <NeuralCoreSvg isThinking={true} size={24} />
-                  <div className="pat-loading-text-stack">
-                    <span className="pat-loading-primary">Synthesizing Official Intelligence…</span>
-                    <span className="pat-loading-sub">Cross-referencing syllabus archives & scanning Prelims traps</span>
-                  </div>
-                  <TypingDots />
-                </div>
+              <div className="pat-sk-thinking-row">
+                <span className="pat-sk-thinking-dot" />
+                <span className="pat-sk-thinking-label">Thinking..</span>
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -668,17 +563,15 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
         )}
       </main>
 
-      {/* Docked Sticky Command Console - ONLY active during conversation */}
-      {messages.length > 0 && (
-        <footer className="pat-page-footer is-chat-footer">
-          {renderCommandConsole()}
-        </footer>
-      )}
+      {/* Docked Sticky Bottom Composer (Down at the bottom, exactly like SuperKalam) */}
+      <footer className="pat-sk-sticky-footer">
+        {renderSuperKalamComposer()}
+      </footer>
     </div>
   );
 }
 
-// ── Formatted Content Renderer ──────────────────────────────────────────────
+// ── Formatted Content Renderer with Custom Exam Tables & Traps ──────────────
 
 function FormattedExamContent({ content }: { content: string }) {
   const lines = content.split("\n");
