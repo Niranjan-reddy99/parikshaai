@@ -78,6 +78,46 @@ def _sanitize_response_text(text: str) -> str:
     return cleaned
 
 
+def _sanitize_raw_chunk(text: str) -> str:
+    """
+    Aggressively cleans raw PDF extraction text before showing to users.
+    Removes PDF page headers, Think tank labels, page numbers, ruler lines,
+    watermarks, and other extraction artifacts that make the UI look broken.
+    """
+    if not text:
+        return ""
+    lines = text.splitlines()
+    cleaned_lines = []
+    for line in lines:
+        stripped = line.strip()
+        # Skip empty/very short lines
+        if len(stripped) < 2:
+            continue
+        # Skip "Think tank:" section headers (PDF internal labels)
+        if re.match(r'^Think\s+tank\s*:?\s*$', stripped, re.IGNORECASE):
+            continue
+        # Skip "Verified Reference" banner lines (standalone)
+        if re.match(r'^Verified\s+Reference\s*$', stripped, re.IGNORECASE):
+            continue
+        # Skip standalone page numbers (1-3 digit lines)
+        if re.match(r'^\d{1,4}\s*$', stripped):
+            continue
+        # Skip digit ruler lines (e.g. "12345678901234567890...")
+        if re.match(r'^[\d\s]{30,}$', stripped):
+            continue
+        # Skip lines that are just book title / exam context banners
+        if re.match(r'^Telangana\s+History.*Art.*Culture\s*$', stripped, re.IGNORECASE):
+            continue
+        # Skip GS:// bucket paths
+        if stripped.startswith('gs://'):
+            continue
+        cleaned_lines.append(line)
+    result = "\n".join(cleaned_lines)
+    # Collapse 3+ consecutive blank lines into 2
+    result = re.sub(r'\n{3,}', '\n\n', result)
+    return result.strip()
+
+
 def _get_target_model() -> str:
     from ai_models import EXPLANATION_MODEL
     raw = (os.getenv("GEMINI_MODEL_NAME") or "").strip()
@@ -477,7 +517,15 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         "grounded": bool(sources),
                     }
             except Exception as gen_err:
-                logger.error(f"Gemini comprehensive synthesis error: {gen_err}", exc_info=True)
+                logger.error(
+                    f"Gemini comprehensive synthesis error [{type(gen_err).__name__}]: {gen_err}",
+                    exc_info=True
+                )
+                # Log the model name used for easier debugging
+                try:
+                    logger.error(f"Model attempted: {_get_gemini_model_name()}, project: {_get_project_id()}")
+                except Exception:
+                    pass
 
         # 2. Fallback: Discovery Engine native summary if available
         if search_response:
@@ -495,17 +543,53 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "grounded": bool(sources),
                 }
 
-        # 3. Fallback: Extracted text notes directly
+        # 3. Fallback: raw extracted text — sanitize hard, then try Gemini formatting
         if extracted_text_chunks:
-            compiled_note = (
-                f"🎯 **Key High-Yield Notes from Verified Sources**\n\n"
-                + "\n\n---\n\n".join(extracted_text_chunks[:3])
-            )
-            return {
-                "response": _sanitize_response_text(compiled_note),
-                "sources": sources,
-                "grounded": True,
-            }
+            # Clean out PDF artifacts from each chunk before any display
+            clean_chunks = [
+                _sanitize_raw_chunk(_sanitize_response_text(chunk))
+                for chunk in extracted_text_chunks[:3]
+            ]
+            clean_chunks = [c for c in clean_chunks if len(c) > 80]  # drop empty/too-short
+
+            # Try a lightweight Gemini re-format pass if client is available
+            if gemini_client and clean_chunks:
+                try:
+                    reformat_prompt = (
+                        "You are ParikshaGPT. The following is raw curriculum text extracted from a study book.\n"
+                        "Reformat it into clean revision notes using this structure:\n"
+                        "📌 **At a Glance** (3-4 crisp bullets)\n"
+                        "🗓️ **Key Milestones** (bold date → 1 sentence each)\n"
+                        "📊 **Quick-Revision Table** (max 6 rows, ≤10 words per cell)\n"
+                        "⚠️ **MCQ Traps & High-Yield Pointers** (4-6 bullets)\n"
+                        "Strip any 'Think tank:', page numbers, 'Verified Reference' banners.\n\n"
+                        "RAW TEXT:\n"
+                        + "\n\n".join(clean_chunks)
+                    )
+                    reformat_resp = gemini_client.models.generate_content(
+                        model=_get_gemini_model_name(),
+                        contents=reformat_prompt,
+                    )
+                    if reformat_resp and reformat_resp.text:
+                        return {
+                            "response": _sanitize_response_text(reformat_resp.text),
+                            "sources": sources,
+                            "grounded": True,
+                        }
+                except Exception as reformat_err:
+                    logger.warning(f"Gemini reformat fallback failed: {reformat_err}")
+
+            # Last resort: show cleaned raw text
+            if clean_chunks:
+                compiled_note = (
+                    f"📚 **Verified Notes from Library**\n\n"
+                    + "\n\n".join(clean_chunks)
+                )
+                return {
+                    "response": compiled_note,
+                    "sources": sources,
+                    "grounded": True,
+                }
         # 4. Graceful guidance if topic is not yet in the uploaded library
         return {
             "response": (

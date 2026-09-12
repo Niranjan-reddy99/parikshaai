@@ -12066,6 +12066,44 @@ html[data-theme="dark"] .pat-agent-content .pat-trap-text .pat-strong {
   width: 100%;
 }
 
+/* On mobile: fix the composer to the bottom of the viewport
+   so keyboard open/close doesn't cause it to jump around */
+@media (max-width: 768px) {
+  .pat-sk-sticky-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    padding: 8px 12px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--color-bg, #f1f5f9);
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  html[data-theme="dark"] .pat-sk-sticky-footer {
+    background: rgba(15, 23, 42, 0.95);
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Add bottom padding to chat stream so fixed footer doesn't hide content */
+  .pat-sk-chat-stream {
+    padding-bottom: 140px !important;
+  }
+
+  /* Add bottom padding to hero state too */
+  .pat-sk-hero-view {
+    padding-bottom: 160px !important;
+  }
+
+  /* Ensure the main page doesn't clip the fixed footer */
+  .pat-sk-page {
+    padding-bottom: 0 !important;
+  }
+}
+
 /* ── Mobile Layout Optimization (< 768px) ─────────────────────────────────── */
 @media (max-width: 768px) {
   .pat-sk-page {
@@ -12191,7 +12229,8 @@ html[data-theme="dark"] .pat-agent-content .pat-trap-text .pat-strong {
   }
 
   .pat-sk-sticky-footer {
-    bottom: 6px;
+    bottom: 0;
+    /* Override handled by the fixed block above */
   }
 
   /* ── Mobile Content Typography Fixes ─────── */
