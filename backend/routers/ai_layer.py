@@ -146,7 +146,35 @@ def _get_gemini_client():
 
 def _get_gemini_model_name() -> str:
     raw = (os.getenv("GEMINI_MODEL_NAME") or "gemini-2.5-flash").strip()
-    return raw.rsplit("/", 1)[-1]
+    name = raw.rsplit("/", 1)[-1]
+    # Vertex AI for gen-lang-client projects deprecated 1.5 models (returns 404 NOT_FOUND).
+    # Always upgrade 1.5/2.0 references to the verified working gemini-2.5-flash.
+    if not name or "1.5" in name or "2.0" in name:
+        return "gemini-2.5-flash"
+    return name
+
+
+def _generate_content_safe(client, contents: str, model_override: Optional[str] = None):
+    """
+    Safely invokes Gemini content generation.
+    If the requested model returns 404 (model not found / deprecated in project),
+    automatically falls back to gemini-2.5-flash.
+    """
+    target = model_override or _get_gemini_model_name()
+    try:
+        return client.models.generate_content(
+            model=target,
+            contents=contents,
+        )
+    except Exception as first_err:
+        err_msg = str(first_err).lower()
+        if target != "gemini-2.5-flash" and ("404" in str(first_err) or "not found" in err_msg or "not have access" in err_msg):
+            logger.warning(f"Model {target} failed with 404, falling back to gemini-2.5-flash: {first_err}")
+            return client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=contents,
+            )
+        raise first_err
 
 
 def _generate_with_gemini(prompt: str) -> str:
@@ -155,11 +183,7 @@ def _generate_with_gemini(prompt: str) -> str:
     """
     client = _get_gemini_client()
     if client:
-        target_model = _get_gemini_model_name()
-        resp = client.models.generate_content(
-            model=target_model,
-            contents=prompt,
-        )
+        resp = _generate_content_safe(client, prompt)
         return resp.text
 
     raise HTTPException(
@@ -505,10 +529,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     f"- For timelines/events lists: bold the date, then one crisp sentence of significance. Group by phase if needed.\n"
                     f"- Total response: aim for 400–600 words. Quality over quantity."
                 )
-                target_model = _get_gemini_model_name()
-                gemini_resp = gemini_client.models.generate_content(
-                    model=target_model,
-                    contents=full_prompt,
+                gemini_resp = _generate_content_safe(
+                    gemini_client,
+                    full_prompt,
                 )
                 if gemini_resp and gemini_resp.text:
                     return {
@@ -566,9 +589,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         "RAW TEXT:\n"
                         + "\n\n".join(clean_chunks)
                     )
-                    reformat_resp = gemini_client.models.generate_content(
-                        model=_get_gemini_model_name(),
-                        contents=reformat_prompt,
+                    reformat_resp = _generate_content_safe(
+                        gemini_client,
+                        reformat_prompt,
                     )
                     if reformat_resp and reformat_resp.text:
                         return {
