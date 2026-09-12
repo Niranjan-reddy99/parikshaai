@@ -573,11 +573,19 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
 
 // ── Formatted Content Renderer with Custom Exam Tables & Traps ──────────────
 
+// Emoji section heading prefixes used by the new prompt format
+const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️"];
+
+function isEmojiHeading(line: string): boolean {
+  return EMOJI_HEADING_PREFIXES.some((emoji) => line.startsWith(emoji));
+}
+
 function FormattedExamContent({ content }: { content: string }) {
   const lines = content.split("\n");
   const elements: React.ReactNode[] = [];
   let inTable = false;
   let tableRows: string[][] = [];
+  let inMcqSection = false;
 
   const flushTable = (key: string) => {
     if (tableRows.length > 0) {
@@ -631,24 +639,29 @@ function FormattedExamContent({ content }: { content: string }) {
       return;
     }
 
-    // Traps / Warning Alerts
-    if (
-      trimmed.includes("⚠️") ||
-      trimmed.toLowerCase().includes("examiner trap") ||
-      trimmed.toLowerCase().includes("pitfall")
-    ) {
+    // ── Emoji Section Headings (📌 **At a Glance**, 🗓️ **Key Milestones**, etc.) ──
+    if (isEmojiHeading(trimmed)) {
+      const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
+      inMcqSection = isMcq;
+      // Strip **bold** wrappers for clean heading text
+      const headingText = trimmed.replace(/\*\*(.*?)\*\*/g, "$1");
       elements.push(
-        <div key={`trap-${index}`} className="pat-trap-box">
-          <div className="pat-trap-icon-cell">
-            <AlertTriangle size={15} className="pat-trap-icon" />
-          </div>
-          <div className="pat-trap-text">{renderInlineMarkdown(trimmed)}</div>
+        <div key={`eh-${index}`} className={`pat-emoji-heading ${isMcq ? "is-trap-heading" : ""}`}>
+          {headingText}
         </div>
       );
       return;
     }
 
-    // Section Headers
+    // ── Markdown `#` headings ──
+    if (trimmed.startsWith("# ")) {
+      elements.push(
+        <h2 key={`h1-${index}`} className="pat-h3">
+          {renderInlineMarkdown(trimmed.replace(/^#\s+/, ""))}
+        </h2>
+      );
+      return;
+    }
     if (trimmed.startsWith("### ")) {
       elements.push(
         <h4 key={`h3-${index}`} className="pat-h4">
@@ -666,18 +679,30 @@ function FormattedExamContent({ content }: { content: string }) {
       return;
     }
 
-    // Bullet points
-    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-      elements.push(
-        <div key={`li-${index}`} className="pat-bullet">
-          <span className="pat-bullet-dot" />
-          <span className="pat-bullet-text">{renderInlineMarkdown(trimmed.slice(2))}</span>
-        </div>
-      );
+    // ── Bullet points: `- text`, `* text`, `*   text` (AI uses `*   `) ──
+    const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
+    if (bulletMatch) {
+      const bulletContent = bulletMatch[1];
+      if (inMcqSection) {
+        // MCQ trap bullets get amber highlight
+        elements.push(
+          <div key={`trap-li-${index}`} className="pat-trap-bullet">
+            <span className="pat-trap-bullet-dot">⚡</span>
+            <span className="pat-trap-bullet-text">{renderInlineMarkdown(bulletContent)}</span>
+          </div>
+        );
+      } else {
+        elements.push(
+          <div key={`li-${index}`} className="pat-bullet">
+            <span className="pat-bullet-dot" />
+            <span className="pat-bullet-text">{renderInlineMarkdown(bulletContent)}</span>
+          </div>
+        );
+      }
       return;
     }
 
-    // Numbered lists
+    // ── Numbered lists ──
     const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
     if (numMatch) {
       elements.push(
@@ -689,7 +714,17 @@ function FormattedExamContent({ content }: { content: string }) {
       return;
     }
 
-    // Standard Paragraph
+    // ── Phase / sub-group headings (bold-only lines like **Early Career**) ──
+    if (trimmed.startsWith("**") && trimmed.endsWith("**") && !trimmed.slice(2, -2).includes("**")) {
+      elements.push(
+        <div key={`phase-${index}`} className="pat-phase-label">
+          {trimmed.slice(2, -2)}
+        </div>
+      );
+      return;
+    }
+
+    // ── Standard Paragraph ──
     elements.push(
       <p key={`p-${index}`} className="pat-p">
         {renderInlineMarkdown(trimmed)}
@@ -702,23 +737,18 @@ function FormattedExamContent({ content }: { content: string }) {
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode {
-  const parts = text.split(/(\*\*.*?\*\*)/g);
+  // Handle **bold** and `code` inline
+  const parts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
   return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={i} className="pat-strong">
           {part.slice(2, -2)}
         </strong>
       );
     }
-    const codeParts = part.split(/(`.*?`)/g);
-    if (codeParts.length > 1) {
-      return codeParts.map((cPart, cIdx) => {
-        if (cPart.startsWith("`") && cPart.endsWith("`")) {
-          return <code key={`${i}-${cIdx}`} className="pat-code">{cPart.slice(1, -1)}</code>;
-        }
-        return cPart;
-      });
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return <code key={i} className="pat-code">{part.slice(1, -1)}</code>;
     }
     return part;
   });
