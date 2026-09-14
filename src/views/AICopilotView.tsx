@@ -574,7 +574,7 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
 // ── Formatted Content Renderer with Custom Exam Tables & Traps ──────────────
 
 // Emoji section heading prefixes used by the new prompt format
-const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️"];
+const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️", "🔮", "❓", "⚖️", "📈", "🎨", "🔬"];
 
 function isEmojiHeading(line: string): boolean {
   return EMOJI_HEADING_PREFIXES.some((emoji) => line.startsWith(emoji));
@@ -639,14 +639,16 @@ function FormattedExamContent({ content }: { content: string }) {
       return;
     }
 
-    // ── Emoji Section Headings (📌 **At a Glance**, 🗓️ **Key Milestones**, etc.) ──
+    // ── Emoji Section Headings (📌 **At a Glance**, 🏛️ **Core Thematic Notes**, etc.) ──
     if (isEmojiHeading(trimmed)) {
       const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
+      const isQuestion = trimmed.includes("🔮") || trimmed.includes("❓") || trimmed.toLowerCase().includes("question") || trimmed.toLowerCase().includes("forecast");
       inMcqSection = isMcq;
       // Strip **bold** wrappers for clean heading text
       const headingText = trimmed.replace(/\*\*(.*?)\*\*/g, "$1");
+      const modifierClass = isMcq ? "is-trap-heading" : isQuestion ? "is-question-heading" : "";
       elements.push(
-        <div key={`eh-${index}`} className={`pat-emoji-heading ${isMcq ? "is-trap-heading" : ""}`}>
+        <div key={`eh-${index}`} className={`pat-emoji-heading ${modifierClass}`}>
           {headingText}
         </div>
       );

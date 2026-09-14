@@ -401,30 +401,54 @@ QUESTION_STOP_WORDS = {
     'syllabus', 'topic', 'topics', 'list', 'available', 'regarding'
 }
 
-QUESTION_INTENT_PATTERN = re.compile(
-    r'(?i)\b(questions?|pyqs?|mcqs?|previous\s+year|solve|practice|test|quiz|give\s+me.*questions|show.*questions|what\s+are\s+the.*questions)\b'
-)
-
-
-def _extract_question_search_intent(query_str: str) -> tuple[bool, int, str, List[str]]:
+def _is_practice_question_request(prompt: str) -> tuple[bool, int, str, List[str]]:
     """
-    Detects if the query seeks questions/MCQs, extracts requested count (default 10),
-    and filters out stop words to derive keyphrase and search tokens.
+    Distinguishes conceptual inquiries (e.g. 'question on inflation', 'what is inflation', 'explain inflation')
+    from explicit requests to retrieve/practice/solve previous year questions or MCQs.
+    Returns (is_practice_request, limit, phrase, tokens).
     """
-    is_question = bool(QUESTION_INTENT_PATTERN.search(query_str))
+    lower = prompt.strip().lower()
 
-    limit = 10
-    limit_match = re.search(r'\b(\d{1,2})\s*(?:questions?|pyqs?|mcqs?)\b', query_str, re.IGNORECASE)
-    if not limit_match:
-        limit_match = re.search(r'\b(?:top|show|give\s+me)\s*(\d{1,2})\b', query_str, re.IGNORECASE)
-    if limit_match:
-        try:
-            val = int(limit_match.group(1))
-            limit = min(max(val, 1), 20)
-        except ValueError:
-            pass
+    # If the user is asking an explanatory or conceptual question, do NOT treat as an MCQ dump
+    if re.search(r'\b(what\s+is|how\s+does|how\s+to|why\s+is|why\s+does|explain|meaning\s+of|difference\s+between|concept\s+of|notes\s+on)\b', lower):
+        return False, 10, "", []
+    if re.search(r'^(?:i\s+have\s+a\s+|can\s+you\s+answer\s+my\s+|i\s+asked\s+)?question\s+(?:on|about)\s+', lower) and not re.search(r'\b(pyqs?|mcqs?|previous\s+year|practice|solve)\b', lower):
+        return False, 10, "", []
 
-    words = re.sub(r'[^a-zA-Z0-9\s]', ' ', query_str.lower()).split()
+    explicit_patterns = [
+        r'\b(?:what\s+are\s+the|show|give\s+me|list|find|display)\s+(?:the\s+)?(\d+\s+)?(?:previous\s+year\s+|pyqs?\s+|mcqs?\s+|practice\s+|exam\s+)?questions?\s+(?:on|about|from|related\s+to)\s+([a-z0-9\s]+)',
+        r'\b(\d+)\s+(?:practice\s+|pyqs?\s+|mcqs?\s+|exam\s+)?questions?\s+(?:on|about|from)\s+([a-z0-9\s]+)',
+        r'\b(?:pyqs?|mcqs?|previous\s+year\s+questions?|practice\s+questions?)\s+(?:on|about|for)\s+([a-z0-9\s]+)',
+        r'\bquestions?\s+on\s+([a-z0-9\s]+)\s+(?:to\s+practice|to\s+solve|from\s+exams?|from\s+pyqs?)\b',
+    ]
+
+    count = 10
+    raw_topic = ""
+    is_match = False
+
+    for pat in explicit_patterns:
+        m = re.search(pat, lower)
+        if m:
+            is_match = True
+            for g in m.groups():
+                if g and g.strip().isdigit():
+                    count = min(max(int(g.strip()), 1), 20)
+                elif g and not g.strip().isdigit():
+                    raw_topic = g.strip()
+            break
+
+    if not is_match:
+        m_simple = re.search(r'^\s*(?:what\s+are\s+)?questions\s+(?:on|about|from)\s+([a-z0-9\s]+)$', lower)
+        if m_simple:
+            is_match = True
+            raw_topic = m_simple.group(1).strip()
+
+    if not is_match:
+        return False, 10, "", []
+
+    # Extract tokens and phrase from raw_topic or prompt
+    source_text = raw_topic or prompt
+    words = re.sub(r'[^a-zA-Z0-9\s]', ' ', source_text.lower()).split()
     meaningful = [w for w in words if w not in QUESTION_STOP_WORDS and len(w) > 2]
     tokens = []
     for w in meaningful:
@@ -434,7 +458,7 @@ def _extract_question_search_intent(query_str: str) -> tuple[bool, int, str, Lis
     tokens = list(dict.fromkeys(tokens))
     phrase = " ".join([w for w in meaningful if not (w.isdigit() and len(w) <= 2)])
 
-    return is_question, limit, phrase, tokens
+    return True, count, phrase, tokens
 
 
 def _get_supabase_client():
@@ -462,29 +486,51 @@ def _search_questions_in_supabase(phrase: str, tokens: List[str], limit: int = 1
     results = []
     seen_ids = set()
 
-    # 1. Multi-word phrase search
-    if phrase and len(tokens) > 1:
+    # 1. Exact question_text search FIRST (ensures questions directly test this topic, not just a broad umbrella family)
+    if phrase:
         try:
-            resp = client.table("questions").select(cols).or_(
-                f"question_text.ilike.%{phrase}%,topic.ilike.%{phrase}%"
-            ).limit(limit).execute()
+            resp = client.table("questions").select(cols).ilike("question_text", f"%{phrase}%").limit(limit).execute()
             for row in (resp.data or []):
-                if row.get("id") and row["id"] not in seen_ids:
+                q_text = (row.get("question_text") or "").strip()
+                if row.get("id") and row["id"] not in seen_ids and len(q_text) >= 20:
                     results.append(row)
                     seen_ids.add(row["id"])
         except Exception as e:
-            logger.warning(f"Supabase question phrase search warning: {e}")
+            logger.warning(f"Supabase question_text search warning: {e}")
 
-    # 2. Individual token search if needed
+    # 2. Concept search if needed
+    if len(results) < limit and phrase:
+        try:
+            resp = client.table("questions").select(cols).ilike("concept", f"%{phrase}%").limit(limit - len(results)).execute()
+            for row in (resp.data or []):
+                q_text = (row.get("question_text") or "").strip()
+                if row.get("id") and row["id"] not in seen_ids and len(q_text) >= 20:
+                    results.append(row)
+                    seen_ids.add(row["id"])
+        except Exception as e:
+            logger.warning(f"Supabase concept search warning: {e}")
+
+    # 3. Topic search if still needed
+    if len(results) < limit and phrase:
+        try:
+            resp = client.table("questions").select(cols).ilike("topic", f"%{phrase}%").limit(limit - len(results)).execute()
+            for row in (resp.data or []):
+                q_text = (row.get("question_text") or "").strip()
+                if row.get("id") and row["id"] not in seen_ids and len(q_text) >= 20:
+                    results.append(row)
+                    seen_ids.add(row["id"])
+        except Exception as e:
+            logger.warning(f"Supabase topic search warning: {e}")
+
+    # 4. Individual token search if needed
     for token in tokens:
         if len(results) >= limit:
             break
         try:
-            resp = client.table("questions").select(cols).or_(
-                f"question_text.ilike.%{token}%,topic.ilike.%{token}%"
-            ).limit(limit - len(results)).execute()
+            resp = client.table("questions").select(cols).ilike("question_text", f"%{token}%").limit(limit - len(results)).execute()
             for row in (resp.data or []):
-                if row.get("id") and row["id"] not in seen_ids:
+                q_text = (row.get("question_text") or "").strip()
+                if row.get("id") and row["id"] not in seen_ids and len(q_text) >= 20:
                     results.append(row)
                     seen_ids.add(row["id"])
                     if len(results) >= limit:
@@ -579,14 +625,15 @@ def _format_direct_questions_fallback(prompt: str, questions: List[Dict[str, Any
 def grounded_ai_tutor(req: GroundedTutorRequest):
     """
     Retrieval-Augmented Tutor:
-    1. If the query asks for questions/PYQs/MCQs, searches the verified Supabase question bank
-       and synthesizes them via Gemini 2.5 Flash.
-    2. Otherwise queries the Discovery Engine library for verified curriculum documents.
+    1. If the query explicitly asks to solve/practice/view previous year questions or MCQs,
+       searches the verified Supabase question bank and synthesizes them.
+    2. Otherwise directly and adaptively answers the aspirant's conceptual or syllabus question,
+       grounded in verified curriculum documents and authoritative Civil Services reference knowledge.
     """
-    # ── Check for Question Bank RAG request ──
-    is_q, count, phrase, tokens = _extract_question_search_intent(req.prompt)
+    # ── Check for explicit practice question / PYQ request ──
+    is_practice_req, count, phrase, tokens = _is_practice_question_request(req.prompt)
     target_limit = getattr(req, "question_limit", None) or count
-    if is_q and (phrase or tokens):
+    if is_practice_req and (phrase or tokens):
         db_questions = _search_questions_in_supabase(phrase, tokens, limit=target_limit)
         if db_questions:
             gemini_client = _get_gemini_client()
@@ -616,7 +663,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 "questions": db_questions,
             }
 
-    # 1. Retrieve relevant library context if Discovery Engine is reachable
+    # ── Conceptual & Syllabus Inquiry: Adaptive, Dynamic AI Tutor ──
     retrieved_context = ""
     sources = []
     configure_google_adc_from_env()
@@ -655,39 +702,34 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 serving_config=serving_config_id,
             )
 
-        # Build exam-oriented preamble instructions directly for GenAI App Builder (Vertex AI Search)
-        # Build exam-oriented preamble instructions directly for GenAI App Builder (Vertex AI Search)
+        # Build dynamic, subject-adaptive preamble (used both for Discovery Engine SummarySpec
+        # and as a fallback Gemini prompt when the data store returns no results)
         exam_target = f"Target Exam Context: {req.exam_context}\n\n" if req.exam_context else ""
         preamble = (
             f"{exam_target}"
-            "You are ParikshaGPT AI Tutor — a senior faculty at an elite IAS Academy producing ready-to-revise study notes for civil service aspirants (UPSC, APPSC, TSPSC).\n\n"
-            "GOLDEN RULE: Respond EXACTLY like a VisionIAS / InsightsIAS high-yield ready-reckoner sheet — NOT like a Wikipedia article or an essay.\n\n"
-            "STRICT FORMAT (always use this exact structure):\n\n"
-            "📌 **At a Glance** (3–4 crisp bullets — core significance, exam relevance, key figures)\n\n"
-            "🗓️ **Key Milestones** (bullet list: **Bold Date/Year** → 1-sentence event + significance. If >10 events, group into phases with sub-bullets. Never write multi-sentence paragraphs per event.)\n\n"
-            "📊 **Quick-Revision Table** (max 6 rows, 4 columns: Date/Year | Key Event | Key Leaders/Bodies | Outcome. Keep every cell ≤10 words. No paragraphs in cells.)\n\n"
-            "⚠️ **MCQ Traps & High-Yield Pointers** (4–6 bullets: tricky dates, misattributed facts, examiner-favourite subtleties)\n\n"
-            "STRICT RULES:\n"
-            "- Do NOT write essay paragraphs. Every point must be a bullet or a table row.\n"
-            "- Do NOT repeat the same fact in multiple sections.\n"
-            "- Keep the total response under 600 words unless the topic genuinely demands more depth.\n"
-            "- Ground all facts in the verified references provided.\n"
-            "- Do NOT mention internal PDF filenames, private author names, or source document titles.\n"
-            "- HISTORICAL ACCURACY: For TSPSC/APPSC dynasty questions, trace pronouns ('He', 'His period') to the exact ruler named in the context. In Ikshvaku history, the 'Golden Era of Mahayana Buddhism' ruler is Matariputra Sri Veera Purusha Datta — never substitute with Gupta or Vishnukundin rulers."
+            "You are ParikshaGPT AI Tutor — India's premier civil services faculty and mentor for UPSC, APPSC, and TSPSC aspirants.\n\n"
+            "CORE MISSION: Deliver clean, high-yield, ready-made revision notes that make the aspirant's job effortless. "
+            "Never write dry essay walls or repetitive filler.\n\n"
+            "REQUIRED STRUCTURE FOR NOTES & CONCEPT EXPLANATIONS:\n"
+            "1. 📌 **At a Glance** (3–4 crisp bullets: core significance, syllabus mapping like GS-1/GS-2/GS-3, why UPSC tests this).\n"
+            "2. 🏛️ **Core Thematic Notes** (or ⚖️ / 📈 / 🔬 for Polity/Economy/Science):\n"
+            "   - Group logically into 2–3 thematic pillars (e.g., Political & Dynastic / Administration & Economy / Art, Literature & Science).\n"
+            "   - Use punchy bullets with **bold key terms** and concise 1–2 line explanations.\n"
+            "   - STRICT RULE: NEVER repeat the topic or period name at the start of every bullet (e.g., NEVER write 'Gupta Period: ...' on 10 consecutive bullets). Make each point an actionable revision note.\n"
+            "3. 📊 **High-Yield Revision Matrix** (A clean, compact markdown table: max 5–6 rows, ≤10 words per cell for rapid pre-exam revision).\n"
+            "4. ⚠️ **Examiner Traps & Common Confusion** (3–5 sharp bullets: negative-marking traps, exceptions, easily confused terms or rulers).\n"
+            "5. 🔮 **Probable Exam Questions (Prelims & Mains Forecast)**:\n"
+            "   - 🎯 **Likely Prelims MCQ:** Present 1 high-yield statement-based Prelims question scenario and highlight the exact trap examiners test.\n"
+            "   - 📝 **Likely Mains Question:** Provide 1 analytical GS question (10/15 marks) + a 2-bullet strategic framework for structuring the answer.\n\n"
+            "FORMAT & TONE GUIDELINES:\n"
+            "- Ready-made notes over prose: every single point must be a scannable bullet or table row.\n"
+            "- Ground all facts in verified civil services curriculum materials and standard references.\n"
+            "- Total response: aim for 450–650 high-density words. Every word must deliver exam value."
         )
 
-        gemini_client = _get_gemini_client()
-        summary_spec = None
-        # Only request Discovery Engine native summary if Gemini client is unavailable as a fallback
-        if not gemini_client:
-            summary_spec = discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
-                summary_result_count=5,
-                include_citations=True,
-                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
-                    preamble=preamble
-                ),
-            )
-
+        # ── PRIMARY PATH: Discovery Engine native Generative Summary ──────────────
+        # All charges billed under GenAI App Builder / Discovery Engine SKUs,
+        # NOT under "Vertex AI Predictions". This consumes the ₹94k promotional credit pool.
         content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
             snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
                 return_snippet=True,
@@ -696,7 +738,18 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 max_extractive_answer_count=3,
                 max_extractive_segment_count=5,
             ),
-            summary_spec=summary_spec,
+            summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
+                summary_result_count=5,
+                include_citations=True,
+                ignore_adversarial_query=True,
+                ignore_non_summary_seeking_query=False,
+                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
+                    preamble=preamble
+                ),
+                model_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelSpec(
+                    version="stable"
+                ),
+            ),
         )
 
         search_request = discoveryengine.SearchRequest(
@@ -705,13 +758,14 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             page_size=req.max_sources,
             content_search_spec=content_search_spec,
         )
+
         search_response = None
         try:
-            search_response = client.search(search_request, timeout=12.0)
+            search_response = client.search(search_request, timeout=20.0)
         except Exception as search_err:
             logger.warning(f"Discovery Engine search timeout or error: {search_err}")
 
-        # Collect source documents and text segments
+        # Collect sources from search results
         extracted_text_chunks = []
         if search_response:
             for item in getattr(search_response, "results", []):
@@ -729,112 +783,77 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 elif uri:
                     sources.append({"title": sanitized_title, "uri": ""})
 
-        # 1. Comprehensive Synthesis via Gemini 2.5 Flash:
-        # Generates an exhaustive, high-yield answer grounded with retrieved library context
+        # 1. ── Discovery Engine Native Summary (PRIMARY — GenAI App Builder Credits) ──
+        if search_response:
+            summary_obj = getattr(search_response, "summary", None)
+            summary_text = getattr(summary_obj, "summary_text", "") if summary_obj else ""
+            is_valid_summary = (
+                summary_text
+                and len(summary_text.strip()) > 40
+                and "no results could be found" not in summary_text.lower()
+                and "cannot be answered" not in summary_text.lower()
+                and "does not contain" not in summary_text.lower()
+                and "i am not able to" not in summary_text.lower()
+            )
+            if is_valid_summary:
+                logger.info("Serving response via Discovery Engine native summary (GenAI App Builder credits).")
+                return {
+                    "response": _sanitize_response_text(summary_text),
+                    "sources": sources if sources else [{"title": "Verified Civil Services Reference Material", "uri": ""}],
+                    "grounded": True,
+                }
+
+        # 2. ── Fallback: Gemini generate_content when data store returns zero chunks ──
+        # This is the ONLY path that hits aiplatform.googleapis.com (Vertex AI Predictions).
+        # Triggered only when the library has no matching document, not for every query.
+        gemini_client = _get_gemini_client()
         if gemini_client:
+            doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else ""
+            library_section = (
+                f"### VERIFIED EXCERPTS FROM OFFICIAL CURRICULUM DOCUMENTS:\n{doc_context}\n\n"
+                if doc_context
+                else ""
+            )
+            full_prompt = (
+                f"{preamble}\n\n"
+                f"{library_section}"
+                f"### ASPIRANT QUESTION:\n"
+                f"{req.prompt}\n\n"
+                "Provide an authoritative, clear, and exam-focused answer. "
+                "If the verified excerpts above are partial or brief, supplement them with standard "
+                "civil services syllabus knowledge so the student receives a complete, high-yield breakdown "
+                "without any refusal or disclaimers:"
+            )
             try:
-                doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else ""
-                library_section = (
-                    f"### VERIFIED EXCERPTS FROM OFFICIAL CURRICULUM DOCUMENTS:\n{doc_context}\n\n"
-                    if doc_context
-                    else ""
-                )
-                full_prompt = (
-                    f"{preamble}\n\n"
-                    f"{library_section}"
-                    f"### ASPIRANT QUESTION:\n"
-                    f"{req.prompt}\n\n"
-                    f"OUTPUT REMINDER — produce REVISION NOTES, not an essay:\n"
-                    f"- Use the exact 4-section structure from the preamble (At a Glance → Key Milestones → Quick-Revision Table → MCQ Traps).\n"
-                    f"- Every point must be a bullet. Every table cell must be ≤10 words. No paragraph prose.\n"
-                    f"- For timelines/events lists: bold the date, then one crisp sentence of significance. Group by phase if needed.\n"
-                    f"- Total response: aim for 400–600 words. Quality over quantity."
-                )
-                gemini_resp = _generate_content_safe(
-                    gemini_client,
-                    full_prompt,
-                )
+                gemini_resp = _generate_content_safe(gemini_client, full_prompt)
                 if gemini_resp and gemini_resp.text:
+                    logger.info("Serving response via Gemini fallback (Discovery Engine returned no usable summary).")
                     return {
                         "response": _sanitize_response_text(gemini_resp.text),
-                        "sources": sources,
+                        "sources": sources if sources else [{"title": "Standard Civil Services Curriculum Reference", "uri": ""}],
                         "grounded": bool(sources),
                     }
             except Exception as gen_err:
                 logger.error(
-                    f"Gemini comprehensive synthesis error [{type(gen_err).__name__}]: {gen_err}",
-                    exc_info=True
+                    f"Gemini fallback synthesis error [{type(gen_err).__name__}]: {gen_err}",
+                    exc_info=True,
                 )
-                # Log the model name used for easier debugging
-                try:
-                    logger.error(f"Model attempted: {_get_gemini_model_name()}, project: {_get_project_id()}")
-                except Exception:
-                    pass
 
-        # 2. Fallback: Discovery Engine native summary if available
-        if search_response:
-            summary_text = getattr(getattr(search_response, "summary", None), "summary_text", "")
-            is_valid_summary = (
-                summary_text
-                and "No results could be found" not in summary_text
-                and "cannot be answered" not in summary_text.lower()
-                and "does not contain" not in summary_text.lower()
-            )
-            if is_valid_summary:
-                return {
-                    "response": _sanitize_response_text(summary_text),
-                    "sources": sources,
-                    "grounded": bool(sources),
-                }
-
-        # 3. Fallback: raw extracted text — sanitize hard, then try Gemini formatting
+        # 3. ── Last Resort: show raw extracted text chunks (no Gemini calls) ──
         if extracted_text_chunks:
-            # Clean out PDF artifacts from each chunk before any display
             clean_chunks = [
                 _sanitize_raw_chunk(_sanitize_response_text(chunk))
                 for chunk in extracted_text_chunks[:3]
             ]
-            clean_chunks = [c for c in clean_chunks if len(c) > 80]  # drop empty/too-short
-
-            # Try a lightweight Gemini re-format pass if client is available
-            if gemini_client and clean_chunks:
-                try:
-                    reformat_prompt = (
-                        "You are ParikshaGPT. The following is raw curriculum text extracted from a study book.\n"
-                        "Reformat it into clean revision notes using this structure:\n"
-                        "📌 **At a Glance** (3-4 crisp bullets)\n"
-                        "🗓️ **Key Milestones** (bold date → 1 sentence each)\n"
-                        "📊 **Quick-Revision Table** (max 6 rows, ≤10 words per cell)\n"
-                        "⚠️ **MCQ Traps & High-Yield Pointers** (4-6 bullets)\n"
-                        "Strip any 'Think tank:', page numbers, 'Verified Reference' banners.\n\n"
-                        "RAW TEXT:\n"
-                        + "\n\n".join(clean_chunks)
-                    )
-                    reformat_resp = _generate_content_safe(
-                        gemini_client,
-                        reformat_prompt,
-                    )
-                    if reformat_resp and reformat_resp.text:
-                        return {
-                            "response": _sanitize_response_text(reformat_resp.text),
-                            "sources": sources,
-                            "grounded": True,
-                        }
-                except Exception as reformat_err:
-                    logger.warning(f"Gemini reformat fallback failed: {reformat_err}")
-
-            # Last resort: show cleaned raw text
+            clean_chunks = [c for c in clean_chunks if len(c) > 80]
             if clean_chunks:
-                compiled_note = (
-                    f"📚 **Verified Notes from Library**\n\n"
-                    + "\n\n".join(clean_chunks)
-                )
                 return {
-                    "response": compiled_note,
+                    "response": "📚 **Verified Notes from Library**\n\n" + "\n\n".join(clean_chunks),
                     "sources": sources,
                     "grounded": True,
                 }
-        # 4. Graceful guidance if topic is not yet in the uploaded library
+
+        # 4. ── Graceful guidance when no content is found ──
         return {
             "response": (
                 "🎯 **Verified Library Notice**\n\n"
