@@ -752,6 +752,18 @@ function FormattedExamContent({ content }: { content: string }) {
       return;
     }
 
+    // ── Image detection (e.g. ![alt](url)) ──
+    const imgMatch = trimmed.match(/^!\[(.*?)\]\((.*?)\)$/);
+    if (imgMatch) {
+      elements.push(
+        <div key={`img-${index}`} className="pat-exam-image-card">
+          <img src={imgMatch[2]} alt={imgMatch[1]} className="pat-exam-image" loading="lazy" />
+          {imgMatch[1] && <div className="pat-exam-image-caption">{imgMatch[1]}</div>}
+        </div>
+      );
+      return;
+    }
+
     // Emoji Section Headings (📌 At a Glance, 🏛️ Core Notes, 🎯 Questions, etc.)
     if (isEmojiHeading(trimmed)) {
       const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
