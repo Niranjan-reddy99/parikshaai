@@ -686,6 +686,12 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
   );
 }
 
+const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️", "🔮", "❓", "⚖️", "📈", "🎨", "🔬"];
+
+function isEmojiHeading(line: string): boolean {
+  return EMOJI_HEADING_PREFIXES.some((emoji) => line.startsWith(emoji));
+}
+
 // ── Formatted Content Renderer ──────────────────────────────────────────────
 
 function FormattedExamContent({ content }: { content: string }) {
@@ -743,6 +749,20 @@ function FormattedExamContent({ content }: { content: string }) {
     // Empty lines
     if (!trimmed) {
       elements.push(<div key={`sp-${index}`} className="pat-spacer" />);
+      return;
+    }
+
+    // Emoji Section Headings (📌 At a Glance, 🏛️ Core Notes, 🎯 Questions, etc.)
+    if (isEmojiHeading(trimmed)) {
+      const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
+      const isQuestion = trimmed.includes("🔮") || trimmed.includes("❓") || trimmed.includes("🎯") || trimmed.toLowerCase().includes("question") || trimmed.toLowerCase().includes("forecast");
+      const headingText = trimmed.replace(/\*\*(.*?)\*\*/g, "$1");
+      const modifierClass = isMcq ? "is-trap-heading" : isQuestion ? "is-question-heading" : "";
+      elements.push(
+        <div key={`eh-${index}`} className={`pat-emoji-heading ${modifierClass}`}>
+          {headingText}
+        </div>
+      );
       return;
     }
 
