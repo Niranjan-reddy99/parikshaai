@@ -185,6 +185,7 @@ class DatabaseQuestionRetriever:
         cls,
         prompt: str,
         limit: int = 5,
+        exclude_ids: Optional[List[str]] = None,
         client=None,
         commission: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
@@ -197,7 +198,7 @@ class DatabaseQuestionRetriever:
             return []
 
         results = []
-        seen_ids = set()
+        seen_ids = set(exclude_ids or [])
         comm_filter = commission.strip().upper() if commission and commission.strip().upper() not in ["ALL", "COMMON"] else None
 
         # Step 1: Search question_text with multi-word phrase
@@ -208,7 +209,8 @@ class DatabaseQuestionRetriever:
                 base_q = sb.table("questions").select(QUESTION_COLS).ilike("question_text", f"%{term}%")
                 if comm_filter:
                     base_q = base_q.ilike("exam_name", f"{comm_filter}%")
-                resp = base_q.limit(limit - len(results)).execute()
+                fetch_count = min(100, (limit - len(results)) * 3 + len(seen_ids))
+                resp = base_q.limit(fetch_count).execute()
                 for r in (resp.data or []):
                     qid = r.get("id")
                     q_text = (r.get("question_text") or "").strip()
@@ -231,7 +233,8 @@ class DatabaseQuestionRetriever:
                     base_q = sb.table("questions").select(QUESTION_COLS).ilike("concept", f"%{term}%")
                     if comm_filter:
                         base_q = base_q.ilike("exam_name", f"{comm_filter}%")
-                    resp = base_q.limit(limit - len(results)).execute()
+                    fetch_count = min(100, (limit - len(results)) * 3 + len(seen_ids))
+                    resp = base_q.limit(fetch_count).execute()
                     for r in (resp.data or []):
                         qid = r.get("id")
                         q_text = r.get("question_text", "")
@@ -240,6 +243,8 @@ class DatabaseQuestionRetriever:
                         ):
                             seen_ids.add(qid)
                             results.append(r)
+                            if len(results) >= limit:
+                                break
                 except Exception:
                     pass
 
@@ -252,7 +257,8 @@ class DatabaseQuestionRetriever:
                     base_q = sb.table("questions").select(QUESTION_COLS).ilike("topic", f"%{term}%")
                     if comm_filter:
                         base_q = base_q.ilike("exam_name", f"{comm_filter}%")
-                    resp = base_q.limit(limit - len(results)).execute()
+                    fetch_count = min(100, (limit - len(results)) * 3 + len(seen_ids))
+                    resp = base_q.limit(fetch_count).execute()
                     for r in (resp.data or []):
                         qid = r.get("id")
                         q_text = r.get("question_text", "")
@@ -261,6 +267,8 @@ class DatabaseQuestionRetriever:
                         ):
                             seen_ids.add(qid)
                             results.append(r)
+                            if len(results) >= limit:
+                                break
                 except Exception:
                     pass
 
@@ -273,30 +281,34 @@ class DatabaseQuestionRetriever:
                     base_q = sb.table("questions").select(QUESTION_COLS).ilike("question_text", f"%{term}%")
                     if comm_filter:
                         base_q = base_q.ilike("exam_name", f"{comm_filter}%")
-                    resp = base_q.limit(limit - len(results)).execute()
+                    fetch_count = min(100, (limit - len(results)) * 3 + len(seen_ids))
+                    resp = base_q.limit(fetch_count).execute()
                     for r in (resp.data or []):
                         qid = r.get("id")
                         if qid and qid not in seen_ids and len(r.get("question_text", "")) >= 20:
                             seen_ids.add(qid)
                             results.append(r)
+                            if len(results) >= limit:
+                                break
                 except Exception:
                     pass
 
         return results
 
     @staticmethod
-    def format_questions_markdown(prompt: str, questions: List[Dict[str, Any]]) -> str:
+    def format_questions_markdown(prompt: str, questions: List[Dict[str, Any]], start_index: int = 1) -> str:
         """Formats verified civil services database questions into high-yield practice blocks."""
         if not questions:
             return ""
 
         clean_topic = prompt.strip().title()
+        end_index = start_index + len(questions) - 1
         lines = [
-            f"🎯 **Official Exam Questions: {clean_topic} ({len(questions)} Questions)**\n",
+            f"🎯 **Official Exam Questions: {clean_topic} (Questions {start_index}–{end_index})**\n",
             "Verified civil services questions retrieved from the official question bank:\n"
         ]
 
-        for i, q in enumerate(questions, 1):
+        for i, q in enumerate(questions, start_index):
             exam_name = q.get("exam_name") or "Civil Services Examination"
             exam_year = q.get("exam_year") or ""
             exam_tag = f"[{exam_name} {exam_year}]".strip()

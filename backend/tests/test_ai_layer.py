@@ -156,3 +156,37 @@ def test_grounded_tutor_mode_support(client, monkeypatch):
     assert resp_ask.status_code == 200
     assert "Official Exam Questions" in resp_ask.json()["response"]
     assert "At a Glance" not in resp_ask.json()["response"]
+
+
+def test_grounded_tutor_question_limit_and_pagination(client, monkeypatch):
+    """Verify question_limit and exclude_ids pagination for Question Mode."""
+    mock_all_questions = [
+        {"id": f"q{i}", "question_text": f"Question {i} text here", "correct_answer": "A", "exam_name": "UPSC CSE"}
+        for i in range(1, 11)
+    ]
+
+    def mock_search_questions(prompt, limit=5, exclude_ids=None, client=None, commission=None):
+        excluded = set(exclude_ids or [])
+        available = [q for q in mock_all_questions if q["id"] not in excluded]
+        return available[:limit]
+
+    monkeypatch.setattr("ai_engine.question_retriever.DatabaseQuestionRetriever.search_questions", mock_search_questions)
+
+    # 1. Fetch first batch with question_limit=5
+    resp1 = client.post("/ai/ask", json={"query": "Economy", "mode": "questions", "question_limit": 5})
+    assert resp1.status_code == 200
+    d1 = resp1.json()
+    assert d1["questions_count"] == 5
+    assert [q["id"] for q in d1["questions"]] == ["q1", "q2", "q3", "q4", "q5"]
+    assert "Questions 1–5" in d1["response"]
+    assert d1["has_more"] is True
+
+    # 2. Fetch next batch passing exclude_ids
+    seen = ["q1", "q2", "q3", "q4", "q5"]
+    resp2 = client.post("/ai/ask", json={"query": "Economy", "mode": "questions", "question_limit": 5, "exclude_ids": seen})
+    assert resp2.status_code == 200
+    d2 = resp2.json()
+    assert d2["questions_count"] == 5
+    assert [q["id"] for q in d2["questions"]] == ["q6", "q7", "q8", "q9", "q10"]
+    assert "Questions 6–10" in d2["response"]
+

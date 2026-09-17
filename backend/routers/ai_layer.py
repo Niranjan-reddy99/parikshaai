@@ -62,7 +62,8 @@ class GroundedTutorRequest(BaseModel):
     prompt: str = Field(..., description="Question or concept to explain")
     exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
-    question_limit: Optional[int] = Field(5, ge=1, le=20, description="Max questions to retrieve")
+    question_limit: Optional[int] = Field(5, ge=1, le=50, description="Max questions to retrieve")
+    exclude_ids: Optional[List[str]] = Field(None, description="Question IDs to exclude for pagination")
     mode: Optional[str] = Field("explainer", description="'questions' for only questions, 'explainer' for detailed summary/notes, 'auto' for dynamic")
     commission: Optional[str] = Field(None, description="Target commission: 'UPSC', 'TSPSC', 'APPSC'")
     conversation_history: Optional[List[Dict[str, Any]]] = Field(None, description="Recent conversation turns")
@@ -847,19 +848,35 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     is_practice_req = ctx_res.intent == "practice_question" or _is_practice_question_request(raw_prompt)[0]
 
     target_limit = getattr(req, "question_limit", None) or 5
+    exclude_ids = getattr(req, "exclude_ids", None) or []
+    start_index = len(exclude_ids) + 1
 
     # ── 1. QUESTION MODE (DB-First HARD GUARANTEE) ──
     if is_questions_mode or (is_practice_req and not is_explainer_mode):
-        db_questions = DatabaseQuestionRetriever.search_questions(ctx_res.resolved_question, limit=target_limit, commission=getattr(req, "commission", None))
+        db_questions = DatabaseQuestionRetriever.search_questions(
+            ctx_res.resolved_question,
+            limit=target_limit,
+            exclude_ids=exclude_ids,
+            commission=getattr(req, "commission", None)
+        )
         if not db_questions and ctx_res.topic:
-            db_questions = DatabaseQuestionRetriever.search_questions(ctx_res.topic, limit=target_limit, commission=getattr(req, "commission", None))
-        if not db_questions:
+            db_questions = DatabaseQuestionRetriever.search_questions(
+                ctx_res.topic,
+                limit=target_limit,
+                exclude_ids=exclude_ids,
+                commission=getattr(req, "commission", None)
+            )
+        if not db_questions and not exclude_ids:
             # Secondary fallback to legacy presets if needed
             db_questions = _fetch_topic_questions_from_db(ctx_res.resolved_question, limit=target_limit)
 
         if db_questions:
             # HARD GUARANTEE: GEMINI IS NOT CALLED!
-            formatted_md = DatabaseQuestionRetriever.format_questions_markdown(ctx_res.resolved_question, db_questions)
+            formatted_md = DatabaseQuestionRetriever.format_questions_markdown(
+                ctx_res.resolved_question,
+                db_questions,
+                start_index=start_index
+            )
             telemetry.finalize()
             return {
                 "response": sanitize_student_facing_output(formatted_md),
@@ -867,6 +884,8 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 "grounded": True,
                 "questions_count": len(db_questions),
                 "questions": db_questions,
+                "has_more": len(db_questions) >= target_limit,
+                "topic": ctx_res.topic or ctx_res.resolved_question,
             }
         else:
             # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
@@ -1016,6 +1035,7 @@ class AIAskRequest(BaseModel):
     exam_context: Optional[str] = "Civil Services Examination"
     max_sources: Optional[int] = 3
     question_limit: Optional[int] = 5
+    exclude_ids: Optional[List[str]] = None
     mode: Optional[str] = "explainer"
     commission: Optional[str] = None
 
@@ -1035,6 +1055,7 @@ def ai_ask_alias(req: AIAskRequest):
         commission=req.commission,
         max_sources=req.max_sources or 3,
         question_limit=req.question_limit or 5,
+        exclude_ids=req.exclude_ids or [],
         mode=req.mode or "explainer",
         conversation_history=req.conversation_history or [],
     ))

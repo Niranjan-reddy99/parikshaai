@@ -21,6 +21,7 @@ import {
   BookOpen,
   HelpCircle,
   Sparkles,
+  RotateCw,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
 import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
@@ -210,6 +211,10 @@ interface ChatMessage {
   text: string;
   timestamp: Date;
   bookmarked?: boolean;
+  isQuestionMode?: boolean;
+  questionIds?: string[];
+  queryTopic?: string;
+  hasMore?: boolean;
 }
 
 export interface AICopilotViewProps {
@@ -222,9 +227,17 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingMoreId, setLoadingMoreId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
+  const [questionBatchSize, setQuestionBatchSize] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem("pariksha_ai_question_batch");
+      if (saved && [5, 10, 15].includes(Number(saved))) return Number(saved);
+    } catch {}
+    return 5;
+  });
   const [targetCommission, setTargetCommission] = useState<TargetCommission>(() => {
     if (defaultCommission && ["UPSC", "TSPSC", "APPSC"].includes(defaultCommission.toUpperCase())) {
       return defaultCommission.toUpperCase() as TargetCommission;
@@ -368,6 +381,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         body: JSON.stringify({
           query: query,
           mode: chatMode,
+          question_limit: chatMode === "questions" ? questionBatchSize : 5,
           commission: targetCommission === "ALL" ? undefined : targetCommission,
           conversation_history: messages.slice(-4).map((m) => ({
             role: m.sender === "user" ? "user" : "assistant",
@@ -387,12 +401,18 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
 
       const data = await response.json();
       const responseText = data.response || "No response generated.";
+      const qList = Array.isArray(data.questions) ? data.questions : [];
+      const qIds = qList.map((q: any) => String(q.id || q.question_id || "")).filter(Boolean);
 
       const agentMessage: ChatMessage = {
         id: `agent-${Date.now()}`,
         sender: "agent",
         text: responseText,
         timestamp: new Date(),
+        isQuestionMode: chatMode === "questions" && qIds.length > 0,
+        questionIds: qIds,
+        queryTopic: data.topic || query,
+        hasMore: data.has_more ?? (qIds.length >= questionBatchSize),
       };
 
       setMessages((prev) => [...prev, agentMessage]);
@@ -421,6 +441,55 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
       ]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleLoadMoreQuestions = async (msgId: string, topic: string, existingIds: string[]) => {
+    if (loadingMoreId) return;
+    setLoadingMoreId(msgId);
+    try {
+      const response = await apiFetch(`${API_BASE}/ai/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: topic,
+          mode: "questions",
+          question_limit: questionBatchSize,
+          exclude_ids: existingIds,
+          commission: targetCommission === "ALL" ? undefined : targetCommission,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to load more questions");
+      const data = await response.json();
+      const newQuestions = Array.isArray(data.questions) ? data.questions : [];
+      const newIds = newQuestions.map((q: any) => String(q.id || q.question_id || "")).filter(Boolean);
+
+      if (newQuestions.length === 0) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId ? { ...m, hasMore: false } : m
+          )
+        );
+      } else {
+        const appendedText = `\n\n---\n\n${data.response || ""}`;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  text: m.text + appendedText,
+                  questionIds: [...(m.questionIds || []), ...newIds],
+                  hasMore: data.has_more ?? (newIds.length >= questionBatchSize),
+                }
+              : m
+          )
+        );
+      }
+    } catch (err) {
+      console.error("Error loading more questions:", err);
+    } finally {
+      setLoadingMoreId(null);
     }
   };
 
@@ -492,30 +561,53 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         }}
         className="pat-sk-composer-card"
       >
-        {/* Mode Selector Tabs: Explainer Mode vs Question Mode */}
-        <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={chatMode === "explainer"}
-            onClick={() => setChatMode("explainer")}
-            className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
-            title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
-          >
-            <BookOpen size={13} />
-            <span>Explainer Mode</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={chatMode === "questions"}
-            onClick={() => setChatMode("questions")}
-            className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
-            title="Question Mode: Practice official exam questions from question bank"
-          >
-            <HelpCircle size={13} />
-            <span>Question Mode</span>
-          </button>
+        {/* Mode Selector Tabs: Explainer Mode vs Question Mode + Question Batch Count */}
+        <div className="pat-sk-mode-row">
+          <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={chatMode === "explainer"}
+              onClick={() => setChatMode("explainer")}
+              className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
+              title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
+            >
+              <BookOpen size={13} />
+              <span>Explainer Mode</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={chatMode === "questions"}
+              onClick={() => setChatMode("questions")}
+              className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
+              title="Question Mode: Practice official exam questions from question bank"
+            >
+              <HelpCircle size={13} />
+              <span>Question Mode</span>
+            </button>
+          </div>
+
+          {chatMode === "questions" && (
+            <div className="pat-sk-batch-selector" title="Choose number of questions per set">
+              <span className="pat-sk-batch-label">Batch:</span>
+              {[5, 10, 15].map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => {
+                    setQuestionBatchSize(count);
+                    try {
+                      localStorage.setItem("pariksha_ai_question_batch", String(count));
+                    } catch {}
+                  }}
+                  className={`pat-sk-batch-pill ${questionBatchSize === count ? "is-selected" : ""}`}
+                >
+                  {count} Qs
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Clean Textarea */}
@@ -777,6 +869,41 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                     <div className="pat-sk-agent-content">
                       <FormattedExamContent content={msg.text} />
                     </div>
+
+                    {/* Question Mode Quick Actions: Load Next Batch & Explore Question Bank */}
+                    {msg.isQuestionMode && (
+                      <div className="pat-sk-questions-toolbar">
+                        {msg.hasMore !== false ? (
+                          <button
+                            type="button"
+                            disabled={loadingMoreId === msg.id}
+                            onClick={() =>
+                              handleLoadMoreQuestions(
+                                msg.id,
+                                msg.queryTopic || "",
+                                msg.questionIds || []
+                              )
+                            }
+                            className="pat-sk-qtool-btn pat-sk-load-more"
+                            title={`Load next set of questions for ${msg.queryTopic || "this topic"}`}
+                          >
+                            <RotateCw
+                              size={13}
+                              className={loadingMoreId === msg.id ? "pat-sk-spin" : ""}
+                            />
+                            <span>
+                              {loadingMoreId === msg.id
+                                ? "Fetching Next Set..."
+                                : `Load Next ${questionBatchSize} Questions`}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="pat-sk-qtool-ended">
+                            ✓ All available questions for this topic loaded
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
