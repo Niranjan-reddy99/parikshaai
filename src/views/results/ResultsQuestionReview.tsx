@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { C } from '../../lib/tokens';
 import { Spinner } from '../../components/ui/Spinner';
 import { QuestionText } from '../../lib/QuestionText';
+import { StructuredExplanation } from '../../components/StructuredExplanation';
 import { diagramPlainLabel } from '../../lib/DiagramBlock';
 import {
   formatAcceptedAnswerDetails,
@@ -148,11 +149,11 @@ export function ResultsQuestionReview({
                 </div>
               ) : hasExplanationInline ? (
                 <div style={{ padding: '10px 12px', borderRadius: 10, background: C.blueDim, border: `1px solid ${C.blue}20` }}>
-                  <p style={{ fontSize: 11, color: C.textSec, lineHeight: 1.6 }}>{question.explanation}</p>
+                  <StructuredExplanation text={question.explanation!} compact />
                 </div>
               ) : expText !== undefined && expText !== 'failed' ? (
                 <div style={{ padding: '10px 12px', borderRadius: 10, background: C.blueDim, border: `1px solid ${C.blue}20` }}>
-                  <p style={{ fontSize: 11, color: C.textSec, lineHeight: 1.6 }}>{expText}</p>
+                  <StructuredExplanation text={expText} compact />
                 </div>
               ) : question.id ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

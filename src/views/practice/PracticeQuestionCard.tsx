@@ -12,6 +12,8 @@ import {
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { QuestionText } from '../../lib/QuestionText';
 import { OptionContent } from '../../lib/DiagramBlock';
+import { MathText } from '../../lib/MathText';
+import { StructuredExplanation } from '../../components/StructuredExplanation';
 import { type Question, type View } from '../../types';
 import {
   BLOCKED_EXPLANATION,
@@ -359,7 +361,7 @@ export function PracticeQuestionCard({
                   <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>AI-inferred answer — no official key available. Verify independently before relying on this.</span>
                 </div>
               )}
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: 'var(--text)', margin: 0 }}>{question.explanation}</p>
+              <StructuredExplanation text={question.explanation} />
             </div>
           ) : deletedQuestion ? (
             <div style={{ padding: '16px 20px', background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', borderRadius: 12, marginBottom: 20 }}>
