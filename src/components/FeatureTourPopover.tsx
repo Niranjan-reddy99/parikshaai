@@ -42,6 +42,12 @@ export function FeatureTourPopover({
 
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentStep(0);
+    }
+  }, [isOpen]);
+
   // Measure and align popover directly above/below target element
   const updatePosition = () => {
     if (!isOpen || !steps[currentStep]) return;
@@ -118,6 +124,7 @@ export function FeatureTourPopover({
 
   const handleFinish = () => {
     try {
+      localStorage.setItem("pariksha_ai_tour_seen", "true");
       localStorage.setItem("pariksha_ai_feature_tour_seen", "true");
     } catch {}
     onComplete?.();
@@ -128,7 +135,16 @@ export function FeatureTourPopover({
   const StepIcon = step?.icon || Sparkles;
 
   return (
-    <div className="pat-tour-overlay" aria-label="Feature Tour">
+    <div
+      className="pat-tour-overlay"
+      aria-label="Feature Tour"
+      onClick={(e) => {
+        // If clicking outside the popover card onto the backdrop, dismiss permanently
+        if (e.target === e.currentTarget) {
+          handleFinish();
+        }
+      }}
+    >
       {/* Spotlight highlight ring on target element */}
       {coords && (
         <div

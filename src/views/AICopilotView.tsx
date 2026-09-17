@@ -239,18 +239,28 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   });
   const [showTour, setShowTour] = useState(false);
 
-  // Auto-pop interactive feature tour on first visit
+  // Auto-pop interactive feature tour ONLY on absolute first visit
   useEffect(() => {
     try {
-      const seen = localStorage.getItem("pariksha_ai_tour_seen");
+      const seen =
+        localStorage.getItem("pariksha_ai_tour_seen") ||
+        localStorage.getItem("pariksha_ai_feature_tour_seen");
       if (!seen) {
-        const timer = setTimeout(() => setShowTour(true), 400);
+        const timer = setTimeout(() => setShowTour(true), 500);
         return () => clearTimeout(timer);
       }
     } catch {
       /* ignore storage errors */
     }
   }, []);
+
+  const dismissTour = () => {
+    try {
+      localStorage.setItem("pariksha_ai_tour_seen", "true");
+      localStorage.setItem("pariksha_ai_feature_tour_seen", "true");
+    } catch {}
+    setShowTour(false);
+  };
 
   // Voice Mode states
   const [voiceModeActive, setVoiceModeActive] = useState(false);
@@ -656,6 +666,17 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             <History size={14} />
             <span>History</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTour(true)}
+            className="pat-sk-topbar-action-btn pat-sk-guide-btn"
+            title="Interactive Feature Guide"
+            aria-label="Interactive Feature Guide"
+          >
+            <HelpCircle size={14} />
+            <span>Guide</span>
+          </button>
         </div>
       </header>
 
@@ -781,7 +802,8 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
       {/* Interactive Feature Walkthrough Popover anchored directly above features */}
       <FeatureTourPopover
         isOpen={showTour}
-        onClose={() => setShowTour(false)}
+        onClose={dismissTour}
+        onComplete={dismissTour}
         steps={AI_COPILOT_TOUR_STEPS}
       />
     </div>
