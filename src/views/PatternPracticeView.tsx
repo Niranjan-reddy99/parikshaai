@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { C } from '../lib/tokens';
 import { Spinner } from '../components/ui/Spinner';
 import { QuestionText } from '../lib/QuestionText';
+import { StructuredExplanation } from '../components/StructuredExplanation';
 import { API_BASE } from '../lib/api';
 import { type View } from '../types';
 
@@ -425,7 +426,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                       <Brain style={{ width: 14, height: 14, color: C.accent }} /> Detailed Solution
                     </div>
                     <div style={{ fontSize: 14, lineHeight: 1.6, color: C.text, fontFamily: "var(--font-sans)" }}>
-                      <QuestionText text={q.explanation} hasImage={false} />
+                      <StructuredExplanation text={q.explanation} />
                     </div>
                   </div>
                 )}
