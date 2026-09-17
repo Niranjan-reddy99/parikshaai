@@ -27,8 +27,13 @@ function pickRuntimeValue(
   envValue: string | undefined,
   fallbackValue: string | undefined,
 ) {
-  const resolved = runtimeValue ?? envValue ?? fallbackValue ?? '';
-  return resolved.trim();
+  const r = runtimeValue?.trim();
+  if (r) return r;
+  const e = envValue?.trim();
+  if (e) return e;
+  const f = fallbackValue?.trim();
+  if (f) return f;
+  return '';
 }
 
 export const firebaseConfig = {

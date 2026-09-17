@@ -1208,6 +1208,10 @@ export default function App() {
   const lastProgressRef = useRef(-1);
 
   useEffect(() => {
+    if (!auth) {
+      setAuthLoading(false);
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setAuthError('');
       setUser(nextUser);
@@ -1919,7 +1923,7 @@ export default function App() {
     );
   }
 
-  if (!user || !hasAdminAuth()) {
+  if (!user && !hasAdminAuth()) {
     return (
       <div className="admin-shell">
         <div className="hero-card auth-card">
@@ -1971,11 +1975,13 @@ export default function App() {
         </nav>
         <div className="admin-user">
           <CheckCircle2 size={13} color="#16a34a" />
-          {user.email || 'admin'}
+          <span>{user?.email || 'Local Admin (Dev Key)'}</span>
           {authError && <span style={{ color: '#ef4444', fontSize: 12 }}>{authError}</span>}
-          <button className="ghost-button" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => void handleAdminSignOut()}>
-            Sign out
-          </button>
+          {user && (
+            <button className="ghost-button" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => void handleAdminSignOut()}>
+              Sign out
+            </button>
+          )}
         </div>
       </div>
 

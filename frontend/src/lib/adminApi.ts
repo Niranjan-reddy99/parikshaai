@@ -11,11 +11,11 @@ export function setAdminAuthToken(_token: string | null | undefined) {
 }
 
 export function hasAdminAuth() {
-  return Boolean(auth.currentUser || rawAdminKey);
+  return Boolean(auth?.currentUser || rawAdminKey);
 }
 
 export async function adminHeaders(): Promise<HeadersInit> {
-  if (auth.currentUser) {
+  if (auth?.currentUser) {
     try {
       const token = await auth.currentUser.getIdToken();
       return { Authorization: `Bearer ${token}` };
