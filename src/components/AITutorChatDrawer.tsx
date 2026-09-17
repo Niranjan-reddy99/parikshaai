@@ -17,10 +17,31 @@ import {
   FileText,
   Layers,
   Compass,
+  BookOpen,
+  HelpCircle,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
 import { isMobileUI } from "../lib/platform";
+import { FeatureTourPopover, TourStep } from "./FeatureTourPopover";
 import { TypingDots } from "./ui/TypingDots";
+import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
+
+const DRAWER_TOUR_STEPS: TourStep[] = [
+  {
+    targetId: "drawer-tour-mode-selector",
+    badge: "Step 1 of 2: Mode Toggle",
+    title: "Explainer Mode vs Question Mode",
+    description: "Choose Explainer Mode for structured revision notes and examiner traps, or switch to Question Mode to practice real MCQs & PYQs.",
+    icon: BookOpen,
+  },
+  {
+    targetId: "drawer-tour-input-console",
+    badge: "Step 2 of 2: Topic Query",
+    title: "Type Any Syllabus Topic",
+    description: "Ask questions on any subject, committee, or state economic stat while studying. Press Enter to analyze.",
+    icon: Sparkles,
+  },
+];
 
 // ── Custom Animated Vector SVGs ─────────────────────────────────────────────
 
@@ -146,6 +167,8 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [tickerIndex, setTickerIndex] = useState(0);
   const [studyMode, setStudyMode] = useState<"standard" | "matrix" | "trap">("standard");
+  const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
+  const [showGuideModal, setShowGuideModal] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
@@ -165,6 +188,15 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
       setTimeout(() => inputRef.current?.focus(), 250);
     }
   }, [isOpen]);
+
+  // Dynamically auto-expand textarea height as user types
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      const scrollH = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.min(Math.max(48, scrollH), 200)}px`;
+    }
+  }, [inputQuery]);
 
   // Rotating prompt ticker for the capsule launcher
   useEffect(() => {
@@ -217,7 +249,10 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
     };
 
     setMessages((prev) => [...prev, userMessage]);
-    if (!customPrompt) setInputQuery("");
+    if (!customPrompt) {
+      setInputQuery("");
+      if (inputRef.current) inputRef.current.style.height = "auto";
+    }
     setIsLoading(true);
 
     try {
@@ -228,6 +263,7 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
           prompt: enrichedPrompt,
           exam_context: "Civil Services Examination",
           max_sources: 3,
+          mode: chatMode,
         }),
       });
 
@@ -388,6 +424,15 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
                 aria-label="Expand Width"
               >
                 {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(true)}
+                className="pat-tool-btn"
+                title="Interactive Pariksha AI Guide"
+                aria-label="How to use Guide"
+              >
+                <HelpCircle size={15} />
               </button>
               <button
                 type="button"
@@ -634,7 +679,34 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
             }}
             className="pat-console-card"
           >
+            {/* Mode Selector Tabs: Explainer Mode vs Question Mode */}
+            <div id="drawer-tour-mode-selector" className="pat-sk-mode-selector" role="tablist" style={{ marginBottom: "0.5rem" }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chatMode === "explainer"}
+                onClick={() => setChatMode("explainer")}
+                className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
+                title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
+              >
+                <BookOpen size={12} />
+                <span>Explainer Mode</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={chatMode === "questions"}
+                onClick={() => setChatMode("questions")}
+                className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
+                title="Question Mode: Practice official exam questions from question bank"
+              >
+                <HelpCircle size={12} />
+                <span>Question Mode</span>
+              </button>
+            </div>
+
             <textarea
+              id="drawer-tour-input-console"
               ref={inputRef}
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
@@ -645,7 +717,9 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
                 }
               }}
               placeholder={
-                studyMode === "matrix"
+                chatMode === "questions"
+                  ? "Ask any topic for official exam questions (e.g. Indus Valley, Mauryan Kingdom)..."
+                  : studyMode === "matrix"
                   ? "Compare dynasties, constitutional articles, or economic metrics…"
                   : studyMode === "trap"
                   ? "Ask about tricky MCQ statements or common examiner traps…"
@@ -682,6 +756,13 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
           </div>
         </div>
       </aside>
+
+      {/* Interactive Feature Walkthrough Popover */}
+      <FeatureTourPopover
+        isOpen={showGuideModal}
+        onClose={() => setShowGuideModal(false)}
+        steps={DRAWER_TOUR_STEPS}
+      />
     </>
   );
 }
@@ -695,7 +776,8 @@ function isEmojiHeading(line: string): boolean {
 // ── Formatted Content Renderer ──────────────────────────────────────────────
 
 function FormattedExamContent({ content }: { content: string }) {
-  const lines = content.split("\n");
+  const formattedContent = formatMatchQuestionMarkdown(content);
+  const lines = formattedContent.split("\n");
   const elements: React.ReactNode[] = [];
   let inTable = false;
   let tableRows: string[][] = [];

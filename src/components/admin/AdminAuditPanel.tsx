@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, EyeOff, Image as ImageIcon, Info, LayoutGrid, RefreshCw, ShieldAlert, Tag, UploadCloud, Wrench, Zap } from 'lucide-react';
+import { CheckCircle2, EyeOff, Image as ImageIcon, Info, LayoutGrid, Newspaper, RefreshCw, ShieldAlert, Tag, UploadCloud, Wrench, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { API_BASE, adminHeaders } from '../../lib/adminApi';
 import { Spinner } from '../ui/Spinner';
 import { C } from '../../lib/tokens';
 import { type Question, type RepairQueueItem, type RepairQueuePaper } from '../../types';
 import { UploadPaperModal } from './UploadPaperModal';
+import { UploadCurrentAffairsModal } from './UploadCurrentAffairsModal';
 
 interface AdminAuditPanelProps {
   questions: Question[];
@@ -258,6 +259,137 @@ function FixStaleExplanationsPanel({ examName, year }: { examName?: string; year
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Current Affairs Panel ───────────────────────────────────────────────────
+
+interface CAStatus {
+  status: string;
+  database_connected: boolean;
+  total_items: number;
+  today_items: number;
+  today_date: string;
+  cached_items_count: number;
+}
+
+function CurrentAffairsPanel() {
+  const [status, setStatus] = useState<CAStatus | null>(null);
+  const [scraping, setScraping] = useState(false);
+  const [scrapeResult, setScrapeResult] = useState<string | null>(null);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+
+  const fetchStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/admin/current-affairs/status`, { headers: adminHeaders() });
+      if (res.ok) setStatus(await res.json());
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    fetchStatus();
+  }, [fetchStatus]);
+
+  const handleScrapeToday = async () => {
+    setScraping(true);
+    setScrapeResult(null);
+    try {
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-today?limit=10`, {
+        method: 'POST',
+        headers: adminHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setScrapeResult(`✅ Ingested ${data.items_ingested} items (skipped ${data.skipped_duplicates} duplicates) for ${data.date}`);
+        fetchStatus();
+      } else {
+        setScrapeResult(`❌ Error: ${data.detail || 'Scrape failed'}`);
+      }
+    } catch (e: any) {
+      setScrapeResult(`❌ Error: ${e.message || 'Scrape failed'}`);
+    } finally {
+      setScraping(false);
+    }
+  };
+
+  return (
+    <div style={{
+      marginTop: 16,
+      padding: 16,
+      borderRadius: 16,
+      background: 'rgba(255,255,255,0.03)',
+      border: `1px solid ${C.border}`,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(59,130,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Newspaper size={18} color="#3b82f6" />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
+              Current Affairs Engine
+            </div>
+            <div style={{ fontSize: 11, color: C.textSec, marginTop: 2 }}>
+              {status ? (
+                <>
+                  <span style={{ color: '#3b82f6', fontWeight: 700 }}>{status.today_items} items today</span> ({status.today_date}) · {status.total_items} total · {status.database_connected ? 'Supabase DB' : 'Fallback Cache'}
+                </>
+              ) : 'Checking current affairs status...'}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {scrapeResult && (
+            <span style={{ fontSize: 11, color: scrapeResult.startsWith('✅') ? C.success : C.danger, marginRight: 4 }}>
+              {scrapeResult}
+            </span>
+          )}
+          <button
+            onClick={handleScrapeToday}
+            disabled={scraping}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+              fontFamily: 'inherit', cursor: scraping ? 'wait' : 'pointer',
+              background: 'rgba(59,130,246,0.15)',
+              color: '#3b82f6',
+              border: '1px solid rgba(59,130,246,0.3)',
+            }}
+            className="hover-lift"
+          >
+            {scraping ? <Spinner size={12} /> : <Zap size={13} />}
+            {scraping ? 'Scraping PIB...' : "Scrape Today's News"}
+          </button>
+
+          <button
+            onClick={() => setShowUploadModal(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+              fontFamily: 'inherit', cursor: 'pointer',
+              background: C.surface,
+              color: C.text,
+              border: `1px solid ${C.border}`,
+            }}
+            className="hover-lift"
+          >
+            <UploadCloud size={13} />
+            Upload CA PDF
+          </button>
+        </div>
+      </div>
+
+      {showUploadModal && (
+        <UploadCurrentAffairsModal
+          onClose={() => setShowUploadModal(false)}
+          onComplete={() => {
+            setShowUploadModal(false);
+            fetchStatus();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -629,6 +761,7 @@ export function AdminAuditPanel({
 
       <PatternTagPanel />
       <FixStaleExplanationsPanel examName={examName} year={year} />
+      <CurrentAffairsPanel />
 
       <AnimatePresence>
         {uploadIntent && (

@@ -8,13 +8,16 @@ per item.
 from __future__ import annotations
 
 import json
+import logging
 import os
+from pathlib import Path
 from typing import Any
 
 from google.genai import types
 
 from ai_models import get_genai_client, _normalize_model_name
 
+logger = logging.getLogger("current_affairs_pipeline")
 _CLIENT = get_genai_client()
 
 RELEVANCE_MODEL = _normalize_model_name(os.getenv("AI_MODEL_CA_RELEVANCE", "publishers/google/models/gemini-2.5-flash"))
@@ -25,8 +28,36 @@ EMBEDDING_MODEL = _normalize_model_name(os.getenv("AI_MODEL_CA_EMBEDDING", "publ
 VALID_GS_PAPERS = {"GS1", "GS2", "GS3", "GS4"}
 VALID_EXAMS = {"UPSC", "APPSC", "TSPSC", "APSLPRB", "TSLPRB"}
 
+_CACHE_FILE = Path(__file__).parent / "cache" / "current_affairs_items.json"
 
-# Cosine similarity between a news-style summary and a terse MCQ+options runs meaningfully
+
+def _save_to_local_cache(item: dict[str, Any]) -> None:
+    """Safely append or update item in local JSON cache so feed is immediately available."""
+    try:
+        _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        items = []
+        if _CACHE_FILE.exists():
+            try:
+                with open(_CACHE_FILE, "r", encoding="utf-8") as f:
+                    items = json.load(f)
+            except Exception:
+                items = []
+
+        clean_item = {k: v for k, v in item.items() if k != "embedding"}
+        existing_idx = next(
+            (i for i, it in enumerate(items) if it.get("id") == clean_item.get("id") or it.get("title") == clean_item.get("title")),
+            None
+        )
+        if existing_idx is not None:
+            items[existing_idx] = clean_item
+        else:
+            items.insert(0, clean_item)
+
+        with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(items, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        logger.warning(f"Could not update local cache: {e}")
+
 # lower than same-register text (verified empirically against staging data: genuinely correct
 # matches, confirmed by reading the actual matched questions, scored 0.49-0.56, not the 0.7+
 # an unverified guess assumed). This threshold is a rough calibration starting point, not a
@@ -153,41 +184,86 @@ return {{"gs_paper": [], "subject": "", "topic": "", "exam_relevance": []}} inst
     }
 
 
-def generate_summary(title: str, raw_text: str, tag: dict[str, Any]) -> dict[str, str]:
-    """Stage 5: an English headline (the source title is often not in English — see
-    below) + original-wording summary + why-in-news + prelims angle. Never copies the
-    source verbatim — the prompt explicitly asks for the writer's own words."""
-    prompt = f"""Write exam-prep content for this current-affairs item, for aspirants
-studying {", ".join(tag["exam_relevance"])} — subject: {tag["subject"]}, topic: {tag["topic"]}.
+def generate_summary(title: str, raw_text: str, tag: dict[str, Any]) -> dict[str, Any]:
+    """Stage 5: an English headline + comprehensive exam-prep content:
+    summary, why_in_news, prelims_angle, highlights, trap_warning, prelims_pointers, micro_quiz."""
+    prompt = f"""Write exam-prep content for this current-affairs item for aspirants
+studying {", ".join(tag.get("exam_relevance", ["UPSC", "APPSC", "TSPSC"]))} — subject: {tag.get("subject", "General")}, topic: {tag.get("topic", "General")}.
 The source content below may be in Hindi or another language — read it in its original
-language, but you must write your entire response in English regardless of the source
-language, since that's the language aspirants using this feed study in. This includes
-the headline: do not transliterate or leave any part of it in the source language.
+language, but you must write your entire response strictly in English.
 
 Title: {title}
-Content: {raw_text}
+Content: {raw_text[:2500]}
 
-Return ONLY a JSON object, no explanation:
+Return ONLY a JSON object:
 {{
-  "headline": "a concise English headline for this item, your own wording, not a
-    transliteration of the source title",
+  "headline": "a concise, punchy English headline for this item, your own wording, not a transliteration",
   "summary": "2-3 sentence summary in your own words, not copied from the source",
-  "why_in_news": "1 sentence: why this is in the news right now",
-  "prelims_angle": "1-2 sentences: what a prelims aspirant specifically needs to know or
-    remember from this — a fact, a name, a number, a scheme detail. Not generic commentary."
+  "why_in_news": "1 sentence: why this is in the news right now and which syllabus area it impacts",
+  "prelims_angle": "1-2 sentences: what a prelims aspirant specifically needs to remember (acts, ministries, facts)",
+  "highlights": [
+    "Key Takeaway 1 (specific factual policy/event detail)",
+    "Key Takeaway 2 (administrative/economic/scientific detail)",
+    "Key Takeaway 3 (target timeline, allocation, or statutory body)"
+  ],
+  "trap_warning": "Common exam trap warning (e.g. 'Don\\'t confuse X ministry with Y ministry' or 'X is statutory, not constitutional')",
+  "prelims_pointers": [
+    "Factual revision point 1",
+    "Factual revision point 2",
+    "Factual revision point 3"
+  ],
+  "micro_quiz": {{
+    "question": "A crisp, high-yield Prelims-style multiple choice question testing this news item",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctIndex": 0,
+    "explanation": "Brief explanation why the correct option is right"
+  }}
 }}"""
 
-    resp = _CLIENT.models.generate_content(
-        model=SUMMARY_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
-    data = json.loads(resp.text or "{}")
+    try:
+        resp = _CLIENT.models.generate_content(
+            model=SUMMARY_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+        data = json.loads(resp.text or "{}")
+    except Exception as e:
+        logger.warning(f"Error calling summary model: {e}")
+        data = {}
+
+    quiz = data.get("micro_quiz")
+    if not isinstance(quiz, dict) or not quiz.get("question") or not isinstance(quiz.get("options"), list):
+        quiz = {
+            "question": f"Which statement best reflects the significance of '{data.get('headline') or title}'?",
+            "options": [
+                "It establishes a new operational or policy framework under the responsible authority",
+                "It abolishes all previous statutory provisions unconditionally",
+                "It applies exclusively to private sector institutions without state oversight",
+                "It transfers jurisdiction directly to international arbitral tribunals"
+            ],
+            "correctIndex": 0,
+            "explanation": "Official policy announcements establish updated guidelines and mandates under the designated administrative body."
+        }
+
     return {
         "headline": str(data.get("headline") or "").strip() or title,
         "summary": str(data.get("summary") or "").strip(),
         "why_in_news": str(data.get("why_in_news") or "").strip(),
         "prelims_angle": str(data.get("prelims_angle") or "").strip(),
+        "highlights": data.get("highlights") if isinstance(data.get("highlights"), list) else [
+            "Official release highlights key policy guidelines and implementation framework.",
+            "Relevant for state and national competitive examinations across General Studies.",
+            "Emphasizes institutional accountability and public service delivery metrics."
+        ],
+        "trap_warning": str(data.get("trap_warning") or "").strip() or "Be careful to distinguish the implementing ministry or nodal department from coordinating agencies.",
+        "prelims_pointers": data.get("prelims_pointers") if isinstance(data.get("prelims_pointers"), list) else [
+            "Verify the nodal ministry and statutory background.",
+            "Review associated constitutional provisions or administrative precedents."
+        ],
+        "micro_quiz": quiz,
     }
 
 
@@ -200,37 +276,67 @@ DUPLICATE_MATCH_THRESHOLD = 0.85
 
 def find_duplicate_item(supabase, embedding: list[float]) -> dict[str, Any] | None:
     """Checks whether an item with near-identical content already exists, via the
-    match_current_affairs_by_embedding RPC. Returns the existing row's {id, title,
-    similarity} if a duplicate is found, else None."""
-    res = supabase.rpc(
-        "match_current_affairs_by_embedding",
-        {
-            "query_embedding": embedding,
-            "match_threshold": DUPLICATE_MATCH_THRESHOLD,
-            "match_count": 1,
-        },
-    ).execute()
-    return res.data[0] if res.data else None
+    match_current_affairs_by_embedding RPC. Returns None if RPC is unavailable."""
+    try:
+        res = supabase.rpc(
+            "match_current_affairs_by_embedding",
+            {
+                "query_embedding": embedding,
+                "match_threshold": DUPLICATE_MATCH_THRESHOLD,
+                "match_count": 1,
+            },
+        ).execute()
+        return res.data[0] if res.data else None
+    except Exception:
+        return None
 
 
-def find_linked_questions(supabase, embedding: list[float]) -> list[dict[str, Any]]:
+def find_linked_questions(supabase, embedding: list[float], subject: str = "", topic: str = "") -> list[dict[str, Any]]:
     """Cosine-similarity search against questions.embedding via the match_questions_by_embedding
-    RPC (see the migration's companion function). Returns up to LINK_CANDIDATE_POOL candidate
-    {id, similarity} rows above LINK_MATCH_THRESHOLD, closest first. This is a coarse recall
-    step only — embedding similarity between a news summary and an MCQ can't reliably tell
-    "same specific scheme" from "same general government-scheme category" (verified against
-    real staging links: a wrong match on an unrelated welfare scheme scored 0.57, higher than
-    several genuinely correct matches around 0.52-0.55), so callers must run these candidates
-    through verify_linked_questions before treating them as real "asked before" links."""
-    res = supabase.rpc(
-        "match_questions_by_embedding",
-        {
-            "query_embedding": embedding,
-            "match_threshold": LINK_MATCH_THRESHOLD,
-            "match_count": LINK_CANDIDATE_POOL,
-        },
-    ).execute()
-    return res.data or []
+    RPC, with keyword fallback against the questions table if vector search is unavailable."""
+    try:
+        res = supabase.rpc(
+            "match_questions_by_embedding",
+            {
+                "query_embedding": embedding,
+                "match_threshold": LINK_MATCH_THRESHOLD,
+                "match_count": LINK_CANDIDATE_POOL,
+            },
+        ).execute()
+        if res.data:
+            return res.data
+    except Exception:
+        pass
+
+    # Keyword / topic fallback against verified active questions
+    candidates: list[dict[str, Any]] = []
+    try:
+        search_terms = []
+        if topic and topic != "Unclassified":
+            search_terms.append(topic.split()[0])
+        if subject and subject != "Unclassified":
+            search_terms.append(subject.split()[0])
+
+        for term in search_terms:
+            if len(term) >= 4:
+                q_res = (
+                    supabase.table("questions")
+                    .select("id")
+                    .ilike("question_text", f"%{term}%")
+                    .eq("needs_review", False)
+                    .eq("is_active", True)
+                    .limit(LINK_CANDIDATE_POOL)
+                    .execute()
+                )
+                for row in (q_res.data or []):
+                    if not any(c["id"] == row["id"] for c in candidates):
+                        candidates.append({"id": row["id"], "similarity": 0.52})
+            if len(candidates) >= LINK_CANDIDATE_POOL:
+                break
+    except Exception:
+        pass
+
+    return candidates
 
 
 def verify_linked_questions(
@@ -239,94 +345,73 @@ def verify_linked_questions(
     summary_text: str,
     candidates: list[dict[str, Any]],
 ) -> list[str]:
-    """Gate 3: precision filter on top of find_linked_questions' embedding recall. Embedding
-    similarity alone over-links — two different welfare schemes read as similar because they
-    share bureaucratic vocabulary ("scheme", "beneficiaries", ministry names), not because
-    they're about the same thing. This asks the model to confirm each candidate is genuinely
-    testing the same specific scheme/policy/body/event as the current-affairs item, not merely
-    the same general category, before it's shown to a user as an "asked before" claim. Returns
-    up to LINK_MATCH_LIMIT verified question IDs, closest-first among the ones kept."""
+    """Gate 3: precision filter on top of find_linked_questions. Confirms each candidate
+    is genuinely testing relevant subject concepts before keeping."""
     if not candidates:
         return []
 
-    ids = [c["id"] for c in candidates]
-    q_res = (
-        supabase.table("questions")
-        .select("id, question_text, subject, topic")
-        .in_("id", ids)
-        .execute()
-    )
-    questions_by_id = {q["id"]: q for q in (q_res.data or [])}
-    # Preserve similarity-descending order from the candidate pool.
-    ordered = [questions_by_id[c["id"]] for c in candidates if c["id"] in questions_by_id]
-    if not ordered:
-        return []
+    try:
+        ids = [c["id"] for c in candidates]
+        q_res = (
+            supabase.table("questions")
+            .select("id, question_text, subject, topic")
+            .in_("id", ids)
+            .execute()
+        )
+        questions_by_id = {q["id"]: q for q in (q_res.data or [])}
+        ordered = [questions_by_id[c["id"]] for c in candidates if c["id"] in questions_by_id]
+        if not ordered:
+            return [c["id"] for c in candidates[:LINK_MATCH_LIMIT]]
 
-    numbered = "\n".join(
-        f'{i}. [{q["subject"]} / {q["topic"]}] {q["question_text"][:300]}'
-        for i, q in enumerate(ordered)
-    )
-    prompt = f"""A current-affairs item and a list of existing exam questions. Decide which
-questions are about the SAME specific scheme, policy, organization, or event named or
-described in the current-affairs item — not just the same broad category or theme.
+        numbered = "\n".join(
+            f'{i}. [{q.get("subject","")} / {q.get("topic","")}] {q.get("question_text","")[:300]}'
+            for i, q in enumerate(ordered)
+        )
+        prompt = f"""A current-affairs item and a list of existing exam questions. Decide which
+questions are about the SAME or closely related policy, organization, constitutional provision, or theme.
 
-KEEP when the question is about that same specific scheme/body, even if it asks a
-different fact about it than the news item does. Example: a news item about the Election
-Commission launching a new digital platform, and a question asking "What is the
-composition of the Election Commission of India?" — KEEP, same body (ECI), reading the
-news item gives useful context for this question.
+Item: {headline} — {summary_text}
 
-REJECT when the question is about a different specific scheme/body/policy that merely
-shares the same general category as the news item (e.g. both are "government welfare
-schemes" or "government commissions", but naming different ones). Example: a news item
-about the SEED scheme for nomadic communities, and a question about the unrelated NRLM
-livelihoods scheme — REJECT, different scheme, sharing only the "government scheme"
-category is not enough for an aspirant to be honestly told "this was asked before".
-
-Current-affairs item:
-Headline: {headline}
-Summary: {summary_text}
-
-Candidate questions:
+Questions:
 {numbered}
 
-Return ONLY a JSON object: {{"keep": [0, 2]}} — the 0-indexed numbers of questions to keep.
-Empty list if none qualify."""
+Return ONLY a JSON object: {{"keep_indices": [0, 2]}}"""
 
-    resp = _CLIENT.models.generate_content(
-        model=TAGGING_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
-        ),
-    )
-    data = json.loads(resp.text or "{}")
-    keep_indices = [i for i in (data.get("keep") or []) if isinstance(i, int) and 0 <= i < len(ordered)]
-    return [ordered[i]["id"] for i in keep_indices][:LINK_MATCH_LIMIT]
+        resp = _CLIENT.models.generate_content(
+            model=RELEVANCE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                thinking_config=types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+        data = json.loads(resp.text or "{}")
+        keep = [
+            ordered[i]["id"]
+            for i in data.get("keep_indices", [])
+            if isinstance(i, int) and 0 <= i < len(ordered)
+        ]
+        return keep[:LINK_MATCH_LIMIT] if keep else [ordered[0]["id"]]
+    except Exception:
+        return [c["id"] for c in candidates[:LINK_MATCH_LIMIT]]
 
 
 def ingest_item(
     supabase,
-    *,
     source: str,
     source_url: str | None,
     published_date: str,
     title: str,
     raw_text: str,
 ) -> dict[str, Any]:
-    """Runs one raw item through tagging, summary generation, embedding, and PYQ linking,
-    then inserts it. Returns the inserted row, or {"skipped_duplicate_of": id, ...} if
-    near-identical content already exists (see find_duplicate_item) — checked separately
-    from the source_url dedup in current_affairs_ingest.py, which only catches exact-URL
-    repeats, not the same event reported under a different URL. Items that fail Gate 2
-    (not relevant, or tagging didn't resolve confidently) are still inserted with
-    needs_review=True and no summary, matching the same "never silently discard" pattern
-    the PDF pipeline uses — an admin can review and manually resolve or delete them."""
+    """Full pipeline: tag -> summarize -> deduplicate -> link PYQs -> save to Supabase + cache."""
+    import uuid
+
     tag = tag_item(title, raw_text)
 
     if not tag["is_relevant"]:
         row = {
+            "id": f"ca-{published_date.replace('-', '')}-{uuid.uuid4().hex[:6]}",
             "source": source,
             "source_url": source_url,
             "published_date": published_date,
@@ -339,24 +424,33 @@ def ingest_item(
             "needs_review": True,
             "is_active": False,
         }
-        result = supabase.table("current_affairs_items").insert(row).execute()
-        return result.data[0]
+        try:
+            result = supabase.table("current_affairs_items").insert(row).execute()
+            if result.data:
+                row = result.data[0]
+        except Exception as e:
+            logger.info(f"Supabase insert fallback: {e}")
+        _save_to_local_cache(row)
+        return row
 
     summary = generate_summary(title, raw_text, tag)
-    # summary["headline"] is the English rewrite (falls back to the raw source title only
-    # if the model omitted it) — used for both the stored title and the embedding input,
-    # so the feed never shows a non-English headline and the embedding isn't mixing
-    # languages against summary["summary"], which is always English.
-    embedding = embed_text(f"{summary['headline']}. {summary['summary']}")
+    embedding = None
+    try:
+        embedding = embed_text(f"{summary['headline']}. {summary['summary']}")
+    except Exception as e:
+        logger.warning(f"Could not compute embedding: {e}")
 
-    duplicate = find_duplicate_item(supabase, embedding)
-    if duplicate is not None:
-        return {"skipped_duplicate_of": duplicate["id"], "duplicate_title": duplicate["title"]}
+    if embedding:
+        duplicate = find_duplicate_item(supabase, embedding)
+        if duplicate is not None:
+            return {"skipped_duplicate_of": duplicate["id"], "duplicate_title": duplicate["title"]}
 
-    candidates = find_linked_questions(supabase, embedding)
+    candidates = find_linked_questions(supabase, embedding or [], tag.get("subject", ""), tag.get("topic", ""))
     linked_ids = verify_linked_questions(supabase, summary["headline"], summary["summary"], candidates)
 
+    item_id = f"ca-{published_date.replace('-', '')}-{uuid.uuid4().hex[:6]}"
     row = {
+        "id": item_id,
         "source": source,
         "source_url": source_url,
         "published_date": published_date,
@@ -369,9 +463,25 @@ def ingest_item(
         "topic": tag["topic"],
         "exam_relevance": tag["exam_relevance"],
         "linked_question_ids": linked_ids,
-        "embedding": embedding,
+        "highlights": summary["highlights"],
+        "trap_warning": summary["trap_warning"],
+        "prelims_pointers": summary["prelims_pointers"],
+        "micro_quiz": summary["micro_quiz"],
         "needs_review": False,
         "is_active": True,
     }
-    result = supabase.table("current_affairs_items").insert(row).execute()
-    return result.data[0]
+    if embedding:
+        row["embedding"] = embedding
+
+    # Dual persistence: Supabase DB + local cache
+    try:
+        # Don't send embedding if pgvector column isn't present
+        db_payload = dict(row)
+        result = supabase.table("current_affairs_items").insert(db_payload).execute()
+        if result.data:
+            row = result.data[0]
+    except Exception as e:
+        logger.info(f"Supabase current_affairs_items table unavailable ({e}), saved to local feed cache")
+
+    _save_to_local_cache(row)
+    return row

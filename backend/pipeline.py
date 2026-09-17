@@ -3081,65 +3081,82 @@ def store_questions(
 # After this runs once, every user gets explanations for free from the DB.
 # ══════════════════════════════════════════════════════════════════════════════
 
-EXPL_BATCH_SIZE = 5
+EXPL_BATCH_SIZE = 3
 
-EXPL_PROMPT_TEMPLATE = """You are an expert tutor and subject matter authority for Indian government exams (UPSC, CDS, SSC, etc.).
+EXPL_PROMPT_TEMPLATE = """You are an expert tutor for Indian competitive exams (UPSC, APPSC, TSPSC, APSLPRB, AP High Court, SSC).
 
-For each question below:
-1. "logic_steps": Internal reasoning in 2-4 brief steps to derive the true answer.
-2. "detected_answer": Your independently calculated correct option (A/B/C/D). Validate the provided 'Correct Answer' — if wrong or missing, put the correct letter here.
-3. "explanation": A clear 2-3 sentence explanation written for the student.
-   CRITICAL RULE: The explanation MUST be consistent with the 'Correct Answer' printed in the question.
-   Start with: "The correct answer is [Correct Answer letter]: [option text]."
-   Explain WHY that option is correct using facts or reasoning.
-   If you believe the stored answer is wrong, still explain it from the stored answer's perspective,
-   then append exactly: [FLAG: verify answer] at the very end of the explanation field.
-4. "cleaned_question": If the question text or options have OCR/formatting errors, provide a corrected version. Otherwise copy the original.
+For each question below, generate a CRISP, BITE-SIZED, HIGH-YIELD explanation (strictly 70 to 100 words total). DO NOT write an essay or long paragraphs.
+
+For each question:
+1. "logic_steps": 1-2 brief deductive steps.
+2. "detected_answer": Your verified option (A/B/C/D). Match the provided 'Correct Answer' unless fundamentally wrong.
+3. "explanation": A concise, punchy explanation with these 4 adaptive sections:
+   📌 **Core Concept / Rule:** (1-2 lines adapted to subject: Article/Act for Polity, Era/Movement for History, Geographic process for Geography, Formula/Theorem for Math, Grammar rule/meaning for English, Scientific law for Science)
+   💡 **Why Correct:** (2 lines: direct factual or calculation-based reason why the correct option is right)
+   🔍 **Distractors / Traps:** (1 line: why the other options are wrong or common candidate mistake)
+   🎯 **Quick Takeaway:** (1 line: rule of thumb, shortcut, or memory tip)
+
+   CRITICAL RULES:
+   - Keep total length strictly UNDER 100 words.
+   - Output ONLY the 4 crisp sections. No internal debates, apologies, meta-commentary, or thoughts.
+   - Must support the 'Correct Answer' printed in the question.
+   - For AP & Telangana questions, provide accurate regional facts (e.g. AP Reorganisation Act sections, Telangana Movement dates, dynasties, state geography).
+   - If stored answer is wrong, still explain the stored option and append: [FLAG: verify answer].
+   - Pure English only.
+
+4. "cleaned_question": Corrected question text if OCR errors exist, else original.
 
 Format strictly as a JSON array:
 [{{
   "id": 1,
-  "logic_steps": "Step 1... Step 2... Conclusion",
+  "logic_steps": "Step 1... Conclusion",
   "detected_answer": "A",
-  "explanation": "The correct answer is A: [option text]. This is because...",
+  "explanation": "📌 **Core Concept / Rule:** ...\\n💡 **Why Correct:** ...\\n🔍 **Distractors / Traps:** ...\\n🎯 **Quick Takeaway:** ...",
   "cleaned_question": "..."
 }}]
 
 Return ONLY a JSON array, no markdown fences.
-Keep each field concise so the full response remains valid JSON.
 
 Questions:
 {questions_text}
 """
 
-VERIFIED_EXPL_PROMPT_TEMPLATE = """You are an expert tutor and subject matter authority for Indian government exams (UPSC, CDS, SSC, etc.).
+VERIFIED_EXPL_PROMPT_TEMPLATE = """You are an expert tutor for Indian competitive exams (UPSC, APPSC, TSPSC, APSLPRB, AP High Court, SSC).
 
-Each question below already has a VERIFIED correct answer from the database.
-Do NOT independently change, challenge, or recompute the answer letter.
-Your job is only to explain why the STORED correct answer is right.
+Each question below has a VERIFIED correct answer from the official exam key.
+Do NOT independently change, challenge, or alter the correct answer letter.
+Generate a CRISP, BITE-SIZED, HIGH-YIELD explanation (strictly 70 to 100 words total). DO NOT write an essay or long paragraphs.
 
-For each question below:
-1. "logic_steps": 2-4 brief steps that justify why the stored correct option is right.
+For each question:
+1. "logic_steps": 1-2 brief deductive steps justifying the stored answer.
 2. "detected_answer": Copy the provided 'Correct Answer' exactly.
-3. "explanation": A clear 2-3 sentence explanation written for the student.
+3. "explanation": A concise, punchy explanation with these 4 adaptive sections:
+   📌 **Core Concept / Rule:** (1-2 lines adapted to subject: Article/Act for Polity, Era/Movement for History, Geographic process for Geography, Formula/Theorem for Math, Grammar rule/meaning for English, Scientific law for Science)
+   💡 **Why Correct:** (2 lines: direct factual or calculation-based reason why the stored option is right)
+   🔍 **Distractors / Traps:** (1 line: why the other options are wrong or common candidate mistake)
+   🎯 **Quick Takeaway:** (1 line: rule of thumb, shortcut, or memory tip)
+
    CRITICAL RULES:
-   - Start with: "The correct answer is [Correct Answer letter]: [option text]."
-   - The explanation MUST support that exact stored option.
-   - Do NOT mention another option as correct.
+   - Keep total length strictly UNDER 100 words.
+   - Output ONLY the 4 crisp sections. No internal debates, apologies, meta-commentary, or thoughts.
+   - Must strictly support the stored option letter.
+   - For AP & Telangana questions, provide accurate regional facts (e.g. AP Reorganisation Act sections, Telangana Movement dates, dynasties, state geography).
+   - Do NOT state another option is correct.
    - Do NOT append "[FLAG: verify answer]".
-4. "cleaned_question": If the question text or options have OCR/formatting errors, provide a corrected version. Otherwise copy the original.
+   - Pure English only.
+
+4. "cleaned_question": Corrected question text if OCR errors exist, else original.
 
 Format strictly as a JSON array:
 [{{
   "id": 1,
-  "logic_steps": "Step 1... Step 2... Conclusion",
+  "logic_steps": "Step 1... Conclusion",
   "detected_answer": "A",
-  "explanation": "The correct answer is A: [option text]. This is because...",
+  "explanation": "📌 **Core Concept / Rule:** ...\\n💡 **Why Correct:** ...\\n🔍 **Distractors / Traps:** ...\\n🎯 **Quick Takeaway:** ...",
   "cleaned_question": "..."
 }}]
 
 Return ONLY a JSON array, no markdown fences.
-Keep each field concise so the full response remains valid JSON.
 
 Questions:
 {questions_text}
@@ -3157,9 +3174,9 @@ def _explanation_contradicts_answer(explanation: str, correct_answer: str) -> bo
     wrong = [opt for opt in ("A", "B", "C", "D") if opt != stored]
     for w in wrong:
         if re.search(
-            rf'\b(?:option\s+)?{w}\s+is\s+(?:the\s+)?(?:correct|right|answer)\b'
-            rf'|\bcorrect\s+answer\s+is\s+{w}\b'
-            rf'|\banswer\s+is\s+{w}\b',
+            rf'\b(?:option\s+)?{w}\s+is\s+(?!not\b|never\b|incorrect\b|false\b|invalid\b)(?:the\s+)?(?:correct|right|answer)\b'
+            rf'|(?<!not\s)(?<!neither\s)\bcorrect\s+answer\s+is\s+{w}\b'
+            rf'|(?<!not\s)\banswer\s+is\s+{w}\b',
             explanation,
             re.IGNORECASE,
         ):
@@ -3172,6 +3189,7 @@ def _explanation_is_flagged_unreliable(explanation: str) -> bool:
     if not text:
         return False
     return "[FLAG: verify answer]" in text
+
 
 
 def retag_exam(exam_name: str, exam_year: int) -> dict:
@@ -3551,9 +3569,9 @@ def generate_explanations_bulk(exam_name: str, exam_year: int, job_id: Optional[
     for batch_num, batch in enumerate(batches, 1):
         # Build question text: include question + correct answer so AI knows what to explain
         qs_text = "\n\n".join(
-            f"{i+1}. {q['question_text'][:300]}\n"
-            f"   A) {q.get('option_a','')[:100]}  B) {q.get('option_b','')[:100]}\n"
-            f"   C) {q.get('option_c','')[:100]}  D) {q.get('option_d','')[:100]}\n"
+            f"{i+1}. {q['question_text']}\n"
+            f"   A) {q.get('option_a','') or 'N/A'}  B) {q.get('option_b','') or 'N/A'}\n"
+            f"   C) {q.get('option_c','') or 'N/A'}  D) {q.get('option_d','') or 'N/A'}\n"
             f"   Correct Answer: {q.get('correct_answer','A')}"
             for i, q in enumerate(batch)
         )
@@ -3787,9 +3805,9 @@ def _call_explanation_api(prompt: str, expected: int, tracker: "CostTracker | No
 def _call_explanation_api_single(q: dict, tracker: "CostTracker | None" = None) -> dict | None:
     """Fallback: generate explanation for a single question. Used when batch JSON fails."""
     qs_text = (
-        f"1. {q['question_text'][:500]}\n"
-        f"   A) {q.get('option_a','')[:150]}  B) {q.get('option_b','')[:150]}\n"
-        f"   C) {q.get('option_c','')[:150]}  D) {q.get('option_d','')[:150]}\n"
+        f"1. {q['question_text']}\n"
+        f"   A) {q.get('option_a','') or 'N/A'}  B) {q.get('option_b','') or 'N/A'}\n"
+        f"   C) {q.get('option_c','') or 'N/A'}  D) {q.get('option_d','') or 'N/A'}\n"
         f"   Correct Answer: {q.get('correct_answer','A')}"
     )
     prompt_template = (

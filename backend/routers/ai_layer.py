@@ -5,6 +5,7 @@ Grounded across the official Cloud Storage staging library (parikshagpt-library-
 """
 import os
 import re
+import time
 import logging
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
@@ -13,7 +14,17 @@ from ai_models import configure_google_adc_from_env
 
 logger = logging.getLogger("ai_layer")
 
+from ai_engine.types import ContextResolutionResult, EvidencePack, EvidenceItem
+from ai_engine.context_resolver import ContextResolver
+from ai_engine.retrieval_service import DiscoveryEngineRetrievalService
+from ai_engine.evidence_selector import EvidenceSelector
+from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_facing_output
+from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
+from ai_engine.question_retriever import DatabaseQuestionRetriever
+from ai_engine.telemetry import RequestTelemetry
+
 router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
+
 
 # Configuration pulled from environment variables (Render Dashboard / secrets)
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT_ID")
@@ -51,7 +62,11 @@ class GroundedTutorRequest(BaseModel):
     prompt: str = Field(..., description="Question or concept to explain")
     exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
-    question_limit: Optional[int] = Field(10, ge=1, le=20, description="Max questions to retrieve when user asks for questions")
+    question_limit: Optional[int] = Field(5, ge=1, le=20, description="Max questions to retrieve")
+    mode: Optional[str] = Field("explainer", description="'questions' for only questions, 'explainer' for detailed summary/notes, 'auto' for dynamic")
+    commission: Optional[str] = Field(None, description="Target commission: 'UPSC', 'TSPSC', 'APPSC'")
+    conversation_history: Optional[List[Dict[str, Any]]] = Field(None, description="Recent conversation turns")
+
 
 
 def _sanitize_source_title(raw_title: str, uri: str = "") -> str:
@@ -737,7 +752,7 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
         name = q.get("exam_name") or "Official Civil Services Exam"
         year = q.get("exam_year") or ""
         exam_tag = f"[{name} {year}]".strip()
-        raw_text = (q.get("question_text") or "").strip()
+        raw_text = (q.get("question_text") or q.get("question") or "").strip()
 
         # Format match-the-following tables cleanly if __MATCH__: structure is embedded
         if "__MATCH__:" in raw_text:
@@ -786,271 +801,175 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
 @router.post("/grounded-tutor")
 def grounded_ai_tutor(req: GroundedTutorRequest):
     """
-    Retrieval-Augmented Tutor:
-    1. If the query explicitly asks to solve/practice/view previous year questions or MCQs,
-       searches the verified Supabase question bank and synthesizes them.
-    2. Otherwise directly and adaptively answers the aspirant's conceptual or syllabus question,
-       grounded in verified curriculum documents and authoritative Civil Services reference knowledge.
+    Modular Retrieval-Augmented Tutor:
+    1. Question Mode: Hard guarantee that Supabase question bank is queried first.
+       If suitable questions exist, returns them directly with ZERO Gemini calls.
+    2. Explainer Mode:
+       - ContextResolver resolves pronouns ('it', 'this', 'that') using conversation_history.
+       - Context-safe caching checks for previously generated answers.
+       - DiscoveryEngineRetrievalService retrieves extractive evidence.
+       - EvidenceSelector builds internal EvidencePack (deduplicated & adaptive).
+       - GroundingPromptBuilder enforces strict Grounding Contract (accuracy > exhaustiveness).
+       - Gemini 2.5 Flash synthesizes clean, grounded civil services revision notes.
+       - Strictly NO visible citations, bracket numbers, or internal metadata to students.
     """
-    # ── Check for explicit practice question / PYQ request ──
-    is_practice_req, count, phrase, tokens = _is_practice_question_request(req.prompt)
-    target_limit = getattr(req, "question_limit", None) or count
-    if is_practice_req and (phrase or tokens):
-        db_questions = _search_questions_in_supabase(phrase, tokens, limit=target_limit)
-        if db_questions:
-            gemini_client = _get_gemini_client()
-            if gemini_client:
-                try:
-                    synthesized = _synthesize_question_rag_with_gemini(
-                        gemini_client, req.prompt, db_questions, req.exam_context
-                    )
-                    if synthesized:
-                        return {
-                            "response": _sanitize_response_text(synthesized),
-                            "sources": [{"title": f"Official Exam Question Bank ({len(db_questions)} Questions)", "uri": ""}],
-                            "grounded": True,
-                            "questions_count": len(db_questions),
-                            "questions": db_questions,
-                        }
-                except Exception as gen_err:
-                    logger.warning(f"Gemini question synthesis failed, falling back to direct format: {gen_err}")
-
-            # Direct fallback without Gemini or if synthesis failed
-            direct_md = _format_direct_questions_fallback(req.prompt, db_questions)
-            return {
-                "response": direct_md,
-                "sources": [{"title": f"Official Exam Question Bank ({len(db_questions)} Questions)", "uri": ""}],
-                "grounded": True,
-                "questions_count": len(db_questions),
-                "questions": db_questions,
-            }
-
-    # ── Conceptual & Syllabus Inquiry: Adaptive, Dynamic AI Tutor ──
-    retrieved_context = ""
-    sources = []
-    configure_google_adc_from_env()
     project = _get_project_id()
-
     if not project:
         raise HTTPException(
             status_code=503,
             detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
         )
 
-    try:
-        from google.cloud import discoveryengine_v1 as discoveryengine
+    raw_prompt = req.prompt.strip()
+    history = req.conversation_history or []
+    mode = (getattr(req, "mode", None) or "explainer").lower().strip()
 
-        location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
-        client_options = None
-        if location != "global":
-            from google.api_core.client_options import ClientOptions
-            client_options = ClientOptions(api_endpoint=f"{location}-discoveryengine.googleapis.com")
+    telemetry = RequestTelemetry(mode=mode, original_question=raw_prompt)
 
-        client = discoveryengine.SearchServiceClient(client_options=client_options)
-        data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
-        engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
-        serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
+    # 1. Resolve conversation context, pronouns, and intent
+    ctx_res = ContextResolver.resolve_context(raw_prompt, history)
+    telemetry.resolved_question = ctx_res.resolved_question
 
-        if engine_id:
-            serving_config = (
-                f"projects/{project}/locations/{location}/collections/default_collection"
-                f"/engines/{engine_id}/servingConfigs/{serving_config_id}"
-            )
+    is_questions_mode = mode in ["questions", "question", "practice", "mcq", "mcqs"]
+    is_explainer_mode = mode in ["explainer", "notes", "summary", "context", "explain"]
+    is_practice_req = ctx_res.intent == "practice_question" or _is_practice_question_request(raw_prompt)[0]
+
+    target_limit = getattr(req, "question_limit", None) or 5
+
+    # ── 1. QUESTION MODE (DB-First HARD GUARANTEE) ──
+    if is_questions_mode or (is_practice_req and not is_explainer_mode):
+        db_questions = DatabaseQuestionRetriever.search_questions(ctx_res.resolved_question, limit=target_limit, commission=getattr(req, "commission", None))
+        if not db_questions and ctx_res.topic:
+            db_questions = DatabaseQuestionRetriever.search_questions(ctx_res.topic, limit=target_limit, commission=getattr(req, "commission", None))
+        if not db_questions:
+            # Secondary fallback to legacy presets if needed
+            db_questions = _fetch_topic_questions_from_db(ctx_res.resolved_question, limit=target_limit)
+
+        if db_questions:
+            # HARD GUARANTEE: GEMINI IS NOT CALLED!
+            formatted_md = DatabaseQuestionRetriever.format_questions_markdown(ctx_res.resolved_question, db_questions)
+            telemetry.finalize()
+            return {
+                "response": sanitize_student_facing_output(formatted_md),
+                "sources": [],  # Strictly no visible citations
+                "grounded": True,
+                "questions_count": len(db_questions),
+                "questions": db_questions,
+            }
         else:
-            serving_config = client.serving_config_path(
-                project=project,
-                location=location,
-                data_store=data_store_id,
-                serving_config=serving_config_id,
-            )
-
-        # Pre-fetch verified Prelims questions from our database matching this topic
-        db_questions = _fetch_topic_questions_from_db(req.prompt, limit=2)
-        db_questions_md = _format_db_questions_markdown(db_questions)
-
-        # Build dynamic, subject-adaptive preamble (used both for Discovery Engine SummarySpec
-        # and as a fallback Gemini prompt when the data store returns no results)
-        exam_target = f"Target Exam Context: {req.exam_context}\n\n" if req.exam_context else ""
-        preamble = (
-            f"{exam_target}"
-            "You are ParikshaGPT AI Tutor — India's premier civil services faculty and mentor for UPSC, APPSC, and TSPSC aspirants.\n\n"
-            "CORE MISSION: Deliver clean, high-yield, ready-made revision notes that make the aspirant's job effortless. "
-            "Never write dry essay walls or repetitive filler.\n\n"
-            "REQUIRED STRUCTURE FOR REVISION NOTES:\n"
-            "1. 📌 **At a Glance** (3–4 crisp bullets: core significance, syllabus mapping like GS-1/GS-2/GS-3, why civil services exams test this).\n"
-            "2. 🏛️ **Core Thematic Notes** (or ⚖️ for Polity / 📈 for Economy / 🔬 for Science / 🌍 for Geography):\n"
-            "   - Group logically into 2–3 thematic pillars (e.g., Political & Dynastic / Administration & Economy / Art, Literature & Science).\n"
-            "   - Use punchy bullets with **bold key terms** and concise 1–2 line explanations.\n"
-            "   - STRICT RULE: NEVER repeat the topic or period name at the start of every bullet (e.g., NEVER write 'Gupta Period: ...' on 10 consecutive bullets). Make each point an actionable revision note.\n"
-            "3. 📊 **High-Yield Revision Matrix** (A clean, compact markdown table: max 5–6 rows, ≤10 words per cell for rapid pre-exam revision).\n"
-            "4. ⚠️ **Examiner Traps & Common Confusion** (3–5 sharp bullets: negative-marking traps, exceptions, easily confused terms or rulers).\n\n"
-            "CRITICAL CONSTRAINTS:\n"
-            "- DO NOT generate any Mains questions, essay questions, or answer frameworks. Only Prelims revision notes.\n"
-            "- DO NOT include reference numbers or bracket citations like [1], [2], or [1, 2] in your text.\n"
-            "- Ready-made notes over prose: every single point must be a scannable bullet or table row.\n"
-            "- Total response: aim for 350–500 high-density words. Every word must deliver exam value."
-        )
-
-        # ── PRIMARY PATH: Discovery Engine native Generative Summary ──────────────
-        # All charges billed under GenAI App Builder / Discovery Engine SKUs,
-        # NOT under "Vertex AI Predictions". This consumes the ₹94k promotional credit pool.
-        content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
-            snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
-                return_snippet=True,
-            ),
-            extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
-                max_extractive_answer_count=3,
-                max_extractive_segment_count=5,
-            ),
-            summary_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec(
-                summary_result_count=5,
-                include_citations=False,
-                ignore_adversarial_query=True,
-                ignore_non_summary_seeking_query=False,
-                model_prompt_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelPromptSpec(
-                    preamble=preamble
-                ),
-                model_spec=discoveryengine.SearchRequest.ContentSearchSpec.SummarySpec.ModelSpec(
-                    version="stable"
-                ),
-            ),
-        )
-
-        search_request = discoveryengine.SearchRequest(
-            serving_config=serving_config,
-            query=req.prompt,
-            page_size=req.max_sources,
-            content_search_spec=content_search_spec,
-        )
-
-        search_response = None
-        try:
-            search_response = client.search(search_request, timeout=20.0)
-        except Exception as search_err:
-            logger.warning(f"Discovery Engine search timeout or error: {search_err}")
-
-        # Collect sources from search results
-        extracted_text_chunks = []
-        if search_response:
-            for item in getattr(search_response, "results", []):
-                doc_data = item.document
-                derived_data = getattr(doc_data, "derived_struct_data", {})
-                snippet_text = _extract_document_text(derived_data)
-                plain_derived = _to_plain_obj(derived_data) or {}
-                title = plain_derived.get("title", getattr(doc_data, "id", "Library Reference"))
-                uri = plain_derived.get("link", "")
-
-                sanitized_title = _sanitize_source_title(title, uri)
-                if snippet_text:
-                    extracted_text_chunks.append(f"**{sanitized_title}**:\n{snippet_text}")
-                    sources.append({"title": sanitized_title, "uri": ""})
-                elif uri:
-                    sources.append({"title": sanitized_title, "uri": ""})
-
-        # 1. ── Discovery Engine Native Summary (PRIMARY — GenAI App Builder Credits) ──
-        if search_response:
-            summary_obj = getattr(search_response, "summary", None)
-            summary_text = getattr(summary_obj, "summary_text", "") if summary_obj else ""
-            is_valid_summary = (
-                summary_text
-                and len(summary_text.strip()) > 40
-                and "no results could be found" not in summary_text.lower()
-                and "cannot be answered" not in summary_text.lower()
-                and "does not contain" not in summary_text.lower()
-                and "i am not able to" not in summary_text.lower()
-            )
-            if is_valid_summary:
-                logger.info("Serving response via Discovery Engine native summary (GenAI App Builder credits).")
-                clean_notes = _sanitize_response_text(summary_text)
-                final_output = f"{clean_notes}\n\n{db_questions_md}".strip() if db_questions_md else clean_notes
-                return {
-                    "response": final_output,
-                    "sources": sources if sources else [{"title": "Verified Civil Services Reference Material", "uri": ""}],
-                    "grounded": True,
-                    "questions": db_questions,
-                    "questions_count": len(db_questions),
-                }
-
-        # 2. ── Fallback: Gemini generate_content when data store returns zero chunks ──
-        # This is the ONLY path that hits aiplatform.googleapis.com (Vertex AI Predictions).
-        # Triggered only when the library has no matching document, not for every query.
-        gemini_client = _get_gemini_client()
-        if gemini_client:
-            doc_context = "\n\n---\n\n".join(extracted_text_chunks[:5]) if extracted_text_chunks else ""
-            library_section = (
-                f"### VERIFIED EXCERPTS FROM OFFICIAL CURRICULUM DOCUMENTS:\n{doc_context}\n\n"
-                if doc_context
-                else ""
-            )
-            full_prompt = (
-                f"{preamble}\n\n"
-                f"{library_section}"
-                f"### ASPIRANT QUESTION:\n"
-                f"{req.prompt}\n\n"
-                "Provide an authoritative, clear, and exam-focused answer. "
-                "If the verified excerpts above are partial or brief, supplement them with standard "
-                "civil services syllabus knowledge so the student receives a complete, high-yield breakdown "
-                "without any refusal or disclaimers:"
-            )
-            try:
-                gemini_resp = _generate_content_safe(gemini_client, full_prompt)
-                if gemini_resp and gemini_resp.text:
-                    logger.info("Serving response via Gemini fallback (Discovery Engine returned no usable summary).")
-                    clean_notes = _sanitize_response_text(gemini_resp.text)
-                    final_output = f"{clean_notes}\n\n{db_questions_md}".strip() if db_questions_md else clean_notes
-                    return {
-                        "response": final_output,
-                        "sources": sources if sources else [{"title": "Standard Civil Services Curriculum Reference", "uri": ""}],
-                        "grounded": bool(sources),
-                        "questions": db_questions,
-                        "questions_count": len(db_questions),
-                    }
-            except Exception as gen_err:
-                logger.error(
-                    f"Gemini fallback synthesis error [{type(gen_err).__name__}]: {gen_err}",
-                    exc_info=True,
+            # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
+            gemini_client = _get_gemini_client()
+            if gemini_client:
+                synth_prompt = (
+                    f"Generate exactly 3 exam-grade Prelims MCQs based strictly on the syllabus topic: '{ctx_res.resolved_question}'. "
+                    f"Target exam commission: {getattr(req, 'commission', None) or req.exam_context or 'Civil Services'}.\n"
+                    "Format with Question, Options (A, B, C, D), Correct Answer, and a concise 2-sentence explanation with examiner traps."
                 )
+                try:
+                    synth_resp = _generate_content_safe(gemini_client, synth_prompt)
+                    if synth_resp and synth_resp.text:
+                        telemetry.record_generation(model=_get_gemini_model_name(), duration_ms=0)
+                        telemetry.finalize()
+                        return {
+                            "response": sanitize_student_facing_output(synth_resp.text),
+                            "sources": [],
+                            "grounded": False,
+                            "questions_count": 3,
+                            "questions": [],
+                        }
+                except Exception as e:
+                    logger.warning(f"Synthesis fallback failed: {e}")
 
-        # 3. ── Last Resort: show raw extracted text chunks (no Gemini calls) ──
-        if extracted_text_chunks:
-            clean_chunks = [
-                _sanitize_raw_chunk(_sanitize_response_text(chunk))
-                for chunk in extracted_text_chunks[:3]
-            ]
-            clean_chunks = [c for c in clean_chunks if len(c) > 80]
-            if clean_chunks:
-                compiled_note = "📚 **Verified Notes from Library**\n\n" + "\n\n".join(clean_chunks)
-                if db_questions_md:
-                    compiled_note = f"{compiled_note}\n\n{db_questions_md}"
-                return {
-                    "response": compiled_note,
-                    "sources": sources,
-                    "grounded": True,
-                    "questions": db_questions,
-                    "questions_count": len(db_questions),
+    # ── 2. EXPLAINER MODE (Grounding with Discovery Engine & Strict Grounding Contract) ──
+    # Step 1: Check Context-Safe Cache (includes commission to isolate state materials)
+    comm_val = getattr(req, "commission", None)
+    cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
+    cache_key = generate_context_safe_key(f"{mode}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cached_payload = ContextSafeAICache.get(cache_key)
+    if cached_payload:
+        telemetry.cache_hit = True
+        telemetry.finalize()
+        return cached_payload
+
+    # Step 2A: Search Discovery Engine for verified curriculum evidence with commission partitioning
+    t_ret0 = time.time()
+    filter_expr = None
+    if comm_val and comm_val.strip().upper() not in ["ALL", "COMMON"]:
+        filter_expr = f'commission: ANY("{comm_val.strip().upper()}", "COMMON")'
+
+    raw_results = DiscoveryEngineRetrievalService.search_library(
+        query=ctx_res.retrieval_query,
+        page_size=req.max_sources or 5,
+        filter_expr=filter_expr,
+        timeout=10.0,
+    )
+    ret_duration_ms = (time.time() - t_ret0) * 1000
+
+    # Step 2B: Build adaptive EvidencePack
+    evidence_pack = EvidenceSelector.build_evidence_pack(ctx_res, raw_results)
+    telemetry.record_retrieval(
+        query=ctx_res.retrieval_query,
+        candidate_count=len(raw_results),
+        selected_count=len(evidence_pack.items),
+        duration_ms=ret_duration_ms,
+    )
+
+    # Step 2C: Build Grounded Prompt with Commission Syllabus Directives
+    grounded_prompt = GroundingPromptBuilder.build_explainer_prompt(evidence_pack, req.exam_context, comm_val)
+
+    # Step 2D: Generate Grounded Answer with Gemini 2.5 Flash
+    gemini_client = _get_gemini_client()
+    if gemini_client:
+        t_gen0 = time.time()
+        try:
+            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt)
+            gen_duration_ms = (time.time() - t_gen0) * 1000
+            if gemini_resp and gemini_resp.text:
+                telemetry.record_generation(
+                    model=_get_gemini_model_name(),
+                    duration_ms=gen_duration_ms
+                )
+                clean_text = sanitize_student_facing_output(gemini_resp.text)
+                payload = {
+                    "response": clean_text,
+                    "sources": [],  # Strictly no visible citations/sources
+                    "grounded": bool(evidence_pack.items),
+                    "questions": [],
+                    "questions_count": 0,
                 }
+                ContextSafeAICache.set(cache_key, payload)
+                telemetry.finalize()
+                return payload
+        except Exception as gen_err:
+            logger.warning(f"Gemini generation error: {gen_err}", exc_info=True)
 
-        # 4. ── Graceful guidance when no content is found ──
-        return {
-            "response": (
-                "🎯 **Verified Library Notice**\n\n"
-                f"No verified document matching this specific question was found in your current Knowledge Library (`parikshagpt-library-staging`).\n\n"
-                "💡 **How to expand coverage using your promotional credits**:\n"
-                "- Upload relevant syllabus PDFs, NCERTs, or State Economic Surveys to your Cloud Storage bucket (`gs://parikshagpt-library-staging/`).\n"
-                "- Vertex AI Search will automatically index them under your **GenAI App Builder promotional credits** without charging your card."
-            ),
-            "sources": [],
-            "grounded": False,
-        }
+    # Fallback if Gemini unavailable: render cleanest raw evidence chunks
+    if evidence_pack.items:
+        clean_chunks = [item.text for item in evidence_pack.items[:3] if len(item.text) > 50]
+        if clean_chunks:
+            fallback_text = "📌 **Curriculum Notes**\n\n" + "\n\n".join(clean_chunks)
+            payload = {
+                "response": sanitize_student_facing_output(fallback_text),
+                "sources": [],
+                "grounded": True,
+                "questions": [],
+                "questions_count": 0,
+            }
+            telemetry.finalize(error="Gemini unavailable, served raw evidence")
+            return payload
 
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"GenAI App Builder search error: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Knowledge search error: {str(e)[:160]}"
-        )
+    telemetry.finalize(error="No content found")
+    return {
+        "response": (
+            "📌 **Curriculum Notice**\n\n"
+            "This topic could not be verified in the authoritative curriculum library. "
+            "Please refine your inquiry or ask about a standard Civil Services syllabus topic."
+        ),
+        "sources": [],
+        "grounded": False,
+        "questions": [],
+        "questions_count": 0,
+    }
 
 
 class AIAskRequest(BaseModel):
@@ -1059,14 +978,16 @@ class AIAskRequest(BaseModel):
     conversation_history: Optional[List[Dict[str, Any]]] = None
     exam_context: Optional[str] = "Civil Services Examination"
     max_sources: Optional[int] = 3
-    question_limit: Optional[int] = 10
+    question_limit: Optional[int] = 5
+    mode: Optional[str] = "explainer"
+    commission: Optional[str] = None
 
 
 @router.post("/ask")
 def ai_ask_alias(req: AIAskRequest):
     """
     Unified query endpoint supporting both { query } and { prompt } schemas.
-    Routes directly to the grounded AI tutor engine.
+    Preserves conversation_history and routes to the modular AI engine.
     """
     text_query = (req.query or req.prompt or "").strip()
     if not text_query:
@@ -1074,6 +995,11 @@ def ai_ask_alias(req: AIAskRequest):
     return grounded_ai_tutor(GroundedTutorRequest(
         prompt=text_query,
         exam_context=req.exam_context,
+        commission=req.commission,
         max_sources=req.max_sources or 3,
-        question_limit=req.question_limit or 10,
+        question_limit=req.question_limit or 5,
+        mode=req.mode or "explainer",
+        conversation_history=req.conversation_history or [],
     ))
+
+

@@ -7,6 +7,7 @@ import {
   FilePenLine,
   FileText,
   Loader2,
+  Newspaper,
   Plus,
   RefreshCw,
   Search,
@@ -14,6 +15,7 @@ import {
   Trash,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
@@ -357,6 +359,276 @@ function PatternTagSection({ visible }: { visible: boolean }) {
     </section>
   );
 }
+
+// ── Current Affairs Admin Section ───────────────────────────────────────────
+
+function CurrentAffairsAdminSection() {
+  const [status, setStatus] = useState<{
+    database_connected: boolean;
+    total_items: number;
+    today_items: number;
+    today_date: string;
+    cached_items_count: number;
+  } | null>(null);
+  const [scraping, setScraping] = useState(false);
+  const [scrapeMessage, setScrapeMessage] = useState<string | null>(null);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfSource, setPdfSource] = useState('PIB / Official Gazette');
+  const [pdfDate, setPdfDate] = useState('2026-09-17');
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const fetchStatus = useCallback(async () => {
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/status`, { headers: hdrs });
+      if (res.ok) setStatus(await res.json());
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    fetchStatus();
+  }, [fetchStatus]);
+
+  const handleScrapeToday = async () => {
+    setScraping(true);
+    setScrapeMessage(null);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-today?limit=15`, {
+        method: 'POST',
+        headers: hdrs,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setScrapeMessage(`✅ Ingested ${data.items_ingested} items (skipped ${data.skipped_duplicates} duplicates) for ${data.date}`);
+        fetchStatus();
+      } else {
+        setScrapeMessage(`❌ ${data.detail || 'Scraping failed'}`);
+      }
+    } catch (e: any) {
+      setScrapeMessage(`❌ ${e?.message || 'Scraping failed'}`);
+    } finally {
+      setScraping(false);
+    }
+  };
+
+  const handleUploadPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pdfFile) {
+      setUploadError('Please choose a current affairs PDF or text file.');
+      return;
+    }
+    setUploadingPdf(true);
+    setUploadError(null);
+    setUploadMessage(null);
+    try {
+      const form = new FormData();
+      form.append('file', pdfFile);
+      form.append('source', pdfSource.trim() || 'Uploaded Document');
+      if (pdfDate) form.append('published_date', pdfDate);
+
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/upload-pdf`, {
+        method: 'POST',
+        headers: hdrs,
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || data.message || `Upload failed (${res.status})`);
+      }
+      setUploadMessage(`✅ Extracted & ingested ${data.items_ingested || data.items_extracted || 0} items from ${pdfFile.name}!`);
+      setPdfFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      fetchStatus();
+    } catch (err: any) {
+      setUploadError(err?.message || 'Current affairs document upload failed.');
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  return (
+    <section className="panel" style={{ marginBottom: 24, border: '1px solid rgba(59,130,246,0.25)' }}>
+      <div className="section-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10,
+            background: 'rgba(59,130,246,0.12)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Newspaper size={18} color="#2563eb" />
+          </div>
+          <div>
+            <div className="section-kicker">Current Affairs Engine</div>
+            <h2>Daily News Scraping & Document Ingestion</h2>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {status && (
+            <span style={{
+              fontSize: 12, padding: '4px 10px', borderRadius: 999,
+              background: '#eff6ff', color: '#1d4ed8', fontWeight: 600,
+            }}>
+              📅 {status.today_date}: {status.today_items} today · {status.total_items} total
+            </span>
+          )}
+          <button
+            className="ghost-button"
+            onClick={() => void fetchStatus()}
+            title="Refresh status"
+          >
+            <RefreshCw size={14} />
+          </button>
+        </div>
+      </div>
+
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+        gap: 16,
+        marginTop: 16,
+      }}>
+        {/* Left: Scrape Today's Official News */}
+        <div style={{
+          background: 'white',
+          borderRadius: 12,
+          padding: 16,
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <Zap size={16} color="#2563eb" />
+              <strong style={{ fontSize: 14, color: '#0f172a' }}>Auto-Scrape Today's Releases</strong>
+            </div>
+            <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
+              Scrapes today's PIB releases, filters exam relevance (UPSC, APPSC, TSPSC), generates 3 highlights, trap warnings, prelims pointers, micro quizzes, and vector-links relevant PYQs.
+            </p>
+          </div>
+
+          <div style={{ marginTop: 16 }}>
+            {scrapeMessage && (
+              <div style={{
+                fontSize: 12, padding: '8px 12px', borderRadius: 8, marginBottom: 12,
+                background: scrapeMessage.startsWith('✅') ? '#f0fdf4' : '#fef2f2',
+                color: scrapeMessage.startsWith('✅') ? '#166534' : '#991b1b',
+                border: `1px solid ${scrapeMessage.startsWith('✅') ? '#bbf7d0' : '#fecaca'}`,
+              }}>
+                {scrapeMessage}
+              </div>
+            )}
+            <button
+              type="button"
+              className="primary-button"
+              onClick={handleScrapeToday}
+              disabled={scraping}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              {scraping ? <Loader2 size={15} className="spin" /> : <Zap size={15} />}
+              {scraping ? "Scraping & Processing PIB Releases..." : "⚡ Scrape Today's Current Affairs"}
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Upload Current Affairs PDF */}
+        <div style={{
+          background: 'white',
+          borderRadius: 12,
+          padding: 16,
+          border: '1px solid #e2e8f0',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            <Upload size={16} color="#059669" />
+            <strong style={{ fontSize: 14, color: '#0f172a' }}>Upload Current Affairs Document / PDF</strong>
+          </div>
+          <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: '0 0 12px' }}>
+            Upload monthly magazine, daily digest PDF, or text notes. Gemini extracts individual articles and links them to the PYQ database.
+          </p>
+
+          <form onSubmit={handleUploadPdf} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                Source Name
+                <input
+                  type="text"
+                  value={pdfSource}
+                  onChange={(e) => setPdfSource(e.target.value)}
+                  placeholder="e.g. The Hindu / PIB"
+                  style={{
+                    width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
+                    borderRadius: 6, border: '1px solid #cbd5e1',
+                  }}
+                />
+              </label>
+              <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                Published Date
+                <input
+                  type="date"
+                  value={pdfDate}
+                  onChange={(e) => setPdfDate(e.target.value)}
+                  style={{
+                    width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
+                    borderRadius: 6, border: '1px solid #cbd5e1',
+                  }}
+                />
+              </label>
+            </div>
+
+            <label style={{
+              display: 'block', padding: '10px 12px', border: '1px dashed #cbd5e1',
+              borderRadius: 8, background: '#f8fafc', cursor: 'pointer', textAlign: 'center',
+            }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.txt"
+                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                style={{ display: 'none' }}
+              />
+              <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}>
+                {pdfFile ? `📄 ${pdfFile.name}` : 'Click to select Current Affairs PDF'}
+              </span>
+            </label>
+
+            {uploadMessage && (
+              <div style={{
+                fontSize: 12, padding: '6px 10px', borderRadius: 6,
+                background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0',
+              }}>
+                {uploadMessage}
+              </div>
+            )}
+            {uploadError && (
+              <div style={{
+                fontSize: 12, padding: '6px 10px', borderRadius: 6,
+                background: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca',
+              }}>
+                {uploadError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="secondary-button"
+              disabled={uploadingPdf || !pdfFile}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              {uploadingPdf ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+              {uploadingPdf ? 'Extracting & Ingesting...' : 'Upload & Extract Current Affairs'}
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const ANSWERS = ['A', 'B', 'C', 'D'];
 
@@ -1710,6 +1982,7 @@ export default function App() {
       {/* ══ UPLOAD TAB ══════════════════════════════════════════════════ */}
       {adminTab === 'upload' && (
         <div className="tab-content">
+          <CurrentAffairsAdminSection />
           <div className="upload-layout">
             {/* Left: form */}
             <section className="panel">

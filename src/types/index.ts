@@ -181,6 +181,13 @@ export interface CurrentAffairsQuestionLink {
   subject: string;
 }
 
+export interface CurrentAffairsMicroQuiz {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
 export interface CurrentAffairsItem {
   id: string;
   source: string;
@@ -196,6 +203,13 @@ export interface CurrentAffairsItem {
   exam_relevance: string[];
   linked_question_ids: string[];
   linked_questions: CurrentAffairsQuestionLink[];
+  micro_quiz?: CurrentAffairsMicroQuiz | null;
+  trap_warning?: string | null;
+  highlights?: string[] | null;
+  prelims_pointers?: string[] | null;
+  mains_question?: string | null;
+  mains_dimensions?: string[] | null;
+  syllabus_mapping?: string | null;
 }
 
 export interface ExamSession {

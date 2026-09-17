@@ -37,6 +37,14 @@ import { type CurrentAffairsItem, type View } from '../types';
 interface CurrentAffairsViewProps {
   setView: (v: View) => void;
   startPractice?: (examName: string, year: number, subject?: string, topic?: string) => void;
+  startPYQPractice?: (params: {
+    questionIds?: string[];
+    title?: string;
+    commission?: string;
+    year?: number;
+    subject?: string;
+    count?: number;
+  }) => void;
 }
 
 interface MicroQuiz {
@@ -58,6 +66,7 @@ interface CuratedNewsArticle {
   subject: string;
   tags: { text: string; bg: string; color: string }[];
   iconType: 'globe' | 'polity' | 'economy' | 'environment' | 'tech';
+  linkedQuestionIds?: string[];
   // ParikshaGPT Specific Intelligence Layers
   pyqTrend: {
     exam: string;
@@ -375,13 +384,13 @@ const SAMPLE_ARTICLES: CuratedNewsArticle[] = [
   },
 ];
 
-export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsViewProps) {
+export function CurrentAffairsView({ setView, startPractice, startPYQPractice }: CurrentAffairsViewProps) {
   const [activeTab, setActiveTab] = useState<'briefing' | 'sprint'>('briefing');
   const [selectedSource, setSelectedSource] = useState<string>('All');
   const [selectedPaper, setSelectedPaper] = useState<string>('All');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(12);
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-1']));
+  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(16);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-20260916-01']));
   const [copiedNotification, setCopiedNotification] = useState(false);
 
   // In-article interactive micro-quiz state
@@ -426,13 +435,14 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
           : item.source?.includes('Express')
           ? 'The Indian Express'
           : 'The Hindu') as any,
-        date: item.published_date?.split('T')[0] || '2026-09-12',
+        date: item.published_date?.split('T')[0] || '2026-09-16',
         title: item.title,
         page: 'Pg 1',
         readTime: '3 min read',
         leadSummary: item.summary,
         gsPaper: (item.gs_paper?.[0] || 'GS 2') as any,
         subject: item.subject || 'General Studies',
+        linkedQuestionIds: item.linked_question_ids || [],
         tags: [
           ...(item.subject ? [{ text: item.subject, bg: '#ecfdf5', color: '#047857' }] : []),
           ...(item.gs_paper || []).map(g => ({ text: g, bg: '#f0fdf4', color: '#15803d' })),
@@ -446,26 +456,45 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
           ? 'environment'
           : 'globe',
         pyqTrend: {
-          exam: 'UPSC',
-          year: 2023,
+          exam: item.linked_questions?.[0]?.exam || (item.exam_relevance?.[0] ?? 'UPSC'),
+          year: item.linked_questions?.[0]?.year || 2024,
           subject: item.subject || 'GS',
           topic: item.topic || 'Current Affairs',
-          description: `UPSC frequently tests ${item.subject || 'this topic'} in both Prelims and Mains.`,
+          description: item.why_in_news || `UPSC & State PSCs frequently test ${item.subject || 'this topic'} in Prelims and Mains.`,
         },
         trapWarning:
+          item.trap_warning ||
           'Pay careful attention to statutory vs constitutional mandates and ministry jurisdiction in statement questions.',
-        highlights: [item.summary, ...(item.why_in_news ? [item.why_in_news] : [])],
-        prelimsPointers: item.prelims_angle
-          ? [item.prelims_angle]
-          : ['Directly relevant for UPSC CSE GS Prelims Paper I.'],
-        mainsQuestion: `Analyze the critical dimensions of ${item.title} from a governance, economic, and strategic perspective. (15 Marks, 250 Words)`,
-        mainsDimensions: [
+        highlights: (() => {
+          const raw = item.highlights && item.highlights.length > 0
+            ? item.highlights
+            : (item.why_in_news ? [item.why_in_news] : []);
+          const leadNorm = (item.summary || '').trim().toLowerCase();
+          return raw.filter(h => {
+            const hNorm = h.trim().toLowerCase();
+            return hNorm !== leadNorm && !leadNorm.includes(hNorm) && !hNorm.includes(leadNorm);
+          });
+        })(),
+        prelimsPointers: (() => {
+          const raw = item.prelims_pointers && item.prelims_pointers.length > 0
+            ? item.prelims_pointers
+            : (item.prelims_angle ? [item.prelims_angle] : ['Directly relevant for UPSC CSE & State PSC GS Prelims Paper I.']);
+          const leadNorm = (item.summary || '').trim().toLowerCase();
+          return raw.filter(p => {
+            const pNorm = p.trim().toLowerCase();
+            return pNorm !== leadNorm;
+          });
+        })(),
+        mainsQuestion:
+          item.mains_question ||
+          `Analyze the critical dimensions of ${item.title} from a governance, economic, and strategic perspective. (15 Marks, 250 Words)`,
+        mainsDimensions: item.mains_dimensions || [
           'Policy Formulation: Institutional mechanisms and inter-agency coordination.',
           'Socio-Economic Impact: Resource allocation and vulnerable stakeholder outcomes.',
           'Implementation Challenges: Federal execution bottlenecks and technological readiness.',
         ],
-        syllabusMapping: item.topic ? `GS Paper: ${item.topic}` : 'General Studies Syllabus Mapping',
-        microQuiz: {
+        syllabusMapping: item.syllabus_mapping || (item.topic ? `GS Paper: ${item.topic}` : 'General Studies Syllabus Mapping'),
+        microQuiz: item.micro_quiz || {
           question: `Regarding the recent development on ${item.title}, which of the following is most accurate?`,
           options: [
             'It falls strictly under exclusive state jurisdiction.',
@@ -540,16 +569,33 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
   };
 
   const handleStartPracticeWithArticle = (article: CuratedNewsArticle) => {
-    if (startPractice) {
-      startPractice(article.pyqTrend.exam, article.pyqTrend.year, article.subject, article.pyqTrend.topic);
+    if (startPYQPractice) {
+      startPYQPractice({
+        questionIds: article.linkedQuestionIds,
+        title: `${article.pyqTrend.exam} PYQ: ${article.pyqTrend.topic}`,
+        commission: article.pyqTrend.exam,
+        year: article.pyqTrend.year,
+        subject: article.subject,
+        count: 5,
+      });
+    } else if (startPractice) {
+      startPractice(article.pyqTrend.exam, article.pyqTrend.year, 'All', 'All');
     } else {
       setView('browse');
     }
   };
 
   const handleStartDailySprint = () => {
-    if (startPractice) {
-      startPractice('UPSC', 2024, 'Current Affairs');
+    const allLinkedIds = articles.flatMap(a => a.linkedQuestionIds || []);
+    if (startPYQPractice) {
+      startPYQPractice({
+        questionIds: allLinkedIds.slice(0, 10),
+        title: "Daily Current Affairs PYQ Sprint (16 Sep 2026)",
+        commission: 'UPSC',
+        count: 5,
+      });
+    } else if (startPractice) {
+      startPractice('UPSC CSE Prelims', 2024, 'All', 'All');
     } else {
       setView('browse');
     }
@@ -956,46 +1002,109 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
               {/* Title */}
               <h1
                 style={{
-                  fontSize: 24,
+                  fontSize: 26,
                   fontWeight: 850,
                   color: 'var(--text, #0f172a)',
-                  margin: '0 0 12px',
+                  margin: '0 0 14px',
                   letterSpacing: '-0.02em',
-                  lineHeight: 1.3,
+                  lineHeight: 1.35,
                 }}
               >
                 {selectedArticle.title}
               </h1>
 
-              {/* Lead Summary */}
-              <p
+              {/* Lead Summary & Context */}
+              <div
                 style={{
-                  fontSize: 15,
-                  color: 'var(--text-sec, #475569)',
-                  lineHeight: 1.6,
-                  margin: '0 0 20px',
-                  paddingLeft: 12,
-                  borderLeft: '3px solid #0d9488',
+                  borderRadius: 14,
+                  background: 'var(--surface, #f8fafc)',
+                  border: '1px solid var(--border, #e2e8f0)',
+                  padding: '22px 24px',
+                  marginBottom: 24,
                 }}
               >
-                {selectedArticle.leadSummary}
-              </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
+                  <BookOpen style={{ width: 17, height: 17, color: '#0d9488' }} />
+                  <span style={{ fontSize: 13.5, fontWeight: 800, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Context & Summary
+                  </span>
+                </div>
 
-              {/* ── PARIKSHAGPT EXCLUSIVE 1: UPSC PYQ TREND RADAR CARD ───────── */}
+                <p
+                  style={{
+                    fontSize: 17,
+                    color: 'var(--text, #0f172a)',
+                    fontWeight: 500,
+                    lineHeight: 1.8,
+                    margin: '0 0 20px',
+                    paddingLeft: 14,
+                    borderLeft: '3.5px solid #0d9488',
+                  }}
+                >
+                  {selectedArticle.leadSummary}
+                </p>
+
+                {/* Key Analytical Highlights (strictly deduplicated against lead summary) */}
+                {(() => {
+                  const filteredHighlights = (selectedArticle.highlights || []).filter(h => {
+                    const hNorm = h.trim().toLowerCase();
+                    const leadNorm = (selectedArticle.leadSummary || '').trim().toLowerCase();
+                    return hNorm !== leadNorm && !leadNorm.includes(hNorm) && !hNorm.includes(leadNorm);
+                  });
+
+                  if (filteredHighlights.length === 0) return null;
+
+                  return (
+                    <div style={{ borderTop: '1px solid var(--border, #e2e8f0)', paddingTop: 18, marginTop: 18 }}>
+                      <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text, #0f172a)', marginBottom: 12 }}>
+                        Key Analytical Highlights:
+                      </div>
+                      <ul style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {filteredHighlights.map((h, i) => (
+                          <li key={i} style={{ fontSize: 15.5, color: 'var(--text, #1e293b)', lineHeight: 1.7, fontWeight: 450 }}>
+                            {h}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+
+                {/* High-Yield Prelims Pointers */}
+                {selectedArticle.prelimsPointers && selectedArticle.prelimsPointers.length > 0 && (
+                  <div style={{ borderTop: '1px solid var(--border, #e2e8f0)', paddingTop: 18, marginTop: 18 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
+                      <Award style={{ width: 17, height: 17, color: '#0d9488' }} />
+                      <span style={{ fontSize: 16, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
+                        High-Yield Prelims Pointers & Facts:
+                      </span>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {selectedArticle.prelimsPointers.map((p, i) => (
+                        <li key={i} style={{ fontSize: 15, color: 'var(--text, #1e293b)', lineHeight: 1.65 }}>
+                          {p}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* ── PARIKSHAGPT EXCLUSIVE 1: UPSC / STATE PSC PYQ TREND RADAR CARD ───────── */}
               <div
                 style={{
                   borderRadius: 14,
                   background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.08) 0%, rgba(20, 184, 166, 0.04) 100%)',
                   border: '1px solid rgba(13, 148, 136, 0.25)',
-                  padding: '16px 20px',
+                  padding: '18px 22px',
                   marginBottom: 24,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <Sparkles style={{ width: 16, height: 16, color: '#0d9488' }} />
-                    <span style={{ fontSize: 13, fontWeight: 850, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                      UPSC PYQ Trend Connection
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sparkles style={{ width: 17, height: 17, color: '#0d9488' }} />
+                    <span style={{ fontSize: 14, fontWeight: 850, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                      Previous Year Question (PYQ) Connection
                     </span>
                   </div>
 
@@ -1006,75 +1115,49 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 6,
-                      padding: '6px 14px',
+                      padding: '7px 16px',
                       borderRadius: 8,
                       background: '#0d9488',
                       color: '#ffffff',
                       border: 'none',
-                      fontSize: 12,
+                      fontSize: 13,
                       fontWeight: 750,
                       cursor: 'pointer',
                       boxShadow: '0 2px 8px rgba(13, 148, 136, 0.3)',
                     }}
                   >
-                    <Play style={{ width: 12, height: 12, fill: 'currentColor' }} />
+                    <Play style={{ width: 13, height: 13, fill: 'currentColor' }} />
                     <span>Practice Related PYQ ({selectedArticle.pyqTrend.year})</span>
                   </button>
                 </div>
 
-                <p style={{ margin: 0, fontSize: 13, color: '#134e4a', lineHeight: 1.5 }}>
+                <p style={{ margin: 0, fontSize: 15, color: '#134e4a', lineHeight: 1.65, fontWeight: 500 }}>
                   {selectedArticle.pyqTrend.description}
                 </p>
               </div>
 
-              {/* ── PARIKSHAGPT EXCLUSIVE 2: PRELIMS TRAP RADAR (AI ALERT) ───── */}
-              {selectedArticle.trapWarning && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    background: '#fffbeb',
-                    border: '1px solid #fef3c7',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    marginBottom: 24,
-                  }}
-                >
-                  <AlertTriangle style={{ width: 18, height: 18, color: '#d97706', flexShrink: 0, marginTop: 1 }} />
-                  <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 800, color: '#92400e', marginBottom: 2 }}>
-                      Prelims Trap Warning (Examiner's Mindset):
-                    </div>
-                    <div style={{ fontSize: 13, color: '#78350f', lineHeight: 1.5 }}>
-                      {selectedArticle.trapWarning}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ── PARIKSHAGPT EXCLUSIVE 3: INTERACTIVE CONCEPT MICRO-QUIZ ──── */}
+              {/* ── PARIKSHAGPT EXCLUSIVE 2: PRELIMS PRACTICE QUESTION (TAILORED MICRO-QUIZ) ──── */}
               <div
                 style={{
                   borderRadius: 16,
                   border: '1.5px solid rgba(13, 148, 136, 0.35)',
                   background: 'var(--surface, #f8fafc)',
-                  padding: '20px 22px',
-                  marginBottom: 28,
+                  padding: '22px 24px',
+                  marginBottom: 24,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <HelpCircle style={{ width: 16, height: 16, color: '#0d9488' }} />
-                  <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
-                    Instant Recall Check: Test Your Comprehension Now
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                  <Target style={{ width: 18, height: 18, color: '#0d9488' }} />
+                  <span style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
+                    Prelims Practice Question (Instant Comprehension Check)
                   </span>
                 </div>
 
-                <div style={{ fontSize: 14, fontWeight: 650, color: 'var(--text, #0f172a)', marginBottom: 14, lineHeight: 1.5 }}>
+                <div style={{ fontSize: 16.5, fontWeight: 700, color: 'var(--text, #0f172a)', marginBottom: 16, lineHeight: 1.6 }}>
                   {selectedArticle.microQuiz.question}
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginBottom: 16 }}>
                   {selectedArticle.microQuiz.options.map((opt, idx) => {
                     const isSelected = quizSelection === idx;
                     const isCorrect = idx === selectedArticle.microQuiz.correctIndex;
@@ -1107,30 +1190,30 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                         }}
                         style={{
                           textAlign: 'left',
-                          padding: '10px 14px',
-                          borderRadius: 9,
+                          padding: '12px 16px',
+                          borderRadius: 10,
                           border: `1.5px solid ${optBorder}`,
                           background: optBg,
                           color: optColor,
-                          fontSize: 13,
-                          fontWeight: isSelected || (quizSubmitted && isCorrect) ? 700 : 500,
+                          fontSize: 15,
+                          fontWeight: isSelected || (quizSubmitted && isCorrect) ? 750 : 500,
                           cursor: quizSubmitted ? 'default' : 'pointer',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 10,
+                          gap: 12,
                           transition: 'all 0.12s ease',
                         }}
                       >
                         <span
                           style={{
-                            width: 20,
-                            height: 20,
+                            width: 25,
+                            height: 25,
                             borderRadius: '50%',
                             border: `1.5px solid ${isSelected || (quizSubmitted && isCorrect) ? 'currentColor' : '#94a3b8'}`,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: 11,
+                            fontSize: 12.5,
                             fontWeight: 800,
                             flexShrink: 0,
                           }}
@@ -1149,12 +1232,12 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                     disabled={quizSelection === null}
                     onClick={() => setQuizSubmitted(true)}
                     style={{
-                      padding: '8px 18px',
+                      padding: '10px 22px',
                       borderRadius: 8,
                       background: quizSelection !== null ? '#0d9488' : '#94a3b8',
                       color: '#ffffff',
                       border: 'none',
-                      fontSize: 12.5,
+                      fontSize: 14,
                       fontWeight: 750,
                       cursor: quizSelection !== null ? 'pointer' : 'not-allowed',
                       transition: 'all 0.15s ease',
@@ -1165,104 +1248,83 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                 ) : (
                   <div
                     style={{
-                      padding: '12px 14px',
-                      borderRadius: 8,
+                      padding: '14px 16px',
+                      borderRadius: 9,
                       background: quizSelection === selectedArticle.microQuiz.correctIndex ? '#f0fdf4' : '#fffbeb',
                       border: `1px solid ${quizSelection === selectedArticle.microQuiz.correctIndex ? '#86efac' : '#fde68a'}`,
-                      fontSize: 12.5,
-                      lineHeight: 1.5,
+                      fontSize: 14.5,
+                      lineHeight: 1.6,
                       color: '#1e293b',
                     }}
                   >
                     <span style={{ fontWeight: 800 }}>
-                      {quizSelection === selectedArticle.microQuiz.correctIndex ? '✓ Excellent! ' : 'Explanation: '}
+                      {quizSelection === selectedArticle.microQuiz.correctIndex ? '✓ Correct! ' : 'Explanation: '}
                     </span>
                     {selectedArticle.microQuiz.explanation}
                   </div>
                 )}
               </div>
 
-              {/* Key Highlights */}
-              <div style={{ marginBottom: 28 }}>
-                <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--text, #0f172a)', margin: '0 0 12px' }}>
-                  Key Analytical Highlights:
-                </h3>
-                <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {selectedArticle.highlights.map((h, i) => (
-                    <li key={i} style={{ fontSize: 13.5, color: 'var(--text-sec, #334155)', lineHeight: 1.6 }}>
-                      {h}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {/* ── PARIKSHAGPT EXCLUSIVE 3: PRELIMS TRAP WARNING (EXAMINER'S MINDSET) ───── */}
+              {selectedArticle.trapWarning && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: 12,
+                    padding: '16px 20px',
+                    marginBottom: 24,
+                  }}
+                >
+                  <AlertTriangle style={{ width: 20, height: 20, color: '#d97706', flexShrink: 0, marginTop: 1 }} />
+                  <div>
+                    <div style={{ fontSize: 14.5, fontWeight: 800, color: '#92400e', marginBottom: 4 }}>
+                      Prelims Trap Warning (Examiner's Mindset):
+                    </div>
+                    <div style={{ fontSize: 15, color: '#78350f', lineHeight: 1.65, fontWeight: 500 }}>
+                      {selectedArticle.trapWarning}
+                    </div>
+                  </div>
+                </div>
+              )}
 
-              {/* Prelims Pointers */}
+              {/* ── PARIKSHAGPT EXCLUSIVE 4: MAINS PRACTICE QUESTION & ANSWER BLUEPRINT ───── */}
               <div
                 style={{
                   borderRadius: 14,
                   background: 'var(--surface, #f8fafc)',
-                  border: '1px solid var(--border, #e2e8f0)',
-                  padding: '20px 22px',
-                  marginBottom: 28,
-                }}
-              >
-                <h3
-                  style={{
-                    fontSize: 15,
-                    fontWeight: 800,
-                    color: 'var(--text, #0f172a)',
-                    margin: '0 0 12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Award style={{ width: 16, height: 16, color: '#0d9488' }} />
-                  <span>High-Yield Prelims Pointers & Facts:</span>
-                </h3>
-                <ul style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {selectedArticle.prelimsPointers.map((p, i) => (
-                    <li key={i} style={{ fontSize: 13, color: 'var(--text-sec, #334155)', lineHeight: 1.55 }}>
-                      {p}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Mains Practice Blueprint */}
-              <div
-                style={{
-                  borderRadius: 14,
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  padding: '20px 22px',
+                  border: '1px solid var(--border, #cbd5e1)',
+                  padding: '22px 24px',
                   marginBottom: 24,
                 }}
               >
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', margin: '0 0 8px' }}>
+                <h3 style={{ fontSize: 16.5, fontWeight: 800, color: 'var(--text, #0f172a)', margin: '0 0 10px' }}>
                   Mains Practice Question:
                 </h3>
-                <p style={{ fontSize: 13.5, fontStyle: 'italic', color: '#334155', margin: '0 0 14px', lineHeight: 1.5 }}>
+                <p style={{ fontSize: 16, fontStyle: 'italic', color: 'var(--text, #1e293b)', margin: '0 0 16px', lineHeight: 1.7, fontWeight: 500 }}>
                   "{selectedArticle.mainsQuestion}"
                 </p>
 
                 {selectedArticle.mainsDimensions && selectedArticle.mainsDimensions.length > 0 && (
                   <div>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#0d9488', textTransform: 'uppercase', marginBottom: 6 }}>
-                      Answer Structure & Dimensions:
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#0d9488', textTransform: 'uppercase', marginBottom: 10, letterSpacing: '0.04em' }}>
+                      Answer Structure & Key Dimensions:
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
                       {selectedArticle.mainsDimensions.map((dim, idx) => (
                         <div
                           key={idx}
                           style={{
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: 8,
-                            padding: '8px 12px',
-                            fontSize: 12,
-                            color: '#334155',
-                            lineHeight: 1.45,
+                            background: 'var(--bg, #ffffff)',
+                            border: '1px solid var(--border, #e2e8f0)',
+                            borderRadius: 9,
+                            padding: '12px 16px',
+                            fontSize: 14.5,
+                            color: 'var(--text, #1e293b)',
+                            lineHeight: 1.6,
                           }}
                         >
                           {dim}
@@ -1279,16 +1341,16 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
-                  padding: '12px 16px',
+                  padding: '12px 18px',
                   borderRadius: 10,
                   background: 'rgba(13, 148, 136, 0.05)',
                   border: '1px dashed rgba(13, 148, 136, 0.3)',
-                  fontSize: 12,
+                  fontSize: 13,
                   color: '#0f766e',
                   fontWeight: 650,
                 }}
               >
-                <Layers style={{ width: 14, height: 14, flexShrink: 0 }} />
+                <Layers style={{ width: 15, height: 15, flexShrink: 0 }} />
                 <span>{selectedArticle.syllabusMapping}</span>
               </div>
             </article>
@@ -1325,7 +1387,7 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                   </button>
 
                   <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text, #0f172a)', letterSpacing: '-0.01em' }}>
-                    {selectedDayOfMonth === 12 ? "Today's High-Yield Briefing" : `${selectedDayOfMonth} September 2026`}
+                    {selectedDayOfMonth === 16 ? "Today's High-Yield Briefing" : `${selectedDayOfMonth} September 2026`}
                   </div>
 
                   <button
@@ -1431,86 +1493,6 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
                       }}
                     >
                       {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Newspaper Source Filter Buttons */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  marginBottom: 18,
-                  overflowX: 'auto',
-                  paddingBottom: 4,
-                }}
-              >
-                {[
-                  { key: 'All', label: 'All Sources', type: 'text' },
-                  { key: 'The Hindu', label: 'THE HINDU', type: 'hindu' },
-                  { key: 'PIB', label: 'pib', type: 'pib', hasBadge: 'OFFICIAL' },
-                  { key: 'The Indian Express', label: 'The Indian EXPRESS', type: 'express' },
-                ].map(src => {
-                  const isSelected = selectedSource === src.key;
-                  return (
-                    <button
-                      key={src.key}
-                      type="button"
-                      onClick={() => setSelectedSource(src.key)}
-                      style={{
-                        position: 'relative',
-                        padding: '8px 18px',
-                        borderRadius: 10,
-                        border: isSelected ? '1.5px solid #0d9488' : '1px solid var(--border, #e2e8f0)',
-                        background: isSelected ? 'rgba(13, 148, 136, 0.08)' : 'var(--bg, #ffffff)',
-                        color: isSelected ? '#0d9488' : 'var(--text, #0f172a)',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        boxShadow: isSelected ? '0 2px 10px rgba(13, 148, 136, 0.15)' : '0 1px 2px rgba(0,0,0,0.02)',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {src.type === 'hindu' ? (
-                        <span style={{ fontFamily: 'Georgia, serif', fontWeight: 800, letterSpacing: '0.04em', fontSize: 13 }}>
-                          THE HINDU
-                        </span>
-                      ) : src.type === 'pib' ? (
-                        <span style={{ fontWeight: 900, letterSpacing: '-0.02em', fontSize: 14, color: isSelected ? '#0d9488' : '#047857' }}>
-                          pib
-                        </span>
-                      ) : src.type === 'express' ? (
-                        <span style={{ fontSize: 13, fontWeight: 700 }}>
-                          <span style={{ fontFamily: 'Georgia, serif', fontStyle: 'italic' }}>The Indian </span>
-                          <span style={{ fontWeight: 900, color: '#dc2626', letterSpacing: '0.02em' }}>EXPRESS</span>
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: 13, fontWeight: 700 }}>{src.label}</span>
-                      )}
-
-                      {src.hasBadge && (
-                        <span
-                          style={{
-                            position: 'absolute',
-                            top: -6,
-                            right: -4,
-                            fontSize: 9,
-                            fontWeight: 800,
-                            padding: '1px 5px',
-                            borderRadius: 4,
-                            background: '#0d9488',
-                            color: '#ffffff',
-                            boxShadow: '0 2px 4px rgba(13, 148, 136, 0.4)',
-                            lineHeight: 1.2,
-                          }}
-                        >
-                          {src.hasBadge}
-                        </span>
-                      )}
                     </button>
                   );
                 })}
@@ -1722,50 +1704,7 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
             </button>
           </div>
 
-          {/* Card 2: Syllabus Coverage Balance Tracker */}
-          <div
-            style={{
-              borderRadius: 18,
-              background: 'var(--bg, #ffffff)',
-              border: '1px solid var(--border, #e2e8f0)',
-              padding: '18px 20px',
-              boxShadow: '0 2px 10px -4px rgba(15,23,42,0.06)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text, #0f172a)' }}>
-                Syllabus Balance Today
-              </div>
-              <BarChart2 style={{ width: 15, height: 15, color: '#0d9488' }} />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {[
-                { label: 'GS 2 (Polity & IR)', percent: 45, color: '#0d9488' },
-                { label: 'GS 3 (Economy & Env)', percent: 35, color: '#10b981' },
-                { label: 'GS 1 (Geo & History)', percent: 20, color: '#059669' },
-              ].map((item, idx) => (
-                <div key={idx}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 3 }}>
-                    <span style={{ fontWeight: 650, color: 'var(--text-sec)' }}>{item.label}</span>
-                    <span style={{ fontWeight: 800, color: item.color }}>{item.percent}%</span>
-                  </div>
-                  <div style={{ height: 6, borderRadius: 999, background: '#f1f5f9', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${item.percent}%`,
-                        height: '100%',
-                        borderRadius: 999,
-                        background: item.color,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Card 3: Daily Progress Consistency Calendar */}
+          {/* Card 2: Daily Progress Consistency Calendar */}
           <div
             style={{
               borderRadius: 18,
@@ -1837,7 +1776,7 @@ export function CurrentAffairsView({ setView, startPractice }: CurrentAffairsVie
             >
               {calendarDays.map((d, index) => {
                 const isSelected = !d.isOtherMonth && d.num === selectedDayOfMonth;
-                const isToday = !d.isOtherMonth && d.num === 12;
+                const isToday = !d.isOtherMonth && d.num === 16;
 
                 let bg = 'transparent';
                 let color = d.isOtherMonth ? 'var(--text-tert, #cbd5e1)' : 'var(--text, #334155)';

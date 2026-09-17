@@ -129,6 +129,429 @@ _TOPIC_NAME_FIXES: dict[str, str] = {
     "awards & records": "Awards & Honours",
 }
 
+POLITY_TOPIC_CONSOLIDATION: dict[str, str] = {
+    # 1. Constitutional Framework & Preamble
+    "constitutional framework": "Constitutional Framework & Preamble",
+    "constitutional basics & evolution": "Constitutional Framework & Preamble",
+    "preamble": "Constitutional Framework & Preamble",
+    "basic structure doctrine": "Constitutional Framework & Preamble",
+    "salient features": "Constitutional Framework & Preamble",
+    "presidential vs parliamentary system": "Constitutional Framework & Preamble",
+    "presidential system": "Constitutional Framework & Preamble",
+    "bicameralism": "Constitutional Framework & Preamble",
+    "definition of law": "Constitutional Framework & Preamble",
+
+    # 2. Constitutional Development & Acts
+    "constitutional development": "Constitutional Development",
+    "government of india act 1935": "Government of India Act 1935",
+    "government orders": "Government Orders",
+    "reorganisation acts": "Constitutional Development & Acts",
+    "important acts": "Constitutional Development & Acts",
+
+    # 3. Fundamental Rights & Duties
+    "fundamental rights": "Fundamental Rights & Duties",
+    "fundamental duties": "Fundamental Rights & Duties",
+    "right to equality": "Fundamental Rights & Duties",
+    "minority rights": "Fundamental Rights & Duties",
+    "cultural and educational rights": "Fundamental Rights & Duties",
+    "reservations": "Fundamental Rights & Duties",
+    "writs": "Fundamental Rights & Duties",
+    "writ jurisdiction": "Fundamental Rights & Duties",
+    "constitutional remedies": "Fundamental Rights & Duties",
+    "right to constitutional remedies": "Fundamental Rights & Duties",
+    "right to property": "Fundamental Rights & Duties",
+    "right to education": "Fundamental Rights & Duties",
+    "right to education and exploitation": "Fundamental Rights & Duties",
+    "right to freedom": "Fundamental Rights & Duties",
+    "right to freedom of religion": "Fundamental Rights & Duties",
+    "freedom of religion": "Fundamental Rights & Duties",
+    "right to life": "Fundamental Rights & Duties",
+    "right to life and personal liberty": "Fundamental Rights & Duties",
+    "right to life & personal liberty": "Fundamental Rights & Duties",
+    "right against exploitation": "Fundamental Rights & Duties",
+    "article 14": "Fundamental Rights & Duties",
+    "article 15": "Fundamental Rights & Duties",
+    "article 19": "Fundamental Rights & Duties",
+    "article 21": "Fundamental Rights & Duties",
+    "article 32": "Fundamental Rights & Duties",
+    "classification of rights": "Fundamental Rights & Duties",
+    "classification of fundamental rights": "Fundamental Rights & Duties",
+    "nature of fundamental rights": "Fundamental Rights & Duties",
+    "restrictions on fundamental rights": "Fundamental Rights & Duties",
+    "fundamental rights for foreigners": "Fundamental Rights & Duties",
+    "rights of citizens and aliens": "Fundamental Rights & Duties",
+    "articles of fundamental rights & duties": "Fundamental Rights & Duties",
+    "equality of opportunity in public employment": "Fundamental Rights & Duties",
+    "fundamental rights, dpsp & fundamental duties": "Fundamental Rights & Duties",
+
+    # 4. Directive Principles of State Policy
+    "directive principles of state policy": "Directive Principles of State Policy",
+    "directive principles": "Directive Principles of State Policy",
+    "dpsp": "Directive Principles of State Policy",
+
+    # 5. Union & State Executive
+    "president & executive": "Union & State Executive",
+    "union executive": "Union & State Executive",
+    "executive": "Union & State Executive",
+    "executive accountability": "Union & State Executive",
+    "president of india": "Union & State Executive",
+    "presidential election": "Union & State Executive",
+    "presidential appointments": "Union & State Executive",
+    "prime minister": "Union & State Executive",
+    "council of ministers": "Union & State Executive",
+    "vice president": "Union & State Executive",
+    "governor's ordinance power": "Union & State Executive",
+    "ordinances": "Union & State Executive",
+    "attorney general": "Union & State Executive",
+
+    # 6. Parliament & State Legislature
+    "parliament": "Parliament & State Legislature",
+    "rajya sabha": "Parliament & State Legislature",
+    "rajya sabha powers": "Parliament & State Legislature",
+    "rajya sabha seats": "Parliament & State Legislature",
+    "lok sabha": "Parliament & State Legislature",
+    "lok sabha seats": "Parliament & State Legislature",
+    "lok sabha composition": "Parliament & State Legislature",
+    "lok sabha qualifications": "Parliament & State Legislature",
+    "speaker of lok sabha": "Parliament & State Legislature",
+    "houses of parliament": "Parliament & State Legislature",
+    "structure of parliament": "Parliament & State Legislature",
+    "parliamentary structure": "Parliament & State Legislature",
+    "composition of parliament": "Parliament & State Legislature",
+    "parliamentary procedures": "Parliament & State Legislature",
+    "parliamentary proceedings": "Parliament & State Legislature",
+    "parliamentary devices": "Parliament & State Legislature",
+    "parliamentary sessions": "Parliament & State Legislature",
+    "parliamentary functioning": "Parliament & State Legislature",
+    "parliamentary privileges": "Parliament & State Legislature",
+    "parliamentary control over executive": "Parliament & State Legislature",
+    "parliamentary committees": "Parliament & State Legislature",
+    "legislative process": "Parliament & State Legislature",
+    "legislative procedure": "Parliament & State Legislature",
+    "legislative powers": "Parliament & State Legislature",
+    "legislative powers of parliament": "Parliament & State Legislature",
+    "money bills": "Parliament & State Legislature",
+    "joint sitting": "Parliament & State Legislature",
+    "bills & procedures": "Parliament & State Legislature",
+    "budgetary process": "Parliament & State Legislature",
+    "budget": "Parliament & State Legislature",
+    "disqualification of members": "Parliament & State Legislature",
+    "eligibility for parliament": "Parliament & State Legislature",
+    "leader of opposition": "Parliament & State Legislature",
+    "state legislature": "Parliament & State Legislature",
+    "state legislatures": "Parliament & State Legislature",
+    "state legislative assembly": "Parliament & State Legislature",
+    "state legislative assemblies": "Parliament & State Legislature",
+    "state legislative council": "Parliament & State Legislature",
+    "legislative council": "Parliament & State Legislature",
+    "legislative councils": "Parliament & State Legislature",
+    "speaker of assembly": "Parliament & State Legislature",
+    "state legislation & judiciary": "Parliament & State Legislature",
+    "women's reservation bill": "Parliament & State Legislature",
+
+    # 7. Judiciary
+    "judiciary": "Judiciary",
+    "judiciary news": "Judiciary",
+    "supreme court": "Judiciary",
+    "supreme court jurisdiction": "Judiciary",
+    "supreme court powers": "Judiciary",
+    "supreme court judgments": "Judiciary",
+    "supreme court and high courts": "Judiciary",
+    "supreme court judges appointment": "Judiciary",
+    "high courts": "Judiciary",
+    "district courts": "Judiciary",
+    "hierarchy of courts": "Judiciary",
+    "appointment of judges": "Judiciary",
+    "judicial review": "Judiciary",
+    "judicial review & landmark cases": "Judiciary",
+    "judicial accountability": "Judiciary",
+    "judicial activism": "Judiciary",
+    "public interest litigation": "Judiciary",
+    "judicial reforms": "Judiciary",
+    "judicial doctrines": "Judiciary",
+    "landmark judgments": "Judiciary",
+    "legal aid & services": "Judiciary",
+
+    # 8. Local Government & Panchayati Raj
+    "local government": "Local Government & Panchayati Raj",
+    "panchayati raj": "Local Government & Panchayati Raj",
+    "local self-government": "Local Government & Panchayati Raj",
+    "local self government": "Local Government & Panchayati Raj",
+    "urban local bodies": "Local Government & Panchayati Raj",
+    "state finance commission": "Local Government & Panchayati Raj",
+
+    # 9. Constitutional, Statutory & Regulatory Bodies
+    "constitutional bodies & commissions": "Constitutional & Statutory Bodies",
+    "commissions": "Constitutional & Statutory Bodies",
+    "committees and commissions": "Constitutional & Statutory Bodies",
+    "statutory bodies": "Constitutional & Statutory Bodies",
+    "upsc": "Constitutional & Statutory Bodies",
+    "election commission of india": "Constitutional & Statutory Bodies",
+    "election commission": "Constitutional & Statutory Bodies",
+    "finance commission": "Constitutional & Statutory Bodies",
+    "niti aayog": "Constitutional & Statutory Bodies",
+    "lokpal and lokayuktas act": "Constitutional & Statutory Bodies",
+    "anti-corruption bodies": "Constitutional & Statutory Bodies",
+    "all india services": "Constitutional & Statutory Bodies",
+    "committees on governance": "Constitutional & Statutory Bodies",
+    "public administration": "Constitutional & Statutory Bodies",
+    "right to information act": "Constitutional & Statutory Bodies",
+
+    # 10. Federal Structure & Centre-State Relations
+    "center-state relations": "Federal Structure & Centre-State Relations",
+    "centre-state relations": "Federal Structure & Centre-State Relations",
+    "federalism": "Federal Structure & Centre-State Relations",
+    "union-state relations": "Federal Structure & Centre-State Relations",
+    "inter-state council": "Federal Structure & Centre-State Relations",
+    "union list": "Federal Structure & Centre-State Relations",
+
+    # 11. Elections & Political Dynamics
+    "elections & political parties": "Elections & Political Dynamics",
+    "elections": "Elections & Political Dynamics",
+    "electoral system": "Elections & Political Dynamics",
+    "political parties": "Elections & Political Dynamics",
+    "electoral reforms": "Elections & Political Dynamics",
+    "election laws": "Elections & Political Dynamics",
+    "anti-defection law": "Elections & Political Dynamics",
+    "women representation": "Elections & Political Dynamics",
+    "reservation of seats": "Elections & Political Dynamics",
+
+    # 12. Criminal Laws & Justice System
+    "criminal laws": "Criminal Laws & Justice System",
+
+    # 13. State Reorganisation, UTs & Special Provisions
+    "state reorganization": "State Reorganisation & Special Provisions",
+    "state reorganisation": "State Reorganisation & Special Provisions",
+    "state reorganisation acts": "State Reorganisation & Special Provisions",
+    "state reorganisation commissions": "State Reorganisation & Special Provisions",
+    "state reorganisation committee": "State Reorganisation & Special Provisions",
+    "state reorganization bills": "State Reorganisation & Special Provisions",
+    "formation of new states": "State Reorganisation & Special Provisions",
+    "states and union territories": "State Reorganisation & Special Provisions",
+    "union territories": "State Reorganisation & Special Provisions",
+    "special provisions": "State Reorganisation & Special Provisions",
+    "special provisions for states": "State Reorganisation & Special Provisions",
+    "emergency provisions": "State Reorganisation & Special Provisions",
+    "national emergency": "State Reorganisation & Special Provisions",
+    "article 356": "State Reorganisation & Special Provisions",
+    "sixth schedule": "State Reorganisation & Special Provisions",
+    "scheduled and tribal areas": "State Reorganisation & Special Provisions",
+    "scheduled castes & scheduled tribes": "State Reorganisation & Special Provisions",
+    "rights of sc/st": "State Reorganisation & Special Provisions",
+    "provisions for sc/st": "State Reorganisation & Special Provisions",
+    "reservations for sc/st": "State Reorganisation & Special Provisions",
+    "social justice": "State Reorganisation & Special Provisions",
+    "social legislation": "State Reorganisation & Special Provisions",
+    "gender equality": "State Reorganisation & Special Provisions",
+    "forest rights act": "State Reorganisation & Special Provisions",
+    "rights of persons with disabilities": "State Reorganisation & Special Provisions",
+
+    # 14. State Governance
+    "telangana polity & governance": "Telangana Polity & Governance",
+    "andhra pradesh polity & governance": "Andhra Pradesh Polity & Governance",
+    "government schemes & policies": "Government Schemes & Policies",
+    "planning & development": "Planning & Development",
+}
+
+HISTORY_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "ancient history": "Ancient History",
+    "ancient indian history": "Ancient History",
+    "ancient india": "Ancient History",
+    "indus valley civilization": "Ancient History",
+    "vedic period": "Ancient History",
+    "mauryan empire": "Ancient History",
+    "gupta empire": "Ancient History",
+    "buddhism": "Ancient History",
+    "jainism": "Ancient History",
+    "rivers": "Ancient History",
+
+    "medieval history": "Medieval History",
+    "medieval indian history": "Medieval History",
+    "medieval india": "Medieval History",
+    "mughal empire": "Medieval History",
+    "south indian dynasties": "Medieval History",
+
+    "modern history": "Modern History",
+    "modern indian history": "Modern History",
+    "british india": "Modern History",
+    "british india acts": "Modern History",
+    "colonial administration": "Modern History",
+    "colonial period": "Modern History",
+
+    "indian national movement": "Indian National Movement",
+    "national movement": "Indian National Movement",
+    "gandhian thought & movements": "Indian National Movement",
+    "social reform movements": "Indian National Movement",
+
+    "art & culture": "Art, Culture & Heritage",
+    "indian heritage": "Art, Culture & Heritage",
+    "heritage & misc culture": "Art, Culture & Heritage",
+    "culture, literature, religion & philosophy": "Art, Culture & Heritage",
+    "architecture": "Art, Culture & Heritage",
+    "telugu literature": "Art, Culture & Heritage",
+
+    "post-independence india": "Post-Independence India",
+    "world history": "World History",
+
+    "telangana history": "Telangana History",
+    "telangana movement": "Telangana Movement",
+    "telangana culture": "Telangana Culture",
+
+    "andhra pradesh history": "Andhra Pradesh History",
+    "ancient history of andhra": "Andhra Pradesh History",
+    "medieval history of andhra": "Andhra Pradesh History",
+    "medieval andhra history": "Andhra Pradesh History",
+    "modern andhra history": "Andhra Pradesh History",
+    "modern history of andhra": "Andhra Pradesh History",
+    "post-independence andhra": "Andhra Pradesh History",
+    "andhra pradesh culture": "Andhra Pradesh Culture",
+
+    "constitutional development": "Constitutional Development & Acts",
+    "government schemes & policies": "Government Schemes & Policies",
+    "commission": "Modern History",
+    "general": "Art, Culture & Heritage",
+}
+
+GEOGRAPHY_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "physical geography": "Physical Geography (General & World)",
+    "world geography": "Physical Geography (General & World)",
+    "earth's structure": "Physical Geography (General & World)",
+
+    "indian geography": "Physical Geography of India",
+    "indian physical geography": "Physical Geography of India",
+    "physical geography of andhra": "Physical Geography of India",
+    "physical geography of andhra pradesh": "Physical Geography of India",
+
+    "rivers": "Drainage System & Water Bodies",
+    "rivers & water bodies": "Drainage System & Water Bodies",
+    "water resources": "Drainage System & Water Bodies",
+
+    "monsoon & rainfall": "Climate, Monsoon & Rainfall",
+    "climate change": "Climate, Monsoon & Rainfall",
+
+    "natural resources": "Natural Resources, Soils & Minerals",
+    "soils": "Natural Resources, Soils & Minerals",
+    "agriculture & soils": "Natural Resources, Soils & Minerals",
+
+    "population & urbanization": "Population, Urbanization & Demography",
+    "demographics of telangana": "Population, Urbanization & Demography",
+    "ratio and proportion": "Population, Urbanization & Demography",
+    "percentages": "Population, Urbanization & Demography",
+    "scheduled castes & scheduled tribes": "Population, Urbanization & Demography",
+
+    "telangana geography": "Telangana Geography",
+    "andhra pradesh geography": "Andhra Pradesh Geography",
+
+    "indian economic geography": "Economic & Human Geography",
+    "agriculture & food economy": "Economic & Human Geography",
+    "mapping": "Economic & Human Geography",
+    "general": "Physical Geography of India",
+    "biodiversity & conservation": "Physical Geography of India",
+    "pollution": "Economic & Human Geography",
+    "awards & honours": "Economic & Human Geography",
+    "international environmental conventions": "Climate, Monsoon & Rainfall",
+}
+
+ECONOMY_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "planning & development": "Planning & Economic Development",
+    "national income": "National Income & Growth",
+    "growth, development, poverty & employment": "National Income & Growth",
+    "banking & finance": "Money, Banking & Financial System",
+    "monetary policy": "Money, Banking & Financial System",
+    "budget & fiscal policy": "Budget & Fiscal Policy",
+    "inflation": "Inflation & Price Indices",
+    "industries & industrial policy": "Industries & Industrial Policy",
+    "corporate governance": "Industries & Industrial Policy",
+    "agriculture & food economy": "Agriculture & Rural Economy",
+    "agriculture & rural economy": "Agriculture & Rural Economy",
+    "natural resources": "Agriculture & Rural Economy",
+    "poverty & unemployment": "Poverty, Unemployment & Human Development",
+    "population & urbanization": "Poverty, Unemployment & Human Development",
+    "labour & employment": "Poverty, Unemployment & Human Development",
+    "schemes, inclusion & social sector": "Poverty, Unemployment & Human Development",
+    "government schemes & policies": "Government Schemes & Policies",
+    "trade & commerce": "External Sector & International Trade",
+    "international economics": "External Sector & International Trade",
+    "telangana economy": "Telangana Economy",
+    "andhra pradesh economy": "Andhra Pradesh Economy",
+    "british economic policies": "Planning & Economic Development",
+    "modern indian history": "Planning & Economic Development",
+    "ancient and medieval indian history": "Planning & Economic Development",
+    "ratio and proportion": "Money, Banking & Financial System",
+}
+
+SCIENCE_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "physics": "Physics",
+    "mechanics": "Mechanics",
+    "optics": "Optics",
+    "chemistry": "Chemistry",
+    "series": "Chemistry",
+    "biology": "Biology & Life Sciences",
+    "medical science": "Biology & Life Sciences",
+    "space technology": "Space Technology",
+    "space & defence technology": "Space Technology",
+    "defence technology": "Defence & Nuclear Technology",
+    "nuclear technology": "Defence & Nuclear Technology",
+    "information technology": "Information & Communication Technology",
+    "internet & networking": "Information & Communication Technology",
+    "computer fundamentals": "Computer Fundamentals",
+    "operating systems": "Computer Fundamentals",
+    "programming basics": "Computer Fundamentals",
+    "programming languages": "Computer Fundamentals",
+    "database management": "Computer Fundamentals",
+    "ms office": "Computer Fundamentals",
+    "biotechnology": "Biotechnology & Emerging Tech",
+    "inventions & discoveries": "Inventions & Scientific Discoveries",
+    "basic science (physics, chemistry, biology)": "General Scientific Principles",
+    "science & technology": "General Scientific Principles",
+    "general": "General Scientific Principles",
+    "government schemes & policies": "Information & Communication Technology",
+}
+
+ENVIRONMENT_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "biodiversity & conservation": "Biodiversity & Protected Areas",
+    "biodiversity & protected areas": "Biodiversity & Protected Areas",
+    "conservation & sustainable development": "Ecology & Sustainable Development",
+    "sustainable development": "Ecology & Sustainable Development",
+    "ecology": "Ecology & Sustainable Development",
+    "natural resources": "Ecology & Sustainable Development",
+    "physical environment": "Ecology & Sustainable Development",
+    "environmental concepts": "Ecology & Sustainable Development",
+    "pollution": "Environmental Pollution & Degradation",
+    "climate change": "Climate Change & Global Warming",
+    "environmental laws & policies": "Environmental Laws, Treaties & Institutions",
+    "environment laws, policies & institutions": "Environmental Laws, Treaties & Institutions",
+    "international environmental conventions": "Environmental Laws, Treaties & Institutions",
+    "government schemes & policies": "Environmental Laws, Treaties & Institutions",
+    "awards & honours": "Biodiversity & Protected Areas",
+}
+
+GENERAL_AWARENESS_TOPIC_CONSOLIDATION: dict[str, str] = {
+    "indian heritage": "Indian Heritage & Culture",
+    "famous personalities": "Famous Personalities",
+    "personalities": "Famous Personalities",
+    "awards & honours": "Awards & Honours",
+    "awards and honors": "Awards & Honours",
+    "sports, games & awards": "Sports & Games",
+    "books and authors": "Books & Authors",
+    "literature": "Books & Authors",
+    "important days, places & events": "Important Days & Events",
+    "general knowledge": "General Knowledge & Static GK",
+    "general": "General Knowledge & Static GK",
+    "unknown": "General Knowledge & Static GK",
+    "exam instructions": "Exam Instructions",
+}
+
+_INSTITUTIONAL_TOPIC_MAPS: dict[str, dict[str, str]] = {
+    "Polity": POLITY_TOPIC_CONSOLIDATION,
+    "History": HISTORY_TOPIC_CONSOLIDATION,
+    "Geography": GEOGRAPHY_TOPIC_CONSOLIDATION,
+    "Economy": ECONOMY_TOPIC_CONSOLIDATION,
+    "Science & Technology": SCIENCE_TOPIC_CONSOLIDATION,
+    "Environment": ENVIRONMENT_TOPIC_CONSOLIDATION,
+    "General Awareness": GENERAL_AWARENESS_TOPIC_CONSOLIDATION,
+}
+
 _TOPIC_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(newton'?s laws?|laws? of motion|momentum|angular momentum|net force|applied force|balanced forces?|unbalanced forces?)\b", re.IGNORECASE), "Mechanics"),
     (re.compile(r"\b(inertia|friction|work done|work[- ]energy|kinetic energy|potential energy|conservation of energy|projectile|velocity|acceleration|displacement)\b", re.IGNORECASE), "Mechanics"),
@@ -153,7 +576,7 @@ _TOPIC_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(scheduled castes and tribes|scheduled castes|scheduled tribes|national commission for scheduled castes|national commission for scheduled tribes|declaration of scheduled tribes|commissions? for scheduled tribes|scheduled tribes committees?)\b", re.IGNORECASE), "Scheduled Castes & Scheduled Tribes"),
     (re.compile(r"\b(caste system|social stratification|social structure and castes|caste movements?|caste-based organizations?|madiga reservation porata samithi|socio-economic and caste census)\b", re.IGNORECASE), "Caste & Social Stratification"),
     (re.compile(r"\b(social reforms?|social reform movements?|social reformers?)\b", re.IGNORECASE), "Social Reform Movements"),
-    (re.compile(r"\b(constitution|constituent assembly)\b", re.IGNORECASE), "Constitutional Development"),
+    (re.compile(r"\b(constitution\w*|constituent assembly)\b", re.IGNORECASE), "Constitutional Development"),
     (re.compile(r"\b(fundamental rights|article 14|article 19|article 21|article 32)\b", re.IGNORECASE), "Fundamental Rights"),
     (re.compile(r"\b(directive principles|dpsp)\b", re.IGNORECASE), "Directive Principles of State Policy"),
     (re.compile(r"\b(fundamental duties)\b", re.IGNORECASE), "Fundamental Duties"),
@@ -178,14 +601,14 @@ _TOPIC_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(blood relation|family tree)\b", re.IGNORECASE), "Blood Relations"),
     (re.compile(r"\b(syllogisms?|synergism)\b", re.IGNORECASE), "Syllogisms"),
     (re.compile(r"\b(coding|decoding)\b", re.IGNORECASE), "Coding-Decoding"),
-    (re.compile(r"\b(series)\b", re.IGNORECASE), "Series"),
+    (re.compile(r"(?<!reactivity\s)(?<!electrochemical\s)\b(series)\b", re.IGNORECASE), "Series"),
     (re.compile(r"\b(direction sense|direction)\b", re.IGNORECASE), "Direction Sense"),
     (re.compile(r"\b(time,? speed|distance|relative speed|boats? and streams?)\b", re.IGNORECASE), "Time, Speed and Distance"),
     (re.compile(r"\b(time and work|work and wages|pipes and cisterns)\b", re.IGNORECASE), "Time and Work"),
     (re.compile(r"\b(profit|loss|discount|marked price)\b", re.IGNORECASE), "Profit and Loss"),
     (re.compile(r"\b(simple interest|compound interest)\b", re.IGNORECASE), "Interest"),
     (re.compile(r"\b(percentage)\b", re.IGNORECASE), "Percentages"),
-    (re.compile(r"\b(ratio|proportion|partnership)\b", re.IGNORECASE), "Ratio and Proportion"),
+    (re.compile(r"(?<!sex\s)(?<!dependency\s)\b(ratio|proportion|partnership)\b", re.IGNORECASE), "Ratio and Proportion"),
 ]
 
 _SUBJECT_RULES: list[tuple[re.Pattern[str], str]] = [
@@ -341,6 +764,14 @@ def canonical_subject_family(subject: Any, topic: Any, subtopic: Any) -> str:
             return "Public Administration"
 
     rescue_text = f"{clean_topic} {clean_subtopic}"
+    rescue_text_lc = rescue_text.lower()
+    if re.search(r"\b(reactivity series|reactive metal|chemical reactivity)\b", rescue_text_lc):
+        return "Science & Technology"
+    if re.search(r"\b(sex ratio|census|population sex ratio)\b", rescue_text_lc) and clean_subject in {"Quantitative Aptitude", "General Knowledge", "General Awareness"}:
+        return "Geography"
+    if clean_subject in {"Science & Technology", "History", "Economy"} and topic_lc in _ALWAYS_POLITY:
+        return "Polity"
+
     if _CRIMINAL_LAW_PATTERN.search(rescue_text) or _POLITY_RESCUE_PATTERN.search(rescue_text):
         return "Polity"
 
@@ -413,31 +844,42 @@ def canonical_topic_family(subject: Any, topic: Any, subtopic: Any) -> str:
     if clean_subject == "Polity" and (_CRIMINAL_LAW_PATTERN.search(rescue_text) or _POLITY_RESCUE_PATTERN.search(rescue_text)):
         if _CRIMINAL_LAW_PATTERN.search(rescue_text):
             return "Criminal Laws"
-        if (
-            clean_subtopic
-            and clean_subtopic.lower() not in _GENERIC_LABELS
-            and clean_subtopic.lower() != clean_topic.lower()
-            and len(clean_subtopic.split()) <= 6
-            and not re.search(r"[?.!:;]", clean_subtopic)
-        ):
-            return clean_subtopic
-        return "Constitutional Development"
+        if re.search(r"\bgovernment of india act\b", rescue_text, re.IGNORECASE):
+            return "Government of India Act 1935"
+        if re.search(r"\bgovernment orders?\b", rescue_text, re.IGNORECASE):
+            return "Government Orders"
 
     if re.search(r"\bnewton'?s laws?|laws? of motion|momentum|angular momentum|net force|applied force|balanced forces?|unbalanced forces?|inertia|friction|acceleration|velocity|displacement|projectile|work done|kinetic energy|potential energy|conservation of energy|carrom(?: striker)?|coin pile|carrom coin\b", combined, re.IGNORECASE):
         return "Mechanics"
     if re.search(r"\btelescope|microscope|lens|lenses|mirror|mirrors|convergent|divergent|convex|concave|optics|reflection of light|refraction of light|ray optics|light rays?\b", combined, re.IGNORECASE):
         return "Optics"
 
+    # Chemistry / metal reactivity series override
+    if clean_subject == "Science & Technology" and re.search(r"\b(reactivity series|reactive metal|chemical reactivity)\b", combined, re.IGNORECASE):
+        return "Chemistry"
+    # Census / demography sex ratio override
+    if clean_subject == "Geography" and re.search(r"\b(sex ratio|census|population sex ratio)\b", combined, re.IGNORECASE):
+        return "Population, Urbanization & Demography"
+
+    # Specific institutional topic preserves (e.g. Panchayati Raj, Judiciary, Ancient History)
+    if clean_subject in _INSTITUTIONAL_TOPIC_MAPS and clean_topic.lower() in _INSTITUTIONAL_TOPIC_MAPS[clean_subject]:
+        if clean_topic.lower() not in {"parliament", "general"}:
+            return _INSTITUTIONAL_TOPIC_MAPS[clean_subject][clean_topic.lower()]
+
     for pattern, label in _TOPIC_RULES:
         if pattern.search(combined):
+            if clean_subject in _INSTITUTIONAL_TOPIC_MAPS:
+                return _INSTITUTIONAL_TOPIC_MAPS[clean_subject].get(label.lower(), label)
             return label
 
     if clean_subject == "International Relations" and re.search(r"\bnato|united nations|world bank|imf|wto|international organizations?\b", combined, re.IGNORECASE):
         return "International Organizations"
     if clean_subject == "General Awareness" and re.search(r"\bawards?|books?|authors?|languages?|sports|defence|transport|research institutions?\b", combined, re.IGNORECASE):
+        if clean_subject in _INSTITUTIONAL_TOPIC_MAPS:
+            return _INSTITUTIONAL_TOPIC_MAPS[clean_subject].get(clean_topic.lower(), clean_topic)
         return clean_topic
     if clean_subject == "Environment" and "pollution" in combined.lower():
-        return "Pollution"
+        return "Environmental Pollution & Degradation"
     if clean_topic == "Telangana Specific":
         if clean_subject == "History":
             if re.search(r"\bculture|festival|dance|art|literary|tribal culture\b", combined, re.IGNORECASE):
@@ -452,7 +894,7 @@ def canonical_topic_family(subject: Any, topic: Any, subtopic: Any) -> str:
         if clean_subject == "Geography":
             return "Telangana Geography"
         if clean_subject == "Polity":
-            return "Telangana Polity"
+            return "Telangana Polity & Governance"
     if clean_subject == "History" and re.search(r"\btelangana|hyderabad\b", combined, re.IGNORECASE):
         if re.search(r"\bmovement\b", combined, re.IGNORECASE):
             return "Telangana Movement"
@@ -466,13 +908,19 @@ def canonical_topic_family(subject: Any, topic: Any, subtopic: Any) -> str:
 
     topic_lc = clean_topic.lower()
     subtopic_lc = clean_subtopic.lower()
+    candidate = clean_topic
     if subtopic_lc == topic_lc:
-        return clean_topic
-    if subtopic_lc.startswith(topic_lc) or topic_lc.startswith(subtopic_lc):
-        return clean_topic
-    if any(bit in subtopic_lc for bit in _GENERIC_SUBTOPIC_BITS):
-        return clean_topic
-    return clean_topic or "General"
+        candidate = clean_topic
+    elif subtopic_lc.startswith(topic_lc) or topic_lc.startswith(subtopic_lc):
+        candidate = clean_topic
+    elif any(bit in subtopic_lc for bit in _GENERIC_SUBTOPIC_BITS):
+        candidate = clean_topic
+    else:
+        candidate = clean_topic or "General"
+
+    if clean_subject in _INSTITUTIONAL_TOPIC_MAPS:
+        return _INSTITUTIONAL_TOPIC_MAPS[clean_subject].get(candidate.lower(), candidate)
+    return candidate or "General"
 
 
 def canonical_subtopic_family(topic_family: Any, subtopic: Any) -> str:

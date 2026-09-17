@@ -50,8 +50,8 @@ def test_ai_tutor_successful_generation(client, monkeypatch):
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project-123")
     monkeypatch.setattr(
         ai_layer,
-        "_generate_with_gemini",
-        lambda *a, **k: "Article 32 provides right to constitutional remedies."
+        "grounded_ai_tutor",
+        lambda *a, **k: {"response": "Article 32 provides right to constitutional remedies.", "grounded": True, "sources": []}
     )
 
     resp = client.post(
@@ -75,6 +75,7 @@ def test_ai_search_without_project_id_returns_503(client, monkeypatch):
 def test_ai_search_successful_retrieval(client, monkeypatch):
     """When DiscoveryEngine returns search results, /ai/search formats them cleanly."""
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT_ID", "test-project-123")
+    monkeypatch.setattr(ai_layer, "PROJECT_ID", "test-project-123")
 
     fake_item = MagicMock()
     fake_item.document.id = "doc-1"
@@ -91,12 +92,10 @@ def test_ai_search_successful_retrieval(client, monkeypatch):
     fake_client.serving_config_path.return_value = "projects/test-project-123/locations/global/dataStores/parikshagpt-library-staging/servingConfigs/default_config"
     fake_client.search.return_value = fake_response
 
-    fake_discovery = MagicMock()
-    fake_discovery.SearchServiceClient.return_value = fake_client
-    fake_discovery.SearchRequest = MagicMock()
+    import google.cloud.discoveryengine_v1 as discoveryengine
+    monkeypatch.setattr(discoveryengine, "SearchServiceClient", lambda *a, **k: fake_client)
 
-    with patch.dict("sys.modules", {"google.cloud.discoveryengine_v1": fake_discovery}):
-        resp = client.post("/ai/search", json={"query": "Regulating Act 1773", "page_size": 1})
+    resp = client.post("/ai/search", json={"query": "Regulating Act 1773", "page_size": 1})
 
     assert resp.status_code == 200
     data = resp.json()
@@ -117,3 +116,43 @@ def test_cors_preflight_on_ai_endpoints(client):
     assert resp.status_code == 200
     assert resp.headers.get("access-control-allow-origin") == "https://parikshagpt-staging.web.app"
     assert "POST" in resp.headers.get("access-control-allow-methods", "")
+
+
+def test_grounded_tutor_mode_support(client, monkeypatch):
+    """Verify that mode parameter ('questions' vs 'explainer') works end-to-end through router endpoints."""
+    mock_questions = [
+        {
+            "id": "q1",
+            "question": "Which IVC site has evidence of a dockyard?",
+            "options": ["Lothal", "Kalibangan", "Rakhigarhi", "Harappa"],
+            "correct_answer": "Lothal",
+            "explanation": "Lothal in Gujarat was an important dockyard.",
+            "exam_name": "UPSC CSE Prelims",
+            "year": 2021,
+            "subject": "History",
+        }
+    ]
+    monkeypatch.setattr(ai_layer, "_fetch_topic_questions_from_db", lambda *a, **k: mock_questions)
+
+    mock_gemini_resp = MagicMock()
+    mock_gemini_resp.text = "📌 **At a Glance**\n- Indus Valley Civilisation was a Bronze Age civilisation."
+    monkeypatch.setattr(ai_layer, "_generate_content_safe", lambda *a, **k: mock_gemini_resp)
+
+    # 1. Grounded tutor with mode='questions' returns questions and NO notes
+    resp_q = client.post("/ai/grounded-tutor", json={"prompt": "Indus Valley", "mode": "questions"})
+    assert resp_q.status_code == 200
+    assert "Official Exam Questions" in resp_q.json()["response"]
+    assert "Which IVC site has evidence of a dockyard?" in resp_q.json()["response"]
+    assert "At a Glance" not in resp_q.json()["response"]
+
+    # 2. Grounded tutor with mode='explainer' returns notes and NO questions
+    resp_e = client.post("/ai/grounded-tutor", json={"prompt": "Indus Valley", "mode": "explainer"})
+    assert resp_e.status_code == 200
+    assert "At a Glance" in resp_e.json()["response"]
+    assert "Which IVC site has evidence of a dockyard?" not in resp_e.json()["response"]
+
+    # 3. AI ask endpoint with mode='questions'
+    resp_ask = client.post("/ai/ask", json={"query": "Indus Valley", "mode": "questions"})
+    assert resp_ask.status_code == 200
+    assert "Official Exam Questions" in resp_ask.json()["response"]
+    assert "At a Glance" not in resp_ask.json()["response"]

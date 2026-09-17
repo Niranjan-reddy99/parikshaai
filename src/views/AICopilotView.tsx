@@ -19,8 +19,12 @@ import {
   AlertTriangle,
   FileText,
   BookOpen,
+  HelpCircle,
+  Sparkles,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
+import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
+import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 
 // ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
 
@@ -118,6 +122,86 @@ function NeuralCoreSvg({ isThinking = false, size = 22 }: { isThinking?: boolean
   );
 }
 
+// ── Commission Scope & Modern Partitioned Topic Pills ────────────────────────
+
+export type TargetCommission = "ALL" | "UPSC" | "TSPSC" | "APPSC";
+
+export interface CommissionScope {
+  id: TargetCommission;
+  label: string;
+  emoji: string;
+  shortLabel: string;
+  tagline: string;
+  badge: string;
+}
+
+export const COMMISSION_SCOPES: CommissionScope[] = [
+  {
+    id: "ALL",
+    label: "All Civil Services",
+    emoji: "🌐",
+    shortLabel: "All Services",
+    tagline: "Unified Civil Services Reference Pool (UPSC & All State PSCs)",
+    badge: "Unified Reference Pool",
+  },
+  {
+    id: "UPSC",
+    label: "UPSC CSE",
+    emoji: "🏛️",
+    shortLabel: "UPSC CSE",
+    tagline: "Standard NCERTs, Laxmikanth Polity, Ramesh Singh Economy, Shankar IAS",
+    badge: "National Standard",
+  },
+  {
+    id: "TSPSC",
+    label: "TSPSC (Telangana)",
+    emoji: "🌾",
+    shortLabel: "TSPSC",
+    tagline: "Telugu Academy Telangana History & Movement, TS Socio-Economic Outlook",
+    badge: "Telangana State Specific",
+  },
+  {
+    id: "APPSC",
+    label: "APPSC (Andhra)",
+    emoji: "🌊",
+    shortLabel: "APPSC",
+    tagline: "AP Socio-Economic Survey, AP Reorganisation Act 2014, Telugu Academy",
+    badge: "Andhra Pradesh Specific",
+  },
+];
+
+const AI_COPILOT_TOUR_STEPS: TourStep[] = [
+  {
+    targetId: "tour-commission-selector",
+    badge: "Step 1 of 4: Target Commission",
+    title: "Civil Services Exam Scope",
+    description: "Switch between UPSC CSE, TSPSC, and APPSC to ground your inquiry in state-specific materials and questions without cross-exam contamination.",
+    icon: Sparkles,
+  },
+  {
+    targetId: "tour-mode-selector",
+    badge: "Step 2 of 4: Mode Toggle",
+    title: "Explainer Mode vs Question Mode",
+    description: "Choose Explainer Mode for ready-made revision notes, matrices & examiner traps, or switch to Question Mode to practice real exam MCQs & PYQs.",
+    icon: BookOpen,
+    hint: "Click Question Mode if you only want questions without long notes!",
+  },
+  {
+    targetId: "tour-input-console",
+    badge: "Step 3 of 4: Topic Query",
+    title: "Ask Any Civil Services Topic",
+    description: "Inquire about any syllabus concept, dynasty, constitutional article, or economic metric (e.g. 'Gupta Empire', 'Article 21', 'FRBM Act'). Press Enter to analyze.",
+    icon: FileText,
+  },
+  {
+    targetId: "tour-mic-btn",
+    badge: "Step 4 of 4: Voice Input",
+    title: "Hands-Free Voice Query",
+    description: "Tap the mic icon to speak questions aloud naturally in English or Hindi. Tap 'Listen' on any generated answer for an audio briefing.",
+    icon: Mic,
+  },
+];
+
 // ── Types ───────────────────────────────────────────────────────────────────
 
 interface ChatMessage {
@@ -131,14 +215,42 @@ interface ChatMessage {
 export interface AICopilotViewProps {
   onBack?: () => void;
   setView?: (view: any) => void;
+  defaultCommission?: string;
 }
 
-export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
+export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotViewProps = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
+  const [targetCommission, setTargetCommission] = useState<TargetCommission>(() => {
+    if (defaultCommission && ["UPSC", "TSPSC", "APPSC"].includes(defaultCommission.toUpperCase())) {
+      return defaultCommission.toUpperCase() as TargetCommission;
+    }
+    try {
+      const saved = localStorage.getItem("pariksha_ai_commission");
+      if (saved && ["ALL", "UPSC", "TSPSC", "APPSC"].includes(saved)) {
+        return saved as TargetCommission;
+      }
+    } catch {}
+    return "ALL";
+  });
+  const [showTour, setShowTour] = useState(false);
+
+  // Auto-pop interactive feature tour on first visit
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem("pariksha_ai_tour_seen");
+      if (!seen) {
+        const timer = setTimeout(() => setShowTour(true), 400);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
 
   // Voice Mode states
   const [voiceModeActive, setVoiceModeActive] = useState(false);
@@ -152,6 +264,15 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  // Auto-expand textarea height dynamically as user types or pastes text
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      const scrollH = inputRef.current.scrollHeight;
+      inputRef.current.style.height = `${Math.min(Math.max(48, scrollH), 220)}px`;
+    }
+  }, [inputQuery]);
 
   // Web Speech API initialization
   useEffect(() => {
@@ -225,6 +346,9 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
 
     setMessages((prev) => [...prev, userMessage]);
     setInputQuery("");
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+    }
     setIsLoading(true);
 
     try {
@@ -233,6 +357,8 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: query,
+          mode: chatMode,
+          commission: targetCommission === "ALL" ? undefined : targetCommission,
           conversation_history: messages.slice(-4).map((m) => ({
             role: m.sender === "user" ? "user" : "assistant",
             content: m.text,
@@ -356,8 +482,35 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
         }}
         className="pat-sk-composer-card"
       >
+        {/* Mode Selector Tabs: Explainer Mode vs Question Mode */}
+        <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chatMode === "explainer"}
+            onClick={() => setChatMode("explainer")}
+            className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
+            title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
+          >
+            <BookOpen size={13} />
+            <span>Explainer Mode</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chatMode === "questions"}
+            onClick={() => setChatMode("questions")}
+            className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
+            title="Question Mode: Practice official exam questions from question bank"
+          >
+            <HelpCircle size={13} />
+            <span>Question Mode</span>
+          </button>
+        </div>
+
         {/* Clean Textarea */}
         <textarea
+          id="tour-input-console"
           ref={inputRef}
           value={inputQuery}
           onChange={(e) => setInputQuery(e.target.value)}
@@ -370,7 +523,9 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
           placeholder={
             isListening
               ? "Listening… speak your query aloud"
-              : "Ask anything..."
+              : chatMode === "questions"
+              ? "Ask any topic for official exam questions (e.g. Indus Valley, Mauryan Kingdom, Preamble)..."
+              : "Ask any topic for detailed revision notes & summary (e.g. Gupta Empire, Inflation)..."
           }
           rows={messages.length === 0 ? 2 : 1}
           className="pat-sk-textarea"
@@ -381,13 +536,41 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
         <div className="pat-sk-composer-bottom">
           <div className="pat-sk-bottom-left">
             <span className="pat-sk-engine-pill">
-              AI Strategy Engine
+              {chatMode === "questions" ? "Question Bank Mode" : "Explainer Notes Mode"}
             </span>
+
+            {/* Commission Scope Badge with Quick Click-to-Cycle */}
+            <button
+              type="button"
+              onClick={() => {
+                const cycleOrder: TargetCommission[] = ["ALL", "UPSC", "TSPSC", "APPSC"];
+                const currentIndex = cycleOrder.indexOf(targetCommission);
+                const nextIndex = (currentIndex + 1) % cycleOrder.length;
+                const nextComm = cycleOrder[nextIndex];
+                setTargetCommission(nextComm);
+                try {
+                  localStorage.setItem("pariksha_ai_commission", nextComm);
+                } catch {}
+              }}
+              className="pat-sk-engine-pill pat-sk-comm-badge-btn"
+              title="Click to cycle commission scope (All / UPSC / TSPSC / APPSC)"
+            >
+              <span>
+                {targetCommission === "ALL"
+                  ? "🌐 All Civil Services"
+                  : targetCommission === "TSPSC"
+                  ? "🌾 TSPSC Scope"
+                  : targetCommission === "APPSC"
+                  ? "🌊 APPSC Scope"
+                  : "🏛️ UPSC Scope"}
+              </span>
+            </button>
           </div>
 
           <div className="pat-sk-bottom-right">
             {/* Voice Dictation Button */}
             <button
+              id="tour-mic-btn"
               type="button"
               onClick={toggleListening}
               className={`pat-sk-mic-btn ${isListening ? "is-active-mic" : ""}`}
@@ -488,6 +671,33 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
                 Your dedicated intelligence engine for civil services strategy, PYQ pattern insights, and syllabus concepts.
               </p>
             </div>
+
+            {/* Commission Scope Selector */}
+            <div id="tour-commission-selector" className="pat-sk-commission-selector" role="tablist" aria-label="Select Target Commission">
+              <div className="pat-sk-comm-tabs">
+                {COMMISSION_SCOPES.map((comm) => {
+                  const isActive = targetCommission === comm.id;
+                  return (
+                    <button
+                      key={comm.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setTargetCommission(comm.id);
+                        try {
+                          localStorage.setItem("pariksha_ai_commission", comm.id);
+                        } catch {}
+                      }}
+                      className={`pat-sk-comm-tab ${isActive ? "is-active" : ""}`}
+                    >
+                      <span className="pat-sk-comm-tab-emoji">{comm.emoji}</span>
+                      <span className="pat-sk-comm-tab-label">{comm.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="pat-sk-chat-stream">
@@ -567,6 +777,13 @@ export function AICopilotView({ onBack, setView }: AICopilotViewProps = {}) {
       <footer className="pat-sk-sticky-footer">
         {renderSuperKalamComposer()}
       </footer>
+
+      {/* Interactive Feature Walkthrough Popover anchored directly above features */}
+      <FeatureTourPopover
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        steps={AI_COPILOT_TOUR_STEPS}
+      />
     </div>
   );
 }
@@ -581,7 +798,8 @@ function isEmojiHeading(line: string): boolean {
 }
 
 function FormattedExamContent({ content }: { content: string }) {
-  const lines = content.split("\n");
+  const formattedContent = formatMatchQuestionMarkdown(content);
+  const lines = formattedContent.split("\n");
   const elements: React.ReactNode[] = [];
   let inTable = false;
   let tableRows: string[][] = [];

@@ -1661,6 +1661,109 @@ function AppContent() {
     }
   };
 
+  const startCurrentAffairsPractice = async (params: {
+    questionIds?: string[];
+    title?: string;
+    commission?: string;
+    year?: number;
+    subject?: string;
+    count?: number;
+  }) => {
+    const requestId = ++topicPracticeRequestRef.current;
+    const queueLabel = params.title || "Current Affairs PYQ Practice";
+
+    setSelectedExamName(queueLabel);
+    setSelectedYear(params.year || 2024);
+    setPracticeSubject(params.subject || "All");
+    setPracticeTopic("All");
+    setPracticePaperId(null);
+    setPracticeShiftLabel(null);
+    setPracticeBackView(getSafePracticeBackView(view));
+    setPracticeQueue([]);
+    setPracticeIndex(0);
+    setPracticeAnswered(false);
+    setPracticeSelectedOption(null);
+    setPracticeAnswerLoading(false);
+    setPracticeExplanationLoading(false);
+    setPracticeSessionAnswers([]);
+    setPracticeLoadMoreError(null);
+    setPracticeBatchLoading(false);
+    setGlobalError(null);
+    setView("practice");
+
+    setPracticeInitLoading(true);
+    setPracticeInitMessage("Loading related previous year questions...");
+
+    try {
+      let token = await getApiToken();
+      const qParams = new URLSearchParams({
+        count: String(params.count || 5),
+      });
+      if (params.questionIds && params.questionIds.length > 0) {
+        qParams.set("question_ids", params.questionIds.join(","));
+      }
+      if (params.commission) {
+        qParams.set("commission", params.commission);
+      }
+      if (params.subject && params.subject !== "All") {
+        qParams.set("subject", params.subject);
+      }
+
+      let res = await fetch(`${API_BASE}/practice?${qParams}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.status === 401) {
+        try { token = await getApiToken(); } catch { token = null; }
+        res = await fetch(`${API_BASE}/practice?${qParams}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      }
+      if (!res.ok) {
+        throw new Error(`Failed to load related questions (${res.status})`);
+      }
+      const data = await res.json();
+      let mapped = (data.questions || []).map(mapQuestion);
+
+      // If question_ids query didn't return questions, fallback to commission practice
+      if (mapped.length === 0 && params.commission) {
+        const fallbackParams = new URLSearchParams({
+          commission: params.commission,
+          count: String(params.count || 5),
+        });
+        const fbRes = await fetch(`${API_BASE}/practice?${fallbackParams}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (fbRes.ok) {
+          const fbData = await fbRes.json();
+          mapped = (fbData.questions || []).map(mapQuestion);
+        }
+      }
+
+      if (topicPracticeRequestRef.current !== requestId) return;
+
+      if (mapped.length === 0) {
+        throw new Error("No related questions found in question bank yet. Try another topic or subject.");
+      }
+
+      setPracticeQueue(mapped);
+      practiceStartRef.current = Date.now();
+      setPracticeSessionAnswers(new Array(mapped.length).fill(null));
+      setPracticeHasMore(false);
+      setPracticeNextCursor(null);
+      setPracticeLoadProgress({ loaded: mapped.length, total: mapped.length });
+      setPracticeInitLoading(false);
+      setPracticeInitMessage("");
+
+      const sessionId = ++prefetchSessionRef.current;
+      prefetchExplanations(mapped, sessionId);
+    } catch (e: any) {
+      if (topicPracticeRequestRef.current !== requestId) return;
+      setPracticeInitLoading(false);
+      setGlobalError(e?.message || "Failed to load practice questions");
+      setView(getSafePracticeBackView(view));
+    }
+  };
+
 
   // ── Bookmark actions ────────────────────────────────────────────────────────
   const uid = () => user?.uid ?? "";
@@ -2862,7 +2965,11 @@ function AppContent() {
                 >
                   {view === "ai-copilot" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading AI Copilot..." />}>
-                      <AICopilotView onBack={() => setView("home")} setView={setView} />
+                      <AICopilotView
+                        onBack={() => setView("home")}
+                        setView={setView}
+                        defaultCommission={selectedCommission}
+                      />
                     </Suspense>
                   )}
                   {view === "dashboard" && (
@@ -2902,7 +3009,11 @@ function AppContent() {
                     <Suspense
                       fallback={<ViewLoadingFallback label="Loading current affairs..." />}
                     >
-                      <CurrentAffairsView setView={setView} startPractice={startPractice} />
+                      <CurrentAffairsView
+                        setView={setView}
+                        startPractice={startPractice}
+                        startPYQPractice={startCurrentAffairsPractice}
+                      />
                     </Suspense>
                   )}
                   {view === "badges" && (

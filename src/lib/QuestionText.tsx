@@ -10,6 +10,7 @@
 import React from 'react';
 import { C } from './tokens';
 import { parseDiagramMarker, DiagramSVG } from './DiagramBlock';
+import { MathText } from './MathText';
 
 // ── Match data extraction ────────────────────────────────────────────────────
 
@@ -376,7 +377,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
   if (diagramData) {
     return (
       <div>
-        {diagramData.intro && <p style={{ ...defaultTextStyle, ...style }}>{diagramData.intro}</p>}
+        {diagramData.intro && <p style={{ ...defaultTextStyle, ...style }}><MathText text={diagramData.intro} /></p>}
         <div style={{ marginTop: 10 }}>
           <DiagramSVG spec={diagramData.spec} size={220} />
           {diagramData.spec.type === 'venn' && diagramData.spec.caption && (
@@ -411,7 +412,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     const stem = text.slice(0, stemEnd).trim();
     return (
       <div>
-        {stem && <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{stem}</p>}
+        {stem && <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}><MathText text={stem} /></p>}
         {imageBlock || (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '4px 10px', borderRadius: 6, marginTop: 8,
@@ -432,7 +433,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     return (
       <div style={{ marginBottom: 4 }}>
         {intro && (
-          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{intro}</p>
+          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}><MathText text={intro} /></p>
         )}
         <PipeTable rows={tableRows} />
       </div>
@@ -442,7 +443,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
   // 4. Plain text (MCQ, Assertion-Reason, Statement-based, etc.)
   return (
     <div>
-      <p style={{ ...defaultTextStyle, ...style }}>{text}</p>
+      <p style={{ ...defaultTextStyle, ...style }}><MathText text={text} /></p>
       {imageBlock}
     </div>
   );

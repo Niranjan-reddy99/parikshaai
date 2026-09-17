@@ -252,13 +252,15 @@ export function DiagramSVG({ spec, size }: { spec: DiagramSpec; size?: number })
   return null;
 }
 
+import { MathText } from './MathText';
+
 /** Drop-in replacement for rendering a plain option string that might be a diagram marker. */
 export function OptionContent({ value }: { value: string }) {
   const parsed = parseDiagramMarker(value);
-  if (!parsed) return <>{value}</>;
+  if (!parsed) return <MathText text={value} />;
   return (
     <span style={{ display: 'inline-block' }}>
-      {parsed.intro && <span style={{ display: 'block', marginBottom: 4 }}>{parsed.intro}</span>}
+      {parsed.intro && <span style={{ display: 'block', marginBottom: 4 }}><MathText text={parsed.intro} /></span>}
       <DiagramSVG spec={parsed.spec} size={130} />
     </span>
   );

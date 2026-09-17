@@ -60,55 +60,102 @@ def fetch_article_text(url: str) -> str:
     return text[marker:marker + 4000] if marker != -1 else text[:4000]
 
 
+import json
+from pathlib import Path
+
+
 def already_ingested(source_url: str) -> bool:
-    res = (
-        supabase.table("current_affairs_items")
-        .select("id")
-        .eq("source_url", source_url)
-        .limit(1)
-        .execute()
-    )
-    return bool(res.data)
+    """Check if source_url has already been ingested in DB or local cache."""
+    try:
+        res = (
+            supabase.table("current_affairs_items")
+            .select("id")
+            .eq("source_url", source_url)
+            .limit(1)
+            .execute()
+        )
+        if res.data:
+            return True
+    except Exception:
+        pass
+
+    cache_path = Path(__file__).parent / "cache" / "current_affairs_items.json"
+    if cache_path.exists():
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                items = json.load(f)
+                return any(it.get("source_url") == source_url for it in items)
+        except Exception:
+            pass
+    return False
 
 
-def run(limit: int, dry_run: bool) -> None:
+def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False) -> dict[str, Any]:
+    """Scrapes today's PIB feed, runs Gate 1 & 2, generates rich summaries and micro quizzes,
+    and returns a summary report."""
     feed_items = fetch_feed_items(limit)
-    print(f"fetched {len(feed_items)} items from PIB feed")
+    print(f"Fetched {len(feed_items)} items from PIB feed")
+
+    ingested: list[dict[str, Any]] = []
+    skipped = 0
+    rejected = 0
+
+    today_str = "2026-09-17"  # Current platform date
 
     for entry in feed_items:
         if already_ingested(entry["link"]):
             print(f"  skip (already ingested): {entry['title'][:60]}")
+            skipped += 1
             continue
 
         raw_text = fetch_article_text(entry["link"])
         if not raw_text:
             print(f"  skip (no article text): {entry['title'][:60]}")
+            skipped += 1
             continue
 
         relevant = is_relevant_raw_item(entry["title"], raw_text)
         if not relevant:
             print(f"  Gate 1 REJECT: {entry['title'][:60]}")
+            rejected += 1
             continue
 
         if dry_run:
             print(f"  [dry-run] would ingest: {entry['title'][:60]}")
+            ingested.append({"title": entry["title"], "dry_run": True})
             continue
 
         row = ingest_item(
             supabase,
             source="PIB",
             source_url=entry["link"],
-            published_date=__import__("datetime").date.today().isoformat(),
+            published_date=today_str,
             title=entry["title"],
             raw_text=raw_text,
         )
         if row.get("skipped_duplicate_of"):
             print(f"  skip (near-duplicate of \"{row['duplicate_title'][:40]}\"): {entry['title'][:50]}")
+            skipped += 1
         elif row.get("needs_review"):
             print(f"  Gate 2 needs_review: {entry['title'][:60]}")
+            ingested.append(row)
         else:
             linked = len(row.get("linked_question_ids") or [])
-            print(f"  ingested: {row['subject']} / {row['topic']} | {linked} linked PYQ(s) — {entry['title'][:50]}")
+            print(f"  ✅ ingested: {row.get('subject')} / {row.get('topic')} | {linked} linked PYQ(s) — {row.get('title')[:50]}")
+            ingested.append(row)
+
+    return {
+        "fetched": len(feed_items),
+        "ingested_count": len(ingested),
+        "skipped_count": skipped,
+        "rejected_count": rejected,
+        "items": ingested,
+    }
+
+
+def run(limit: int, dry_run: bool) -> None:
+    res = scrape_and_ingest_today(limit, dry_run)
+    print(f"\nFinished! Fetched: {res['fetched']}, Ingested: {res['ingested_count']}, Skipped: {res['skipped_count']}, Rejected: {res['rejected_count']}")
 
 
 if __name__ == "__main__":

@@ -811,6 +811,7 @@ async def get_practice_questions(
     topic: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
     commission: Optional[str] = Query(None),
+    question_ids: Optional[str] = Query(None, description="Comma-separated question IDs to practice directly"),
     count: int = Query(10, ge=1, le=50),
     _current_user: dict = Depends(get_current_user),
 ):
@@ -823,13 +824,26 @@ async def get_practice_questions(
     try:
         uid = _current_user.get("uid") if isinstance(_current_user, dict) else None
         is_premium_user = bool(uid and _get_subscription_cached(uid).get("is_premium"))
+
+        import uuid as _uuid
+        target_ids = []
+        if isinstance(question_ids, str) and question_ids.strip():
+            for x in question_ids.split(","):
+                x_str = x.strip()
+                if x_str:
+                    try:
+                        _uuid.UUID(x_str)
+                        target_ids.append(x_str)
+                    except ValueError:
+                        pass
+
         # Applies regardless of whether `commission` was passed — the commission-name
-        # matching below only narrows further when it IS passed. Without this, a
-        # request with no `commission` (or one for a commission with no free paper
-        # configured yet) previously skipped premium filtering entirely.
-        allowed_paper_ids = None if is_premium_user else _get_free_paper_ids()
+        # matching below only narrows further when it IS passed.
+        # Target IDs for Current Affairs PYQ practice are freely accessible to encourage daily problem solving.
+        allowed_paper_ids = None if (is_premium_user or target_ids) else _get_free_paper_ids()
         free_practice_key: tuple[str, int] | None = None
-        if commission and not is_premium_user:
+
+        if commission and not is_premium_user and not target_ids:
             requested_commission = commission.strip().upper()
             for free_name, free_year in _get_free_papers_set():
                 if _infer_commission_from_exam_name(free_name) == requested_commission:
@@ -852,22 +866,32 @@ async def get_practice_questions(
         ], supported_cols)
         q = _apply_public_question_filter(supabase.table("questions").select(select_clause), supported_cols)
 
-        if subject and has_canonical_subject:
-            q = q.eq(subject_col, subject)
-        if topic and has_canonical_topic:
-            q = q.eq(topic_col, topic)
-        if difficulty:
-            q = q.eq("difficulty", difficulty)
-        if commission:
-            # Always filter by commission prefix. For non-premium users, free_practice_key
-            # is set to further restrict to only the free paper in the Python loop below.
-            q = q.ilike("exam_name", f"{commission}%")
-            if free_practice_key:
-                # Also restrict by year to reduce the result set when we know the free paper year.
-                q = q.eq("exam_year", free_practice_key[1])
+        if target_ids:
+            q = q.in_("id", target_ids)
+        else:
+            if subject and has_canonical_subject:
+                q = q.eq(subject_col, subject)
+            if topic and has_canonical_topic:
+                q = q.eq(topic_col, topic)
+            if difficulty:
+                q = q.eq("difficulty", difficulty)
+            if commission:
+                # Always filter by commission prefix. For non-premium users, free_practice_key
+                # is set to further restrict to only the free paper in the Python loop below.
+                q = q.ilike("exam_name", f"{commission}%")
+                if free_practice_key:
+                    # Also restrict by year to reduce the result set when we know the free paper year.
+                    q = q.eq("exam_year", free_practice_key[1])
 
         q = q.limit(max(count * 10, 200))
         result = q.execute()
+
+        # If specific target IDs were given but returned 0 rows from DB, fall back gracefully
+        if target_ids and not (result.data or []):
+            fb_q = _apply_public_question_filter(supabase.table("questions").select(select_clause), supported_cols)
+            if commission:
+                fb_q = fb_q.ilike("exam_name", f"{commission}%")
+            result = fb_q.limit(max(count * 5, 50)).execute()
         questions = []
         for row in result.data or []:
             if not _row_matches_selected_papers(row, publishable_paper_ids):
