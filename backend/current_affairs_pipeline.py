@@ -78,11 +78,24 @@ def is_relevant_raw_item(title: str, raw_text: str) -> bool:
     (postal booking arrangements, ceremonial greetings, routine appointments) — this is what
     keeps the feed from being a noise dump of the latter. Input may be in any language
     (source feeds used are Hindi); the model reads it natively, no translation step needed."""
-    prompt = f"""Does this news item touch any General Studies syllabus area for Indian
-competitive exams (UPSC/APPSC/TSPSC/police recruitment) — politics, policy, government
-schemes, economy, environment, science & technology, society, history, geography,
-international relations? Or is it a routine administrative notice, ceremonial greeting,
-sports/entertainment item, or otherwise not something an aspirant would need to know?
+    prompt = f"""You are an expert exam strategist evaluating news for UPSC, APPSC, and TSPSC civil services preparation.
+
+Carefully evaluate whether this news item is of GENUINE General Studies (GS) exam value:
+
+ACCEPT (relevant: true) ONLY IF it covers:
+- Government policy, flagship welfare schemes, state/central budget allocations, economic survey data
+- Constitutional provisions, statutory acts, judicial precedents, bills & governance reforms
+- Environmental conservation, climate change, wildlife sanctuaries, wetlands, river basins, irrigation projects
+- Science & technology breakthroughs, space missions, renewable energy, cybersecurity infrastructure
+- Major economic infrastructure (ports, industrial corridors, railways, metro, semiconductors)
+- Art, culture, history, heritage, archaeology, international multilateral treaties & summits
+
+STRICTLY REJECT (relevant: false) IF it is:
+- Local crime, individual police arrests, extortion, or routine ACB/bribery trap cases of local officials
+- Political party spats, political blame-game, rally speeches, election slogans, or campaign statements
+- Road accidents, fire accidents, local weather/rain reports, traffic diversions
+- Local civic complaints, routine administrative transfers/holidays, ceremonial greetings, religious festivals
+- Sports match scores, film entertainment, celebrity news, obituaries
 
 Title: {title}
 Content: {raw_text[:1500]}

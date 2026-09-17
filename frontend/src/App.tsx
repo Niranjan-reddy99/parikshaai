@@ -426,6 +426,7 @@ function CurrentAffairsAdminSection() {
   const [regionalScraping, setRegionalScraping] = useState(false);
   const [regionalMessage, setRegionalMessage] = useState<string | null>(null);
   const [regionalRegion, setRegionalRegion] = useState<'ALL' | 'APPSC' | 'TSPSC'>('ALL');
+  const [regionalSource, setRegionalSource] = useState<'ALL' | 'the_hindu' | 'telangana_today' | 'eenadu' | 'gazette'>('ALL');
 
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfSource, setPdfSource] = useState('PIB / Official Gazette');
@@ -626,13 +627,14 @@ function CurrentAffairsAdminSection() {
     setRegionalMessage(null);
     try {
       const hdrs = await adminHeaders();
-      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-regional?region=${regionalRegion}&limit=6&auto_approve=false`, {
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-regional?region=${regionalRegion}&source=${regionalSource}&limit=6&auto_approve=false`, {
         method: 'POST',
         headers: hdrs,
       });
       const data = await res.json();
       if (res.ok) {
-        setRegionalMessage(`✅ Staged ${data.result?.ingested_count || 0} regional items for review!`);
+        const srcLabel = regionalSource === 'the_hindu' ? 'The Hindu' : regionalSource === 'telangana_today' ? 'Telangana Today' : regionalSource === 'eenadu' ? 'Eenadu Pratibha' : regionalSource === 'gazette' ? 'State Gazettes' : 'Regional Sources';
+        setRegionalMessage(`✅ Staged ${data.result?.ingested_count || 0} items from ${srcLabel} for review!`);
         fetchStatus();
         fetchPending();
         setActiveSubTab('pending');
@@ -1262,20 +1264,35 @@ function CurrentAffairsAdminSection() {
                 <strong style={{ fontSize: 14, color: '#1e40af' }}>Scrape Regional Current Affairs (AP & TS)</strong>
               </div>
               <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                Scrapes state-specific civil service news for <strong>Andhra Pradesh (APPSC)</strong> and <strong>Telangana (TSPSC)</strong>: Amaravati master plan, HYDRAA lake protection, Polavaram, Rythu Bharosa, and coastal ports. Items are staged in <strong>Pending Review</strong> for your approval before going live.
+                Scrapes live regional current affairs from <strong>The Hindu (Hyderabad / AP / TS)</strong>, <strong>Telangana Today</strong>, <strong>Eenadu Pratibha (ఈనాడు ప్రతిభ)</strong>, and official state releases. Items are tagged, syllabus-mapped, and staged in <strong>Pending Review</strong> for your approval before going live.
               </p>
 
-              <div style={{ marginTop: 14 }}>
-                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                  Target Region / Commission:
+              <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>Target Exam / Region:</span>
                   <select
                     value={regionalRegion}
                     onChange={(e) => setRegionalRegion(e.target.value as any)}
-                    style={{ marginLeft: 8, padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12 }}
+                    style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: '60%' }}
                   >
                     <option value="ALL">All Regional (APPSC & TSPSC)</option>
                     <option value="APPSC">Andhra Pradesh (APPSC)</option>
                     <option value="TSPSC">Telangana (TSPSC)</option>
+                  </select>
+                </label>
+
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>Source Portal:</span>
+                  <select
+                    value={regionalSource}
+                    onChange={(e) => setRegionalSource(e.target.value as any)}
+                    style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12, width: '60%' }}
+                  >
+                    <option value="ALL">🌐 All Sources (Hindu + TT + Eenadu + Gazettes)</option>
+                    <option value="the_hindu">📰 The Hindu (Hyderabad & Regional)</option>
+                    <option value="telangana_today">📰 Telangana Today</option>
+                    <option value="eenadu">📚 Eenadu Pratibha (ఈనాడు ప్రతిభ)</option>
+                    <option value="gazette">📜 State Gazettes & Official Releases</option>
                   </select>
                 </label>
               </div>
@@ -1304,7 +1321,7 @@ function CurrentAffairsAdminSection() {
                 }}
               >
                 {regionalScraping ? <Loader2 size={15} className="spin" /> : <span>🏛️</span>}
-                {regionalScraping ? "Ingesting Regional State News..." : "🏛️ Scrape Regional CA (APPSC & TSPSC)"}
+                {regionalScraping ? "Scraping & Staging Items..." : `🏛️ Scrape ${regionalSource === 'the_hindu' ? 'The Hindu' : regionalSource === 'telangana_today' ? 'Telangana Today' : regionalSource === 'eenadu' ? 'Eenadu Pratibha' : regionalSource === 'gazette' ? 'Gazettes' : 'Regional Sources'}`}
               </button>
             </div>
           </div>

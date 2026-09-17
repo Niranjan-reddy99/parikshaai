@@ -151,18 +151,202 @@ def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve
     }
 
 
+def fetch_the_hindu_regional_items(region: str = "ALL", limit: int = 10) -> list[dict[str, str]]:
+    """Fetches regional news items from The Hindu RSS feeds for Telangana, AP, and Hyderabad."""
+    from bs4 import BeautifulSoup
+    feeds = []
+    if region in ("ALL", "TSPSC"):
+        feeds.append(("TSPSC", "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss"))
+        feeds.append(("TSPSC", "https://www.thehindu.com/news/national/telangana/feeder/default.rss"))
+    if region in ("ALL", "APPSC"):
+        feeds.append(("APPSC", "https://www.thehindu.com/news/national/andhra-pradesh/feeder/default.rss"))
+
+    collected: list[dict[str, str]] = []
+    seen_links = set()
+
+    for reg_tag, feed_url in feeds:
+        try:
+            resp = requests.get(feed_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if resp.status_code != 200:
+                continue
+            root = ET.fromstring(resp.content)
+            for item in root.findall(".//item"):
+                link = (item.findtext("link") or "").strip()
+                title = (item.findtext("title") or "").strip()
+                if not link or not title or link in seen_links:
+                    continue
+                seen_links.add(link)
+                collected.append({
+                    "region": reg_tag,
+                    "source": "The Hindu (Hyderabad / Regional)",
+                    "title": title,
+                    "source_url": link,
+                })
+                if len(collected) >= limit:
+                    break
+        except Exception as e:
+            print(f"Error fetching Hindu feed {feed_url}: {e}")
+        if len(collected) >= limit:
+            break
+
+    # Fetch article body text
+    results: list[dict[str, str]] = []
+    for cand in collected:
+        try:
+            art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if art_resp.status_code == 200:
+                soup = BeautifulSoup(art_resp.content, "html.parser")
+                body_el = soup.select_one("div[itemprop='articleBody'], div.articlebodycontent, div#content-body")
+                if body_el:
+                    # Decompose scripts and ads
+                    for s in body_el.find_all(["script", "style", "aside", "nav"]):
+                        s.decompose()
+                    body_text = re.sub(r"\s+", " ", body_el.get_text()).strip()
+                else:
+                    body_text = " ".join([p.get_text(strip=True) for p in soup.find_all("p") if len(p.get_text(strip=True)) > 40])
+                if len(body_text) >= 150:
+                    cand["raw_text"] = body_text[:4000]
+                    results.append(cand)
+        except Exception as e:
+            print(f"Error fetching Hindu article {cand['source_url']}: {e}")
+
+    return results
+
+
+def fetch_telangana_today_items(limit: int = 10) -> list[dict[str, str]]:
+    """Fetches regional news items from Telangana Today RSS feeds."""
+    from bs4 import BeautifulSoup
+    feeds = [
+        ("TSPSC", "https://telanganatoday.com/telangana/feed"),
+        ("TSPSC", "https://telanganatoday.com/hyderabad/feed"),
+    ]
+    collected: list[dict[str, str]] = []
+    seen_links = set()
+
+    for reg_tag, feed_url in feeds:
+        try:
+            resp = requests.get(feed_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if resp.status_code != 200:
+                continue
+            root = ET.fromstring(resp.content)
+            for item in root.findall(".//item"):
+                link = (item.findtext("link") or "").strip()
+                title = (item.findtext("title") or "").strip()
+                if not link or not title or link in seen_links:
+                    continue
+                seen_links.add(link)
+                collected.append({
+                    "region": reg_tag,
+                    "source": "Telangana Today",
+                    "title": title,
+                    "source_url": link,
+                })
+                if len(collected) >= limit:
+                    break
+        except Exception as e:
+            print(f"Error fetching Telangana Today feed {feed_url}: {e}")
+        if len(collected) >= limit:
+            break
+
+    # Fetch article body text
+    results: list[dict[str, str]] = []
+    for cand in collected:
+        try:
+            art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if art_resp.status_code == 200:
+                soup = BeautifulSoup(art_resp.content, "html.parser")
+                body_el = soup.select_one("div.detailBody, div.story-content, div.entry-content")
+                if body_el:
+                    for s in body_el.find_all(["script", "style", "aside", "nav"]):
+                        s.decompose()
+                    body_text = re.sub(r"\s+", " ", body_el.get_text()).strip()
+                else:
+                    body_text = " ".join([p.get_text(strip=True) for p in soup.find_all("p") if len(p.get_text(strip=True)) > 30])
+                if len(body_text) >= 120:
+                    cand["raw_text"] = body_text[:4000]
+                    results.append(cand)
+        except Exception as e:
+            print(f"Error fetching Telangana Today article {cand['source_url']}: {e}")
+
+    return results
+
+
+def fetch_eenadu_pratibha_items(region: str = "ALL", limit: int = 10) -> list[dict[str, str]]:
+    """Fetches state exam articles from Eenadu Pratibha (pratibha.eenadu.net) for AP and Telangana."""
+    from bs4 import BeautifulSoup
+    category_pages = []
+    if region in ("ALL", "TSPSC"):
+        category_pages.append(("TSPSC", "https://pratibha.eenadu.net/currentaffairs/commonpage/telangana/2-15-102"))
+        category_pages.append(("TSPSC", "https://pratibha.eenadu.net/tspsc"))
+    if region in ("ALL", "APPSC"):
+        category_pages.append(("APPSC", "https://pratibha.eenadu.net/currentaffairs/commonpage/andhrapradesh/2-15-285"))
+        category_pages.append(("APPSC", "https://pratibha.eenadu.net/appsc"))
+
+    candidate_links: list[dict[str, str]] = []
+    seen_links = set()
+
+    for reg_tag, page_url in category_pages:
+        try:
+            resp = requests.get(page_url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if resp.status_code != 200:
+                continue
+            soup = BeautifulSoup(resp.content, "html.parser")
+            for a in soup.find_all("a"):
+                href = (a.get("href") or "").strip()
+                txt = a.get_text(strip=True)
+                if not href.startswith("http"):
+                    href = f"https://pratibha.eenadu.net{href}"
+                if any(k in href for k in ["lesson/lateststories", "article_landing", "article_detail", "currentaffairs"]) and len(txt) > 12:
+                    if href not in seen_links and not href.endswith("/2-15") and not href.endswith("/2-15-102") and not href.endswith("/2-15-285"):
+                        seen_links.add(href)
+                        candidate_links.append({
+                            "region": reg_tag,
+                            "source": "Eenadu Pratibha (ఈనాడు ప్రతిభ)",
+                            "title": txt,
+                            "source_url": href,
+                        })
+                        if len(candidate_links) >= limit:
+                            break
+        except Exception as e:
+            print(f"Error reading Eenadu category {page_url}: {e}")
+        if len(candidate_links) >= limit:
+            break
+
+    # Fetch article content
+    results: list[dict[str, str]] = []
+    for cand in candidate_links:
+        try:
+            art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+            if art_resp.status_code == 200:
+                soup = BeautifulSoup(art_resp.content, "html.parser")
+                title_el = soup.find("h1") or soup.find("title")
+                if title_el and len(title_el.get_text(strip=True)) > 5:
+                    cand["title"] = title_el.get_text(strip=True)
+                ps = [p.get_text(strip=True) for p in soup.find_all("p") if len(p.get_text(strip=True)) > 25]
+                body_text = " ".join(ps)
+                if len(body_text) >= 100:
+                    cand["raw_text"] = body_text[:4000]
+                    results.append(cand)
+        except Exception as e:
+            print(f"Error fetching Eenadu article {cand['source_url']}: {e}")
+
+    return results
+
+
 def scrape_and_ingest_regional(
     region: str = "ALL",
+    source: str = "ALL",
     limit: int = 6,
     auto_approve: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Scrapes and ingests high-yield regional current affairs for APPSC (Andhra Pradesh)
-    and TSPSC (Telangana), staging them into the Pending Review queue by default."""
+    and TSPSC (Telangana) from The Hindu, Telangana Today, Eenadu Pratibha, and State Gazettes,
+    staging them into the Pending Review queue by default."""
     today_str = "2026-09-17"
 
-    # Regional topics covering state economy, governance, irrigation, geography & schemes
-    regional_candidates = [
+    # Curated official gazette items
+    gazette_candidates = [
         {
             "region": "TSPSC",
             "title": "HYDRAA Notification and Lake Protection Drive across Greater Hyderabad Metropolitan Area",
@@ -207,44 +391,77 @@ def scrape_and_ingest_regional(
         }
     ]
 
-    # Filter by region if requested
-    selected = []
-    for item in regional_candidates:
-        if region == "ALL":
-            selected.append(item)
-        elif region.upper() in item["region"]:
-            selected.append(item)
+    # Gather live candidates based on chosen source
+    source_key = (source or "ALL").lower()
+    raw_candidates: list[dict[str, str]] = []
 
-    selected = selected[:limit]
+    if source_key in ("all", "hindu", "the_hindu"):
+        raw_candidates.extend(fetch_the_hindu_regional_items(region=region, limit=limit))
+    if source_key in ("all", "telangana_today", "tt"):
+        raw_candidates.extend(fetch_telangana_today_items(limit=limit))
+    if source_key in ("all", "eenadu", "eenadu_pratibha"):
+        raw_candidates.extend(fetch_eenadu_pratibha_items(region=region, limit=limit))
+    if source_key in ("all", "gazette", "official"):
+        raw_candidates.extend(gazette_candidates)
+
+    # Filter candidates by region if specified
+    filtered = []
+    for cand in raw_candidates:
+        if region == "ALL":
+            filtered.append(cand)
+        elif region.upper() in cand.get("region", ""):
+            filtered.append(cand)
+
+    selected = filtered[:limit]
     ingested = []
     skipped = 0
+    rejected = 0
 
     for cand in selected:
-        if already_ingested(cand["source_url"]):
+        url = cand.get("source_url") or ""
+        if already_ingested(url):
             print(f"  skip regional (already ingested): {cand['title'][:60]}")
             skipped += 1
             continue
+
+        raw_text = cand.get("raw_text", "")
+        if not raw_text or len(raw_text.strip()) < 80:
+            skipped += 1
+            continue
+
+        # Gate 1: Check relevance for civil service exams
+        try:
+            if not is_relevant_raw_item(cand["title"], raw_text):
+                print(f"  Gate 1 REJECT regional: {cand['title'][:60]}")
+                rejected += 1
+                continue
+        except Exception as e:
+            print(f"  Gate 1 check failed ({e}), proceeding with caution")
 
         if dry_run:
             ingested.append({"title": cand["title"], "dry_run": True})
             continue
 
-        row = ingest_item(
-            supabase,
-            source=cand["source"],
-            source_url=cand["source_url"],
-            published_date=today_str,
-            title=cand["title"],
-            raw_text=cand["raw_text"],
-            auto_approve=auto_approve,
-        )
-        ingested.append(row)
-        print(f"  ✅ Ingested regional ({cand['region']}): {row.get('title')[:50]}")
+        try:
+            row = ingest_item(
+                supabase,
+                source=cand.get("source") or "Regional News",
+                source_url=url,
+                published_date=today_str,
+                title=cand["title"],
+                raw_text=raw_text,
+                auto_approve=auto_approve,
+            )
+            ingested.append(row)
+            print(f"  ✅ Ingested regional ({cand.get('region')}): {row.get('title')[:50]}")
+        except Exception as e:
+            print(f"  ❌ Ingest regional failed for {cand['title'][:40]}: {e}")
 
     return {
         "fetched": len(selected),
         "ingested_count": len(ingested),
         "skipped_count": skipped,
+        "rejected_count": rejected,
         "items": ingested,
     }
 

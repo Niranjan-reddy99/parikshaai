@@ -343,17 +343,19 @@ async def admin_scrape_todays_current_affairs(
 @router.post("/admin/current-affairs/scrape-regional", dependencies=[Depends(verify_admin)])
 async def admin_scrape_regional_current_affairs(
     region: str = Query(default="ALL", description="ALL, APPSC, or TSPSC"),
+    source: str = Query(default="ALL", description="ALL, hindu, telangana_today, eenadu, or gazette"),
     limit: int = Query(default=6, ge=1, le=10),
     auto_approve: bool = Query(default=False, description="If false (default), staged for admin review"),
 ):
     """Scrapes and ingests regional current affairs for APPSC (Andhra Pradesh) and TSPSC (Telangana),
     staging them into the Pending Review queue so admin can approve or reject before publishing."""
     try:
-        result = scrape_and_ingest_regional(region=region, limit=limit, auto_approve=auto_approve)
+        result = scrape_and_ingest_regional(region=region, source=source, limit=limit, auto_approve=auto_approve)
         return {
             "status": "ok",
             "result": result,
             "region": region,
+            "source": source,
             "auto_approved": auto_approve,
             "message": "Regional items staged for admin review" if not auto_approve else "Regional items published directly",
         }
