@@ -53,22 +53,24 @@ class GroundingPromptBuilder:
         if comm_clean == "TSPSC":
             comm_directive = (
                 "Target Commission: Telangana Public Service Commission (TSPSC)\n"
-                "Syllabus & Standard References: Strictly ground explanations in Telangana syllabus, Telugu Academy publications "
+                "Syllabus & Standard References: Ground explanations in Telangana syllabus, Telugu Academy publications "
                 "(Telangana History, Society, Culture & Movement), the Telangana Socio-Economic Outlook, and official Telangana policies. "
                 "Do not mix with Andhra Pradesh Acts or other state regional frameworks.\n"
+                "IMPORTANT JURISDICTION RULE: When the inquiry asks about national / All-India / Union topics (e.g., Union Economic Survey, Union Budget of India, Indian Constitution, central policies), explain the national/Union facts accurately as per the Government of India. Do NOT replace the Union Economic Survey or Union Budget with Telangana's Socio-Economic Outlook unless the aspirant explicitly requests Telangana's state budget/outlook.\n"
             )
         elif comm_clean == "APPSC":
             comm_directive = (
                 "Target Commission: Andhra Pradesh Public Service Commission (APPSC)\n"
-                "Syllabus & Standard References: Strictly ground explanations in Andhra Pradesh syllabus, Telugu Academy "
+                "Syllabus & Standard References: Ground explanations in Andhra Pradesh syllabus, Telugu Academy "
                 "(Andhra History & Culture), the AP Socio-Economic Survey, and the AP Reorganisation Act 2014. "
                 "Do not mix with other state frameworks.\n"
+                "IMPORTANT JURISDICTION RULE: When the inquiry asks about national / All-India / Union topics (e.g., Union Economic Survey, Union Budget of India, Indian Constitution, central policies), explain the national/Union facts accurately as per the Government of India. Do NOT replace the Union Economic Survey or Union Budget with AP's Socio-Economic Survey unless the aspirant explicitly requests AP's state budget/survey.\n"
             )
         elif comm_clean == "UPSC":
             comm_directive = (
                 "Target Commission: Union Public Service Commission (UPSC Civil Services Examination)\n"
                 "Syllabus & Standard References: Ground strictly in national civil services standard references "
-                "(NCERT, M. Laxmikanth, Bipin Chandra, Ramesh Singh, Shankar IAS, and Union Government reports).\n"
+                "(NCERT, M. Laxmikanth, Bipin Chandra, Ramesh Singh, Shankar IAS, Union Economic Survey, Union Budget, and Union Government reports).\n"
             )
         else:
             comm_directive = f"Target Exam Context: {exam_context}\n" if exam_context else ""
@@ -110,7 +112,7 @@ Provide a crisp, high-yield, exam-focused civil services breakdown. Adapt your s
 - 📊 **High-Yield Revision Matrix** (Structured chronological timeline or thematic key-value bullets with bold titles; do NOT use markdown pipe tables `|`)
 - ⚠️ **High-Yield Examiner Traps & Nuances** (Negative-marking traps, common confusions, exceptions)
 
-Remember: Strictly NO bracket citations, NO book names, NO page numbers, and ZERO hallucinated details. Always complete every section fully to the final conclusion.
+Remember: Strictly NO bracket citations, NO book names, NO page numbers, and ZERO hallucinated details. Always complete every section fully to the final conclusion."""
 
         return prompt.strip()
 
