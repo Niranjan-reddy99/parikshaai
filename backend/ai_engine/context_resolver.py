@@ -52,7 +52,7 @@ class ContextResolver:
         history = conversation_history or []
         lower_prompt = original.lower()
 
-        # 1. Detect if the prompt contains pronouns or anaphoric references
+        # 1. Detect if the prompt contains pronouns or explicit follow-up connectives
         has_pronoun = False
         resolved_pronouns = []
         for pat in PRONOUN_TRIGGERS:
@@ -61,15 +61,18 @@ class ContextResolver:
                 has_pronoun = True
                 resolved_pronouns.append(m.group(0))
 
-        # Check if query is very short (< 4 words) or starts with connective
-        is_short_followup = len(original.split()) <= 4 and bool(history)
+        # Only treat as a conversational follow-up if it explicitly starts with a connective
+        is_connective_followup = bool(re.match(
+            r"^(and\b|what\s+about\b|how\s+about\b|tell\s+me\s+more\b|tell\s+more\b|why\s+so\b|how\s+so\b|more\s+on\b|what\s+else\b|also\b|what\s+causes\b|how\s+does\b)",
+            lower_prompt
+        )) and bool(history)
 
         resolved_question = original
         context_used = False
         inferred_topic = ""
 
-        # 2. Extract context from previous turns if pronoun or short follow-up
-        if (has_pronoun or is_short_followup) and history:
+        # 2. Extract context from previous turns ONLY if it is a true pronoun or connective follow-up
+        if (has_pronoun or is_connective_followup) and history:
             prev_user_queries = [
                 m.get("content", "") for m in history
                 if m.get("role") in ["user", "human"] and m.get("content")
@@ -115,13 +118,14 @@ class ContextResolver:
                     resolved_question = f"Which article of the Indian Constitution deals with {prior_subject}?"
                 elif re.search(r"\b(how\s+does\s+this\s+work)\b", lower_prompt):
                     resolved_question = f"How does {prior_subject} work?"
+                elif re.match(r"^(what\s+about|how\s+about|more\s+on|and)\b", lower_prompt):
+                    resolved_question = f"{original} in relation to {prior_subject}"
                 else:
                     # General substitution of 'it', 'this', 'that'
                     replaced = re.sub(r"\b(it|this|that)\b", prior_subject, original, flags=re.IGNORECASE)
                     if replaced.lower() != original.lower():
                         resolved_question = replaced
-                    else:
-                        # Append context if pronoun wasn't directly replaced
+                    elif is_connective_followup:
                         resolved_question = f"{original} in relation to {prior_subject}"
 
         # If no history context, infer topic from prompt itself

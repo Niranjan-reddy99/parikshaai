@@ -21,7 +21,7 @@ from ai_engine.evidence_selector import EvidenceSelector
 from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_facing_output
 from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
 from ai_engine.question_retriever import DatabaseQuestionRetriever
-from ai_engine.telemetry import RequestTelemetry
+from ai_engine.telemetry import RequestTelemetry, get_recent_session_stats, reset_session_stats
 
 router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
 
@@ -184,12 +184,23 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     Safely invokes Gemini content generation.
     If the requested model returns 404 (model not found / deprecated in project),
     automatically falls back to gemini-2.5-flash.
+    Cuts token costs by ~10x by disabling hidden thinking tokens and capping output length.
     """
     target = model_override or _get_gemini_model_name()
+    from google.genai import types
+
+    thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
+    max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "2048"))
+    config = types.GenerateContentConfig(
+        thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
+        max_output_tokens=max_tokens,
+        temperature=0.7,
+    )
     try:
         return client.models.generate_content(
             model=target,
             contents=contents,
+            config=config,
         )
     except Exception as first_err:
         err_msg = str(first_err).lower()
@@ -198,6 +209,7 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
             return client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=contents,
+                config=config,
             )
         raise first_err
 
@@ -868,7 +880,14 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 try:
                     synth_resp = _generate_content_safe(gemini_client, synth_prompt)
                     if synth_resp and synth_resp.text:
-                        telemetry.record_generation(model=_get_gemini_model_name(), duration_ms=0)
+                        in_tok = getattr(getattr(synth_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
+                        out_tok = getattr(getattr(synth_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
+                        telemetry.record_generation(
+                            model=_get_gemini_model_name(),
+                            duration_ms=0,
+                            in_tokens=in_tok,
+                            out_tokens=out_tok,
+                        )
                         telemetry.finalize()
                         return {
                             "response": sanitize_student_facing_output(synth_resp.text),
@@ -876,6 +895,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                             "grounded": False,
                             "questions_count": 3,
                             "questions": [],
+                            "usage": {
+                                "prompt_tokens": in_tok,
+                                "completion_tokens": out_tok,
+                                "total_tokens": in_tok + out_tok,
+                                "cost_inr": telemetry.cost_inr,
+                                "cost_paise": round(telemetry.cost_inr * 100, 2),
+                            },
                         }
                 except Exception as e:
                     logger.warning(f"Synthesis fallback failed: {e}")
@@ -925,9 +951,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             gemini_resp = _generate_content_safe(gemini_client, grounded_prompt)
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
+                in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
+                out_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
                 telemetry.record_generation(
                     model=_get_gemini_model_name(),
-                    duration_ms=gen_duration_ms
+                    duration_ms=gen_duration_ms,
+                    in_tokens=in_tok,
+                    out_tokens=out_tok,
                 )
                 clean_text = sanitize_student_facing_output(gemini_resp.text)
                 payload = {
@@ -936,6 +966,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "grounded": bool(evidence_pack.items),
                     "questions": [],
                     "questions_count": 0,
+                    "usage": {
+                        "prompt_tokens": in_tok,
+                        "completion_tokens": out_tok,
+                        "total_tokens": in_tok + out_tok,
+                        "cost_inr": telemetry.cost_inr,
+                        "cost_paise": round(telemetry.cost_inr * 100, 2),
+                    },
                 }
                 ContextSafeAICache.set(cache_key, payload)
                 telemetry.finalize()
@@ -1001,5 +1038,18 @@ def ai_ask_alias(req: AIAskRequest):
         mode=req.mode or "explainer",
         conversation_history=req.conversation_history or [],
     ))
+
+
+@router.get("/telemetry-stats")
+def get_telemetry_stats(limit: int = 10):
+    """Returns real-time token counts, latency, and estimated cost in INR for recent queries."""
+    return get_recent_session_stats(limit=limit)
+
+
+@router.post("/telemetry-reset")
+def reset_telemetry_stats_endpoint():
+    """Resets the query session buffer."""
+    reset_session_stats()
+    return {"status": "ok", "message": "Session stats reset"}
 
 
