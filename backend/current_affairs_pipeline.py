@@ -403,8 +403,10 @@ def ingest_item(
     published_date: str,
     title: str,
     raw_text: str,
+    auto_approve: bool = False,
 ) -> dict[str, Any]:
-    """Full pipeline: tag -> summarize -> deduplicate -> link PYQs -> save to Supabase + cache."""
+    """Full pipeline: tag -> summarize -> deduplicate -> link PYQs -> save to Supabase + cache.
+    By default, auto_approve=False so scraped items enter pending review before reaching frontend."""
     import uuid
 
     tag = tag_item(title, raw_text)
@@ -467,8 +469,8 @@ def ingest_item(
         "trap_warning": summary["trap_warning"],
         "prelims_pointers": summary["prelims_pointers"],
         "micro_quiz": summary["micro_quiz"],
-        "needs_review": False,
-        "is_active": True,
+        "needs_review": not auto_approve,
+        "is_active": auto_approve,
     }
     if embedding:
         row["embedding"] = embedding

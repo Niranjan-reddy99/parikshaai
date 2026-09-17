@@ -26,6 +26,38 @@ def _get_local_cached_items() -> List[Dict[str, Any]]:
     return []
 
 
+def _update_cached_item(item_id: str, updates: Dict[str, Any]) -> bool:
+    items = _get_local_cached_items()
+    updated = False
+    for it in items:
+        if it.get("id") == item_id:
+            it.update(updates)
+            updated = True
+            break
+    if updated:
+        try:
+            _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(items, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.warning(f"Failed to update cached item {item_id}: {e}")
+    return updated
+
+
+def _delete_cached_item(item_id: str) -> bool:
+    items = _get_local_cached_items()
+    filtered = [it for it in items if it.get("id") != item_id]
+    if len(filtered) != len(items):
+        try:
+            _CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(filtered, f, indent=2, ensure_ascii=False)
+            return True
+        except Exception as e:
+            logger.warning(f"Failed to delete cached item {item_id}: {e}")
+    return False
+
+
 @router.get("/current-affairs")
 async def list_current_affairs(
     exam: Optional[str] = Query(default=None, description="Filter by exam relevance, e.g. UPSC"),
@@ -100,58 +132,234 @@ async def list_current_affairs(
 
 
 from fastapi import File, Form, UploadFile
-from current_affairs_ingest import scrape_and_ingest_today
+from current_affairs_ingest import scrape_and_ingest_today, scrape_and_ingest_regional
 import fitz
 from ai_models import get_genai_client, _normalize_model_name
 import os
 from google.genai import types
 
 
+class BatchReviewRequest(BaseModel):
+    approve_ids: List[str] = []
+    reject_ids: List[str] = []
+
+
+def _resolve_linked_questions_for_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    all_linked_ids = sorted({qid for item in items for qid in (item.get("linked_question_ids") or [])})
+    linked_questions_by_id = {}
+    if all_linked_ids:
+        try:
+            q_res = (
+                supabase.table("questions")
+                .select("id, question_text, exam:exam_name, year:exam_year, subject")
+                .in_("id", all_linked_ids)
+                .execute()
+            )
+            linked_questions_by_id = {q["id"]: q for q in (q_res.data or [])}
+        except Exception as e:
+            logger.warning(f"Could not load linked questions: {e}")
+
+    for item in items:
+        item["linked_questions"] = [
+            linked_questions_by_id[qid]
+            for qid in (item.get("linked_question_ids") or [])
+            if qid in linked_questions_by_id
+        ]
+    return items
+
+
 @router.get("/admin/current-affairs/status", dependencies=[Depends(verify_admin)])
 async def admin_current_affairs_status():
-    """Returns total items, items for today, and table health."""
+    """Returns total published items, pending review items, items for today, and table health."""
     today_str = "2026-09-17"
     db_ok = False
-    total_count = 0
-    today_count = 0
+    cached = _get_local_cached_items()
+
+    total_published = sum(1 for it in cached if it.get("is_active", True) and not it.get("needs_review", False))
+    today_published = sum(1 for it in cached if it.get("published_date") == today_str and it.get("is_active", True) and not it.get("needs_review", False))
+    pending_items = sum(1 for it in cached if it.get("needs_review", False) or not it.get("is_active", True))
+    today_pending = sum(1 for it in cached if it.get("published_date") == today_str and (it.get("needs_review", False) or not it.get("is_active", True)))
 
     try:
         cnt_res = supabase.table("current_affairs_items").select("id", count="exact").execute()
-        total_count = cnt_res.count or 0
-        today_res = supabase.table("current_affairs_items").select("id", count="exact").eq("published_date", today_str).execute()
-        today_count = today_res.count or 0
-        db_ok = True
+        if cnt_res.count is not None:
+            db_ok = True
     except Exception as e:
         logger.info(f"Supabase status check fallback: {e}")
-
-    cached = _get_local_cached_items()
-    if not db_ok or total_count == 0:
-        total_count = len(cached)
-        today_count = sum(1 for it in cached if it.get("published_date") == today_str)
 
     return {
         "status": "ok",
         "database_connected": db_ok,
-        "total_items": total_count,
-        "today_items": today_count,
+        "total_published": total_published,
+        "today_published": today_published,
+        "pending_items": pending_items,
+        "today_pending": today_pending,
+        "total_items": len(cached),
         "today_date": today_str,
         "cached_items_count": len(cached),
     }
 
 
+@router.get("/admin/current-affairs/pending", dependencies=[Depends(verify_admin)])
+async def admin_list_pending_current_affairs():
+    """Returns all scraped current affairs items awaiting admin approval (needs_review=True or is_active=False)."""
+    items = []
+    try:
+        res = (
+            supabase.table("current_affairs_items")
+            .select("*")
+            .or_("needs_review.eq.true,is_active.eq.false")
+            .order("published_date", desc=True)
+            .execute()
+        )
+        items = res.data or []
+    except Exception as e:
+        logger.info(f"Supabase query for pending fallback: {e}")
+
+    if not items:
+        cached = _get_local_cached_items()
+        items = [it for it in cached if it.get("needs_review", False) or not it.get("is_active", True)]
+
+    _resolve_linked_questions_for_items(items)
+    return {"items": items, "total": len(items)}
+
+
+@router.get("/admin/current-affairs/published", dependencies=[Depends(verify_admin)])
+async def admin_list_published_current_affairs(limit: int = Query(default=50, ge=1, le=100)):
+    """Returns published/active current affairs items visible to students."""
+    items = []
+    try:
+        res = (
+            supabase.table("current_affairs_items")
+            .select("*")
+            .eq("is_active", True)
+            .eq("needs_review", False)
+            .order("published_date", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        items = res.data or []
+    except Exception as e:
+        logger.info(f"Supabase query for published fallback: {e}")
+
+    if not items:
+        cached = _get_local_cached_items()
+        items = [it for it in cached if it.get("is_active", True) and not it.get("needs_review", False)][:limit]
+
+    _resolve_linked_questions_for_items(items)
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/admin/current-affairs/{item_id}/approve", dependencies=[Depends(verify_admin)])
+async def admin_approve_current_affairs(item_id: str):
+    """Admin approves an item: marks needs_review=False and is_active=True, making it visible to students."""
+    try:
+        supabase.table("current_affairs_items").update({
+            "needs_review": False,
+            "is_active": True,
+        }).eq("id", item_id).execute()
+    except Exception as e:
+        logger.info(f"Supabase approve fallback: {e}")
+
+    updated = _update_cached_item(item_id, {"needs_review": False, "is_active": True})
+    return {
+        "status": "ok",
+        "message": "Item approved and published to frontend",
+        "id": item_id,
+        "updated_in_cache": updated,
+    }
+
+
+@router.post("/admin/current-affairs/{item_id}/reject", dependencies=[Depends(verify_admin)])
+async def admin_reject_current_affairs(item_id: str):
+    """Admin rejects an item: permanently deletes it so it never goes to DB or frontend."""
+    try:
+        supabase.table("current_affairs_items").delete().eq("id", item_id).execute()
+    except Exception as e:
+        logger.info(f"Supabase delete fallback: {e}")
+
+    deleted = _delete_cached_item(item_id)
+    return {
+        "status": "ok",
+        "message": "Item rejected and permanently deleted",
+        "id": item_id,
+        "deleted_from_cache": deleted,
+    }
+
+
+@router.post("/admin/current-affairs/batch-review", dependencies=[Depends(verify_admin)])
+async def admin_batch_review_current_affairs(req: BatchReviewRequest):
+    """Batch approve or reject items."""
+    approved_count = 0
+    rejected_count = 0
+
+    for item_id in req.approve_ids:
+        try:
+            supabase.table("current_affairs_items").update({
+                "needs_review": False,
+                "is_active": True,
+            }).eq("id", item_id).execute()
+        except Exception:
+            pass
+        if _update_cached_item(item_id, {"needs_review": False, "is_active": True}):
+            approved_count += 1
+
+    for item_id in req.reject_ids:
+        try:
+            supabase.table("current_affairs_items").delete().eq("id", item_id).execute()
+        except Exception:
+            pass
+        if _delete_cached_item(item_id):
+            rejected_count += 1
+
+    return {
+        "status": "ok",
+        "approved": approved_count,
+        "rejected": rejected_count,
+    }
+
+
 @router.post("/admin/current-affairs/scrape-today", dependencies=[Depends(verify_admin)])
 async def admin_scrape_todays_current_affairs(
-    limit: int = Query(default=10, ge=1, le=30)
+    limit: int = Query(default=10, ge=1, le=30),
+    auto_approve: bool = Query(default=False, description="If false (default), scraped items are staged for admin review"),
 ):
     """Scrapes today's latest press releases (PIB and government feeds),
     runs Gates 1 & 2 via Gemini 2.5 Flash, generates rich summaries/quizzes/PYQ links,
-    and persists them to DB and local cache."""
+    and stages them for admin approval."""
     try:
-        result = scrape_and_ingest_today(limit=limit)
-        return {"status": "ok", "result": result}
+        result = scrape_and_ingest_today(limit=limit, auto_approve=auto_approve)
+        return {
+            "status": "ok",
+            "result": result,
+            "auto_approved": auto_approve,
+            "message": "Items ready for admin review" if not auto_approve else "Items published directly",
+        }
     except Exception as e:
         logger.exception(f"Scraping today's current affairs failed: {e}")
         raise HTTPException(status_code=500, detail=f"Scraping failed: {e}")
+
+
+@router.post("/admin/current-affairs/scrape-regional", dependencies=[Depends(verify_admin)])
+async def admin_scrape_regional_current_affairs(
+    region: str = Query(default="ALL", description="ALL, APPSC, or TSPSC"),
+    limit: int = Query(default=6, ge=1, le=10),
+    auto_approve: bool = Query(default=False, description="If false (default), staged for admin review"),
+):
+    """Scrapes and ingests regional current affairs for APPSC (Andhra Pradesh) and TSPSC (Telangana),
+    staging them into the Pending Review queue so admin can approve or reject before publishing."""
+    try:
+        result = scrape_and_ingest_regional(region=region, limit=limit, auto_approve=auto_approve)
+        return {
+            "status": "ok",
+            "result": result,
+            "region": region,
+            "auto_approved": auto_approve,
+            "message": "Regional items staged for admin review" if not auto_approve else "Regional items published directly",
+        }
+    except Exception as e:
+        logger.exception(f"Scraping regional current affairs failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Regional scraping failed: {e}")
 
 
 @router.post("/admin/current-affairs/upload-pdf", dependencies=[Depends(verify_admin)])
@@ -159,9 +367,10 @@ async def admin_upload_current_affairs_pdf(
     file: UploadFile = File(...),
     source: str = Form(default="Uploaded PDF"),
     published_date: Optional[str] = Form(default=None),
+    auto_approve: bool = Form(default=False),
 ):
     """Extracts text from an uploaded Current Affairs PDF (e.g. daily/monthly compilation or
-    official bulletin), segments it into syllabus items using Gemini, and saves them to DB."""
+    official bulletin), segments it into syllabus items using Gemini, and stages them for admin review."""
     if not file.filename.lower().endswith((".pdf", ".txt")):
         raise HTTPException(status_code=400, detail="Only PDF and TXT files are supported")
 
@@ -230,6 +439,7 @@ Return ONLY a JSON array of objects:
                 published_date=target_date,
                 title=title,
                 raw_text=text,
+                auto_approve=auto_approve,
             )
             ingested.append(row)
         except Exception as e:
@@ -241,6 +451,7 @@ Return ONLY a JSON array of objects:
         "items_extracted": len(extracted_items),
         "items_ingested": len(ingested),
         "items": ingested,
+        "pending_review": not auto_approve,
     }
 
 
@@ -250,6 +461,7 @@ class IngestRequest(BaseModel):
     published_date: str
     title: str
     raw_text: str
+    auto_approve: bool = False
 
 
 @router.post("/admin/current-affairs/ingest", dependencies=[Depends(verify_admin)])
@@ -262,6 +474,7 @@ async def admin_ingest_current_affairs(req: IngestRequest):
             published_date=req.published_date,
             title=req.title,
             raw_text=req.raw_text,
+            auto_approve=req.auto_approve,
         )
     except Exception as e:
         raise HTTPException(500, f"Ingest failed: {e}")

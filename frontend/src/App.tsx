@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   Crop as CropIcon,
   FilePenLine,
@@ -13,6 +16,7 @@ import {
   Search,
   Shield,
   Trash,
+  Trash2,
   Upload,
   X,
   Zap,
@@ -360,18 +364,69 @@ function PatternTagSection({ visible }: { visible: boolean }) {
   );
 }
 
-// ── Current Affairs Admin Section ───────────────────────────────────────────
+interface PendingItem {
+  id: string;
+  source: string;
+  source_url?: string | null;
+  published_date: string;
+  title: string;
+  summary: string;
+  why_in_news?: string | null;
+  prelims_angle?: string | null;
+  gs_paper?: string[];
+  subject?: string;
+  topic?: string;
+  exam_relevance?: string[];
+  linked_question_ids?: string[];
+  linked_questions?: Array<{
+    id: string;
+    question_text: string;
+    exam: string;
+    year: number;
+    subject: string;
+  }>;
+  highlights?: string[];
+  trap_warning?: string | null;
+  prelims_pointers?: string[];
+  micro_quiz?: {
+    question: string;
+    options: string[];
+    correctIndex: number;
+    explanation: string;
+  } | null;
+  needs_review?: boolean;
+  is_active?: boolean;
+}
 
 function CurrentAffairsAdminSection() {
   const [status, setStatus] = useState<{
     database_connected: boolean;
+    total_published: number;
+    today_published: number;
+    pending_items: number;
+    today_pending: number;
     total_items: number;
-    today_items: number;
     today_date: string;
-    cached_items_count: number;
   } | null>(null);
+
+  const [activeSubTab, setActiveSubTab] = useState<'pending' | 'published' | 'tools'>('pending');
+  const [pendingItems, setPendingItems] = useState<PendingItem[]>([]);
+  const [publishedItems, setPublishedItems] = useState<PendingItem[]>([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [actionInProgress, setActionInProgress] = useState<Record<string, 'approving' | 'rejecting'>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [rejectConfirmId, setRejectConfirmId] = useState<string | null>(null);
+  const [examFilter, setExamFilter] = useState<'ALL' | 'REGIONAL' | 'APPSC' | 'TSPSC' | 'UPSC'>('ALL');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
   const [scraping, setScraping] = useState(false);
   const [scrapeMessage, setScrapeMessage] = useState<string | null>(null);
+  const [scrapeLimit, setScrapeLimit] = useState(10);
+
+  const [regionalScraping, setRegionalScraping] = useState(false);
+  const [regionalMessage, setRegionalMessage] = useState<string | null>(null);
+  const [regionalRegion, setRegionalRegion] = useState<'ALL' | 'APPSC' | 'TSPSC'>('ALL');
+
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfSource, setPdfSource] = useState('PIB / Official Gazette');
   const [pdfDate, setPdfDate] = useState('2026-09-17');
@@ -384,27 +439,178 @@ function CurrentAffairsAdminSection() {
     try {
       const hdrs = await adminHeaders();
       const res = await fetch(`${API_BASE}/admin/current-affairs/status`, { headers: hdrs });
-      if (res.ok) setStatus(await res.json());
+      if (res.ok) {
+        const data = await res.json();
+        setStatus(data);
+      }
     } catch { /* ignore */ }
+  }, []);
+
+  const fetchPending = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/pending`, { headers: hdrs });
+      if (res.ok) {
+        const data = await res.json();
+        setPendingItems(data.items || []);
+      }
+    } catch { /* ignore */ }
+    finally { setLoadingList(false); }
+  }, []);
+
+  const fetchPublished = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/published?limit=50`, { headers: hdrs });
+      if (res.ok) {
+        const data = await res.json();
+        setPublishedItems(data.items || []);
+      }
+    } catch { /* ignore */ }
+    finally { setLoadingList(false); }
   }, []);
 
   useEffect(() => {
     fetchStatus();
-  }, [fetchStatus]);
+    fetchPending();
+  }, [fetchStatus, fetchPending]);
+
+  const handleApprove = async (item: PendingItem) => {
+    setActionInProgress(prev => ({ ...prev, [item.id]: 'approving' }));
+    // Optimistic removal
+    setPendingItems(prev => prev.filter(it => it.id !== item.id));
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/${item.id}/approve`, {
+        method: 'POST',
+        headers: hdrs,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToast({ type: 'success', message: `✅ Approved & published to student app: "${item.title.slice(0, 50)}..."` });
+        fetchStatus();
+        fetchPublished();
+      } else {
+        setPendingItems(prev => [item, ...prev]);
+        setToast({ type: 'error', message: `❌ Approval failed: ${data.detail || res.statusText}` });
+      }
+    } catch (e: any) {
+      setPendingItems(prev => [item, ...prev]);
+      setToast({ type: 'error', message: `❌ Approval failed: ${e?.message || 'Network error'}` });
+    } finally {
+      setActionInProgress(prev => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    }
+  };
+
+  const handleReject = async (item: PendingItem) => {
+    if (rejectConfirmId !== item.id) {
+      setRejectConfirmId(item.id);
+      setTimeout(() => {
+        setRejectConfirmId(curr => (curr === item.id ? null : curr));
+      }, 4000);
+      return;
+    }
+    setRejectConfirmId(null);
+    setActionInProgress(prev => ({ ...prev, [item.id]: 'rejecting' }));
+    // Optimistic removal from both lists
+    setPendingItems(prev => prev.filter(it => it.id !== item.id));
+    setPublishedItems(prev => prev.filter(it => it.id !== item.id));
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/${item.id}/reject`, {
+        method: 'POST',
+        headers: hdrs,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setToast({ type: 'success', message: `🗑️ Permanently deleted: "${item.title.slice(0, 50)}..."` });
+        fetchStatus();
+      } else {
+        setPendingItems(prev => [item, ...prev]);
+        setToast({ type: 'error', message: `❌ Delete failed: ${data.detail || res.statusText}` });
+      }
+    } catch (e: any) {
+      setPendingItems(prev => [item, ...prev]);
+      setToast({ type: 'error', message: `❌ Delete failed: ${e?.message || 'Network error'}` });
+    } finally {
+      setActionInProgress(prev => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    }
+  };
+
+  const handleBatchApproveAll = async () => {
+    if (pendingItems.length === 0) return;
+    const itemsToApprove = [...pendingItems];
+    setPendingItems([]);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/batch-review`, {
+        method: 'POST',
+        headers: { ...hdrs, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approve_ids: itemsToApprove.map(i => i.id) }),
+      });
+      if (res.ok) {
+        setToast({ type: 'success', message: `✅ Approved all ${itemsToApprove.length} items! Now live on student app.` });
+        fetchStatus();
+        fetchPublished();
+      } else {
+        setPendingItems(itemsToApprove);
+        setToast({ type: 'error', message: '❌ Batch approval failed on server.' });
+      }
+    } catch (e: any) {
+      setPendingItems(itemsToApprove);
+      setToast({ type: 'error', message: `❌ Batch approval failed: ${e?.message}` });
+    }
+  };
+
+  const handleBatchRejectAll = async () => {
+    if (pendingItems.length === 0) return;
+    const itemsToReject = [...pendingItems];
+    setPendingItems([]);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/batch-review`, {
+        method: 'POST',
+        headers: { ...hdrs, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reject_ids: itemsToReject.map(i => i.id) }),
+      });
+      if (res.ok) {
+        setToast({ type: 'success', message: `🗑️ Permanently deleted all ${itemsToReject.length} pending items.` });
+        fetchStatus();
+      } else {
+        setPendingItems(itemsToReject);
+        setToast({ type: 'error', message: '❌ Batch delete failed on server.' });
+      }
+    } catch (e: any) {
+      setPendingItems(itemsToReject);
+      setToast({ type: 'error', message: `❌ Batch delete failed: ${e?.message}` });
+    }
+  };
 
   const handleScrapeToday = async () => {
     setScraping(true);
     setScrapeMessage(null);
     try {
       const hdrs = await adminHeaders();
-      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-today?limit=15`, {
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-today?limit=${scrapeLimit}&auto_approve=false`, {
         method: 'POST',
         headers: hdrs,
       });
       const data = await res.json();
       if (res.ok) {
-        setScrapeMessage(`✅ Ingested ${data.items_ingested} items (skipped ${data.skipped_duplicates} duplicates) for ${data.date}`);
+        setScrapeMessage(`✅ Scraped & ingested ${data.result?.ingested?.length || 0} items! They are staged in the Pending Review queue below.`);
         fetchStatus();
+        fetchPending();
+        setActiveSubTab('pending');
       } else {
         setScrapeMessage(`❌ ${data.detail || 'Scraping failed'}`);
       }
@@ -412,6 +618,31 @@ function CurrentAffairsAdminSection() {
       setScrapeMessage(`❌ ${e?.message || 'Scraping failed'}`);
     } finally {
       setScraping(false);
+    }
+  };
+
+  const handleScrapeRegional = async () => {
+    setRegionalScraping(true);
+    setRegionalMessage(null);
+    try {
+      const hdrs = await adminHeaders();
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-regional?region=${regionalRegion}&limit=6&auto_approve=false`, {
+        method: 'POST',
+        headers: hdrs,
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRegionalMessage(`✅ Staged ${data.result?.ingested_count || 0} regional items for review!`);
+        fetchStatus();
+        fetchPending();
+        setActiveSubTab('pending');
+      } else {
+        setRegionalMessage(`❌ ${data.detail || 'Regional scraping failed'}`);
+      }
+    } catch (e: any) {
+      setRegionalMessage(`❌ ${e?.message || 'Regional scraping failed'}`);
+    } finally {
+      setRegionalScraping(false);
     }
   };
 
@@ -429,6 +660,7 @@ function CurrentAffairsAdminSection() {
       form.append('file', pdfFile);
       form.append('source', pdfSource.trim() || 'Uploaded Document');
       if (pdfDate) form.append('published_date', pdfDate);
+      form.append('auto_approve', 'false');
 
       const hdrs = await adminHeaders();
       const res = await fetch(`${API_BASE}/admin/current-affairs/upload-pdf`, {
@@ -440,10 +672,12 @@ function CurrentAffairsAdminSection() {
       if (!res.ok) {
         throw new Error(data.detail || data.message || `Upload failed (${res.status})`);
       }
-      setUploadMessage(`✅ Extracted & ingested ${data.items_ingested || data.items_extracted || 0} items from ${pdfFile.name}!`);
+      setUploadMessage(`✅ Extracted & ingested ${data.items_ingested || 0} items from ${pdfFile.name}! They are in the Pending Review queue.`);
       setPdfFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       fetchStatus();
+      fetchPending();
+      setActiveSubTab('pending');
     } catch (err: any) {
       setUploadError(err?.message || 'Current affairs document upload failed.');
     } finally {
@@ -452,179 +686,837 @@ function CurrentAffairsAdminSection() {
   };
 
   return (
-    <section className="panel" style={{ marginBottom: 24, border: '1px solid rgba(59,130,246,0.25)' }}>
-      <div className="section-header">
+    <section className="panel" style={{ marginBottom: 24, border: '1px solid rgba(59,130,246,0.25)', overflow: 'hidden' }}>
+      {/* ── Top Header with Stats ── */}
+      <div className="section-header" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{
-            width: 36, height: 36, borderRadius: 10,
+            width: 38, height: 38, borderRadius: 10,
             background: 'rgba(59,130,246,0.12)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <Newspaper size={18} color="#2563eb" />
+            <Newspaper size={20} color="#2563eb" />
           </div>
           <div>
-            <div className="section-kicker">Current Affairs Engine</div>
-            <h2>Daily News Scraping & Document Ingestion</h2>
+            <div className="section-kicker">Admin Review & Approval</div>
+            <h2>Current Affairs Pipeline</h2>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {status && (
-            <span style={{
-              fontSize: 12, padding: '4px 10px', borderRadius: 999,
-              background: '#eff6ff', color: '#1d4ed8', fontWeight: 600,
-            }}>
-              📅 {status.today_date}: {status.today_items} today · {status.total_items} total
-            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <span style={{
+                fontSize: 12, padding: '4px 10px', borderRadius: 999,
+                background: status.pending_items > 0 ? '#fef3c7' : '#f1f5f9',
+                color: status.pending_items > 0 ? '#b45309' : '#64748b',
+                fontWeight: 700, border: `1px solid ${status.pending_items > 0 ? '#fcd34d' : '#e2e8f0'}`,
+              }}>
+                ⏳ {status.pending_items} Pending Review
+              </span>
+              <span style={{
+                fontSize: 12, padding: '4px 10px', borderRadius: 999,
+                background: '#f0fdf4', color: '#166534', fontWeight: 700,
+                border: '1px solid #bbf7d0',
+              }}>
+                ✅ {status.today_published} Published Today ({status.total_published} Total)
+              </span>
+            </div>
           )}
           <button
             className="ghost-button"
-            onClick={() => void fetchStatus()}
-            title="Refresh status"
+            onClick={() => { fetchStatus(); if (activeSubTab === 'pending') fetchPending(); else if (activeSubTab === 'published') fetchPublished(); }}
+            title="Refresh"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} className={loadingList ? 'spin' : ''} />
           </button>
         </div>
       </div>
 
+      {/* ── Status Toast Banner ── */}
+      {toast && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '10px 16px', borderRadius: 8, marginTop: 14,
+          background: toast.type === 'success' ? '#f0fdf4' : '#fef2f2',
+          border: `1px solid ${toast.type === 'success' ? '#bbf7d0' : '#fecaca'}`,
+          color: toast.type === 'success' ? '#166534' : '#991b1b',
+          fontSize: 13, fontWeight: 700,
+        }}>
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 800 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* ── Navigation Sub-tabs ── */}
       <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-        gap: 16,
-        marginTop: 16,
+        display: 'flex', gap: 4, padding: '6px', background: '#f8fafc',
+        borderRadius: 10, marginTop: 14, border: '1px solid #e2e8f0',
       }}>
-        {/* Left: Scrape Today's Official News */}
-        <div style={{
-          background: 'white',
-          borderRadius: 12,
-          padding: 16,
-          border: '1px solid #e2e8f0',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <Zap size={16} color="#2563eb" />
-              <strong style={{ fontSize: 14, color: '#0f172a' }}>Auto-Scrape Today's Releases</strong>
-            </div>
-            <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-              Scrapes today's PIB releases, filters exam relevance (UPSC, APPSC, TSPSC), generates 3 highlights, trap warnings, prelims pointers, micro quizzes, and vector-links relevant PYQs.
-            </p>
-          </div>
-
-          <div style={{ marginTop: 16 }}>
-            {scrapeMessage && (
-              <div style={{
-                fontSize: 12, padding: '8px 12px', borderRadius: 8, marginBottom: 12,
-                background: scrapeMessage.startsWith('✅') ? '#f0fdf4' : '#fef2f2',
-                color: scrapeMessage.startsWith('✅') ? '#166534' : '#991b1b',
-                border: `1px solid ${scrapeMessage.startsWith('✅') ? '#bbf7d0' : '#fecaca'}`,
-              }}>
-                {scrapeMessage}
-              </div>
-            )}
-            <button
-              type="button"
-              className="primary-button"
-              onClick={handleScrapeToday}
-              disabled={scraping}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              {scraping ? <Loader2 size={15} className="spin" /> : <Zap size={15} />}
-              {scraping ? "Scraping & Processing PIB Releases..." : "⚡ Scrape Today's Current Affairs"}
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Upload Current Affairs PDF */}
-        <div style={{
-          background: 'white',
-          borderRadius: 12,
-          padding: 16,
-          border: '1px solid #e2e8f0',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            <Upload size={16} color="#059669" />
-            <strong style={{ fontSize: 14, color: '#0f172a' }}>Upload Current Affairs Document / PDF</strong>
-          </div>
-          <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: '0 0 12px' }}>
-            Upload monthly magazine, daily digest PDF, or text notes. Gemini extracts individual articles and links them to the PYQ database.
-          </p>
-
-          <form onSubmit={handleUploadPdf} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                Source Name
-                <input
-                  type="text"
-                  value={pdfSource}
-                  onChange={(e) => setPdfSource(e.target.value)}
-                  placeholder="e.g. The Hindu / PIB"
-                  style={{
-                    width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
-                    borderRadius: 6, border: '1px solid #cbd5e1',
-                  }}
-                />
-              </label>
-              <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                Published Date
-                <input
-                  type="date"
-                  value={pdfDate}
-                  onChange={(e) => setPdfDate(e.target.value)}
-                  style={{
-                    width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
-                    borderRadius: 6, border: '1px solid #cbd5e1',
-                  }}
-                />
-              </label>
-            </div>
-
-            <label style={{
-              display: 'block', padding: '10px 12px', border: '1px dashed #cbd5e1',
-              borderRadius: 8, background: '#f8fafc', cursor: 'pointer', textAlign: 'center',
+        <button
+          type="button"
+          onClick={() => { setActiveSubTab('pending'); fetchPending(); }}
+          style={{
+            flex: 1, padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 700,
+            border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            background: activeSubTab === 'pending' ? 'white' : 'transparent',
+            color: activeSubTab === 'pending' ? '#2563eb' : '#64748b',
+            boxShadow: activeSubTab === 'pending' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+          }}
+        >
+          <span>⏳ Pending Review</span>
+          {status && status.pending_items > 0 && (
+            <span style={{
+              background: '#ef4444', color: 'white', borderRadius: 999,
+              padding: '1px 7px', fontSize: 11, fontWeight: 800,
             }}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.txt"
-                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                style={{ display: 'none' }}
-              />
-              <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}>
-                {pdfFile ? `📄 ${pdfFile.name}` : 'Click to select Current Affairs PDF'}
-              </span>
-            </label>
+              {status.pending_items}
+            </span>
+          )}
+        </button>
 
-            {uploadMessage && (
-              <div style={{
-                fontSize: 12, padding: '6px 10px', borderRadius: 6,
-                background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0',
-              }}>
-                {uploadMessage}
-              </div>
-            )}
-            {uploadError && (
-              <div style={{
-                fontSize: 12, padding: '6px 10px', borderRadius: 6,
-                background: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca',
-              }}>
-                {uploadError}
-              </div>
-            )}
+        <button
+          type="button"
+          onClick={() => { setActiveSubTab('tools'); }}
+          style={{
+            flex: 1, padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 700,
+            border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            background: activeSubTab === 'tools' ? 'white' : 'transparent',
+            color: activeSubTab === 'tools' ? '#2563eb' : '#64748b',
+            boxShadow: activeSubTab === 'tools' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+          }}
+        >
+          <Zap size={14} />
+          <span>Scrape & Ingest Tools</span>
+        </button>
 
-            <button
-              type="submit"
-              className="secondary-button"
-              disabled={uploadingPdf || !pdfFile}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              {uploadingPdf ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
-              {uploadingPdf ? 'Extracting & Ingesting...' : 'Upload & Extract Current Affairs'}
-            </button>
-          </form>
-        </div>
+        <button
+          type="button"
+          onClick={() => { setActiveSubTab('published'); fetchPublished(); }}
+          style={{
+            flex: 1, padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 700,
+            border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+            background: activeSubTab === 'published' ? 'white' : 'transparent',
+            color: activeSubTab === 'published' ? '#16a34a' : '#64748b',
+            boxShadow: activeSubTab === 'published' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+          }}
+        >
+          <CheckCircle2 size={14} />
+          <span>Live / Published ({status?.total_published ?? 0})</span>
+        </button>
       </div>
+
+      {/* ── TAB 1: PENDING REVIEW QUEUE ── */}
+      {activeSubTab === 'pending' && (
+        <div style={{ marginTop: 18 }}>
+          {pendingItems.length > 0 && (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              padding: '12px 16px', background: '#eff6ff', borderRadius: 10,
+              border: '1px solid #bfdbfe', marginBottom: 16, flexWrap: 'wrap', gap: 10,
+            }}>
+              <div>
+                <strong style={{ fontSize: 13, color: '#1e3a8a' }}>
+                  {pendingItems.length} Scraped Item{pendingItems.length === 1 ? '' : 's'} Awaiting Your Approval
+                </strong>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#3b82f6' }}>
+                  Review syllabus relevance, prelims angle, and micro quizzes. Approved items instantly go live for students. Rejected items are permanently deleted.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={handleBatchApproveAll}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 5, padding: '7px 12px',
+                    borderRadius: 8, fontSize: 12, fontWeight: 700, border: 'none',
+                    background: '#16a34a', color: 'white', cursor: 'pointer',
+                  }}
+                >
+                  <Check size={14} /> Accept All ({pendingItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBatchRejectAll}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 5, padding: '7px 12px',
+                    borderRadius: 8, fontSize: 12, fontWeight: 700,
+                    border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer',
+                  }}
+                >
+                  <Trash2 size={14} /> Reject All
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Exam Filter Chips */}
+          {pendingItems.length > 0 && (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 6, marginBottom: 14, overflowX: 'auto', paddingBottom: 2,
+            }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginRight: 4 }}>Filter Exam:</span>
+              {[
+                { id: 'ALL', label: `All Pending (${pendingItems.length})` },
+                { id: 'REGIONAL', label: `🏛️ Regional State CA (${pendingItems.filter(i => (i.exam_relevance || []).some(r => r === 'APPSC' || r === 'TSPSC')).length})` },
+                { id: 'APPSC', label: `🏛️ APPSC (${pendingItems.filter(i => (i.exam_relevance || []).includes('APPSC')).length})` },
+                { id: 'TSPSC', label: `🏛️ TSPSC (${pendingItems.filter(i => (i.exam_relevance || []).includes('TSPSC')).length})` },
+                { id: 'UPSC', label: `🇮🇳 UPSC (${pendingItems.filter(i => (i.exam_relevance || []).includes('UPSC')).length})` },
+              ].map(f => {
+                const active = examFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setExamFilter(f.id as any)}
+                    style={{
+                      padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      background: active ? '#2563eb' : '#f1f5f9',
+                      color: active ? 'white' : '#475569',
+                      border: active ? '1px solid #1d4ed8' : '1px solid #e2e8f0',
+                      whiteSpace: 'nowrap',
+                      transition: 'all 0.12s ease',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {loadingList ? (
+            <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
+              <Loader2 size={24} className="spin" style={{ margin: '0 auto 8px' }} />
+              <p style={{ fontSize: 13 }}>Loading pending current affairs items…</p>
+            </div>
+          ) : pendingItems.length === 0 ? (
+            <div style={{
+              padding: 36, textAlign: 'center', background: '#f8fafc',
+              borderRadius: 12, border: '1px dashed #cbd5e1',
+            }}>
+              <CheckCircle2 size={32} color="#16a34a" style={{ margin: '0 auto 8px' }} />
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>All Caught Up!</h3>
+              <p style={{ margin: '4px 0 16px', fontSize: 13, color: '#64748b' }}>
+                No scraped items are pending review. You can scrape today's PIB feed, scrape regional news, or upload a document below.
+              </p>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setActiveSubTab('tools')}
+                style={{ margin: '0 auto' }}
+              >
+                <Zap size={14} /> Open Scrape & Ingest Tools
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {pendingItems
+                .filter(item => {
+                  const rel = item.exam_relevance || [];
+                  if (examFilter === 'ALL') return true;
+                  if (examFilter === 'REGIONAL') return rel.includes('APPSC') || rel.includes('TSPSC');
+                  if (examFilter === 'APPSC') return rel.includes('APPSC');
+                  if (examFilter === 'TSPSC') return rel.includes('TSPSC');
+                  if (examFilter === 'UPSC') return rel.includes('UPSC');
+                  return true;
+                })
+                .map((item, idx) => {
+                const isExpanded = expandedId === item.id;
+                const isBusy = actionInProgress[item.id];
+                const isConfirmingDelete = rejectConfirmId === item.id;
+                const isRegional = (item.exam_relevance || []).some(r => r === 'APPSC' || r === 'TSPSC');
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      background: 'white',
+                      borderRadius: 12,
+                      border: isConfirmingDelete ? '1.5px solid #ef4444' : isRegional ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                      overflow: 'hidden',
+                      transition: 'border-color 0.2s',
+                    }}
+                  >
+                    {/* Item Card Header */}
+                    <div style={{ padding: '14px 16px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+                      <span style={{
+                        width: 24, height: 24, borderRadius: 6,
+                        background: isRegional ? '#eff6ff' : '#f1f5f9',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 11, fontWeight: 800,
+                        color: isRegional ? '#1d4ed8' : '#475569',
+                        flexShrink: 0, marginTop: 2,
+                      }}>
+                        {idx + 1}
+                      </span>
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                          <span style={{
+                            padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 800,
+                            background: '#dbeafe', color: '#1d4ed8',
+                          }}>
+                            {Array.isArray(item.gs_paper) ? item.gs_paper.join(', ') : item.gs_paper || 'GS-2'}
+                          </span>
+                          <span style={{
+                            padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+                            background: '#f1f5f9', color: '#334155',
+                          }}>
+                            {item.subject || 'General Studies'} · {item.topic || 'Current Events'}
+                          </span>
+
+                          {/* Exam relevance tags */}
+                          {(item.exam_relevance || []).map(ex => {
+                            const isAP = ex === 'APPSC';
+                            const isTS = ex === 'TSPSC';
+                            const isUP = ex === 'UPSC';
+                            return (
+                              <span
+                                key={ex}
+                                style={{
+                                  padding: '2px 8px', borderRadius: 999, fontSize: 10.5, fontWeight: 800,
+                                  background: isAP ? '#dbeafe' : isTS ? '#d1fae5' : isUP ? '#ede9fe' : '#fef3c7',
+                                  color: isAP ? '#1e40af' : isTS ? '#065f46' : isUP ? '#5b21b6' : '#92400e',
+                                  border: `1px solid ${isAP ? '#bfdbfe' : isTS ? '#a7f3d0' : isUP ? '#ddd6fe' : '#fde68a'}`,
+                                }}
+                              >
+                                {isAP ? '🏛️ APPSC' : isTS ? '🏛️ TSPSC' : isUP ? '🇮🇳 UPSC' : ex}
+                              </span>
+                            );
+                          })}
+
+                          <span style={{ fontSize: 11, color: '#64748b', marginLeft: 'auto' }}>
+                            📅 {item.published_date} · {item.source}
+                          </span>
+                        </div>
+
+                        <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}>
+                          {item.title}
+                        </h3>
+
+                        <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+                          {item.summary}
+                        </p>
+
+                        {/* Quick preview badges */}
+                        <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                          {item.linked_questions && item.linked_questions.length > 0 && (
+                            <span style={{ fontSize: 11, color: '#2563eb', background: '#eff6ff', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                              🔗 {item.linked_questions.length} Linked PYQ{item.linked_questions.length === 1 ? '' : 's'}
+                            </span>
+                          )}
+                          {item.micro_quiz && (
+                            <span style={{ fontSize: 11, color: '#059669', background: '#f0fdf4', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                              🎯 Micro Quiz Included
+                            </span>
+                          )}
+                          {item.trap_warning && (
+                            <span style={{ fontSize: 11, color: '#b45309', background: '#fef3c7', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                              ⚠️ Trap Warning Included
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                            style={{
+                              marginLeft: 'auto', background: 'transparent', border: 'none',
+                              color: '#2563eb', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                              display: 'flex', alignItems: 'center', gap: 3,
+                            }}
+                          >
+                            {isExpanded ? <>Less details <ChevronUp size={14} /></> : <>Review details <ChevronDown size={14} /></>}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Primary Actions: Accept or Reject */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0, marginLeft: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => handleApprove(item)}
+                          disabled={Boolean(isBusy)}
+                          style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+                            padding: '8px 14px', borderRadius: 8, fontSize: 12, fontWeight: 800,
+                            background: '#16a34a', color: 'white', border: 'none', cursor: isBusy ? 'wait' : 'pointer',
+                            boxShadow: '0 1px 2px rgba(22,163,74,0.2)', minWidth: 130,
+                          }}
+                        >
+                          {isBusy === 'approving' ? <Loader2 size={13} className="spin" /> : <Check size={14} />}
+                          Accept & Save
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleReject(item)}
+                          disabled={Boolean(isBusy)}
+                          style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
+                            padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700,
+                            background: isConfirmingDelete ? '#dc2626' : 'white',
+                            color: isConfirmingDelete ? 'white' : '#dc2626',
+                            border: isConfirmingDelete ? '1px solid #b91c1c' : '1px solid #fecaca',
+                            cursor: isBusy ? 'wait' : 'pointer',
+                            minWidth: 130,
+                            boxShadow: isConfirmingDelete ? '0 2px 4px rgba(220,38,38,0.25)' : 'none',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {isBusy === 'rejecting' ? (
+                            <Loader2 size={13} className="spin" />
+                          ) : (
+                            <Trash2 size={13} />
+                          )}
+                          {isConfirmingDelete ? 'Confirm Delete?' : 'Reject (Delete)'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Expandable Details Section */}
+                    {isExpanded && (
+                      <div style={{
+                        padding: '14px 16px', background: '#f8fafc', borderTop: '1px solid #e2e8f0',
+                        fontSize: 12.5, color: '#334155', display: 'flex', flexDirection: 'column', gap: 12,
+                      }}>
+                        {item.prelims_angle && (
+                          <div>
+                            <strong style={{ color: '#1e40af', textTransform: 'uppercase', fontSize: 10, letterSpacing: 0.5, display: 'block', marginBottom: 2 }}>
+                              Prelims Angle
+                            </strong>
+                            <p style={{ margin: 0, lineHeight: 1.5 }}>{item.prelims_angle}</p>
+                          </div>
+                        )}
+
+                        {item.highlights && item.highlights.length > 0 && (
+                          <div>
+                            <strong style={{ color: '#0f172a', textTransform: 'uppercase', fontSize: 10, letterSpacing: 0.5, display: 'block', marginBottom: 4 }}>
+                              Key High-Yield Pointers
+                            </strong>
+                            <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.5 }}>
+                              {item.highlights.map((h, i) => <li key={i}>{h}</li>)}
+                            </ul>
+                          </div>
+                        )}
+
+                        {item.trap_warning && (
+                          <div style={{
+                            padding: '8px 12px', borderRadius: 8, background: '#fffbeb',
+                            border: '1px solid #fde68a', color: '#92400e',
+                          }}>
+                            <strong>⚠️ Prelims Trap: </strong>{item.trap_warning}
+                          </div>
+                        )}
+
+                        {item.micro_quiz && (
+                          <div style={{ padding: '10px 12px', borderRadius: 8, background: 'white', border: '1px solid #e2e8f0' }}>
+                            <strong style={{ color: '#059669', fontSize: 11, textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>
+                              Generated Micro Quiz (MCQ)
+                            </strong>
+                            <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 6 }}>
+                              {item.micro_quiz.question}
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                              {item.micro_quiz.options.map((opt, oIdx) => (
+                                <div
+                                  key={oIdx}
+                                  style={{
+                                    padding: '4px 8px', borderRadius: 6, fontSize: 11.5,
+                                    background: oIdx === item.micro_quiz?.correctIndex ? '#dcfce7' : '#f8fafc',
+                                    color: oIdx === item.micro_quiz?.correctIndex ? '#166534' : '#475569',
+                                    fontWeight: oIdx === item.micro_quiz?.correctIndex ? 700 : 500,
+                                    border: `1px solid ${oIdx === item.micro_quiz?.correctIndex ? '#86efac' : '#e2e8f0'}`,
+                                  }}
+                                >
+                                  {String.fromCharCode(65 + oIdx)}. {opt}
+                                </div>
+                              ))}
+                            </div>
+                            {item.micro_quiz.explanation && (
+                              <p style={{ margin: '6px 0 0', fontSize: 11, color: '#64748b' }}>
+                                💡 <em>{item.micro_quiz.explanation}</em>
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {item.linked_questions && item.linked_questions.length > 0 && (
+                          <div>
+                            <strong style={{ color: '#2563eb', fontSize: 11, textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>
+                              Linked Questions from PYQ Database
+                            </strong>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {item.linked_questions.map(q => (
+                                <div key={q.id} style={{ padding: '6px 10px', borderRadius: 6, background: 'white', border: '1px solid #e2e8f0' }}>
+                                  <div style={{ fontSize: 11, fontWeight: 700, color: '#1d4ed8', marginBottom: 2 }}>
+                                    {q.exam} {q.year} · {q.subject}
+                                  </div>
+                                  <div style={{ fontSize: 11.5, color: '#334155' }}>
+                                    {q.question_text.slice(0, 160)}…
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── TAB 2: SCRAPE & INGEST TOOLS ── */}
+      {activeSubTab === 'tools' && (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: 16,
+          marginTop: 18,
+        }}>
+          {/* Left: Scrape Today's Official News */}
+          <div style={{
+            background: 'white',
+            borderRadius: 12,
+            padding: 16,
+            border: '1px solid #e2e8f0',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <Zap size={16} color="#2563eb" />
+                <strong style={{ fontSize: 14, color: '#0f172a' }}>Auto-Scrape PIB Press Releases</strong>
+              </div>
+              <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
+                Scrapes today's PIB releases, tags GS syllabus, generates 3 highlights, trap warning, micro-quizzes, and vector-links relevant PYQs. Items enter the <strong>Pending Review</strong> queue above so you can verify each one before publishing.
+              </p>
+
+              <div style={{ marginTop: 14 }}>
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                  Max articles to scrape:
+                  <select
+                    value={scrapeLimit}
+                    onChange={(e) => setScrapeLimit(Number(e.target.value))}
+                    style={{ marginLeft: 8, padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12 }}
+                  >
+                    <option value={5}>5 articles</option>
+                    <option value={10}>10 articles</option>
+                    <option value={15}>15 articles</option>
+                    <option value={20}>20 articles</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              {scrapeMessage && (
+                <div style={{
+                  fontSize: 12, padding: '8px 12px', borderRadius: 8, marginBottom: 12,
+                  background: scrapeMessage.startsWith('✅') ? '#f0fdf4' : '#fef2f2',
+                  color: scrapeMessage.startsWith('✅') ? '#166534' : '#991b1b',
+                  border: `1px solid ${scrapeMessage.startsWith('✅') ? '#bbf7d0' : '#fecaca'}`,
+                }}>
+                  {scrapeMessage}
+                </div>
+              )}
+              <button
+                type="button"
+                className="primary-button"
+                onClick={handleScrapeToday}
+                disabled={scraping}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {scraping ? <Loader2 size={15} className="spin" /> : <Zap size={15} />}
+                {scraping ? "Scraping & Processing PIB Releases..." : "⚡ Scrape Today's Current Affairs"}
+              </button>
+            </div>
+          </div>
+
+          {/* Middle: Scrape Regional Current Affairs (APPSC & TSPSC) */}
+          <div style={{
+            background: 'white',
+            borderRadius: 12,
+            padding: 16,
+            border: '1px solid #bfdbfe',
+            boxShadow: '0 1px 3px rgba(37,99,235,0.06)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <span style={{ fontSize: 16 }}>🏛️</span>
+                <strong style={{ fontSize: 14, color: '#1e40af' }}>Scrape Regional Current Affairs (AP & TS)</strong>
+              </div>
+              <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
+                Scrapes state-specific civil service news for <strong>Andhra Pradesh (APPSC)</strong> and <strong>Telangana (TSPSC)</strong>: Amaravati master plan, HYDRAA lake protection, Polavaram, Rythu Bharosa, and coastal ports. Items are staged in <strong>Pending Review</strong> for your approval before going live.
+              </p>
+
+              <div style={{ marginTop: 14 }}>
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                  Target Region / Commission:
+                  <select
+                    value={regionalRegion}
+                    onChange={(e) => setRegionalRegion(e.target.value as any)}
+                    style={{ marginLeft: 8, padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12 }}
+                  >
+                    <option value="ALL">All Regional (APPSC & TSPSC)</option>
+                    <option value="APPSC">Andhra Pradesh (APPSC)</option>
+                    <option value="TSPSC">Telangana (TSPSC)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              {regionalMessage && (
+                <div style={{
+                  fontSize: 12, padding: '8px 12px', borderRadius: 8, marginBottom: 12,
+                  background: regionalMessage.startsWith('✅') ? '#f0fdf4' : '#fef2f2',
+                  color: regionalMessage.startsWith('✅') ? '#166534' : '#991b1b',
+                  border: `1px solid ${regionalMessage.startsWith('✅') ? '#bbf7d0' : '#fecaca'}`,
+                }}>
+                  {regionalMessage}
+                </div>
+              )}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={handleScrapeRegional}
+                disabled={regionalScraping}
+                style={{
+                  width: '100%', justifyContent: 'center',
+                  background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe',
+                  fontWeight: 700,
+                }}
+              >
+                {regionalScraping ? <Loader2 size={15} className="spin" /> : <span>🏛️</span>}
+                {regionalScraping ? "Ingesting Regional State News..." : "🏛️ Scrape Regional CA (APPSC & TSPSC)"}
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Upload Current Affairs PDF */}
+          <div style={{
+            background: 'white',
+            borderRadius: 12,
+            padding: 16,
+            border: '1px solid #e2e8f0',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <Upload size={16} color="#059669" />
+              <strong style={{ fontSize: 14, color: '#0f172a' }}>Upload Current Affairs Document / PDF</strong>
+            </div>
+            <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: '0 0 12px' }}>
+              Upload monthly magazine, daily digest PDF, or text notes. Gemini extracts individual articles and stages them for your approval.
+            </p>
+
+            <form onSubmit={handleUploadPdf} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                  Source Name
+                  <input
+                    type="text"
+                    value={pdfSource}
+                    onChange={(e) => setPdfSource(e.target.value)}
+                    placeholder="e.g. The Hindu / PIB"
+                    style={{
+                      width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
+                      borderRadius: 6, border: '1px solid #cbd5e1',
+                    }}
+                  />
+                </label>
+                <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
+                  Published Date
+                  <input
+                    type="date"
+                    value={pdfDate}
+                    onChange={(e) => setPdfDate(e.target.value)}
+                    style={{
+                      width: '100%', marginTop: 4, padding: '6px 8px', fontSize: 12,
+                      borderRadius: 6, border: '1px solid #cbd5e1',
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label style={{
+                display: 'block', padding: '10px 12px', border: '1px dashed #cbd5e1',
+                borderRadius: 8, background: '#f8fafc', cursor: 'pointer', textAlign: 'center',
+              }}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.txt"
+                  onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                  style={{ display: 'none' }}
+                />
+                <span style={{ fontSize: 12, color: '#334155', fontWeight: 500 }}>
+                  {pdfFile ? `📄 ${pdfFile.name}` : 'Click to select Current Affairs PDF'}
+                </span>
+              </label>
+
+              {uploadMessage && (
+                <div style={{
+                  fontSize: 12, padding: '6px 10px', borderRadius: 6,
+                  background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0',
+                }}>
+                  {uploadMessage}
+                </div>
+              )}
+              {uploadError && (
+                <div style={{
+                  fontSize: 12, padding: '6px 10px', borderRadius: 6,
+                  background: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca',
+                }}>
+                  {uploadError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="secondary-button"
+                disabled={uploadingPdf || !pdfFile}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {uploadingPdf ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                {uploadingPdf ? 'Extracting & Ingesting...' : 'Upload & Extract Current Affairs'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── TAB 3: PUBLISHED / LIVE ITEMS ── */}
+      {activeSubTab === 'published' && (
+        <div style={{ marginTop: 18 }}>
+          {loadingList ? (
+            <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
+              <Loader2 size={24} className="spin" style={{ margin: '0 auto 8px' }} />
+              <p style={{ fontSize: 13 }}>Loading live current affairs items…</p>
+            </div>
+          ) : publishedItems.length === 0 ? (
+            <div style={{ padding: 30, textAlign: 'center', color: '#64748b', background: '#f8fafc', borderRadius: 10 }}>
+              No published current affairs articles yet. Approve pending items to publish them.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 12, color: '#64748b' }}>
+                  Showing {publishedItems.length} articles currently live on student frontend (<code>/current-affairs</code>).
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {[
+                    { id: 'ALL', label: `All Live (${publishedItems.length})` },
+                    { id: 'REGIONAL', label: `🏛️ Regional (${publishedItems.filter(i => (i.exam_relevance || []).some(r => r === 'APPSC' || r === 'TSPSC')).length})` },
+                    { id: 'APPSC', label: `🏛️ APPSC (${publishedItems.filter(i => (i.exam_relevance || []).includes('APPSC')).length})` },
+                    { id: 'TSPSC', label: `🏛️ TSPSC (${publishedItems.filter(i => (i.exam_relevance || []).includes('TSPSC')).length})` },
+                    { id: 'UPSC', label: `🇮🇳 UPSC (${publishedItems.filter(i => (i.exam_relevance || []).includes('UPSC')).length})` },
+                  ].map(f => {
+                    const active = examFilter === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setExamFilter(f.id as any)}
+                        style={{
+                          padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                          background: active ? '#16a34a' : '#f1f5f9',
+                          color: active ? 'white' : '#475569',
+                          border: active ? '1px solid #15803d' : '1px solid #e2e8f0',
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {publishedItems
+                .filter(item => {
+                  const rel = item.exam_relevance || [];
+                  if (examFilter === 'ALL') return true;
+                  if (examFilter === 'REGIONAL') return rel.includes('APPSC') || rel.includes('TSPSC');
+                  if (examFilter === 'APPSC') return rel.includes('APPSC');
+                  if (examFilter === 'TSPSC') return rel.includes('TSPSC');
+                  if (examFilter === 'UPSC') return rel.includes('UPSC');
+                  return true;
+                })
+                .map((item) => {
+                const isConfirmingDelete = rejectConfirmId === item.id;
+                const isBusy = actionInProgress[item.id];
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      padding: '12px 16px', background: 'white', borderRadius: 10,
+                      border: isConfirmingDelete ? '1.5px solid #ef4444' : '1px solid #e2e8f0',
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 10.5, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', fontWeight: 700 }}>
+                          {Array.isArray(item.gs_paper) ? item.gs_paper[0] : item.gs_paper || 'GS-2'}
+                        </span>
+                        {(item.exam_relevance || []).map(ex => (
+                          <span
+                            key={ex}
+                            style={{
+                              fontSize: 10, padding: '1px 5px', borderRadius: 4, fontWeight: 700,
+                              background: ex === 'APPSC' ? '#eff6ff' : ex === 'TSPSC' ? '#ecfdf5' : '#f5f3ff',
+                              color: ex === 'APPSC' ? '#1d4ed8' : ex === 'TSPSC' ? '#047857' : '#6d28d9',
+                              border: '1px solid rgba(0,0,0,0.06)',
+                            }}
+                          >
+                            {ex}
+                          </span>
+                        ))}
+                        <span style={{ fontSize: 11, color: '#64748b' }}>{item.published_date} · {item.subject}</span>
+                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {item.title}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleReject(item)}
+                      disabled={Boolean(isBusy)}
+                      title="Unpublish & Delete permanently"
+                      style={{
+                        padding: '6px 12px', borderRadius: 6,
+                        background: isConfirmingDelete ? '#dc2626' : '#fef2f2',
+                        color: isConfirmingDelete ? 'white' : '#dc2626',
+                        border: isConfirmingDelete ? '1px solid #b91c1c' : '1px solid #fecaca',
+                        fontSize: 11.5, fontWeight: 700, cursor: isBusy ? 'wait' : 'pointer',
+                        flexShrink: 0,
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {isBusy === 'rejecting' ? <Loader2 size={12} className="spin" /> : null}
+                      {isConfirmingDelete ? 'Confirm Delete?' : 'Delete'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

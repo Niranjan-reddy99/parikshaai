@@ -67,6 +67,8 @@ interface CuratedNewsArticle {
   tags: { text: string; bg: string; color: string }[];
   iconType: 'globe' | 'polity' | 'economy' | 'environment' | 'tech';
   linkedQuestionIds?: string[];
+  examRelevance?: string[];
+  isRegional?: boolean;
   // ParikshaGPT Specific Intelligence Layers
   pyqTrend: {
     exam: string;
@@ -386,6 +388,7 @@ const SAMPLE_ARTICLES: CuratedNewsArticle[] = [
 
 export function CurrentAffairsView({ setView, startPractice, startPYQPractice }: CurrentAffairsViewProps) {
   const [activeTab, setActiveTab] = useState<'briefing' | 'sprint'>('briefing');
+  const [selectedExam, setSelectedExam] = useState<string>('All');
   const [selectedSource, setSelectedSource] = useState<string>('All');
   const [selectedPaper, setSelectedPaper] = useState<string>('All');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
@@ -406,7 +409,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
     const fetchNews = async () => {
       setLoading(true);
       try {
-        const res = await withTimeout(fetch(`${API_BASE}/current-affairs?limit=20`), 4000, 'Current affairs timeout');
+        const res = await withTimeout(fetch(`${API_BASE}/current-affairs?limit=30`), 4000, 'Current affairs timeout');
         if (res.ok) {
           const data = await res.json();
           if (!cancelled && data.items && data.items.length > 0) {
@@ -428,90 +431,108 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
   const articles: CuratedNewsArticle[] = useMemo(() => {
     if (apiItems && apiItems.length > 0) {
       // Map API items into enriched structures
-      return apiItems.map(item => ({
-        id: item.id,
-        source: (item.source?.includes('PIB')
-          ? 'PIB'
-          : item.source?.includes('Express')
-          ? 'The Indian Express'
-          : 'The Hindu') as any,
-        date: item.published_date?.split('T')[0] || '2026-09-16',
-        title: item.title,
-        page: 'Pg 1',
-        readTime: '3 min read',
-        leadSummary: item.summary,
-        gsPaper: (item.gs_paper?.[0] || 'GS 2') as any,
-        subject: item.subject || 'General Studies',
-        linkedQuestionIds: item.linked_question_ids || [],
-        tags: [
-          ...(item.subject ? [{ text: item.subject, bg: '#ecfdf5', color: '#047857' }] : []),
-          ...(item.gs_paper || []).map(g => ({ text: g, bg: '#f0fdf4', color: '#15803d' })),
-          { text: 'Prelims High-Yield', bg: '#fef3c7', color: '#92400e' },
-        ],
-        iconType: item.subject?.includes('Polity')
-          ? 'polity'
-          : item.subject?.includes('Economy')
-          ? 'economy'
-          : item.subject?.includes('Environment')
-          ? 'environment'
-          : 'globe',
-        pyqTrend: {
-          exam: item.linked_questions?.[0]?.exam || (item.exam_relevance?.[0] ?? 'UPSC'),
-          year: item.linked_questions?.[0]?.year || 2024,
-          subject: item.subject || 'GS',
-          topic: item.topic || 'Current Affairs',
-          description: item.why_in_news || `UPSC & State PSCs frequently test ${item.subject || 'this topic'} in Prelims and Mains.`,
-        },
-        trapWarning:
-          item.trap_warning ||
-          'Pay careful attention to statutory vs constitutional mandates and ministry jurisdiction in statement questions.',
-        highlights: (() => {
-          const raw = item.highlights && item.highlights.length > 0
-            ? item.highlights
-            : (item.why_in_news ? [item.why_in_news] : []);
-          const leadNorm = (item.summary || '').trim().toLowerCase();
-          return raw.filter(h => {
-            const hNorm = h.trim().toLowerCase();
-            return hNorm !== leadNorm && !leadNorm.includes(hNorm) && !hNorm.includes(leadNorm);
-          });
-        })(),
-        prelimsPointers: (() => {
-          const raw = item.prelims_pointers && item.prelims_pointers.length > 0
-            ? item.prelims_pointers
-            : (item.prelims_angle ? [item.prelims_angle] : ['Directly relevant for UPSC CSE & State PSC GS Prelims Paper I.']);
-          const leadNorm = (item.summary || '').trim().toLowerCase();
-          return raw.filter(p => {
-            const pNorm = p.trim().toLowerCase();
-            return pNorm !== leadNorm;
-          });
-        })(),
-        mainsQuestion:
-          item.mains_question ||
-          `Analyze the critical dimensions of ${item.title} from a governance, economic, and strategic perspective. (15 Marks, 250 Words)`,
-        mainsDimensions: item.mains_dimensions || [
-          'Policy Formulation: Institutional mechanisms and inter-agency coordination.',
-          'Socio-Economic Impact: Resource allocation and vulnerable stakeholder outcomes.',
-          'Implementation Challenges: Federal execution bottlenecks and technological readiness.',
-        ],
-        syllabusMapping: item.syllabus_mapping || (item.topic ? `GS Paper: ${item.topic}` : 'General Studies Syllabus Mapping'),
-        microQuiz: item.micro_quiz || {
-          question: `Regarding the recent development on ${item.title}, which of the following is most accurate?`,
-          options: [
-            'It falls strictly under exclusive state jurisdiction.',
-            'It aligns directly with national developmental priorities and multilateral frameworks.',
-            'It has been repealed by constitutional amendment.',
-            'It applies only to union territories without legislative assemblies.',
+      return apiItems.map(item => {
+        const rel = item.exam_relevance || ['UPSC'];
+        const isRegionalItem = rel.some((e: string) => e === 'APPSC' || e === 'TSPSC');
+        return {
+          id: item.id,
+          source: (item.source?.includes('PIB')
+            ? 'PIB'
+            : item.source?.includes('Express')
+            ? 'The Indian Express'
+            : 'The Hindu') as any,
+          date: item.published_date?.split('T')[0] || '2026-09-16',
+          title: item.title,
+          page: 'Pg 1',
+          readTime: '3 min read',
+          leadSummary: item.summary,
+          gsPaper: (item.gs_paper?.[0] || 'GS 2') as any,
+          subject: item.subject || 'General Studies',
+          linkedQuestionIds: item.linked_question_ids || [],
+          examRelevance: rel,
+          isRegional: isRegionalItem,
+          tags: [
+            ...(rel.includes('APPSC') ? [{ text: '🏛️ APPSC Regional', bg: '#eff6ff', color: '#1e40af' }] : []),
+            ...(rel.includes('TSPSC') ? [{ text: '🏛️ TSPSC Regional', bg: '#ecfdf5', color: '#065f46' }] : []),
+            ...(rel.includes('UPSC') ? [{ text: '🇮🇳 UPSC', bg: '#faf5ff', color: '#6b21a8' }] : []),
+            ...(item.subject ? [{ text: item.subject, bg: '#ecfdf5', color: '#047857' }] : []),
+            ...(item.gs_paper || []).map(g => ({ text: g, bg: '#f0fdf4', color: '#15803d' })),
+            { text: 'Prelims High-Yield', bg: '#fef3c7', color: '#92400e' },
           ],
-          correctIndex: 1,
-          explanation: 'National policy initiatives of this caliber directly intersect with developmental priorities and regulatory guidelines.',
-        },
-      }));
+          iconType: (item.subject?.includes('Polity')
+            ? 'polity'
+            : item.subject?.includes('Economy')
+            ? 'economy'
+            : item.subject?.includes('Environment')
+            ? 'environment'
+            : 'globe') as any,
+          pyqTrend: {
+            exam: item.linked_questions?.[0]?.exam || (item.exam_relevance?.[0] ?? 'UPSC'),
+            year: item.linked_questions?.[0]?.year || 2024,
+            subject: item.subject || 'GS',
+            topic: item.topic || 'Current Affairs',
+            description: item.why_in_news || `UPSC & State PSCs frequently test ${item.subject || 'this topic'} in Prelims and Mains.`,
+          },
+          trapWarning:
+            item.trap_warning ||
+            'Pay careful attention to statutory vs constitutional mandates and ministry jurisdiction in statement questions.',
+          highlights: (() => {
+            const raw = item.highlights && item.highlights.length > 0
+              ? item.highlights
+              : (item.why_in_news ? [item.why_in_news] : []);
+            const leadNorm = (item.summary || '').trim().toLowerCase();
+            return raw.filter(h => {
+              const hNorm = h.trim().toLowerCase();
+              return hNorm !== leadNorm && !leadNorm.includes(hNorm) && !hNorm.includes(leadNorm);
+            });
+          })(),
+          prelimsPointers: (() => {
+            const raw = item.prelims_pointers && item.prelims_pointers.length > 0
+              ? item.prelims_pointers
+              : (item.prelims_angle ? [item.prelims_angle] : ['Directly relevant for UPSC CSE & State PSC GS Prelims Paper I.']);
+            const leadNorm = (item.summary || '').trim().toLowerCase();
+            return raw.filter(p => {
+              const pNorm = p.trim().toLowerCase();
+              return pNorm !== leadNorm;
+            });
+          })(),
+          mainsQuestion:
+            item.mains_question ||
+            `Analyze the critical dimensions of ${item.title} from a governance, economic, and strategic perspective. (15 Marks, 250 Words)`,
+          mainsDimensions: item.mains_dimensions || [
+            'Policy Formulation: Institutional mechanisms and inter-agency coordination.',
+            'Socio-Economic Impact: Resource allocation and vulnerable stakeholder outcomes.',
+            'Implementation Challenges: Federal execution bottlenecks and technological readiness.',
+          ],
+          syllabusMapping: item.syllabus_mapping || (item.topic ? `GS Paper: ${item.topic}` : 'General Studies Syllabus Mapping'),
+          microQuiz: item.micro_quiz || {
+            question: `Regarding the recent development on ${item.title}, which of the following is most accurate?`,
+            options: [
+              'It falls strictly under exclusive state jurisdiction.',
+              'It aligns directly with national developmental priorities and multilateral frameworks.',
+              'It has been repealed by constitutional amendment.',
+              'It applies only to union territories without legislative assemblies.',
+            ],
+            correctIndex: 1,
+            explanation: 'National policy initiatives of this caliber directly intersect with developmental priorities and regulatory guidelines.',
+          },
+        };
+      });
     }
     return SAMPLE_ARTICLES;
   }, [apiItems]);
 
   const filteredArticles = useMemo(() => {
     return articles.filter(a => {
+      if (selectedExam !== 'All') {
+        if (selectedExam === 'Regional') {
+          if (!a.isRegional) return false;
+        } else {
+          if (!a.examRelevance || !a.examRelevance.includes(selectedExam)) {
+            return false;
+          }
+        }
+      }
       if (selectedSource !== 'All' && a.source !== selectedSource) return false;
       if (selectedPaper !== 'All') {
         if (selectedPaper === 'Editorials') {
@@ -524,7 +545,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
       }
       return true;
     });
-  }, [articles, selectedSource, selectedPaper]);
+  }, [articles, selectedExam, selectedSource, selectedPaper]);
 
   const selectedArticle = useMemo(() => {
     if (!selectedArticleId) return null;
@@ -1453,6 +1474,53 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                     <span>PDF / Print</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Target Exam / Commission & Regional Filter */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  marginBottom: 10,
+                  overflowX: 'auto',
+                  paddingBottom: 2,
+                }}
+              >
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-sec, #64748b)', whiteSpace: 'nowrap', marginRight: 4 }}>
+                  🎯 Target Exam:
+                </span>
+                {[
+                  { key: 'All', label: 'All Exams' },
+                  { key: 'UPSC', label: '🇮🇳 UPSC CSE' },
+                  { key: 'Regional', label: '🏛️ Regional State CA' },
+                  { key: 'APPSC', label: '🏛️ APPSC (Andhra Pradesh)' },
+                  { key: 'TSPSC', label: '🏛️ TSPSC (Telangana)' },
+                ].map(ex => {
+                  const isSelected = selectedExam === ex.key;
+                  return (
+                    <button
+                      key={ex.key}
+                      type="button"
+                      onClick={() => setSelectedExam(ex.key)}
+                      style={{
+                        padding: '4px 12px',
+                        borderRadius: 20,
+                        border: isSelected ? '1.5px solid #0d9488' : '1px solid var(--border, #e2e8f0)',
+                        background: isSelected ? '#0d9488' : 'var(--bg, #ffffff)',
+                        color: isSelected ? '#ffffff' : 'var(--text, #0f172a)',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: isSelected ? '0 1px 3px rgba(13,148,136,0.3)' : 'none',
+                        transition: 'all 0.12s ease',
+                      }}
+                    >
+                      {ex.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Syllabus Paper Filter Tabs */}
