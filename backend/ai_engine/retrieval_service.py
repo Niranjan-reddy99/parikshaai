@@ -34,26 +34,38 @@ def _extract_document_text(derived_raw: Any) -> str:
     if not isinstance(derived_data, dict):
         return ""
 
-    # 1. Extractive segments (richest text content for documents/PDFs)
-    segments = derived_data.get("extractive_segments", [])
-    if isinstance(segments, list) and segments:
-        parts = [s.get("content", "").strip() for s in segments if isinstance(s, dict) and s.get("content")]
-        if parts:
-            return "\n\n".join(parts)
+    import re
+    parts: List[str] = []
 
-    # 2. Extractive answers
-    answers = derived_data.get("extractive_answers", [])
-    if isinstance(answers, list) and answers:
-        parts = [a.get("content", "").strip() for a in answers if isinstance(a, dict) and a.get("content")]
-        if parts:
-            return "\n\n".join(parts)
-
-    # 3. Snippets
+    # 1. Snippets (often contain the exact keyword match and heading lines)
     snippets = derived_data.get("snippets", [])
-    if isinstance(snippets, list) and snippets:
-        parts = [s.get("snippet", "").strip() for s in snippets if isinstance(s, dict) and s.get("snippet")]
-        if parts:
-            return "\n\n".join(parts)
+    if isinstance(snippets, list):
+        for s in snippets:
+            if isinstance(s, dict) and s.get("snippet"):
+                clean = re.sub(r"</?[bi]>", "", s["snippet"]).strip()
+                if clean and clean not in parts:
+                    parts.append(clean)
+
+    # 2. Extractive segments (richest surrounding context for documents/PDFs)
+    segments = derived_data.get("extractive_segments", [])
+    if isinstance(segments, list):
+        for s in segments:
+            if isinstance(s, dict) and s.get("content"):
+                c = s["content"].strip()
+                if c and c not in parts:
+                    parts.append(c)
+
+    # 3. Extractive answers
+    answers = derived_data.get("extractive_answers", [])
+    if isinstance(answers, list):
+        for a in answers:
+            if isinstance(a, dict) and a.get("content"):
+                c = a["content"].strip()
+                if c and c not in parts:
+                    parts.append(c)
+
+    if parts:
+        return "\n\n".join(parts)
 
     # 4. Direct text fields
     for field in ["snippet", "text", "content", "body"]:

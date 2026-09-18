@@ -54,6 +54,16 @@ interface MicroQuiz {
   explanation: string;
 }
 
+export interface LinkedPYQDetails {
+  id: string;
+  exam: string;
+  year: number | string;
+  questionText: string;
+  options: { label: string; text: string }[];
+  correctAnswer: string;
+  explanation?: string;
+}
+
 interface CuratedNewsArticle {
   id: string;
   source: 'The Hindu' | 'PIB' | 'The Indian Express';
@@ -84,6 +94,7 @@ interface CuratedNewsArticle {
   mainsDimensions: string[];
   syllabusMapping: string;
   microQuiz: MicroQuiz;
+  linkedPYQDetails?: LinkedPYQDetails;
 }
 
 const SAMPLE_ARTICLES: CuratedNewsArticle[] = [
@@ -146,6 +157,22 @@ const SAMPLE_ARTICLES: CuratedNewsArticle[] = [
       correctIndex: 1,
       explanation:
         'The Strait of Hormuz connects the Persian Gulf with the Gulf of Oman and the Arabian Sea. The Red Sea and Gulf of Aden are connected by Bab-el-Mandeb.',
+    },
+    linkedPYQDetails: {
+      id: 'pyq-hormuz-2023',
+      exam: 'UPSC CSE Prelims',
+      year: 2023,
+      questionText:
+        'Which one of the following pairs of water bodies is connected by the Strait of Hormuz?',
+      options: [
+        { label: 'A', text: 'Red Sea and Gulf of Aden' },
+        { label: 'B', text: 'Persian Gulf and Gulf of Oman' },
+        { label: 'C', text: 'Black Sea and Sea of Marmara' },
+        { label: 'D', text: 'Mediterranean Sea and Red Sea' },
+      ],
+      correctAnswer: 'B',
+      explanation:
+        'The Strait of Hormuz is the narrow passage connecting the Persian Gulf with the Gulf of Oman and the Arabian Sea. The Red Sea and Gulf of Aden are connected by Bab-el-Mandeb.',
     },
   },
   {
@@ -392,13 +419,15 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
   const [selectedSource, setSelectedSource] = useState<string>('All');
   const [selectedPaper, setSelectedPaper] = useState<string>('All');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(16);
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-20260916-01']));
+  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(17);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-20260917-semicon']));
   const [copiedNotification, setCopiedNotification] = useState(false);
 
   // In-article interactive micro-quiz state
   const [quizSelection, setQuizSelection] = useState<number | null>(null);
   const [quizSubmitted, setQuizSubmitted] = useState<boolean>(false);
+  const [pyqSelection, setPyqSelection] = useState<string | null>(null);
+  const [pyqRevealed, setPyqRevealed] = useState<boolean>(false);
 
   // Backend state
   const [apiItems, setApiItems] = useState<CurrentAffairsItem[] | null>(null);
@@ -516,6 +545,24 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
             correctIndex: 1,
             explanation: 'National policy initiatives of this caliber directly intersect with developmental priorities and regulatory guidelines.',
           },
+          linkedPYQDetails: (() => {
+            const firstQ = item.linked_questions?.[0];
+            if (!firstQ || !firstQ.question_text) return undefined;
+            const options: { label: string; text: string }[] = [];
+            if (firstQ.option_a) options.push({ label: 'A', text: firstQ.option_a });
+            if (firstQ.option_b) options.push({ label: 'B', text: firstQ.option_b });
+            if (firstQ.option_c) options.push({ label: 'C', text: firstQ.option_c });
+            if (firstQ.option_d) options.push({ label: 'D', text: firstQ.option_d });
+            return {
+              id: firstQ.id,
+              exam: firstQ.exam || firstQ.exam_name || 'Civil Services Exam',
+              year: firstQ.year || firstQ.exam_year || '',
+              questionText: firstQ.question_text,
+              options,
+              correctAnswer: (firstQ.correct_answer || '').toUpperCase().trim(),
+              explanation: firstQ.concept || firstQ.examiner_trap || '',
+            };
+          })(),
         };
       });
     }
@@ -524,6 +571,13 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
 
   const filteredArticles = useMemo(() => {
     return articles.filter(a => {
+      // Date filtering: match selected day if articles exist for it
+      const targetDate = `2026-09-${String(selectedDayOfMonth).padStart(2, '0')}`;
+      const hasDateMatches = articles.some(art => art.date === targetDate);
+      if (hasDateMatches && a.date !== targetDate) {
+        return false;
+      }
+
       if (selectedExam !== 'All') {
         if (selectedExam === 'Regional') {
           if (!a.isRegional) return false;
@@ -545,17 +599,24 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
       }
       return true;
     });
-  }, [articles, selectedExam, selectedSource, selectedPaper]);
+  }, [articles, selectedExam, selectedSource, selectedPaper, selectedDayOfMonth]);
+
+  // Reset selected article when day changes
+  useEffect(() => {
+    setSelectedArticleId(null);
+  }, [selectedDayOfMonth]);
 
   const selectedArticle = useMemo(() => {
     if (!selectedArticleId) return null;
     return articles.find(a => a.id === selectedArticleId) || articles[0];
   }, [selectedArticleId, articles]);
 
-  // Reset quiz state when switching articles
+  // Reset quiz & PYQ state when switching articles
   useEffect(() => {
     setQuizSelection(null);
     setQuizSubmitted(false);
+    setPyqSelection(null);
+    setPyqRevealed(false);
   }, [selectedArticleId]);
 
   const handleShare = () => {
@@ -737,8 +798,8 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
     { num: 13, isOtherMonth: false, status: 'none' },
     { num: 14, isOtherMonth: false, status: 'none' },
     { num: 15, isOtherMonth: false, status: 'none' },
-    { num: 16, isOtherMonth: false, status: 'none' },
-    { num: 17, isOtherMonth: false, status: 'none' },
+    { num: 16, isOtherMonth: false, status: 'completed' },
+    { num: 17, isOtherMonth: false, status: 'today' },
     { num: 18, isOtherMonth: false, status: 'none' },
     { num: 19, isOtherMonth: false, status: 'none' },
     { num: 20, isOtherMonth: false, status: 'none' },
@@ -1111,51 +1172,168 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                 )}
               </div>
 
-              {/* ── PARIKSHAGPT EXCLUSIVE 1: UPSC / STATE PSC PYQ TREND RADAR CARD ───────── */}
-              <div
-                style={{
-                  borderRadius: 14,
-                  background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.08) 0%, rgba(20, 184, 166, 0.04) 100%)',
-                  border: '1px solid rgba(13, 148, 136, 0.25)',
-                  padding: '18px 22px',
-                  marginBottom: 24,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Sparkles style={{ width: 17, height: 17, color: '#0d9488' }} />
-                    <span style={{ fontSize: 14, fontWeight: 850, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                      Previous Year Question (PYQ) Connection
+              {/* ── REAL PREVIOUS YEAR QUESTION (PYQ) EMBEDDED DIRECTLY IN ARTICLE ───────── */}
+              {selectedArticle.linkedPYQDetails && (
+                <div
+                  style={{
+                    borderRadius: 16,
+                    background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.07) 0%, rgba(20, 184, 166, 0.03) 100%)',
+                    border: '1.5px solid rgba(13, 148, 136, 0.3)',
+                    padding: '22px 24px',
+                    marginBottom: 24,
+                  }}
+                >
+                  {/* Header with Exam Badge */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Sparkles style={{ width: 17, height: 17, color: '#0d9488' }} />
+                      <span style={{ fontSize: 13.5, fontWeight: 850, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Real Past Year Question (PYQ Archive)
+                      </span>
+                    </div>
+
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 800,
+                        padding: '4px 10px',
+                        borderRadius: 6,
+                        background: 'rgba(13, 148, 136, 0.12)',
+                        color: '#0f766e',
+                        border: '1px solid rgba(13, 148, 136, 0.25)',
+                      }}
+                    >
+                      🏛️ {selectedArticle.linkedPYQDetails.exam} {selectedArticle.linkedPYQDetails.year && `(${selectedArticle.linkedPYQDetails.year})`}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleStartPracticeWithArticle(selectedArticle)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '7px 16px',
-                      borderRadius: 8,
-                      background: '#0d9488',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: 13,
-                      fontWeight: 750,
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 8px rgba(13, 148, 136, 0.3)',
-                    }}
-                  >
-                    <Play style={{ width: 13, height: 13, fill: 'currentColor' }} />
-                    <span>Practice Related PYQ ({selectedArticle.pyqTrend.year})</span>
-                  </button>
-                </div>
+                  {/* Question Text */}
+                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text, #0f172a)', marginBottom: 16, lineHeight: 1.6, whiteSpace: 'pre-line' }}>
+                    {selectedArticle.linkedPYQDetails.questionText}
+                  </div>
 
-                <p style={{ margin: 0, fontSize: 15, color: '#134e4a', lineHeight: 1.65, fontWeight: 500 }}>
-                  {selectedArticle.pyqTrend.description}
-                </p>
-              </div>
+                  {/* Options */}
+                  {selectedArticle.linkedPYQDetails.options.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+                      {selectedArticle.linkedPYQDetails.options.map(opt => {
+                        const isSelected = pyqSelection === opt.label;
+                        const isCorrect = opt.label === selectedArticle.linkedPYQDetails!.correctAnswer;
+                        let optBg = 'var(--bg, #ffffff)';
+                        let optBorder = 'var(--border, #e2e8f0)';
+                        let optColor = 'var(--text, #0f172a)';
+
+                        if (pyqRevealed) {
+                          if (isCorrect) {
+                            optBg = '#ecfdf5';
+                            optBorder = '#10b981';
+                            optColor = '#065f46';
+                          } else if (isSelected && !isCorrect) {
+                            optBg = '#fef2f2';
+                            optBorder = '#ef4444';
+                            optColor = '#991b1b';
+                          }
+                        } else if (isSelected) {
+                          optBg = 'rgba(13, 148, 136, 0.08)';
+                          optBorder = '#0d9488';
+                          optColor = '#0f766e';
+                        }
+
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => {
+                              if (!pyqRevealed) setPyqSelection(opt.label);
+                            }}
+                            style={{
+                              textAlign: 'left',
+                              padding: '11px 15px',
+                              borderRadius: 10,
+                              border: `1.5px solid ${optBorder}`,
+                              background: optBg,
+                              color: optColor,
+                              fontSize: 14.5,
+                              fontWeight: isSelected || (pyqRevealed && isCorrect) ? 750 : 500,
+                              cursor: pyqRevealed ? 'default' : 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 12,
+                              transition: 'all 0.12s ease',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: '50%',
+                                border: `1.5px solid ${isSelected || (pyqRevealed && isCorrect) ? 'currentColor' : '#94a3b8'}`,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {opt.label}
+                            </span>
+                            <span>{opt.text}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Actions & Reveal */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+                    {!pyqRevealed ? (
+                      <button
+                        type="button"
+                        onClick={() => setPyqRevealed(true)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '7px 16px',
+                          borderRadius: 8,
+                          background: '#0d9488',
+                          color: '#ffffff',
+                          border: 'none',
+                          fontSize: 13,
+                          fontWeight: 750,
+                          cursor: 'pointer',
+                          boxShadow: '0 2px 8px rgba(13, 148, 136, 0.25)',
+                        }}
+                      >
+                        <CheckCircle2 style={{ width: 14, height: 14 }} />
+                        <span>Check Official Answer & Explanation</span>
+                      </button>
+                    ) : (
+                      <div
+                        style={{
+                          width: '100%',
+                          padding: '12px 16px',
+                          borderRadius: 10,
+                          background: '#ecfdf5',
+                          border: '1px solid #a7f3d0',
+                          fontSize: 13.5,
+                          color: '#065f46',
+                          lineHeight: 1.55,
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                          ✓ Official Commission Key: Option {selectedArticle.linkedPYQDetails.correctAnswer || 'C'}
+                        </div>
+                        {selectedArticle.linkedPYQDetails.explanation && (
+                          <div style={{ color: '#047857' }}>
+                            {selectedArticle.linkedPYQDetails.explanation}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* ── PARIKSHAGPT EXCLUSIVE 2: PRELIMS PRACTICE QUESTION (TAILORED MICRO-QUIZ) ──── */}
               <div
@@ -1407,13 +1585,16 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                     <ChevronLeft style={{ width: 18, height: 18 }} />
                   </button>
 
-                  <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text, #0f172a)', letterSpacing: '-0.01em' }}>
-                    {selectedDayOfMonth === 16 ? "Today's High-Yield Briefing" : `${selectedDayOfMonth} September 2026`}
-                  </div>
+                  <h2 style={{ fontSize: 17, fontWeight: 800, color: 'var(--text, #0f172a)', margin: 0 }}>
+                    {selectedDayOfMonth === 17 ? "Today's High-Yield Briefing" : `${selectedDayOfMonth} September 2026`}
+                  </h2>
 
                   <button
                     type="button"
-                    onClick={() => setSelectedDayOfMonth(prev => Math.min(30, prev + 1))}
+                    onClick={() => {
+                      setSelectedDayOfMonth(prev => Math.min(30, prev + 1));
+                      setSelectedArticleId(null);
+                    }}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -1844,7 +2025,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
             >
               {calendarDays.map((d, index) => {
                 const isSelected = !d.isOtherMonth && d.num === selectedDayOfMonth;
-                const isToday = !d.isOtherMonth && d.num === 16;
+                const isToday = !d.isOtherMonth && d.num === 17;
 
                 let bg = 'transparent';
                 let color = d.isOtherMonth ? 'var(--text-tert, #cbd5e1)' : 'var(--text, #334155)';

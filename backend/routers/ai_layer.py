@@ -938,9 +938,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
     # Step 2A: Search Discovery Engine for verified curriculum evidence with commission partitioning
     t_ret0 = time.time()
+    # Note: Unstructured GCS PDFs in Discovery Engine do not have custom 'commission' fields,
+    # so filter_expr must remain None to prevent 400 Invalid filter syntax errors.
     filter_expr = None
-    if comm_val and comm_val.strip().upper() not in ["ALL", "COMMON"]:
-        filter_expr = f'commission: ANY("{comm_val.strip().upper()}", "COMMON")'
 
     raw_results = DiscoveryEngineRetrievalService.search_library(
         query=ctx_res.retrieval_query,
