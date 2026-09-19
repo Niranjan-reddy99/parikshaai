@@ -88,6 +88,8 @@ interface CuratedNewsArticle {
     description: string;
   };
   trapWarning: string;
+  staticGkLink?: string;
+  topic?: string;
   highlights: string[];
   prelimsPointers: string[];
   mainsQuestion: string;
@@ -419,8 +421,8 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
   const [selectedSource, setSelectedSource] = useState<string>('All');
   const [selectedPaper, setSelectedPaper] = useState<string>('All');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(17);
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-20260917-semicon']));
+  const [selectedDayOfMonth, setSelectedDayOfMonth] = useState<number>(18);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set(['ca-20260918-tfr']));
   const [copiedNotification, setCopiedNotification] = useState(false);
 
   // In-article interactive micro-quiz state
@@ -438,11 +440,20 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
     const fetchNews = async () => {
       setLoading(true);
       try {
-        const res = await withTimeout(fetch(`${API_BASE}/current-affairs?limit=30`), 4000, 'Current affairs timeout');
+        const res = await withTimeout(fetch(`${API_BASE}/current-affairs?limit=40`), 4000, 'Current affairs timeout');
         if (res.ok) {
           const data = await res.json();
           if (!cancelled && data.items && data.items.length > 0) {
             setApiItems(data.items);
+            const days = data.items
+              .map((it: any) => {
+                const parts = (it.published_date || '').split('T')[0].split('-');
+                return parts.length === 3 ? parseInt(parts[2], 10) : null;
+              })
+              .filter((d: any): d is number => d !== null && !isNaN(d));
+            if (days.length > 0) {
+              setSelectedDayOfMonth(Math.max(...days));
+            }
           }
         }
       } catch {
@@ -502,6 +513,8 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
             topic: item.topic || 'Current Affairs',
             description: item.why_in_news || `UPSC & State PSCs frequently test ${item.subject || 'this topic'} in Prelims and Mains.`,
           },
+          topic: item.topic || 'General Studies',
+          staticGkLink: item.static_gk_link,
           trapWarning:
             item.trap_warning ||
             'Pay careful attention to statutory vs constitutional mandates and ministry jurisdiction in statement questions.',
@@ -1475,7 +1488,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                     border: '1px solid #fde68a',
                     borderRadius: 12,
                     padding: '16px 20px',
-                    marginBottom: 24,
+                    marginBottom: 20,
                   }}
                 >
                   <AlertTriangle style={{ width: 20, height: 20, color: '#d97706', flexShrink: 0, marginTop: 1 }} />
@@ -1485,6 +1498,32 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                     </div>
                     <div style={{ fontSize: 15, color: '#78350f', lineHeight: 1.65, fontWeight: 500 }}>
                       {selectedArticle.trapWarning}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── HIGH-YIELD STATIC GK / SYLLABUS LINKAGE CALLOUT ───── */}
+              {selectedArticle.staticGkLink && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    background: 'rgba(13, 148, 136, 0.05)',
+                    border: '1.5px solid rgba(13, 148, 136, 0.35)',
+                    borderRadius: 12,
+                    padding: '16px 20px',
+                    marginBottom: 24,
+                  }}
+                >
+                  <BookOpen style={{ width: 20, height: 20, color: '#0d9488', flexShrink: 0, marginTop: 2 }} />
+                  <div>
+                    <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f766e', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      ℹ️ Static GK / Syllabus Link
+                    </div>
+                    <div style={{ fontSize: 15, color: 'var(--text, #1e293b)', lineHeight: 1.65, fontWeight: 500 }}>
+                      {selectedArticle.staticGkLink}
                     </div>
                   </div>
                 </div>

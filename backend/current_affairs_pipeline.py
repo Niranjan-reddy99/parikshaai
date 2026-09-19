@@ -80,22 +80,25 @@ def is_relevant_raw_item(title: str, raw_text: str) -> bool:
     (source feeds used are Hindi); the model reads it natively, no translation step needed."""
     prompt = f"""You are an expert exam strategist evaluating news for UPSC, APPSC, and TSPSC civil services preparation.
 
-Carefully evaluate whether this news item is of GENUINE General Studies (GS) exam value:
+Carefully evaluate whether this news item is of GENUINE General Studies (GS) exam value to an aspirant:
 
-ACCEPT (relevant: true) ONLY IF it covers:
-- Government policy, flagship welfare schemes, state/central budget allocations, economic survey data
-- Constitutional provisions, statutory acts, judicial precedents, bills & governance reforms
-- Environmental conservation, climate change, wildlife sanctuaries, wetlands, river basins, irrigation projects
-- Science & technology breakthroughs, space missions, renewable energy, cybersecurity infrastructure
-- Major economic infrastructure (ports, industrial corridors, railways, metro, semiconductors)
-- Art, culture, history, heritage, archaeology, international multilateral treaties & summits
+ACCEPT (relevant: true) ONLY IF it covers high-yield exam material:
+- Major government policy, flagship welfare schemes, state/central budget allocations, economic survey data, demographic indices (TFR, Census, SRS, NFHS)
+- Constitutional provisions, statutory acts, landmark Supreme Court / High Court verdicts, parliamentary bills & governance reforms
+- Environmental conservation, climate change, wildlife sanctuaries, national parks, wetlands, river basins, new species, biodiversity hotspots
+- Science & technology breakthroughs, space missions (ISRO/NASA), defence indigenisation (DRDO, naval vessels, missiles), cybersecurity, AI/semiconductor missions
+- Major economic infrastructure (ports, industrial corridors, railways, renewable energy, carbon credits, agriculture/MSP/DBT)
+- International relations (multilateral summits, bilateral trade pacts, treaties, strategic maritime straits, geopolitical sanctions)
+- State-specific high-yield developments for Telangana (e.g. HYDRAA, irrigation, state schemes) or Andhra Pradesh (e.g. Amaravati, Polavaram, maritime ports)
 
 STRICTLY REJECT (relevant: false) IF it is:
-- Local crime, individual police arrests, extortion, or routine ACB/bribery trap cases of local officials
-- Political party spats, political blame-game, rally speeches, election slogans, or campaign statements
-- Road accidents, fire accidents, local weather/rain reports, traffic diversions
-- Local civic complaints, routine administrative transfers/holidays, ceremonial greetings, religious festivals
-- Sports match scores, film entertainment, celebrity news, obituaries
+- Routine internal administrative activities: office cleanliness drives ('Special Campaign 1.0 to 6.0', 'Swachhta Hi Seva', office space optimization, record weeding, routine e-office statistics)
+- Ceremonial events: Rozgar Melas (job letter distribution events), commemorative postage stamps, ceremonial greetings, inauguration of routine conferences/exhibitions
+- Speeches containing only general rhetoric without specific policy schemes, financial outlays, or statutory mandates
+- Routine departmental transfers, postings, administrative committees without major policy impact
+- Local crime, routine accidents, weather forecasts, traffic updates, local municipal civic complaints
+- Political party statements, electoral rallies, opposition blame-games, campaign slogans
+- Entertainment, celebrity news, commercial company product launches, obituaries
 
 Title: {title}
 Content: {raw_text[:1500]}
@@ -220,6 +223,7 @@ Return ONLY a JSON object:
     "Key Takeaway 3 (target timeline, allocation, or statutory body)"
   ],
   "trap_warning": "Common exam trap warning (e.g. 'Don\\'t confuse X ministry with Y ministry' or 'X is statutory, not constitutional')",
+  "static_gk_link": "Dedicated static GK and syllabus linkage: Which specific constitutional article, parliamentary act, historical context, geographic entity, or economic concept does this connect to in the static textbook syllabus?",
   "prelims_pointers": [
     "Factual revision point 1",
     "Factual revision point 2",
@@ -266,6 +270,7 @@ Return ONLY a JSON object:
         "summary": str(data.get("summary") or "").strip(),
         "why_in_news": str(data.get("why_in_news") or "").strip(),
         "prelims_angle": str(data.get("prelims_angle") or "").strip(),
+        "static_gk_link": str(data.get("static_gk_link") or "").strip() or f"General Studies syllabus link for {tag.get('subject', 'GS')}: Review foundational statutory acts and policy frameworks.",
         "highlights": data.get("highlights") if isinstance(data.get("highlights"), list) else [
             "Official release highlights key policy guidelines and implementation framework.",
             "Relevant for state and national competitive examinations across General Studies.",
@@ -480,6 +485,7 @@ def ingest_item(
         "linked_question_ids": linked_ids,
         "highlights": summary["highlights"],
         "trap_warning": summary["trap_warning"],
+        "static_gk_link": summary.get("static_gk_link", ""),
         "prelims_pointers": summary["prelims_pointers"],
         "micro_quiz": summary["micro_quiz"],
         "needs_review": not auto_approve,
