@@ -792,44 +792,28 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
     }
   };
 
-  // Calendar dates matrix
-  const calendarDays = [
-    { num: 30, isOtherMonth: true, status: 'none' },
-    { num: 31, isOtherMonth: true, status: 'none' },
-    { num: 1, isOtherMonth: false, status: 'completed' },
-    { num: 2, isOtherMonth: false, status: 'completed' },
-    { num: 3, isOtherMonth: false, status: 'completed' },
-    { num: 4, isOtherMonth: false, status: 'completed' },
-    { num: 5, isOtherMonth: false, status: 'completed' },
-    { num: 6, isOtherMonth: false, status: 'completed' },
-    { num: 7, isOtherMonth: false, status: 'completed' },
-    { num: 8, isOtherMonth: false, status: 'completed' },
-    { num: 9, isOtherMonth: false, status: 'completed' },
-    { num: 10, isOtherMonth: false, status: 'in_progress' },
-    { num: 11, isOtherMonth: false, status: 'completed' },
-    { num: 12, isOtherMonth: false, status: 'today' },
-    { num: 13, isOtherMonth: false, status: 'none' },
-    { num: 14, isOtherMonth: false, status: 'none' },
-    { num: 15, isOtherMonth: false, status: 'none' },
-    { num: 16, isOtherMonth: false, status: 'completed' },
-    { num: 17, isOtherMonth: false, status: 'today' },
-    { num: 18, isOtherMonth: false, status: 'none' },
-    { num: 19, isOtherMonth: false, status: 'none' },
-    { num: 20, isOtherMonth: false, status: 'none' },
-    { num: 21, isOtherMonth: false, status: 'none' },
-    { num: 22, isOtherMonth: false, status: 'none' },
-    { num: 23, isOtherMonth: false, status: 'none' },
-    { num: 24, isOtherMonth: false, status: 'none' },
-    { num: 25, isOtherMonth: false, status: 'none' },
-    { num: 26, isOtherMonth: false, status: 'none' },
-    { num: 27, isOtherMonth: false, status: 'none' },
-    { num: 28, isOtherMonth: false, status: 'none' },
-    { num: 29, isOtherMonth: false, status: 'none' },
-    { num: 30, isOtherMonth: false, status: 'none' },
-    { num: 1, isOtherMonth: true, status: 'none' },
-    { num: 2, isOtherMonth: true, status: 'none' },
-    { num: 3, isOtherMonth: true, status: 'none' },
-  ];
+  // Dynamic calendar matrix showing real active dates with green dots
+  const calendarDays = useMemo(() => {
+    const rawMatrix = [
+      { num: 30, isOtherMonth: true },
+      { num: 31, isOtherMonth: true },
+      ...Array.from({ length: 30 }, (_, i) => ({ num: i + 1, isOtherMonth: false })),
+      { num: 1, isOtherMonth: true },
+      { num: 2, isOtherMonth: true },
+      { num: 3, isOtherMonth: true },
+    ];
+
+    return rawMatrix.map(d => {
+      if (d.isOtherMonth) {
+        return { ...d, status: 'none' as const };
+      }
+      const hasContent = activeDatesInArticles.has(d.num);
+      return {
+        ...d,
+        status: (hasContent ? 'completed' : 'none') as 'completed' | 'none',
+      };
+    });
+  }, [activeDatesInArticles]);
 
   return (
     <div style={{ maxWidth: 1240, margin: '0 auto', padding: '0 16px 54px' }}>
@@ -1625,7 +1609,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                   </button>
 
                   <h2 style={{ fontSize: 17, fontWeight: 800, color: 'var(--text, #0f172a)', margin: 0 }}>
-                    {selectedDayOfMonth === 17 ? "Today's High-Yield Briefing" : `${selectedDayOfMonth} September 2026`}
+                    {selectedDayOfMonth === latestDay ? `Today's High-Yield Briefing (${selectedDayOfMonth} Sep)` : `${selectedDayOfMonth} September 2026 Briefing`}
                   </h2>
 
                   <button
@@ -1788,7 +1772,48 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
 
               {/* News Articles Cards List */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {filteredArticles.map(article => (
+                {filteredArticles.length === 0 ? (
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: '44px 20px',
+                      background: 'var(--surface, #f8fafc)',
+                      borderRadius: 18,
+                      border: '1.5px dashed var(--border, #cbd5e1)',
+                    }}
+                  >
+                    <Calendar style={{ width: 34, height: 34, color: '#0d9488', margin: '0 auto 12px' }} />
+                    <h3 style={{ fontSize: 17, fontWeight: 800, color: 'var(--text, #0f172a)', margin: '0 0 6px' }}>
+                      No Articles Published for {selectedDayOfMonth} September 2026
+                    </h3>
+                    <p style={{ fontSize: 14, color: 'var(--text-sec, #64748b)', margin: '0 0 16px', maxWidth: 440, marginInline: 'auto', lineHeight: 1.6 }}>
+                      Select a date with an active green dot in the Reading Consistency calendar to view that day's edition:
+                    </p>
+                    <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      {Array.from(activeDatesInArticles).sort((a, b) => b - a).map(day => (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => setSelectedDayOfMonth(day)}
+                          style={{
+                            padding: '7px 14px',
+                            borderRadius: 8,
+                            border: '1.5px solid #0d9488',
+                            background: selectedDayOfMonth === day ? '#0d9488' : 'rgba(13, 148, 136, 0.08)',
+                            color: selectedDayOfMonth === day ? '#ffffff' : '#0d9488',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            transition: 'all 0.12s ease',
+                          }}
+                        >
+                          September {day} Edition ({day === latestDay ? 'Latest' : `${day}th`}) →
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  filteredArticles.map(article => (
                   <div
                     key={article.id}
                     onClick={() => setSelectedArticleId(article.id)}
@@ -1916,7 +1941,8 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                       </div>
                     </div>
                   </div>
-                ))}
+                ))
+              )}
               </div>
             </div>
           )}
@@ -2064,7 +2090,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
             >
               {calendarDays.map((d, index) => {
                 const isSelected = !d.isOtherMonth && d.num === selectedDayOfMonth;
-                const isToday = !d.isOtherMonth && d.num === 17;
+                const isToday = !d.isOtherMonth && d.num === latestDay;
 
                 let bg = 'transparent';
                 let color = d.isOtherMonth ? 'var(--text-tert, #cbd5e1)' : 'var(--text, #334155)';

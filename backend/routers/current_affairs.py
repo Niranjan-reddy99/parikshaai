@@ -62,14 +62,16 @@ def _delete_cached_item(item_id: str) -> bool:
 async def list_current_affairs(
     exam: Optional[str] = Query(default=None, description="Filter by exam relevance, e.g. UPSC"),
     subject: Optional[str] = Query(default=None),
-    limit: int = Query(default=20, ge=1, le=50),
+    date: Optional[str] = Query(default=None, description="Filter by date YYYY-MM-DD"),
+    limit: int = Query(default=100, ge=1, le=200),
 ):
     items = []
     try:
         query = (
             supabase.table("current_affairs_items")
             .select("id, source, source_url, published_date, title, summary, why_in_news, "
-                    "prelims_angle, gs_paper, subject, topic, exam_relevance, linked_question_ids")
+                    "prelims_angle, gs_paper, subject, topic, exam_relevance, linked_question_ids, "
+                    "static_gk_link, highlights, trap_warning, prelims_pointers, micro_quiz")
             .eq("is_active", True)
             .eq("needs_review", False)
             .order("published_date", desc=True)
@@ -79,6 +81,8 @@ async def list_current_affairs(
             query = query.contains("exam_relevance", [exam])
         if subject:
             query = query.eq("subject", subject)
+        if date:
+            query = query.eq("published_date", date)
 
         items = query.execute().data or []
     except Exception as e:
@@ -92,6 +96,9 @@ async def list_current_affairs(
             filtered = [it for it in filtered if exam in (it.get("exam_relevance") or [])]
         if subject:
             filtered = [it for it in filtered if it.get("subject") == subject]
+        if date:
+            filtered = [it for it in filtered if str(it.get("published_date") or "").startswith(date)]
+        filtered.sort(key=lambda x: str(x.get("published_date") or ""), reverse=True)
         items = filtered[:limit]
 
     if not items:
@@ -105,6 +112,9 @@ async def list_current_affairs(
             filtered = [it for it in filtered if exam in (it.get("exam_relevance") or [])]
         if subject:
             filtered = [it for it in filtered if it.get("subject") == subject]
+        if date:
+            filtered = [it for it in filtered if str(it.get("published_date") or "").startswith(date)]
+        filtered.sort(key=lambda x: str(x.get("published_date") or ""), reverse=True)
         items = filtered[:limit]
 
     all_linked_ids = sorted({qid for item in items for qid in (item.get("linked_question_ids") or [])})
