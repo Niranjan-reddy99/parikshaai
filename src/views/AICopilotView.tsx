@@ -554,6 +554,56 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   // ── SuperKalam-Style Bottom Composer ───────────────────────────────────────
   const renderSuperKalamComposer = () => (
     <div className="pat-sk-composer-wrap">
+      {/* Mode Selector Tabs: Explainer Mode vs Question Mode + Question Batch Count */}
+      <div className="pat-sk-mode-row">
+        <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chatMode === "explainer"}
+            onClick={() => setChatMode("explainer")}
+            className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
+            title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
+          >
+            <BookOpen size={13} />
+            <span>Explainer Mode</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chatMode === "questions"}
+            onClick={() => setChatMode("questions")}
+            className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
+            title="Question Mode: Practice official exam questions from question bank"
+          >
+            <HelpCircle size={13} />
+            <span>Question Mode</span>
+          </button>
+        </div>
+
+        {chatMode === "questions" && (
+          <div className="pat-sk-batch-selector" title="Choose number of questions per set">
+            <span className="pat-sk-batch-label">Batch:</span>
+            {[5, 10, 15].map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => {
+                  setQuestionBatchSize(count);
+                  try {
+                    localStorage.setItem("pariksha_ai_question_batch", String(count));
+                  } catch {}
+                }}
+                className={`pat-sk-batch-pill ${questionBatchSize === count ? "is-selected" : ""}`}
+              >
+                {count} Qs
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Main Composer Box */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -561,55 +611,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         }}
         className="pat-sk-composer-card"
       >
-        {/* Mode Selector Tabs: Explainer Mode vs Question Mode + Question Batch Count */}
-        <div className="pat-sk-mode-row">
-          <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={chatMode === "explainer"}
-              onClick={() => setChatMode("explainer")}
-              className={`pat-sk-mode-tab ${chatMode === "explainer" ? "is-active" : ""}`}
-              title="Explainer Mode: Detailed summary, core thematic notes, matrix & traps"
-            >
-              <BookOpen size={13} />
-              <span>Explainer Mode</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={chatMode === "questions"}
-              onClick={() => setChatMode("questions")}
-              className={`pat-sk-mode-tab ${chatMode === "questions" ? "is-active" : ""}`}
-              title="Question Mode: Practice official exam questions from question bank"
-            >
-              <HelpCircle size={13} />
-              <span>Question Mode</span>
-            </button>
-          </div>
-
-          {chatMode === "questions" && (
-            <div className="pat-sk-batch-selector" title="Choose number of questions per set">
-              <span className="pat-sk-batch-label">Batch:</span>
-              {[5, 10, 15].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => {
-                    setQuestionBatchSize(count);
-                    try {
-                      localStorage.setItem("pariksha_ai_question_batch", String(count));
-                    } catch {}
-                  }}
-                  className={`pat-sk-batch-pill ${questionBatchSize === count ? "is-selected" : ""}`}
-                >
-                  {count} Qs
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Clean Textarea */}
         <textarea
           id="tour-input-console"
@@ -626,8 +627,8 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             isListening
               ? "Listening… speak your query aloud"
               : chatMode === "questions"
-              ? "Ask any topic for official exam questions (e.g. Indus Valley, Mauryan Kingdom, Preamble)..."
-              : "Ask any topic for detailed revision notes & summary (e.g. Gupta Empire, Inflation)..."
+              ? "Ask any topic for exam questions (e.g. Indus Valley, Preamble)..."
+              : "Ask any topic for detailed revision notes & traps (e.g. Gupta Empire, Inflation)..."
           }
           rows={messages.length === 0 ? 2 : 1}
           className="pat-sk-textarea"
@@ -637,10 +638,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         {/* Action Toolbar */}
         <div className="pat-sk-composer-bottom">
           <div className="pat-sk-bottom-left">
-            <span className="pat-sk-engine-pill">
-              {chatMode === "questions" ? "Question Bank Mode" : "Explainer Notes Mode"}
-            </span>
-
             {/* Commission Scope Badge with Quick Click-to-Cycle */}
             <button
               type="button"
@@ -654,7 +651,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                   localStorage.setItem("pariksha_ai_commission", nextComm);
                 } catch {}
               }}
-              className="pat-sk-engine-pill pat-sk-comm-badge-btn"
+              className="pat-sk-comm-badge-btn"
               title="Click to cycle commission scope (All / UPSC / TSPSC / APPSC)"
             >
               <span>
@@ -679,10 +676,10 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               title={isListening ? "Stop listening" : "Try asking by voice"}
               aria-label="Voice input"
             >
-              {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+              {isListening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
 
-            {/* Blue Circular Send Button with Up Arrow */}
+            {/* Circular Send Button with Up Arrow */}
             <button
               type="submit"
               onClick={(e) => {
@@ -727,7 +724,8 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           {/* Purple Queries / Pro Badge Pill */}
           <div className="pat-sk-queries-pill">
             <Zap size={13} className="pat-sk-zap-icon" />
-            <span>Unlimited Queries</span>
+            <span className="pat-sk-pill-text-full">Unlimited Queries</span>
+            <span className="pat-sk-pill-text-short">Unlimited</span>
           </div>
         </div>
 
@@ -740,7 +738,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               title="Start a fresh chat session"
             >
               <RotateCcw size={14} />
-              <span>New chat</span>
+              <span className="pat-sk-topbar-btn-text">New chat</span>
             </button>
           )}
 
@@ -756,7 +754,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             title="Session History"
           >
             <History size={14} />
-            <span>History</span>
+            <span className="pat-sk-topbar-btn-text">History</span>
           </button>
 
           <button
@@ -767,7 +765,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             aria-label="Interactive Feature Guide"
           >
             <HelpCircle size={14} />
-            <span>Guide</span>
+            <span className="pat-sk-topbar-btn-text">Guide</span>
           </button>
         </div>
       </header>
@@ -805,7 +803,8 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                       className={`pat-sk-comm-tab ${isActive ? "is-active" : ""}`}
                     >
                       <span className="pat-sk-comm-tab-emoji">{comm.emoji}</span>
-                      <span className="pat-sk-comm-tab-label">{comm.label}</span>
+                      <span className="pat-sk-comm-tab-label pat-sk-comm-desktop">{comm.label}</span>
+                      <span className="pat-sk-comm-tab-label pat-sk-comm-mobile">{comm.shortLabel}</span>
                     </button>
                   );
                 })}
