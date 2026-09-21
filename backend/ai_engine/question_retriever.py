@@ -16,7 +16,7 @@ QUESTION_COLS = (
     "id, question_text, option_a, option_b, option_c, option_d, correct_answer, "
     "subject, topic, concept, exam_name, exam_year, examiner_trap, why_asked, "
     "canonical_subject, canonical_topic_family, canonical_subtopic_family, "
-    "difficulty, pattern_tag, trap_tag, skill_tag"
+    "difficulty, pattern_tag, trap_tag, skill_tag, question_type"
 )
 
 
@@ -27,7 +27,23 @@ INSTRUCTION_BOILERPLATE_PATTERNS = [
     r"shall\s+be\s+treated\s+as\s+final",
     r"invigilator",
     r"hall\s*ticket",
-    r"omr\s*sheet",
+    r"omr\s*(?:answer\s*)?sheet",
+    r"strictly\s+prohibited",
+    r"use\s+of\s+calculators",
+    r"cell\s+phones?(\s+or\s+any\s+other)?\s+electronic",
+    r"electronic\s+gadgets",
+    r"mathematical\s+tables",
+    r"log\s+books?",
+    r"pagers?",
+    r"nominal\s+rolls",
+    r"space\s+for\s+rough\s+work",
+    r"rough\s+work",
+    r"do\s+not\s+open\s+(?:this|the)\s+booklet",
+    r"question\s+booklet\s+series",
+    r"number\s+of\s+printed\s+pages",
+    r"read\s+the\s+following\s+instructions",
+    r"before\s+answering\s+the\s+questions",
+    r"verify\s+that\s+the\s+booklet\s+contains",
 ]
 
 
@@ -142,9 +158,14 @@ def is_valid_exam_question(
     concept: str = "",
     required_term: str = "",
     anchor_entity: Optional[str] = None,
-    is_math_query: bool = False
+    is_math_query: bool = False,
+    q_type: str = ""
 ) -> bool:
     """Rejects exam booklet instructions, OCR collisions, substring-only number leaks, mismatched aptitude questions, and anchor mismatches."""
+    # Guard: Reject rows explicitly tagged as instructions
+    if q_type and str(q_type).strip().lower() in ["instruction", "instructions"]:
+        return False
+
     cleaned_q = clean_bilingual_mojibake(q_text)
     if not cleaned_q or len(cleaned_q.strip()) < 25:
         return False
@@ -498,7 +519,8 @@ class DatabaseQuestionRetriever:
                     if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                         q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                         subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
-                        required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query
+                        required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
+                        q_type=r.get("question_type") or ""
                     ):
                         seen_ids.add(qid)
                         seen_signatures.add(sig)
@@ -527,7 +549,8 @@ class DatabaseQuestionRetriever:
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
-                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query
+                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
+                            q_type=r.get("question_type") or ""
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)
@@ -556,7 +579,8 @@ class DatabaseQuestionRetriever:
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
-                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query
+                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
+                            q_type=r.get("question_type") or ""
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)
@@ -591,7 +615,8 @@ class DatabaseQuestionRetriever:
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
-                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query
+                            required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
+                            q_type=r.get("question_type") or ""
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)

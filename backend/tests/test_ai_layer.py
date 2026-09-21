@@ -364,5 +364,20 @@ def test_options_with_ampersands_and_complete_mcq_options():
     assert incomplete is False
 
 
+def test_rejects_calculator_and_booklet_instructions():
+    """Verify that exam booklet instructions (calculators, OMR sheet rules) are strictly rejected."""
+    from ai_engine.question_retriever import is_valid_exam_question
+
+    calculator_text = "Use of Calculators, Mathematical Tables, Log Books, Pagers, Cell Phones or any other electronic gadgets is strictly prohibited."
+    assert is_valid_exam_question(calculator_text, opt_a="1", opt_b="2", opt_c="3", opt_d="4") is False
+
+    omr_text = "Mark your Hall Ticket No. as given in the Hall Ticket with Blue/Black Ball Point Pen by darkening appropriate circles in side 1 of the OMR Answer Sheet."
+    assert is_valid_exam_question(omr_text, opt_a="1", opt_b="2", opt_c="3", opt_d="4") is False
+
+    # Row marked explicitly as instruction type
+    assert is_valid_exam_question("What is the capital of India?", opt_a="A", opt_b="B", opt_c="C", opt_d="D", q_type="instruction") is False
+
+
+
 
 
