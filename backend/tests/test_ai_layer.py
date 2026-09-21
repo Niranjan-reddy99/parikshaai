@@ -378,6 +378,31 @@ def test_rejects_calculator_and_booklet_instructions():
     assert is_valid_exam_question("What is the capital of India?", opt_a="A", opt_b="B", opt_c="C", opt_d="D", q_type="instruction") is False
 
 
+def test_rejects_incomplete_match_questions_without_lists():
+    """Verify that match questions without Group-I/Group-II items are rejected."""
+    from ai_engine.question_retriever import is_valid_exam_question
+
+    incomplete_match = "Suppose some principal amount P is given at r % simple interest per annum for a period of 12 years to get an amount A. Match the following :"
+    assert is_valid_exam_question(
+        incomplete_match,
+        opt_a="i-c, ii-d, iii-b, iv-a",
+        opt_b="i-c, ii-d, iii-a, iv-b",
+        opt_c="i-c, ii-a, iii-d, iv-b",
+        opt_d="i-c, ii-b, iii-d, iv-a"
+    ) is False
+
+    # Valid match with __MATCH__: payload must be accepted
+    valid_match = 'Match the following:\n__MATCH__:{"col1": ["P", "Q"], "col2": ["R", "S"]}'
+    assert is_valid_exam_question(
+        valid_match,
+        opt_a="i-c, ii-d, iii-b, iv-a",
+        opt_b="i-c, ii-d, iii-a, iv-b",
+        opt_c="i-c, ii-a, iii-d, iv-b",
+        opt_d="i-c, ii-b, iii-d, iv-a"
+    ) is True
+
+
+
 
 
 

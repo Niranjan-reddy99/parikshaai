@@ -26,6 +26,7 @@ import {
 import { API_BASE, apiFetch } from "../lib/api";
 import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
+import { MathText } from "../lib/MathText";
 
 // ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
 
@@ -1120,10 +1121,14 @@ function FormattedExamContent({ content }: { content: string }) {
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode {
+  if (text.includes("$") || /\\(?:times|div|frac|sqrt|left|right|pm|le|ge|ne|approx|circ|overline|alpha|beta|theta|pi)\b/.test(text)) {
+    return <MathText text={text} />;
+  }
+
   // Handle **bold** and `code` inline
   const parts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
   return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+    if (part.startsWith("**") && part.endsWith("**")) {
       return (
         <strong key={i} className="pat-strong">
           {part.slice(2, -2)}

@@ -26,6 +26,7 @@ import { isMobileUI } from "../lib/platform";
 import { FeatureTourPopover, TourStep } from "./FeatureTourPopover";
 import { TypingDots } from "./ui/TypingDots";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
+import { MathText } from "../lib/MathText";
 
 const DRAWER_TOUR_STEPS: TourStep[] = [
   {
@@ -1061,6 +1062,10 @@ function FormattedExamContent({ content }: { content: string }) {
 
 // Inline Markdown Parser
 function renderInlineMarkdown(text: string): React.ReactNode {
+  if (text.includes("$") || /\\(?:times|div|frac|sqrt|left|right|pm|le|ge|ne|approx|circ|overline|alpha|beta|theta|pi)\b/.test(text)) {
+    return <MathText text={text} />;
+  }
+
   const parts = text.split(/(\*\*.*?\*\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {

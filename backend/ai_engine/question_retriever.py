@@ -63,6 +63,12 @@ GENERIC_CATEGORY_WORDS = {
 }
 
 
+MATCH_PAIR_OPTION_RE = re.compile(
+    r"\b[a-zA-Z0-9]+[\s\-–—:]+[a-zA-Z0-9]+(?:\s*,\s*[a-zA-Z0-9]+[\s\-–—:]+[a-zA-Z0-9]+){2,}",
+    re.IGNORECASE
+)
+
+
 def clean_bilingual_mojibake(raw_text: str) -> str:
     """
     Cleans raw question text by removing regional-language mojibake
@@ -86,6 +92,13 @@ def clean_bilingual_mojibake(raw_text: str) -> str:
 
         # Always preserve valid Markdown tables and internal match blocks
         if stripped.startswith("|") or "__MATCH__:" in stripped or stripped.startswith('"col') or stripped in ["{", "}"]:
+            clean_lines.append(line)
+            continue
+
+        # Always preserve valid LaTeX math formulas ($...$ or LaTeX notation)
+        if re.search(r"\\(?:times|div|frac|left|right|sqrt|overline|approx|circ|pm|neq|le|ge|alpha|beta|theta|pi|sum|int|prod)\b", stripped) or (
+            re.search(r"\$\s*[-+]?[a-zA-Z0-9]+[\s\w\+\-\*\/\=\(\)\^\._]*\$", stripped) and not re.search(r"[\$;:,][a-zA-Z]{2,}[\$;:,]", stripped)
+        ):
             clean_lines.append(line)
             continue
 
@@ -214,6 +227,15 @@ def is_valid_exam_question(
                 opt_c and str(opt_c).strip() and
                 opt_d and str(opt_d).strip()):
             return False
+
+    # Guard: Reject match-the-following questions that are missing their Group/List items
+    if opt_a and (MATCH_PAIR_OPTION_RE.search(str(opt_a)) or MATCH_PAIR_OPTION_RE.search(str(opt_b))):
+        if "__MATCH__:" not in q_text:
+            lines = [l.strip() for l in cleaned_q.splitlines() if l.strip()]
+            has_letters = sum(1 for l in lines if re.match(r"^[A-Da-d]\b", l)) >= 2
+            has_numbers = sum(1 for l in lines if re.match(r"^(?:[1-4]|[ivxIVX]+)\b", l)) >= 2
+            if not (has_letters and has_numbers):
+                return False
 
     return True
 
