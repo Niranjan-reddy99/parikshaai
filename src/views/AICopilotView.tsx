@@ -382,6 +382,9 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           query: query,
           mode: chatMode,
           question_limit: chatMode === "questions" ? questionBatchSize : 5,
+          exclude_ids: chatMode === "questions" && messages.flatMap((m) => m.questionIds || []).length > 0
+            ? messages.flatMap((m) => m.questionIds || [])
+            : undefined,
           commission: targetCommission === "ALL" ? undefined : targetCommission,
           conversation_history: messages.slice(-4).map((m) => ({
             role: m.sender === "user" ? "user" : "assistant",
@@ -892,13 +895,13 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                             />
                             <span>
                               {loadingMoreId === msg.id
-                                ? "Fetching Next Set..."
-                                : `Load Next ${questionBatchSize} Questions`}
+                                ? "Fetching More Questions..."
+                                : "More Questions"}
                             </span>
                           </button>
                         ) : (
                           <span className="pat-sk-qtool-ended">
-                            ✓ All available questions for this topic loaded
+                            ✓ No more questions on this topic
                           </span>
                         )}
                       </div>

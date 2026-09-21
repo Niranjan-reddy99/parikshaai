@@ -63,7 +63,7 @@ class ContextResolver:
 
         # Only treat as a conversational follow-up if it explicitly starts with a connective
         is_connective_followup = bool(re.match(
-            r"^(and\b|what\s+about\b|how\s+about\b|tell\s+me\s+more\b|tell\s+more\b|why\s+so\b|how\s+so\b|more\s+on\b|what\s+else\b|also\b|what\s+causes\b|how\s+does\b)",
+            r"^(and\b|what\s+about\b|how\s+about\b|tell\s+me\s+more\b|tell\s+more\b|why\s+so\b|how\s+so\b|more\s+on\b|more\s+questions?\b|give\s+me\s+more\b|give\s+more\b|another\b|next\b|what\s+else\b|also\b|what\s+causes\b|how\s+does\b)",
             lower_prompt
         )) and bool(history)
 
@@ -88,7 +88,7 @@ class ContextResolver:
                 last_user_query = prev_user_queries[-1]
                 # Strip question words to find core subject
                 clean_prior = re.sub(
-                    r"\b(what\s+is|explain|tell\s+me\s+about|notes\s+on|who\s+was|why\s+is|how\s+to)\b",
+                    r"\b(give\s+me\s+more\s+questions?\s+on|give\s+me\s+questions?\s+on|questions?\s+on|practice\s+questions?\s+on|what\s+is|explain|tell\s+me\s+about|notes\s+on|who\s+was|why\s+is|how\s+to)\b",
                     "",
                     last_user_query,
                     flags=re.IGNORECASE
@@ -102,7 +102,11 @@ class ContextResolver:
                 # Look for markdown bold headers or bullet topics
                 heading_match = re.search(r"\*\*(.*?)\*\*", last_reply)
                 if heading_match:
-                    prior_subject = heading_match.group(1).strip()
+                    raw_h = heading_match.group(1).strip()
+                    # Strip exam questions banner if present
+                    raw_h = re.sub(r"Official Exam Questions:\s*", "", raw_h, flags=re.IGNORECASE)
+                    raw_h = re.sub(r"\(Questions\s+\d+.*?$", "", raw_h, flags=re.IGNORECASE).strip()
+                    prior_subject = raw_h
 
             if prior_subject:
                 context_used = True
@@ -118,6 +122,8 @@ class ContextResolver:
                     resolved_question = f"Which article of the Indian Constitution deals with {prior_subject}?"
                 elif re.search(r"\b(how\s+does\s+this\s+work)\b", lower_prompt):
                     resolved_question = f"How does {prior_subject} work?"
+                elif re.search(r"\b(more\s+questions?|give\s+more|give\s+me\s+more|next\s+questions?)\b", lower_prompt):
+                    resolved_question = f"Questions on {prior_subject}"
                 elif re.match(r"^(what\s+about|how\s+about|more\s+on|and)\b", lower_prompt):
                     resolved_question = f"{original} in relation to {prior_subject}"
                 else:
@@ -154,7 +160,7 @@ class ContextResolver:
         elif any(w in lower_resolved for w in ["when was", "which year", "who founded", "headquarters", "percentage", "model of"]):
             intent = "factual"
             complexity = "simple_factual"
-        elif any(w in lower_resolved for w in ["questions on", "mcqs", "pyqs", "practice"]):
+        elif any(w in lower_resolved for w in ["questions on", "mcqs", "pyqs", "practice", "more questions"]):
             intent = "practice_question"
             complexity = "simple_factual"
 

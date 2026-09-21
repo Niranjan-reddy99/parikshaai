@@ -19,6 +19,7 @@ import {
   Compass,
   BookOpen,
   HelpCircle,
+  RotateCw,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
 import { isMobileUI } from "../lib/platform";
@@ -98,6 +99,10 @@ interface ChatMessage {
   grounded?: boolean;
   timestamp: Date;
   bookmarked?: boolean;
+  isQuestionMode?: boolean;
+  hasMore?: boolean;
+  queryTopic?: string;
+  questionIds?: string[];
 }
 
 // ── Rotating Ticker Prompts for Launcher ────────────────────────────────────
@@ -169,6 +174,7 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
   const [studyMode, setStudyMode] = useState<"standard" | "matrix" | "trap">("standard");
   const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [loadingMoreId, setLoadingMoreId] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
@@ -256,6 +262,9 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
     setIsLoading(true);
 
     try {
+      // Gather previously loaded question IDs across this session
+      const existingQuestionIds = messages.flatMap((m) => m.questionIds || []);
+
       const response = await apiFetch(`${API_BASE}/ai/grounded-tutor`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -264,6 +273,12 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
           exam_context: "Civil Services Examination",
           max_sources: 3,
           mode: chatMode,
+          question_limit: 5,
+          exclude_ids: chatMode === "questions" && existingQuestionIds.length > 0 ? existingQuestionIds : undefined,
+          conversation_history: messages.slice(-6).map((m) => ({
+            role: m.sender === "user" ? "user" : "assistant",
+            content: m.text,
+          })),
         }),
       });
 
@@ -277,12 +292,20 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
       }
 
       const data = await response.json();
+      const qList = Array.isArray(data.questions) ? data.questions : [];
+      const qIds = qList.map((q: any) => String(q.id || q.question_id || "")).filter(Boolean);
+      const isQuestions = chatMode === "questions" || (data.questions_count && data.questions_count > 0);
+
       const agentMessage: ChatMessage = {
         id: `agent-${Date.now()}`,
         sender: "agent",
         text: data.response || "No response generated.",
         grounded: data.grounded ?? Boolean(data.sources?.length),
         timestamp: new Date(),
+        isQuestionMode: Boolean(isQuestions),
+        hasMore: data.has_more ?? (qIds.length >= 5),
+        queryTopic: data.topic || textToSend,
+        questionIds: qIds,
       };
       setMessages((prev) => [...prev, agentMessage]);
     } catch (err: any) {
@@ -305,6 +328,58 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
       ]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleLoadMoreQuestions = async (msgId: string, topic: string, existingIds: string[]) => {
+    if (loadingMoreId) return;
+    setLoadingMoreId(msgId);
+    try {
+      const response = await apiFetch(`${API_BASE}/ai/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: topic,
+          mode: "questions",
+          question_limit: 5,
+          exclude_ids: existingIds,
+          conversation_history: messages.slice(-6).map((m) => ({
+            role: m.sender === "user" ? "user" : "assistant",
+            content: m.text,
+          })),
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to load more questions");
+      const data = await response.json();
+      const newQuestions = Array.isArray(data.questions) ? data.questions : [];
+      const newIds = newQuestions.map((q: any) => String(q.id || q.question_id || "")).filter(Boolean);
+
+      if (newQuestions.length === 0 || data.has_more === false && newQuestions.length === 0) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId ? { ...m, hasMore: false } : m
+          )
+        );
+      } else {
+        const appendedText = `\n\n---\n\n${data.response || ""}`;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  text: m.text + appendedText,
+                  questionIds: [...(m.questionIds || []), ...newIds],
+                  hasMore: data.has_more ?? (newIds.length >= 5),
+                }
+              : m
+          )
+        );
+      }
+    } catch (err) {
+      console.error("Error loading more questions:", err);
+    } finally {
+      setLoadingMoreId(null);
     }
   };
 
@@ -641,7 +716,61 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
                   <FormattedExamContent content={msg.text} />
                 </div>
 
-                {msg.grounded && msg.sender === "agent" && (
+                {msg.isQuestionMode && msg.sender === "agent" && (
+                  <div
+                    className="pat-card-footer"
+                    style={{
+                      borderTop: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+                      paddingTop: "0.6rem",
+                      marginTop: "0.6rem",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.5rem"
+                    }}
+                  >
+                    {msg.hasMore !== false ? (
+                      <button
+                        type="button"
+                        disabled={loadingMoreId === msg.id}
+                        onClick={() => handleLoadMoreQuestions(msg.id, msg.queryTopic || "", msg.questionIds || [])}
+                        className="pat-action-btn"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          padding: "6px 14px",
+                          borderRadius: "8px",
+                          fontSize: "0.8125rem",
+                          fontWeight: 600,
+                          background: "rgba(59, 130, 246, 0.12)",
+                          color: "#3b82f6",
+                          border: "1px solid rgba(59, 130, 246, 0.28)",
+                          cursor: loadingMoreId === msg.id ? "not-allowed" : "pointer",
+                          transition: "all 0.15s ease"
+                        }}
+                      >
+                        <RotateCw size={13} className={loadingMoreId === msg.id ? "pat-spin" : ""} />
+                        <span>{loadingMoreId === msg.id ? "Loading Questions..." : "More Questions"}</span>
+                      </button>
+                    ) : (
+                      <span
+                        style={{
+                          fontSize: "0.8125rem",
+                          color: "var(--muted-text, #94a3b8)",
+                          fontWeight: 500,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px"
+                        }}
+                      >
+                        ✓ No more questions on this topic
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {msg.grounded && msg.sender === "agent" && !msg.isQuestionMode && (
                   <div className="pat-card-footer">
                     <div className="pat-grounded-badge">
                       <GroundingRadarSvg />

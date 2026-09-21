@@ -20,7 +20,7 @@ from ai_engine.retrieval_service import DiscoveryEngineRetrievalService
 from ai_engine.evidence_selector import EvidenceSelector
 from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_facing_output
 from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
-from ai_engine.question_retriever import DatabaseQuestionRetriever
+from ai_engine.question_retriever import DatabaseQuestionRetriever, extract_clean_topic, extract_search_terms
 from ai_engine.telemetry import RequestTelemetry, get_recent_session_stats, reset_session_stats
 
 router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
@@ -768,23 +768,8 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
         raw_text = (q.get("question_text") or q.get("question") or "").strip()
 
         # Format match-the-following tables cleanly if __MATCH__: structure is embedded
-        if "__MATCH__:" in raw_text:
-            parts = raw_text.split("__MATCH__:")
-            main_q = parts[0].strip()
-            try:
-                import json
-                match_data = json.loads(parts[1].strip())
-                col1 = match_data.get("col1", [])
-                col2 = match_data.get("col2", [])
-                table_lines = ["\n| List-I | List-II |", "| :--- | :--- |"]
-                max_len = max(len(col1), len(col2))
-                for idx in range(max_len):
-                    c1 = col1[idx] if idx < len(col1) else ""
-                    c2 = col2[idx] if idx < len(col2) else ""
-                    table_lines.append(f"| {c1} | {c2} |")
-                raw_text = f"{main_q}\n" + "\n".join(table_lines)
-            except Exception:
-                pass
+        from ai_engine.question_retriever import format_match_question_markdown
+        raw_text = format_match_question_markdown(raw_text)
 
         lines.append(f"### 🎯 Exam Question {i}: {exam_tag}")
         lines.append(f"{raw_text}\n")
@@ -848,32 +833,49 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     is_practice_req = ctx_res.intent == "practice_question" or _is_practice_question_request(raw_prompt)[0]
 
     target_limit = getattr(req, "question_limit", None) or 5
-    exclude_ids = getattr(req, "exclude_ids", None) or []
+    exclude_ids = list(getattr(req, "exclude_ids", None) or [])
     start_index = len(exclude_ids) + 1
+
+    # Detect if this prompt is a pagination continuation (e.g. 'more questions', 'give me more')
+    is_continuation_query = bool(re.search(
+        r"\b(more|another|next|extra)\s+questions?\b|\b(give|show)\s+(me\s+)?(much\s+)?more\b",
+        raw_prompt.lower()
+    ))
 
     # ── 1. QUESTION MODE (DB-First HARD GUARANTEE) ──
     if is_questions_mode or (is_practice_req and not is_explainer_mode):
-        db_questions = DatabaseQuestionRetriever.search_questions(
-            ctx_res.resolved_question,
-            limit=target_limit,
+        query_topic = ctx_res.resolved_question
+        # If user asked a continuation like "more questions" and resolved_question is just noise or empty terms:
+        if not extract_search_terms(query_topic) and ctx_res.topic:
+            query_topic = ctx_res.topic
+
+        clean_topic_title = extract_clean_topic(ctx_res.topic or query_topic)
+
+        # Query limit + 1 to determine has_more with 100% precision
+        db_questions_raw = DatabaseQuestionRetriever.search_questions(
+            query_topic,
+            limit=target_limit + 1,
             exclude_ids=exclude_ids,
             commission=getattr(req, "commission", None)
         )
-        if not db_questions and ctx_res.topic:
-            db_questions = DatabaseQuestionRetriever.search_questions(
+        if not db_questions_raw and ctx_res.topic and ctx_res.topic != query_topic:
+            db_questions_raw = DatabaseQuestionRetriever.search_questions(
                 ctx_res.topic,
-                limit=target_limit,
+                limit=target_limit + 1,
                 exclude_ids=exclude_ids,
                 commission=getattr(req, "commission", None)
             )
-        if not db_questions and not exclude_ids:
+        if not db_questions_raw and not exclude_ids and not is_continuation_query:
             # Secondary fallback to legacy presets if needed
-            db_questions = _fetch_topic_questions_from_db(ctx_res.resolved_question, limit=target_limit)
+            db_questions_raw = _fetch_topic_questions_from_db(query_topic, limit=target_limit + 1)
+
+        has_more = len(db_questions_raw) > target_limit
+        db_questions = db_questions_raw[:target_limit]
 
         if db_questions:
             # HARD GUARANTEE: GEMINI IS NOT CALLED!
             formatted_md = DatabaseQuestionRetriever.format_questions_markdown(
-                ctx_res.resolved_question,
+                clean_topic_title,
                 db_questions,
                 start_index=start_index
             )
@@ -884,46 +886,74 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 "grounded": True,
                 "questions_count": len(db_questions),
                 "questions": db_questions,
-                "has_more": len(db_questions) >= target_limit,
-                "topic": ctx_res.topic or ctx_res.resolved_question,
+                "has_more": has_more,
+                "topic": clean_topic_title,
             }
         else:
-            # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
-            gemini_client = _get_gemini_client()
-            if gemini_client:
-                synth_prompt = (
-                    f"Generate exactly 3 exam-grade Prelims MCQs based strictly on the syllabus topic: '{ctx_res.resolved_question}'. "
-                    f"Target exam commission: {getattr(req, 'commission', None) or req.exam_context or 'Civil Services'}.\n"
-                    "Format with Question, Options (A, B, C, D), Correct Answer, and a concise 2-sentence explanation with examiner traps."
-                )
-                try:
-                    synth_resp = _generate_content_safe(gemini_client, synth_prompt)
-                    if synth_resp and synth_resp.text:
-                        in_tok = getattr(getattr(synth_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
-                        out_tok = getattr(getattr(synth_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
-                        telemetry.record_generation(
-                            model=_get_gemini_model_name(),
-                            duration_ms=0,
-                            in_tokens=in_tok,
-                            out_tokens=out_tok,
-                        )
-                        telemetry.finalize()
-                        return {
-                            "response": sanitize_student_facing_output(synth_resp.text),
-                            "sources": [],
-                            "grounded": False,
-                            "questions_count": 3,
-                            "questions": [],
-                            "usage": {
-                                "prompt_tokens": in_tok,
-                                "completion_tokens": out_tok,
-                                "total_tokens": in_tok + out_tok,
-                                "cost_inr": telemetry.cost_inr,
-                                "cost_paise": round(telemetry.cost_inr * 100, 2),
-                            },
-                        }
-                except Exception as e:
-                    logger.warning(f"Synthesis fallback failed: {e}")
+            telemetry.finalize()
+            # If exclude_ids was provided or this was a continuation request,
+            # clearly report that all questions for this topic have been exhausted:
+            if exclude_ids or is_continuation_query:
+                return {
+                    "response": (
+                        f"### ✓ No more questions on this topic\n\n"
+                        f"All available official civil services questions on **{clean_topic_title}** have been loaded from the question bank.\n\n"
+                        f"*Try practicing another topic or switch to Explainer Mode for conceptual notes.*"
+                    ),
+                    "sources": [],
+                    "grounded": True,
+                    "questions_count": 0,
+                    "questions": [],
+                    "has_more": False,
+                    "topic": clean_topic_title,
+                }
+            else:
+                # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
+                gemini_client = _get_gemini_client()
+                if gemini_client:
+                    synth_prompt = (
+                        f"Generate exactly 3 exam-grade Prelims MCQs based strictly on the syllabus topic: '{clean_topic_title}'. "
+                        f"Target exam commission: {getattr(req, 'commission', None) or req.exam_context or 'Civil Services'}.\n"
+                        "Format with Question, Options (A, B, C, D), Correct Answer, and a concise 2-sentence explanation with examiner traps."
+                    )
+                    try:
+                        synth_resp = _generate_content_safe(gemini_client, synth_prompt)
+                        if synth_resp and synth_resp.text:
+                            in_tok = getattr(getattr(synth_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
+                            out_tok = getattr(getattr(synth_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
+                            telemetry.record_generation(
+                                model=_get_gemini_model_name(),
+                                duration_ms=0,
+                                in_tokens=in_tok,
+                                out_tokens=out_tok,
+                            )
+                            telemetry.finalize()
+                            return {
+                                "response": sanitize_student_facing_output(synth_resp.text),
+                                "sources": [],
+                                "grounded": False,
+                                "questions_count": 3,
+                                "questions": [],
+                                "usage": {
+                                    "prompt_tokens": in_tok,
+                                    "completion_tokens": out_tok,
+                                    "total_tokens": in_tok + out_tok,
+                                    "cost_inr": telemetry.cost_inr,
+                                    "cost_paise": round(telemetry.cost_inr * 100, 2),
+                                },
+                            }
+                    except Exception as e:
+                        logger.warning(f"Synthesis fallback failed: {e}")
+
+                return {
+                    "response": f"No questions found in the question bank for **{clean_topic_title}**.",
+                    "sources": [],
+                    "grounded": False,
+                    "questions_count": 0,
+                    "questions": [],
+                    "has_more": False,
+                    "topic": clean_topic_title,
+                }
 
     # ── 2. EXPLAINER MODE (Grounding with Discovery Engine & Strict Grounding Contract) ──
     # Step 1: Check Context-Safe Cache (includes commission to isolate state materials)

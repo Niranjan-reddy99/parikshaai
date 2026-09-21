@@ -11,6 +11,7 @@ import React from 'react';
 import { C } from './tokens';
 import { parseDiagramMarker, DiagramSVG } from './DiagramBlock';
 import { MathText } from './MathText';
+import { parseMatchPayload } from './matchTableHelper';
 
 // ── Match data extraction ────────────────────────────────────────────────────
 
@@ -43,14 +44,21 @@ function inferMatchHeaders(intro: string): { intro: string; col1Header: string; 
   const lines = intro.split('\n').map(l => l.trim()).filter(Boolean);
   let col1Header = 'List I';
   let col2Header = 'List II';
+
+  const headerMatch = /((?:List|Column|Group|Table)\s*[-–:]?\s*(?:I|1|A)(?:\s*\([^)]+\))?)\s*(?:with|and|&|\/)\s*((?:List|Column|Group|Table)\s*[-–:]?\s*(?:II|2|B)(?:\s*\([^)]+\))?)/i.exec(intro);
+  if (headerMatch) {
+    col1Header = headerMatch[1].trim();
+    col2Header = headerMatch[2].trim();
+  }
+
   const kept: string[] = [];
 
   for (const line of lines) {
-    if (/^list\s*[-–]?\s*i\b/i.test(line) || /^column\s*[-–]?\s*i\b/i.test(line)) {
+    if (!headerMatch && (/^list\s*[-–]?\s*i\b/i.test(line) || /^column\s*[-–]?\s*i\b/i.test(line))) {
       col1Header = line;
       continue;
     }
-    if (/^list\s*[-–]?\s*ii\b/i.test(line) || /^column\s*[-–]?\s*ii\b/i.test(line)) {
+    if (!headerMatch && (/^list\s*[-–]?\s*ii\b/i.test(line) || /^column\s*[-–]?\s*ii\b/i.test(line))) {
       col2Header = line;
       continue;
     }
@@ -112,33 +120,28 @@ function recoverFlattenedMatch(text: string): MatchData | null {
         pendingLeftLabel = null;
         continue;
       }
-      left.push([pendingLeftLabel, line.trim()]);
+      left.push([pendingLeftLabel, line]);
       pendingLeftLabel = null;
       continue;
     }
 
     if (pendingRightLabel) {
-      const rightM = line.match(MATCH_RIGHT_RE);
-      if (rightM) {
-        right.push([rightM[1], rightM[2].trim()]);
-      } else {
-        right.push([pendingRightLabel, line.trim()]);
-      }
+      right.push([pendingRightLabel, line]);
       pendingRightLabel = null;
       continue;
     }
 
-    const both = line.match(MATCH_INLINE_BOTH_RE);
-    if (both) {
-      left.push([both[1].toUpperCase(), both[2].trim()]);
-      right.push([both[3], both[4].trim()]);
+    const inlineM = line.match(MATCH_INLINE_BOTH_RE);
+    if (inlineM) {
+      left.push([inlineM[1].toUpperCase(), inlineM[2].trim()]);
+      right.push([inlineM[3], inlineM[4].trim()]);
       continue;
     }
 
-    const leftWithRightOnly = line.match(MATCH_INLINE_RIGHT_LABEL_ONLY_RE);
-    if (leftWithRightOnly) {
-      left.push([leftWithRightOnly[1].toUpperCase(), leftWithRightOnly[2].trim()]);
-      pendingRightLabel = leftWithRightOnly[3];
+    const labelOnlyM = line.match(MATCH_INLINE_RIGHT_LABEL_ONLY_RE);
+    if (labelOnlyM) {
+      left.push([labelOnlyM[1].toUpperCase(), labelOnlyM[2].trim()]);
+      pendingRightLabel = labelOnlyM[3];
       continue;
     }
 
@@ -206,6 +209,7 @@ function stripMatchColumnsFromIntro(raw: string): string {
   return kept.join('\n').trim();
 }
 
+
 function parseMatch(text: string): MatchData | null {
   const markerIdx = text.indexOf('__MATCH__:');
   if (markerIdx === -1) return recoverFlattenedMatch(text);
@@ -213,15 +217,26 @@ function parseMatch(text: string): MatchData | null {
     const rawIntro = text.slice(0, markerIdx).replace(/\s+$/, '').trim();
     const intro = stripMatchColumnsFromIntro(rawIntro);
     const rest = text.slice(markerIdx + '__MATCH__:'.length).trimStart();
-    // Extract only the JSON object using brace counting (ignore trailing text)
+    // Extract only the JSON object using brace counting taking into account quotes and escapes
     let depth = 0, end = -1;
+    let inStr = false, esc = false;
     for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === '{') depth++;
-      else if (rest[i] === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
+      const ch = rest[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
+      }
     }
     const jsonStr = end !== -1 ? rest.slice(0, end) : rest;
-    const { col1, col2 } = JSON.parse(jsonStr);
-    if (!Array.isArray(col1) || !Array.isArray(col2)) return recoverFlattenedMatch(text);
+    const { col1, col2 } = parseMatchPayload(jsonStr);
+    if (!Array.isArray(col1) || !Array.isArray(col2) || (col1.length === 0 && col2.length === 0)) {
+      return recoverFlattenedMatch(text);
+    }
     const headerInfo = inferMatchHeaders(intro || rawIntro);
     return {
       intro: headerInfo.intro,

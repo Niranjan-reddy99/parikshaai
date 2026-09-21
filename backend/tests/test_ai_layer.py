@@ -190,3 +190,179 @@ def test_grounded_tutor_question_limit_and_pagination(client, monkeypatch):
     assert [q["id"] for q in d2["questions"]] == ["q6", "q7", "q8", "q9", "q10"]
     assert "Questions 6–10" in d2["response"]
 
+    # 3. Exhaustion: all 10 questions seen -> has_more is False, returns clear exhaustion notice
+    all_seen = [f"q{i}" for i in range(1, 11)]
+    resp3 = client.post("/ai/ask", json={"query": "Economy", "mode": "questions", "question_limit": 5, "exclude_ids": all_seen})
+    assert resp3.status_code == 200
+    d3 = resp3.json()
+    assert d3["questions_count"] == 0
+    assert d3["has_more"] is False
+    assert "No more questions on this topic" in d3["response"]
+
+
+def test_question_retriever_term_extraction_and_topic_cleaning():
+    """Verify conversational prefixes like 'give me more' do not pollute search terms."""
+    from ai_engine.question_retriever import extract_search_terms, extract_clean_topic
+
+    prompt = "give me much more questions on 1857 revolt"
+    terms = extract_search_terms(prompt)
+    assert "more" not in terms
+    assert "much" not in terms
+    assert "give" not in terms
+    assert "questions" not in terms
+    assert "1857 revolt" in terms
+    assert "1857" in terms
+    assert "revolt" in terms
+
+    clean_topic = extract_clean_topic(prompt)
+    assert clean_topic == "1857 Revolt"
+
+
+def test_bilingual_mojibake_cleaner_and_anchor_entity():
+    """Verify corrupted regional font lines are cleanly stripped and anchors are strictly enforced."""
+    from ai_engine.question_retriever import (
+        clean_bilingual_mojibake,
+        extract_anchor_entity,
+        is_valid_exam_question
+    )
+
+    # 1. Test anchor extraction
+    assert extract_anchor_entity("1857 revolt") == "1857"
+    assert extract_anchor_entity("Coriolis force") == "coriolis"
+    assert extract_anchor_entity("Article 21") == "21"
+
+    # 2. Test mojibake cleaning on raw APPSC question
+    messy_text = (
+        "Arrange the following events chronologically :\n\n"
+        "A. Implementation of Ryatr+,ari settlement in Madras.\n\n"
+        "B. Acquisition of Guntur by East India Company.\n\n"
+        "C. Battle of Padmanabham.\n\n"
+        "D. Abolition of Zamindari settlernent inAndhra.\n\n"
+        "Codes:\n\n"
+        "{l) A, B, C, D\n\n"
+        "$oa.;u;o*SoS: srer$Sri$*+6on, e#.ld;o& :\n\n"
+        "e. f4crfcd pei.:r6 SqrSo er5xx.\n\n"
+        "B. Se& eoecsr go3$ ruoe::edo es1s5.xa.\n\n"
+        "C. *S6;rqYo odD*.\n\n"
+        "D. esoig$ albcocr6 Sfb$ dq.\n\n"
+        "EIS:E\n\n"
+        "?[fJ+,t\n\n"
+        "EBffi\n"
+    )
+    cleaned = clean_bilingual_mojibake(messy_text)
+    assert "$oa.;u;o*SoS" not in cleaned
+    assert "EBffi" not in cleaned
+    assert "?[fJ+,t" not in cleaned
+    assert "Battle of Padmanabham" in cleaned
+    assert "Acquisition of Guntur" in cleaned
+    assert "Ryotwari" in cleaned
+
+    # 3. Test anchor entity rejection:
+    # Question 19 (Padmanabham 1794) must be REJECTED when user searches "1857 revolt"
+    is_valid_for_1857 = is_valid_exam_question(
+        cleaned,
+        subject="History",
+        topic="Early Revolts in Andhra",
+        concept="Revolts",
+        anchor_entity="1857"
+    )
+    assert is_valid_for_1857 is False, "Padmanabham 1794 must NOT be accepted for an 1857 query!"
+
+    # But it IS valid if user searches for "Padmanabham" or "Andhra"
+    is_valid_for_padmanabham = is_valid_exam_question(
+        cleaned,
+        subject="History",
+        topic="Early Revolts in Andhra",
+        concept="Revolts",
+        anchor_entity="padmanabham"
+    )
+    assert is_valid_for_padmanabham is True
+
+
+def test_format_match_question_with_raw_newlines():
+    """Verify that match questions with raw unescaped newlines inside JSON are converted to a clean Markdown table."""
+    from ai_engine.question_retriever import format_match_question_markdown
+
+    raw_user_payload = (
+        "In the context of the Indian Constitution, Match List-I (Cases) with List-II (Articles of Indian Constitution).\n\n"
+        '__MATCH__:{"col1": ["a. Maneka Gandhi vs. Union of India", "b. Shayara Bano vs. Union of India", '
+        '"c. Indian Young Lawyers Association vs. State of Kerala", "d.Indira Sawhney vs. Union of India" ], '
+        '"col2": ["i. Article 15 (Allowed women of all ages to enter the Sabarimala temple)", '
+        '"ii. Article 21 (The right to go abroad is part of \'personal liberty\')", '
+        '"iii. Article 16 (The children of the following different categories of people belong to \'creamy" , '
+        '" iv. Article 14 (Triple Talaq was found to be violative of the fundamental rights guaranteed\n\nunder Constitution)"]}'
+    )
+
+    formatted = format_match_question_markdown(raw_user_payload)
+
+    # 1. __MATCH__: token must NOT be in the output
+    assert "__MATCH__:" not in formatted
+
+    # 2. Must contain markdown table syntax
+    assert "| List-I (Cases) | List-II (Articles of Indian Constitution) |" in formatted
+    assert "| :--- | :--- |" in formatted
+
+    # 3. Content items must be preserved in table rows
+    assert "Maneka Gandhi vs. Union of India" in formatted
+    assert "Shayara Bano vs. Union of India" in formatted
+    assert "Article 21" in formatted
+    assert "Triple Talaq" in formatted
+
+    # 4. Multi-line unescaped newline in col2 item must be flattened so table row is unbroken
+    assert "\nunder Constitution)" not in formatted
+    assert "guaranteed under Constitution)" in formatted
+
+
+def test_options_with_ampersands_and_complete_mcq_options():
+    """Verify options containing '&' (like 'B & C only') are preserved and incomplete MCQs are rejected."""
+    from ai_engine.question_retriever import (
+        clean_bilingual_mojibake,
+        DatabaseQuestionRetriever,
+        is_valid_exam_question
+    )
+
+    # 1. Test clean_bilingual_mojibake preserves &
+    assert clean_bilingual_mojibake("B & C only") == "B & C only"
+    assert clean_bilingual_mojibake("A & D only") == "A & D only"
+
+    # 2. Test format_questions_markdown preserves all 4 options
+    mock_q = {
+        "id": "mock_ramappa",
+        "exam_name": "TSPSC GROUP 1 PRELIMS",
+        "exam_year": 2022,
+        "question_text": "Which of following statements are INCORRECT regarding the Ramappa Temple ?",
+        "option_a": "A, C & D only",
+        "option_b": "A, B & C only",
+        "option_c": "B & C only",
+        "option_d": "A & D only",
+        "correct_answer": "D"
+    }
+    formatted = DatabaseQuestionRetriever.format_questions_markdown("Ramappa Temple", [mock_q])
+    assert "* **(A)** A, C & D only" in formatted
+    assert "* **(B)** A, B & C only" in formatted
+    assert "* **(C)** B & C only" in formatted
+    assert "* **(D)** A & D only" in formatted
+
+    # 3. Test is_valid_exam_question rejects MCQs with missing options
+    valid = is_valid_exam_question(
+        mock_q["question_text"],
+        opt_a="A, C & D only",
+        opt_b="A, B & C only",
+        opt_c="B & C only",
+        opt_d="A & D only"
+    )
+    assert valid is True
+
+    # Incomplete MCQ missing option D must be rejected
+    incomplete = is_valid_exam_question(
+        mock_q["question_text"],
+        opt_a="A, C & D only",
+        opt_b="A, B & C only",
+        opt_c="B & C only",
+        opt_d=""
+    )
+    assert incomplete is False
+
+
+
+
