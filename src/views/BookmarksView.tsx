@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { type Question } from '../types';
 import { C } from '../lib/tokens';
+import { MathText } from '../lib/MathText';
 
 interface BookmarksViewProps {
   bookmarkMap: Record<string, Question>;
@@ -238,7 +239,7 @@ function BookmarkCard({ q, onRemove }: { q: Question; onRemove: () => void }) {
             <span style={{ fontSize: 10.5, color: 'var(--text-tert)' }}>{q.exam} {q.year}</span>
           </div>
           <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.55, fontWeight: 400, marginBottom: opts.length > 0 ? 10 : 0 }}>
-            {preview}
+            <MathText text={preview} />
           </div>
 
           {/* Options */}
@@ -256,7 +257,7 @@ function BookmarkCard({ q, onRemove }: { q: Question; onRemove: () => void }) {
                       }}>
                         {key}
                       </span>
-                      <span style={{ paddingTop: 1 }}>{val}</span>
+                      <span style={{ paddingTop: 1 }}><MathText text={val} /></span>
                     </div>
                   ))}
                 </div>

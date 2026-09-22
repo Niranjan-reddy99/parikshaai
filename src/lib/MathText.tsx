@@ -20,7 +20,7 @@ function renderFormattedText(content: string, keyPrefix: string | number) {
   const tokens = content.split(/(\*\*[^\*]+?\*\*|\*[^\*\n]+?\*)/g);
   return tokens.map((token, i) => {
     if (token.startsWith('**') && token.endsWith('**') && token.length >= 4) {
-      return <strong key={`${keyPrefix}-${i}`}>{token.slice(2, -2)}</strong>;
+      return <strong key={`${keyPrefix}-${i}`} className="pat-strong">{token.slice(2, -2)}</strong>;
     }
     if (token.startsWith('*') && token.endsWith('*') && token.length >= 2) {
       return <em key={`${keyPrefix}-${i}`}>{token.slice(1, -1)}</em>;

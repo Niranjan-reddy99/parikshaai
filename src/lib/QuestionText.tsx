@@ -10,6 +10,7 @@
 import React from 'react';
 import { C } from './tokens';
 import { parseDiagramMarker, DiagramSVG } from './DiagramBlock';
+import { MathText } from './MathText';
 
 // ── Match data extraction ────────────────────────────────────────────────────
 
@@ -257,7 +258,7 @@ function MatchTable({ data }: { data: MatchData }) {
         <p style={{ fontSize: 'inherit', fontWeight: 'inherit', color: C.text,
           lineHeight: 1.7, marginBottom: 12, whiteSpace: 'pre-wrap',
           fontFamily: 'inherit' }}>
-          {data.intro}
+          <MathText text={data.intro} />
         </p>
       )}
       <div style={{ overflowX: 'auto', marginBottom: 4 }}>
@@ -281,13 +282,13 @@ function MatchTable({ data }: { data: MatchData }) {
                 <td style={tdStyle}>
                   <div style={{ display: 'grid', gridTemplateColumns: '24px 1fr', gap: 8 }}>
                     <span style={matchLabelStyle}>{leftDisplayLabel(i)}.</span>
-                    <span>{data.col1[i] ?? ''}</span>
+                    <span><MathText text={data.col1[i] ?? ''} /></span>
                   </div>
                 </td>
                 <td style={tdStyle}>
                   <div style={{ display: 'grid', gridTemplateColumns: '34px 1fr', gap: 8 }}>
                     <span style={matchLabelStyle}>{rightDisplayLabel(i)}.</span>
-                    <span>{data.col2[i] ?? ''}</span>
+                    <span><MathText text={data.col2[i] ?? ''} /></span>
                   </div>
                 </td>
               </tr>
@@ -313,7 +314,7 @@ function PipeTable({ rows }: { rows: string[][] }) {
         <tbody>
           {(isHeader ? rows.slice(1) : rows).map((row, ri) => (
             <tr key={ri}>
-              {row.map((cell, ci) => <td key={ci} style={tdStyle}>{cell}</td>)}
+              {row.map((cell, ci) => <td key={ci} style={tdStyle}><MathText text={cell} /></td>)}
             </tr>
           ))}
         </tbody>
@@ -376,7 +377,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
   if (diagramData) {
     return (
       <div>
-        {diagramData.intro && <p style={{ ...defaultTextStyle, ...style }}>{diagramData.intro}</p>}
+        {diagramData.intro && <p style={{ ...defaultTextStyle, ...style }}><MathText text={diagramData.intro} /></p>}
         <div style={{ marginTop: 10 }}>
           <DiagramSVG spec={diagramData.spec} size={220} />
           {diagramData.spec.type === 'venn' && diagramData.spec.caption && (
@@ -411,7 +412,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     const stem = text.slice(0, stemEnd).trim();
     return (
       <div>
-        {stem && <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{stem}</p>}
+        {stem && <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}><MathText text={stem} /></p>}
         {imageBlock || (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '4px 10px', borderRadius: 6, marginTop: 8,
@@ -432,7 +433,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
     return (
       <div style={{ marginBottom: 4 }}>
         {intro && (
-          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}>{intro}</p>
+          <p style={{ ...defaultTextStyle, ...style, marginBottom: 10 }}><MathText text={intro} /></p>
         )}
         <PipeTable rows={tableRows} />
       </div>
@@ -442,7 +443,7 @@ export function QuestionText({ text, hasImage, imageUrl, style }: QuestionTextPr
   // 4. Plain text (MCQ, Assertion-Reason, Statement-based, etc.)
   return (
     <div>
-      <p style={{ ...defaultTextStyle, ...style }}>{text}</p>
+      <p style={{ ...defaultTextStyle, ...style }}><MathText text={text} /></p>
       {imageBlock}
     </div>
   );

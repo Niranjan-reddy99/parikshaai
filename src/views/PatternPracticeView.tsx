@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { C } from '../lib/tokens';
 import { Spinner } from '../components/ui/Spinner';
 import { QuestionText } from '../lib/QuestionText';
+import { MathText } from '../lib/MathText';
 import { StructuredExplanation } from '../components/StructuredExplanation';
 import { API_BASE } from '../lib/api';
 import { type View } from '../types';
@@ -376,7 +377,7 @@ export function PatternPracticeView({ setView, backView = 'home' as View, adminT
                       {key}
                     </div>
                     <span style={{ flex: 1, fontSize: 14, fontWeight: 300, color: os.textColor, lineHeight: 1.6, paddingTop: 2 }}>
-                      {val || '—'}
+                      {val ? <MathText text={val} /> : '—'}
                     </span>
                     {answered && q.correct_answer === key && <span style={{ fontSize: 14, flexShrink: 0 }}>✓</span>}
                     {answered && selectedOpt === key && q.correct_answer && q.correct_answer !== key && <span style={{ fontSize: 14, flexShrink: 0 }}>✗</span>}
