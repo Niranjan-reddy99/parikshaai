@@ -179,6 +179,15 @@ export interface CurrentAffairsQuestionLink {
   exam: string;
   year: number;
   subject: string;
+  option_a?: string | null;
+  option_b?: string | null;
+  option_c?: string | null;
+  option_d?: string | null;
+  exam_name?: string | null;
+  exam_year?: number | null;
+  correct_answer?: string | null;
+  concept?: string | null;
+  examiner_trap?: string | null;
 }
 
 export interface CurrentAffairsMicroQuiz {
@@ -204,6 +213,7 @@ export interface CurrentAffairsItem {
   linked_question_ids: string[];
   linked_questions: CurrentAffairsQuestionLink[];
   micro_quiz?: CurrentAffairsMicroQuiz | null;
+  static_gk_link?: string | null;
   trap_warning?: string | null;
   highlights?: string[] | null;
   prelims_pointers?: string[] | null;

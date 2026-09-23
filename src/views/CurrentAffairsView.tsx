@@ -514,7 +514,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
             description: item.why_in_news || `UPSC & State PSCs frequently test ${item.subject || 'this topic'} in Prelims and Mains.`,
           },
           topic: item.topic || 'General Studies',
-          staticGkLink: item.static_gk_link,
+          staticGkLink: item.static_gk_link || undefined,
           trapWarning:
             item.trap_warning ||
             'Pay careful attention to statutory vs constitutional mandates and ministry jurisdiction in statement questions.',
@@ -581,6 +581,24 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
     }
     return SAMPLE_ARTICLES;
   }, [apiItems]);
+
+  const activeDatesInArticles = useMemo<Set<number>>(() => {
+    const dates = new Set<number>();
+    articles.forEach(a => {
+      const parts = a.date.split('-');
+      if (parts.length === 3) {
+        const day = parseInt(parts[2], 10);
+        if (!isNaN(day)) dates.add(day);
+      }
+    });
+    if (dates.size === 0) dates.add(17);
+    return dates;
+  }, [articles]);
+
+  const latestDay = useMemo<number>(() => {
+    const arr = Array.from(activeDatesInArticles);
+    return arr.length > 0 ? Math.max(...arr) : 17;
+  }, [activeDatesInArticles]);
 
   const filteredArticles = useMemo(() => {
     return articles.filter(a => {
@@ -810,7 +828,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
       const hasContent = activeDatesInArticles.has(d.num);
       return {
         ...d,
-        status: (hasContent ? 'completed' : 'none') as 'completed' | 'none',
+        status: (hasContent ? 'completed' : 'none') as 'completed' | 'none' | 'in_progress',
       };
     });
   }, [activeDatesInArticles]);
@@ -1790,7 +1808,7 @@ export function CurrentAffairsView({ setView, startPractice, startPYQPractice }:
                       Select a date with an active green dot in the Reading Consistency calendar to view that day's edition:
                     </p>
                     <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
-                      {Array.from(activeDatesInArticles).sort((a, b) => b - a).map(day => (
+                      {Array.from(activeDatesInArticles).sort((a: number, b: number) => b - a).map((day: number) => (
                         <button
                           key={day}
                           type="button"
