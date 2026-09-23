@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { type AppUser, type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
-import { API_BASE, adminHeaders } from '../lib/adminApi';
+import { API_BASE } from '../lib/adminApi';
 
 interface NavbarProps {
   user: AppUser;
@@ -217,7 +217,7 @@ export function Navbar({
     try {
       await fetch(`${API_BASE}/feedback`, {
         method: 'POST',
-        headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: feedbackText.trim(), user_email: user.email, user_uid: user.uid }),
       });
       setFeedbackStatus('sent');
@@ -499,7 +499,31 @@ export function Navbar({
           </div>
         </div>
 
+        {/* ── Staging / Demo Badge ─────────────────────────────────────────── */}
+        {typeof window !== 'undefined' &&
+          !['parikshagpt.in', 'www.parikshagpt.in', 'parikshaai.vercel.app'].includes(window.location.hostname) && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '2px 7px',
+              borderRadius: 999,
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              color: '#b45309',
+              fontSize: 10,
+              fontWeight: 700,
+              letterSpacing: '0.04em',
+              flexShrink: 0,
+            }}
+          >
+            🚧 Staging
+          </div>
+        )}
+
         {/* Sidebar Collapse Button */}
+
         {!isDrawer && onToggleSidebar && (
           <button
             type="button"

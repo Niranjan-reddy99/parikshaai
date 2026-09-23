@@ -2,11 +2,10 @@ import { API_BASE } from './api';
 import { supabase } from '../supabase';
 
 let adminAuthToken = '';
-const DEV_DEFAULT_ADMIN_KEY = 'upsc-admin-secret-2024';
-const rawAdminKey =
-  import.meta.env.DEV
-    ? (import.meta.env.VITE_ADMIN_KEY as string | undefined) || DEV_DEFAULT_ADMIN_KEY
-    : undefined;
+// NOTE: string moved inside DEV branch so Rollup tree-shakes it from the production bundle.
+const rawAdminKey = import.meta.env.DEV
+  ? ((import.meta.env.VITE_ADMIN_KEY as string | undefined) || 'upsc-admin-secret-2024')
+  : undefined;
 
 supabase.auth.onAuthStateChange((_event, session) => {
   adminAuthToken = session?.access_token ?? '';
