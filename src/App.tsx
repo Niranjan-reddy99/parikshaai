@@ -2575,10 +2575,9 @@ function AppContent() {
   ];
   const examFocusMode = view === "mock";
   const practiceFocusMode = view === "practice";
-  const copilotFocusMode = view === "ai-copilot";
-  const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden && !copilotFocusMode;
-  const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && (desktopSidebarHidden || copilotFocusMode);
-  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding && !copilotFocusMode;
+  const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
+  const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding;
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
