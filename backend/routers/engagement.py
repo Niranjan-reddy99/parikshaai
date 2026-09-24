@@ -487,7 +487,11 @@ async def sync_user_profile(
             print(f"[ERROR] Background profile-sync failed for {uid}: {e}")
 
     background_tasks.add_task(_write_profile)
-    return {"status": "queued", "display_name": explicit_display_name or None}
+    resolved_response_name = explicit_display_name
+    if not resolved_response_name or resolved_response_name.lower() == "aspirant":
+        if email:
+            resolved_response_name = email.split("@")[0].strip()
+    return {"status": "queued", "display_name": resolved_response_name or None}
 
 
 @router.get("/me/profile")

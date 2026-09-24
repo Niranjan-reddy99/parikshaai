@@ -648,6 +648,23 @@ class DatabaseQuestionRetriever:
                 except Exception:
                     pass
 
+        # Batch-fetch explanations from the dedicated `explanations` table
+        if results and sb:
+            q_ids = [r.get("id") for r in results if r.get("id")]
+            if q_ids:
+                try:
+                    expl_res = sb.table("explanations").select("question_id, explanation").in_("question_id", q_ids).execute()
+                    expl_map = {
+                        row["question_id"]: row["explanation"]
+                        for row in (expl_res.data or [])
+                        if row.get("question_id") and row.get("explanation")
+                    }
+                    for r in results:
+                        if r.get("id") in expl_map:
+                            r["explanation"] = expl_map[r["id"]]
+                except Exception as e:
+                    logger.debug(f"Could not batch fetch explanations: {e}")
+
         return results
 
     @staticmethod
@@ -690,14 +707,18 @@ class DatabaseQuestionRetriever:
                 lines.append("\n".join(opts))
                 lines.append("")
 
-
             ans = q.get("correct_answer")
             if ans:
-                lines.append(f"✅ **Correct Answer:** Option {str(ans).strip()}")
+                lines.append(f"✅ **Correct Answer:** Option {str(ans).strip()}\n")
 
-            trap = q.get("examiner_trap") or q.get("why_asked") or q.get("concept")
-            if trap and len(str(trap).strip()) > 5:
-                lines.append(f"💡 *Key Takeaway & Trap:* {str(trap).strip()[:260]}")
+            expl = q.get("explanation")
+            if expl and str(expl).strip():
+                clean_expl = str(expl).strip()
+                lines.append(f"📖 **Detailed Explanation:**\n{clean_expl}\n")
+            else:
+                trap = q.get("examiner_trap") or q.get("why_asked") or q.get("concept")
+                if trap and len(str(trap).strip()) > 5:
+                    lines.append(f"💡 *Key Takeaway & Trap:* {str(trap).strip()[:260]}\n")
 
             lines.append("\n---\n")
 
