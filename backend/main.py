@@ -185,11 +185,13 @@ from routers import engagement as _engagement_router
 from routers import public as _public_router
 from routers import admin as _admin_router
 from routers import exam_sessions as _exam_sessions_router
+from routers import ai_layer as _ai_layer_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
 app.include_router(_admin_router.router)
 app.include_router(_exam_sessions_router.router)
+app.include_router(_ai_layer_router.router)
 
 
 @app.on_event("startup")

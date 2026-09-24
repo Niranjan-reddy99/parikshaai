@@ -40,6 +40,7 @@ import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
+import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
@@ -50,6 +51,10 @@ import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
 const PlatformOnboardingModal = isMobileUI ? AndroidOnboardingModal : OnboardingModal;
 const PlatformPremiumGateModal = isMobileUI ? AndroidPremiumGateModal : PremiumGateModal;
+
+const AICopilotView = lazy(() =>
+  import("./views/AICopilotView").then((m) => ({ default: m.AICopilotView }))
+);
 
 const DashboardView = lazy(() =>
   (isMobileUI ? import("./views/DashboardView.android") : import("./views/DashboardView"))
@@ -2570,9 +2575,10 @@ function AppContent() {
   ];
   const examFocusMode = view === "mock";
   const practiceFocusMode = view === "practice";
-  const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
-  const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
-  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding;
+  const copilotFocusMode = view === "ai-copilot";
+  const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden && !copilotFocusMode;
+  const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && (desktopSidebarHidden || copilotFocusMode);
+  const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !showOnboarding && !copilotFocusMode;
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
@@ -2755,6 +2761,7 @@ function AppContent() {
                 theme={theme}
                 toggleTheme={toggleTheme}
                 isPremium={realIsPremium}
+                onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
               />
             </div>
           </div>
@@ -2812,6 +2819,7 @@ function AppContent() {
                 theme={theme}
                 toggleTheme={toggleTheme}
                 isPremium={realIsPremium}
+                onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
                 onToggleSidebar={toggleDesktopSidebar}
               />
             </div>
@@ -2828,6 +2836,17 @@ function AppContent() {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
                 >
+                  {view === "ai-copilot" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading AI Copilot..." />}>
+                      <AICopilotView
+                        onBack={() => setView("home")}
+                        setView={setView}
+                        defaultCommission={selectedCommission}
+                        isPremium={realIsPremium}
+                        onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
+                      />
+                    </Suspense>
+                  )}
                   {view === "dashboard" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading progress..." skeleton={<ProgressPageSkeleton />} />}>
                       <DashboardView
@@ -3271,6 +3290,19 @@ function AppContent() {
         )}
         {!isNativeRuntime && <PWAInstallBanner />}
         <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
+        <AITutorChatDrawer
+          isPremium={realIsPremium}
+          onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
+          onOpenCopilot={() => {
+            if (!realIsPremium) {
+              setPremiumModalPlan('yearly');
+              setShowPremiumModal(true);
+            } else {
+              setView("ai-copilot");
+            }
+          }}
+          currentView={view}
+        />
       </div>
     </ToastProvider>
   );

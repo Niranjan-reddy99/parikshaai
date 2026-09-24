@@ -31,6 +31,7 @@ interface NavbarProps {
   theme?: 'light' | 'dark';
   toggleTheme?: () => void;
   isPremium?: boolean;
+  onOpenPremium?: () => void;
   onToggleSidebar?: () => void;
 }
 
@@ -89,6 +90,11 @@ function NavIcon({ name }: { name: string }) {
     wrench: (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+      </svg>
+    ),
+    sparkles: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
       </svg>
     ),
   };
@@ -153,6 +159,7 @@ export function Navbar({
   theme = 'light',
   toggleTheme = () => {},
   isPremium = false,
+  onOpenPremium,
   onToggleSidebar,
 }: NavbarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
@@ -235,6 +242,23 @@ export function Navbar({
     {
       id: 'home', icon: 'home', label: 'Browse Exams', isActive: isHomeActive,
       onClick: () => setView('home'),
+    },
+    {
+      id: 'ai-copilot',
+      icon: 'sparkles',
+      label: 'Ask Pariksha AI',
+      isActive: view === 'ai-copilot',
+      badge: !isPremium
+        ? { text: 'PRO', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)' }
+        : { text: 'AI', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' },
+      onClick: () => {
+        if (!isPremium) {
+          if (onOpenPremium) onOpenPremium();
+          else setView('premium');
+        } else {
+          setView('ai-copilot');
+        }
+      },
     },
     {
       id: 'browse', icon: 'search', label: 'Question Bank', isActive: view === 'browse',

@@ -26,7 +26,7 @@ export function checkIsMobileUI(): boolean {
 
   const isMobileWidth = window.innerWidth < 768;
 
-  return isStandalone || isMobileWidth;
+  return checkIsStandalone() || isMobileWidth;
 }
 
 export const isMobileUI = checkIsMobileUI();

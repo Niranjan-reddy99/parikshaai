@@ -171,7 +171,7 @@ export interface PaginatedQuestionsResponse {
   next_cursor?: string | null;
 }
 
-export type View = 'dashboard' | 'home' | 'commission' | 'exam-detail' | 'practice' | 'mock' | 'results' | 'results-review' | 'browse' | 'report' | 'feed' | 'badges' | 'leaderboard' | 'pattern-practice' | 'profile' | 'bookmarks' | 'referral' | 'legal' | 'premium';
+export type View = 'dashboard' | 'home' | 'commission' | 'exam-detail' | 'practice' | 'mock' | 'results' | 'results-review' | 'browse' | 'report' | 'feed' | 'badges' | 'leaderboard' | 'pattern-practice' | 'profile' | 'bookmarks' | 'referral' | 'legal' | 'premium' | 'ai-copilot';
 
 export interface ExamSession {
   questions: Question[];
