@@ -5,6 +5,7 @@ Grounded across the official Cloud Storage staging library (parikshagpt-library-
 """
 import os
 import re
+import json
 import time
 import logging
 from typing import Optional, List, Dict, Any
@@ -206,6 +207,48 @@ def _get_sarvam_client():
     except Exception as e:
         logger.warning(f"Could not initialize SarvamAI client: {e}")
         return None
+
+
+def _parse_grounded_json_response(raw_text: str, default_chunks: List[str]):
+    """
+    Parses JSON output schema from strict grounding prompt:
+    {
+      "answer": "...",
+      "internal_citations": ["chunk_1", ...],
+      "found_in_books": true/false,
+      "confidence": "high/medium/low"
+    }
+    Falls back gracefully to plain markdown if the model emitted raw text.
+    """
+    parsed = None
+    try:
+        trimmed = raw_text.strip()
+        if "```json" in trimmed:
+            m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", trimmed, re.DOTALL)
+            if m:
+                parsed = json.loads(m.group(1))
+        elif trimmed.startswith("{") and trimmed.endswith("}"):
+            parsed = json.loads(trimmed)
+    except Exception:
+        parsed = None
+
+    if parsed and isinstance(parsed, dict) and "answer" in parsed:
+        clean_text = sanitize_student_facing_output(str(parsed.get("answer", "")))
+        internal_citations = parsed.get("internal_citations", [])
+        found_in_books = bool(parsed.get("found_in_books", True))
+        confidence = str(parsed.get("confidence", "high"))
+    else:
+        clean_text = sanitize_student_facing_output(raw_text)
+        internal_citations = default_chunks
+        found_in_books = bool(default_chunks)
+        confidence = "high" if default_chunks else "low"
+
+    # Double check if refusal notice is in answer
+    if "not covered in our verified library" in clean_text.lower():
+        found_in_books = False
+        confidence = "low"
+
+    return clean_text, internal_citations, found_in_books, confidence
 
 
 def _generate_content_safe(client, contents: str, model_override: Optional[str] = None):
@@ -1056,12 +1099,17 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         in_tokens=in_tok,
                         out_tokens=out_tok,
                     )
-                    clean_text = sanitize_student_facing_output(raw_text)
+                    clean_text, internal_citations, found_in_books, confidence = _parse_grounded_json_response(
+                        raw_text,
+                        default_chunks=[f"chunk_{i}" for i in range(1, len(evidence_pack.items) + 1)]
+                    )
                     payload = {
                         "response": clean_text,
                         "sources": [],  # Strictly no visible citations/sources
-                        "grounded": bool(evidence_pack.items),
+                        "grounded": bool(evidence_pack.items and found_in_books),
                         "sources_count": len(evidence_pack.items),
+                        "confidence": confidence,
+                        "internal_citations": internal_citations,
                         "questions": [],
                         "questions_count": 0,
                         "model": "sarvam-105b",
@@ -1072,7 +1120,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                             "cost_inr": round(cost_inr, 4),
                             "cost_paise": round(cost_inr * 100, 2),
                             "duration_ms": round(gen_duration_ms, 1),
-                            "library_verified": bool(evidence_pack.items),
+                            "library_verified": bool(evidence_pack.items and found_in_books),
+                            "confidence": confidence,
+                            "internal_citations": internal_citations,
                         },
                     }
                     ContextSafeAICache.set(cache_key, payload)
@@ -1103,12 +1153,17 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     in_tokens=in_tok,
                     out_tokens=out_tok,
                 )
-                clean_text = sanitize_student_facing_output(gemini_resp.text)
+                clean_text, internal_citations, found_in_books, confidence = _parse_grounded_json_response(
+                    gemini_resp.text,
+                    default_chunks=[f"chunk_{i}" for i in range(1, len(evidence_pack.items) + 1)]
+                )
                 payload = {
                     "response": clean_text,
                     "sources": [],  # Strictly no visible citations/sources
-                    "grounded": bool(evidence_pack.items),
+                    "grounded": bool(evidence_pack.items and found_in_books),
                     "sources_count": len(evidence_pack.items),
+                    "confidence": confidence,
+                    "internal_citations": internal_citations,
                     "questions": [],
                     "questions_count": 0,
                     "model": "gemini-2.5-flash",
@@ -1119,7 +1174,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         "cost_inr": round(cost_inr, 4),
                         "cost_paise": round(cost_inr * 100, 2),
                         "duration_ms": round(gen_duration_ms, 1),
-                        "library_verified": bool(evidence_pack.items),
+                        "library_verified": bool(evidence_pack.items and found_in_books),
+                        "confidence": confidence,
+                        "internal_citations": internal_citations,
                     },
                 }
                 ContextSafeAICache.set(cache_key, payload)
