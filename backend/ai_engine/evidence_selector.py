@@ -102,17 +102,25 @@ class EvidenceSelector:
     def build_evidence_pack(
         context_res: ContextResolutionResult,
         raw_results: List[Dict[str, Any]],
+        is_broad: bool = False,
     ) -> EvidencePack:
-        # Determine quota adaptively based on complexity
+        # Determine quota adaptively based on complexity and topic scope
         complexity = context_res.complexity
-        if complexity == "simple_factual":
+        if is_broad:
+            target_quota = 7
+            max_total_chars = 12000
+        elif complexity == "simple_factual":
             target_quota = 2
+            max_total_chars = 4000
         elif complexity == "comparison":
             target_quota = 4
+            max_total_chars = 7000
         elif complexity == "broad_sequence":
             target_quota = 5
-        else:  # conceptual
-            target_quota = 3
+            max_total_chars = 8500
+        else:  # conceptual / broad exam topics
+            target_quota = 4
+            max_total_chars = 7000
 
         # Step 1: Score candidates by Authority-Weighted Composite Ranking
         scored_candidates = []
@@ -151,7 +159,7 @@ class EvidenceSelector:
         for cand in scored_candidates:
             if len(selected_items) >= target_quota:
                 break
-            if len(selected_items) >= 2 and total_evidence_chars >= 2800:
+            if len(selected_items) >= 3 and total_evidence_chars >= max_total_chars:
                 break
 
             item = cand["item"]
@@ -161,9 +169,9 @@ class EvidenceSelector:
             if len(cleaned) < 40:
                 continue
 
-            # Compact chunk length to avoid token bloat
-            if len(cleaned) > 1000:
-                cleaned = cleaned[:1000].rsplit(" ", 1)[0] + "..."
+            # Preserve complete tables and council lists without premature truncation
+            if len(cleaned) > 2200:
+                cleaned = cleaned[:2200].rsplit(" ", 1)[0] + "..."
 
             # Deduplication: check if near-duplicate of already selected chunk
             is_duplicate = False

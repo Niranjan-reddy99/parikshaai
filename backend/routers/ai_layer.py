@@ -23,6 +23,8 @@ from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_
 from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
 from ai_engine.question_retriever import DatabaseQuestionRetriever, extract_clean_topic, extract_search_terms
 from ai_engine.telemetry import RequestTelemetry, get_recent_session_stats, reset_session_stats
+from ai_engine.query_decomposer import decompose_query
+from concurrent.futures import ThreadPoolExecutor
 
 router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
 
@@ -251,7 +253,7 @@ def _parse_grounded_json_response(raw_text: str, default_chunks: List[str]):
     return clean_text, internal_citations, found_in_books, confidence
 
 
-def _generate_content_safe(client, contents: str, model_override: Optional[str] = None):
+def _generate_content_safe(client, contents: str, model_override: Optional[str] = None, max_tokens_override: Optional[int] = None):
     """
     Safely invokes Gemini content generation.
     If the requested model returns 404 (model not found / deprecated in project),
@@ -262,7 +264,7 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     from google.genai import types
 
     thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "1000"))
+    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "1500"))
     temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
@@ -1034,7 +1036,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 1: Check Context-Safe Cache (includes engine & commission to isolate state materials)
     comm_val = getattr(req, "commission", None)
     cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
-    cache_key = generate_context_safe_key(f"{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cache_key = generate_context_safe_key(f"v2:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
     cached_payload = ContextSafeAICache.get(cache_key)
     if cached_payload:
         telemetry.cache_hit = True
@@ -1047,16 +1049,51 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # so filter_expr must remain None to prevent 400 Invalid filter syntax errors.
     filter_expr = None
 
-    raw_results = DiscoveryEngineRetrievalService.search_library(
-        query=ctx_res.retrieval_query,
-        page_size=min(req.max_sources or 5, 5),
-        filter_expr=filter_expr,
-        timeout=10.0,
-    )
+    # Step 2A-1: Query Decomposition (detect broad topics like religions, dynasties, eras)
+    gemini_client = _get_gemini_client()
+    decomp_result = decompose_query(ctx_res.resolved_question, client=gemini_client)
+    is_broad = bool(decomp_result.get("is_broad", False))
+    sub_queries = decomp_result.get("sub_queries", [ctx_res.retrieval_query])
+
+    raw_results = []
+    seen_chunk_hashes = set()
+
+    if is_broad and len(sub_queries) > 1:
+        logger.info(f"Broad exam topic detected. Executing multi-aspect parallel search for {len(sub_queries)} sub-queries: {sub_queries}")
+        def _fetch_sub(sq: str):
+            try:
+                return DiscoveryEngineRetrievalService.search_library(
+                    query=sq,
+                    page_size=2,
+                    filter_expr=None,
+                    timeout=8.0
+                )
+            except Exception as e:
+                logger.warning(f"Sub-query '{sq}' search failed: {e}")
+                return []
+
+        with ThreadPoolExecutor(max_workers=min(len(sub_queries), 6)) as executor:
+            batch_results = list(executor.map(_fetch_sub, sub_queries))
+
+        for r_list in batch_results:
+            for item in r_list:
+                snippet = item.get("snippet", "")
+                shash = hash(snippet[:250]) if snippet else hash(item.get("id", ""))
+                if shash not in seen_chunk_hashes:
+                    seen_chunk_hashes.add(shash)
+                    raw_results.append(item)
+    else:
+        raw_results = DiscoveryEngineRetrievalService.search_library(
+            query=ctx_res.retrieval_query,
+            page_size=min(req.max_sources or 6, 6),
+            filter_expr=filter_expr,
+            timeout=10.0,
+        )
+
     ret_duration_ms = (time.time() - t_ret0) * 1000
 
-    # Step 2B: Build adaptive EvidencePack
-    evidence_pack = EvidenceSelector.build_evidence_pack(ctx_res, raw_results)
+    # Step 2B: Build adaptive EvidencePack with broad scope allowance
+    evidence_pack = EvidenceSelector.build_evidence_pack(ctx_res, raw_results, is_broad=is_broad)
     telemetry.record_retrieval(
         query=ctx_res.retrieval_query,
         candidate_count=len(raw_results),
@@ -1081,7 +1118,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         {"role": "user", "content": grounded_prompt}
                     ],
                     temperature=0.2,
-                    max_tokens=1000,
+                    max_tokens=2048 if is_broad else 1200,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
@@ -1138,7 +1175,11 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
         t_gen0 = time.time()
         try:
             logger.info("Generating grounded explainer response with Gemini 2.5 Flash...")
-            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt)
+            gemini_resp = _generate_content_safe(
+                gemini_client,
+                grounded_prompt,
+                max_tokens_override=2048 if is_broad else 1500
+            )
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
                 in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0

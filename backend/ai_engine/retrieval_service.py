@@ -49,8 +49,8 @@ def _extract_document_text(derived_raw: Any) -> str:
                 if c and len(c) > 30 and c not in parts:
                     parts.append(c)
         if parts:
-            # Segments provide complete surrounding context; return immediately to prevent duplicate text
-            return "\n\n".join(parts)[:1400]
+            # Segments provide complete surrounding context; return up to 2600 chars to preserve complete tables/councils
+            return "\n\n".join(parts)[:2600]
 
     # 2. Snippets fallback (if no extractive segments returned)
     snippets = derived_data.get("snippets", [])
@@ -61,7 +61,7 @@ def _extract_document_text(derived_raw: Any) -> str:
                 if clean and len(clean) > 30 and clean not in parts:
                     parts.append(clean)
         if parts:
-            return "\n\n".join(parts)[:1400]
+            return "\n\n".join(parts)[:2600]
 
     # 3. Extractive answers fallback
     answers = derived_data.get("extractive_answers", [])
@@ -72,13 +72,13 @@ def _extract_document_text(derived_raw: Any) -> str:
                 if c and c not in parts:
                     parts.append(c)
         if parts:
-            return "\n\n".join(parts)[:1400]
+            return "\n\n".join(parts)[:2600]
 
     # 4. Direct text fields fallback
     for field in ["snippet", "text", "content", "body"]:
         val = derived_data.get(field)
         if val and isinstance(val, str):
-            return val.strip()[:1400]
+            return val.strip()[:2600]
     return ""
 
 
