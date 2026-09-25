@@ -19,3 +19,4 @@ razorpay==1.4.2
 setuptools<82
 google-cloud-aiplatform
 google-cloud-discoveryengine
+sarvamai>=0.1.34
