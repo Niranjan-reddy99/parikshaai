@@ -12379,6 +12379,90 @@ html[data-theme="dark"] .pat-sk-batch-pill:hover {
   box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
 }
 
+/* ── Engine Selector: Gemini vs Sarvam Toggle ───────────────────────────── */
+.pat-sk-engine-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html[data-theme="dark"] .pat-sk-engine-selector {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.pat-sk-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] .pat-sk-engine-pill {
+  color: #94a3b8;
+}
+
+.pat-sk-engine-pill:hover:not(.is-selected-gemini):not(.is-selected-sarvam) {
+  color: #0f172a;
+}
+
+html[data-theme="dark"] .pat-sk-engine-pill:hover:not(.is-selected-gemini):not(.is-selected-sarvam) {
+  color: #f8fafc;
+}
+
+.pat-sk-engine-pill.is-selected-gemini {
+  background: #ffffff;
+  color: #2563eb;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.18), 0 0 0 1px rgba(37, 99, 235, 0.25);
+}
+
+html[data-theme="dark"] .pat-sk-engine-pill.is-selected-gemini {
+  background: rgba(37, 99, 235, 0.22);
+  color: #60a5fa;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.pat-sk-engine-pill.is-selected-gemini svg {
+  color: #2563eb;
+}
+
+html[data-theme="dark"] .pat-sk-engine-pill.is-selected-gemini svg {
+  color: #60a5fa;
+}
+
+.pat-sk-engine-pill.is-selected-sarvam {
+  background: #ffffff;
+  color: #ea580c;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(234, 88, 12, 0.18), 0 0 0 1px rgba(234, 88, 12, 0.25);
+}
+
+html[data-theme="dark"] .pat-sk-engine-pill.is-selected-sarvam {
+  background: rgba(234, 88, 12, 0.22);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
 /* ── Questions Toolbar in Agent Response Card ── */
 .pat-sk-questions-toolbar {
   display: flex;

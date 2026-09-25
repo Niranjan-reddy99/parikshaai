@@ -66,6 +66,7 @@ class GroundedTutorRequest(BaseModel):
     exclude_ids: Optional[List[str]] = Field(None, description="Question IDs to exclude for pagination")
     mode: Optional[str] = Field("explainer", description="'questions' for only questions, 'explainer' for detailed summary/notes, 'auto' for dynamic")
     commission: Optional[str] = Field(None, description="Target commission: 'UPSC', 'TSPSC', 'APPSC'")
+    model_engine: Optional[str] = Field("gemini", description="AI model engine: 'gemini' (Gemini 2.5 Flash) or 'sarvam' (Sarvam 105B)")
     conversation_history: Optional[List[Dict[str, Any]]] = Field(None, description="Recent conversation turns")
 
 
@@ -983,17 +984,20 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 }
 
     # ── 2. EXPLAINER MODE (Grounding with Discovery Engine & Strict Grounding Contract) ──
-    # Step 1: Check Context-Safe Cache (includes commission to isolate state materials)
+    model_pref = (getattr(req, "model_engine", None) or "gemini").lower().strip()
+    engine_tag = "sarvam" if "sarvam" in model_pref else "gemini"
+
+    # Step 1: Check Context-Safe Cache (includes engine & commission to isolate state materials)
     comm_val = getattr(req, "commission", None)
     cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
-    cache_key = generate_context_safe_key(f"{mode}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cache_key = generate_context_safe_key(f"{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
     cached_payload = ContextSafeAICache.get(cache_key)
     if cached_payload:
         telemetry.cache_hit = True
         telemetry.finalize()
         return cached_payload
 
-    # Step 2A: Search Discovery Engine for verified curriculum evidence with commission partitioning
+    # Step 2A: Search Discovery Engine for verified curriculum evidence from GCP books
     t_ret0 = time.time()
     # Note: Unstructured GCS PDFs in Discovery Engine do not have custom 'commission' fields,
     # so filter_expr must remain None to prevent 400 Invalid filter syntax errors.
@@ -1001,7 +1005,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
     raw_results = DiscoveryEngineRetrievalService.search_library(
         query=ctx_res.retrieval_query,
-        page_size=req.max_sources or 5,
+        page_size=max(req.max_sources or 5, 8),
         filter_expr=filter_expr,
         timeout=10.0,
     )
@@ -1019,71 +1023,81 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 2C: Build Grounded Prompt with Commission Syllabus Directives
     grounded_prompt = GroundingPromptBuilder.build_explainer_prompt(evidence_pack, req.exam_context, comm_val)
 
-    # Step 2D: Generate Grounded Answer (Sarvam-105B-Conversations preferred when SARVAM_API_KEY is configured)
-    sarvam_client = _get_sarvam_client()
-    if sarvam_client:
-        t_gen0 = time.time()
-        try:
-            logger.info("Generating explainer response with Sarvam AI (sarvam-105b-conversations)...")
-            sarvam_resp = sarvam_client.chat.completions(
-                model="sarvam-105b-conversations",
-                messages=[
-                    {"role": "user", "content": grounded_prompt}
-                ],
-                temperature=0.3,
-            )
-            gen_duration_ms = (time.time() - t_gen0) * 1000
-            if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
-                raw_text = sarvam_resp.choices[0].message.content
-                usage = getattr(sarvam_resp, "usage", None)
-                in_tok = getattr(usage, "prompt_tokens", 0) or 0
-                out_tok = getattr(usage, "completion_tokens", 0) or 0
-                total_tok = getattr(usage, "total_tokens", in_tok + out_tok) or (in_tok + out_tok)
-
-                # Sarvam 105B: ₹29.28 / 1M input tokens, ₹73.20 / 1M output tokens
-                cost_inr = (in_tok * (29.28 / 1_000_000)) + (out_tok * (73.20 / 1_000_000))
-
-                telemetry.record_generation(
+    # Step 2D: Generate Grounded Answer (respecting model_engine preference)
+    # Option A: Sarvam AI 105B Conversations (when requested)
+    if engine_tag == "sarvam":
+        sarvam_client = _get_sarvam_client()
+        if sarvam_client:
+            t_gen0 = time.time()
+            try:
+                logger.info("Generating grounded explainer response with Sarvam AI (sarvam-105b-conversations)...")
+                sarvam_resp = sarvam_client.chat.completions(
                     model="sarvam-105b-conversations",
-                    duration_ms=gen_duration_ms,
-                    in_tokens=in_tok,
-                    out_tokens=out_tok,
+                    messages=[
+                        {"role": "user", "content": grounded_prompt}
+                    ],
+                    temperature=0.3,
                 )
-                clean_text = sanitize_student_facing_output(raw_text)
-                payload = {
-                    "response": clean_text,
-                    "sources": [],  # Strictly no visible citations/sources
-                    "grounded": bool(evidence_pack.items),
-                    "questions": [],
-                    "questions_count": 0,
-                    "model": "sarvam-105b-conversations",
-                    "usage": {
-                        "prompt_tokens": in_tok,
-                        "completion_tokens": out_tok,
-                        "total_tokens": total_tok,
-                        "cost_inr": round(cost_inr, 4),
-                        "cost_paise": round(cost_inr * 100, 2),
-                        "duration_ms": round(gen_duration_ms, 1),
-                    },
-                }
-                ContextSafeAICache.set(cache_key, payload)
-                telemetry.finalize()
-                return payload
-        except Exception as sarvam_err:
-            logger.warning(f"Sarvam generation failed, falling back to Gemini: {sarvam_err}", exc_info=True)
+                gen_duration_ms = (time.time() - t_gen0) * 1000
+                if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
+                    raw_text = sarvam_resp.choices[0].message.content
+                    usage = getattr(sarvam_resp, "usage", None)
+                    in_tok = getattr(usage, "prompt_tokens", 0) or 0
+                    out_tok = getattr(usage, "completion_tokens", 0) or 0
+                    total_tok = getattr(usage, "total_tokens", in_tok + out_tok) or (in_tok + out_tok)
 
-    # Step 2D Fallback: Generate Grounded Answer with Gemini
+                    # Sarvam 105B: ₹29.28 / 1M prompt tokens, ₹73.20 / 1M completion tokens
+                    cost_inr = (in_tok * (29.28 / 1_000_000)) + (out_tok * (73.20 / 1_000_000))
+
+                    telemetry.record_generation(
+                        model="sarvam-105b",
+                        duration_ms=gen_duration_ms,
+                        in_tokens=in_tok,
+                        out_tokens=out_tok,
+                    )
+                    clean_text = sanitize_student_facing_output(raw_text)
+                    payload = {
+                        "response": clean_text,
+                        "sources": [],  # Strictly no visible citations/sources
+                        "grounded": bool(evidence_pack.items),
+                        "sources_count": len(evidence_pack.items),
+                        "questions": [],
+                        "questions_count": 0,
+                        "model": "sarvam-105b",
+                        "usage": {
+                            "prompt_tokens": in_tok,
+                            "completion_tokens": out_tok,
+                            "total_tokens": total_tok,
+                            "cost_inr": round(cost_inr, 4),
+                            "cost_paise": round(cost_inr * 100, 2),
+                            "duration_ms": round(gen_duration_ms, 1),
+                            "library_verified": bool(evidence_pack.items),
+                        },
+                    }
+                    ContextSafeAICache.set(cache_key, payload)
+                    telemetry.finalize()
+                    return payload
+            except Exception as sarvam_err:
+                logger.warning(f"Sarvam generation failed, falling back to Gemini 2.5 Flash: {sarvam_err}", exc_info=True)
+
+    # Option B (Default): Gemini 2.5 Flash (Grounded across GCP Library Books)
     gemini_client = _get_gemini_client()
     if gemini_client:
         t_gen0 = time.time()
         try:
+            logger.info("Generating grounded explainer response with Gemini 2.5 Flash...")
             gemini_resp = _generate_content_safe(gemini_client, grounded_prompt)
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
                 in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
                 out_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
+                total_tok = in_tok + out_tok
+
+                # Gemini 2.5 Flash Vertex AI pricing: $0.075/1M in, $0.30/1M out, USD/INR = 86.0
+                cost_inr = (in_tok / 1_000_000 * 0.075 * 86.0) + (out_tok / 1_000_000 * 0.30 * 86.0)
+
                 telemetry.record_generation(
-                    model=_get_gemini_model_name(),
+                    model="gemini-2.5-flash",
                     duration_ms=gen_duration_ms,
                     in_tokens=in_tok,
                     out_tokens=out_tok,
@@ -1093,15 +1107,18 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "response": clean_text,
                     "sources": [],  # Strictly no visible citations/sources
                     "grounded": bool(evidence_pack.items),
+                    "sources_count": len(evidence_pack.items),
                     "questions": [],
                     "questions_count": 0,
-                    "model": _get_gemini_model_name(),
+                    "model": "gemini-2.5-flash",
                     "usage": {
                         "prompt_tokens": in_tok,
                         "completion_tokens": out_tok,
-                        "total_tokens": in_tok + out_tok,
-                        "cost_inr": telemetry.cost_inr,
-                        "cost_paise": round(telemetry.cost_inr * 100, 2),
+                        "total_tokens": total_tok,
+                        "cost_inr": round(cost_inr, 4),
+                        "cost_paise": round(cost_inr * 100, 2),
+                        "duration_ms": round(gen_duration_ms, 1),
+                        "library_verified": bool(evidence_pack.items),
                     },
                 }
                 ContextSafeAICache.set(cache_key, payload)
@@ -1149,6 +1166,7 @@ class AIAskRequest(BaseModel):
     exclude_ids: Optional[List[str]] = None
     mode: Optional[str] = "explainer"
     commission: Optional[str] = None
+    model_engine: Optional[str] = "gemini"
 
 
 @router.post("/ask")
@@ -1168,6 +1186,7 @@ def ai_ask_alias(req: AIAskRequest):
         question_limit=req.question_limit or 5,
         exclude_ids=req.exclude_ids or [],
         mode=req.mode or "explainer",
+        model_engine=req.model_engine or "gemini",
         conversation_history=req.conversation_history or [],
     ))
 

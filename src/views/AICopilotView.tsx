@@ -241,6 +241,15 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
+  const [modelEngine, setModelEngine] = useState<"gemini" | "sarvam">(() => {
+    try {
+      const saved = localStorage.getItem("pariksha_ai_model_engine");
+      if (saved && ["gemini", "sarvam"].includes(saved)) {
+        return saved as "gemini" | "sarvam";
+      }
+    } catch {}
+    return "gemini";
+  });
   const [questionBatchSize, setQuestionBatchSize] = useState<number>(() => {
     try {
       const saved = localStorage.getItem("pariksha_ai_question_batch");
@@ -391,6 +400,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         body: JSON.stringify({
           query: query,
           mode: chatMode,
+          model_engine: modelEngine,
           question_limit: chatMode === "questions" ? questionBatchSize : 5,
           exclude_ids: chatMode === "questions" && messages.flatMap((m) => m.questionIds || []).length > 0
             ? messages.flatMap((m) => m.questionIds || [])
@@ -593,6 +603,37 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           >
             <HelpCircle size={13} />
             <span>Question Mode</span>
+          </button>
+        </div>
+
+        {/* AI Engine Model Toggle: Gemini 2.5 Flash vs Sarvam 105B */}
+        <div className="pat-sk-engine-selector" role="radiogroup" aria-label="Select AI Model">
+          <button
+            type="button"
+            onClick={() => {
+              setModelEngine("gemini");
+              try {
+                localStorage.setItem("pariksha_ai_model_engine", "gemini");
+              } catch {}
+            }}
+            className={`pat-sk-engine-pill ${modelEngine === "gemini" ? "is-selected-gemini" : ""}`}
+            title="Google Gemini 2.5 Flash: Ultra fast, lowest token cost (~8 paise/query), grounded on GCP library books"
+          >
+            <Zap size={11} />
+            <span>Gemini 2.5 Flash</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setModelEngine("sarvam");
+              try {
+                localStorage.setItem("pariksha_ai_model_engine", "sarvam");
+              } catch {}
+            }}
+            className={`pat-sk-engine-pill ${modelEngine === "sarvam" ? "is-selected-sarvam" : ""}`}
+            title="Sarvam AI 105B: Sovereign Indic LLM (~32 paise/query)"
+          >
+            <span>🇮🇳 Sarvam 105B</span>
           </button>
         </div>
 
@@ -897,13 +938,23 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                             border: "1px solid rgba(99, 102, 241, 0.15)",
                           }}
                         >
-                          <span style={{ fontWeight: 600, color: "#6366f1" }}>⚡ {msg.model || "Sarvam AI"}</span>
+                          <span style={{ fontWeight: 600, color: msg.model?.includes("sarvam") ? "#ea580c" : "#2563eb" }}>
+                            {msg.model?.includes("sarvam") ? "🇮🇳 Sarvam 105B" : "⚡ Gemini 2.5 Flash"}
+                          </span>
                           <span>•</span>
                           <span>{msg.usage.total_tokens || 0} tokens ({msg.usage.prompt_tokens || 0} in / {msg.usage.completion_tokens || 0} out)</span>
                           {msg.usage.cost_paise !== undefined && (
                             <>
                               <span>•</span>
-                              <span style={{ color: "#10b981", fontWeight: 600 }}>~{msg.usage.cost_paise} paise</span>
+                              <span style={{ color: "#10b981", fontWeight: 600 }}>
+                                ~{msg.usage.cost_paise < 100 ? `${msg.usage.cost_paise} paise` : `₹${(msg.usage.cost_paise / 100).toFixed(2)}`}
+                              </span>
+                            </>
+                          )}
+                          {msg.usage.library_verified && (
+                            <>
+                              <span>•</span>
+                              <span style={{ color: "#0284c7", fontWeight: 600 }}>📚 GCP Library Grounded</span>
                             </>
                           )}
                           {msg.usage.duration_ms && (

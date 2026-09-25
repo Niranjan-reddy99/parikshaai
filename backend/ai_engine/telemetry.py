@@ -14,7 +14,7 @@ logger = logging.getLogger("ai_engine.telemetry")
 # $0.075 / 1M prompt tokens, $0.30 / 1M output tokens, USD/INR ~ 84.0
 PROMPT_COST_PER_M_USD = 0.075
 OUTPUT_COST_PER_M_USD = 0.30
-USD_TO_INR = 84.0
+USD_TO_INR = 86.0
 
 SESSION_QUERIES: list[Dict[str, Any]] = []
 
@@ -82,8 +82,12 @@ class RequestTelemetry:
         except (TypeError, ValueError):
             self.output_tokens = 0
 
-        cost_usd = (self.input_tokens / 1_000_000 * PROMPT_COST_PER_M_USD) + (self.output_tokens / 1_000_000 * OUTPUT_COST_PER_M_USD)
-        self.cost_inr = round(cost_usd * USD_TO_INR, 4)
+        if "sarvam" in str(model).lower():
+            # Sarvam 105B: ₹29.28 / 1M prompt tokens, ₹73.20 / 1M completion tokens
+            self.cost_inr = round((self.input_tokens * (29.28 / 1_000_000)) + (self.output_tokens * (73.20 / 1_000_000)), 4)
+        else:
+            cost_usd = (self.input_tokens / 1_000_000 * PROMPT_COST_PER_M_USD) + (self.output_tokens / 1_000_000 * OUTPUT_COST_PER_M_USD)
+            self.cost_inr = round(cost_usd * USD_TO_INR, 4)
 
     def finalize(self, error: Optional[str] = None) -> Dict[str, Any]:
         self.total_latency_ms = round((time.time() - self._start_time) * 1000, 2)
