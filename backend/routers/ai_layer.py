@@ -220,10 +220,11 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
 
     thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
     max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "2048"))
+    temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
         max_output_tokens=max_tokens,
-        temperature=0.7,
+        temperature=temperature,
     )
     try:
         return client.models.generate_content(
@@ -1036,7 +1037,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     messages=[
                         {"role": "user", "content": grounded_prompt}
                     ],
-                    temperature=0.3,
+                    temperature=0.2,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
