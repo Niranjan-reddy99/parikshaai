@@ -104,6 +104,15 @@ interface ChatMessage {
   hasMore?: boolean;
   queryTopic?: string;
   questionIds?: string[];
+  model?: string;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+    cost_inr?: number;
+    cost_paise?: number;
+    duration_ms?: number;
+  };
 }
 
 // ── Rotating Ticker Prompts for Launcher ────────────────────────────────────
@@ -307,6 +316,8 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
         hasMore: data.has_more ?? (qIds.length >= 5),
         queryTopic: data.topic || textToSend,
         questionIds: qIds,
+        model: data.model,
+        usage: data.usage,
       };
       setMessages((prev) => [...prev, agentMessage]);
     } catch (err: any) {
@@ -715,6 +726,38 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
 
                 <div className="pat-card-body">
                   <FormattedExamContent content={msg.text} />
+                  {msg.usage && !msg.isQuestionMode && msg.sender === "agent" && (
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        fontSize: "11px",
+                        color: "var(--text-subtle, #94a3b8)",
+                        marginTop: "8px",
+                        padding: "3px 8px",
+                        borderRadius: "12px",
+                        background: "rgba(148, 163, 184, 0.08)",
+                        border: "1px solid rgba(148, 163, 184, 0.12)",
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: "#6366f1" }}>⚡ {msg.model || "Sarvam AI"}</span>
+                      <span>•</span>
+                      <span>{msg.usage.total_tokens || 0} tokens ({msg.usage.prompt_tokens || 0} in / {msg.usage.completion_tokens || 0} out)</span>
+                      {msg.usage.cost_paise !== undefined && (
+                        <>
+                          <span>•</span>
+                          <span style={{ color: "#10b981", fontWeight: 600 }}>~{msg.usage.cost_paise} paise</span>
+                        </>
+                      )}
+                      {msg.usage.duration_ms && (
+                        <>
+                          <span>•</span>
+                          <span>{(msg.usage.duration_ms / 1000).toFixed(1)}s</span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {msg.isQuestionMode && msg.sender === "agent" && (

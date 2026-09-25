@@ -9,6 +9,7 @@ backend/extracted_text/
 coverage/
 .DS_Store
 *.log
+.env
 .env*
 !.env.example
 !.env.test
@@ -21,6 +22,7 @@ page_19_preview.png
 debug_mismatch.py
 verify_vertex.py
 list_vertex_models.py
+test_sarvam.py
 
 # GCP service account keys — never commit
 gcp-key.json

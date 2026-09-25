@@ -180,6 +180,33 @@ def _get_gemini_model_name() -> str:
     return name
 
 
+def _get_sarvam_client():
+    """Returns an authenticated SarvamAI client if SARVAM_API_KEY is configured."""
+    api_key = os.getenv("SARVAM_API_KEY")
+    if not api_key:
+        try:
+            from pathlib import Path
+            from dotenv import dotenv_values
+            root_env = Path(__file__).resolve().parent.parent.parent / ".env"
+            if root_env.exists():
+                api_key = dotenv_values(root_env).get("SARVAM_API_KEY")
+            if not api_key:
+                backend_env = Path(__file__).resolve().parent.parent / ".env"
+                if backend_env.exists():
+                    api_key = dotenv_values(backend_env).get("SARVAM_API_KEY")
+        except Exception:
+            pass
+
+    if not api_key or not str(api_key).strip():
+        return None
+    try:
+        from sarvamai import SarvamAI
+        return SarvamAI(api_subscription_key=str(api_key).strip())
+    except Exception as e:
+        logger.warning(f"Could not initialize SarvamAI client: {e}")
+        return None
+
+
 def _generate_content_safe(client, contents: str, model_override: Optional[str] = None):
     """
     Safely invokes Gemini content generation.
@@ -992,7 +1019,60 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 2C: Build Grounded Prompt with Commission Syllabus Directives
     grounded_prompt = GroundingPromptBuilder.build_explainer_prompt(evidence_pack, req.exam_context, comm_val)
 
-    # Step 2D: Generate Grounded Answer with Gemini 2.5 Flash
+    # Step 2D: Generate Grounded Answer (Sarvam-105B-Conversations preferred when SARVAM_API_KEY is configured)
+    sarvam_client = _get_sarvam_client()
+    if sarvam_client:
+        t_gen0 = time.time()
+        try:
+            logger.info("Generating explainer response with Sarvam AI (sarvam-105b-conversations)...")
+            sarvam_resp = sarvam_client.chat.completions(
+                model="sarvam-105b-conversations",
+                messages=[
+                    {"role": "user", "content": grounded_prompt}
+                ],
+                temperature=0.3,
+            )
+            gen_duration_ms = (time.time() - t_gen0) * 1000
+            if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
+                raw_text = sarvam_resp.choices[0].message.content
+                usage = getattr(sarvam_resp, "usage", None)
+                in_tok = getattr(usage, "prompt_tokens", 0) or 0
+                out_tok = getattr(usage, "completion_tokens", 0) or 0
+                total_tok = getattr(usage, "total_tokens", in_tok + out_tok) or (in_tok + out_tok)
+
+                # Sarvam 105B: ₹29.28 / 1M input tokens, ₹73.20 / 1M output tokens
+                cost_inr = (in_tok * (29.28 / 1_000_000)) + (out_tok * (73.20 / 1_000_000))
+
+                telemetry.record_generation(
+                    model="sarvam-105b-conversations",
+                    duration_ms=gen_duration_ms,
+                    in_tokens=in_tok,
+                    out_tokens=out_tok,
+                )
+                clean_text = sanitize_student_facing_output(raw_text)
+                payload = {
+                    "response": clean_text,
+                    "sources": [],  # Strictly no visible citations/sources
+                    "grounded": bool(evidence_pack.items),
+                    "questions": [],
+                    "questions_count": 0,
+                    "model": "sarvam-105b-conversations",
+                    "usage": {
+                        "prompt_tokens": in_tok,
+                        "completion_tokens": out_tok,
+                        "total_tokens": total_tok,
+                        "cost_inr": round(cost_inr, 4),
+                        "cost_paise": round(cost_inr * 100, 2),
+                        "duration_ms": round(gen_duration_ms, 1),
+                    },
+                }
+                ContextSafeAICache.set(cache_key, payload)
+                telemetry.finalize()
+                return payload
+        except Exception as sarvam_err:
+            logger.warning(f"Sarvam generation failed, falling back to Gemini: {sarvam_err}", exc_info=True)
+
+    # Step 2D Fallback: Generate Grounded Answer with Gemini
     gemini_client = _get_gemini_client()
     if gemini_client:
         t_gen0 = time.time()
@@ -1015,6 +1095,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "grounded": bool(evidence_pack.items),
                     "questions": [],
                     "questions_count": 0,
+                    "model": _get_gemini_model_name(),
                     "usage": {
                         "prompt_tokens": in_tok,
                         "completion_tokens": out_tok,

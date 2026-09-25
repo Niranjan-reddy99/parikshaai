@@ -216,6 +216,15 @@ interface ChatMessage {
   questionIds?: string[];
   queryTopic?: string;
   hasMore?: boolean;
+  model?: string;
+  usage?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+    cost_inr?: number;
+    cost_paise?: number;
+    duration_ms?: number;
+  };
 }
 
 export interface AICopilotViewProps {
@@ -417,6 +426,8 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         questionIds: qIds,
         queryTopic: data.topic || query,
         hasMore: data.has_more ?? (qIds.length >= questionBatchSize),
+        model: data.model,
+        usage: data.usage,
       };
 
       setMessages((prev) => [...prev, agentMessage]);
@@ -871,6 +882,38 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                     {/* Markdown Body */}
                     <div className="pat-sk-agent-content">
                       <FormattedExamContent content={msg.text} />
+                      {msg.usage && !msg.isQuestionMode && (
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            fontSize: "11.5px",
+                            color: "var(--text-subtle, #64748b)",
+                            marginTop: "10px",
+                            padding: "4px 10px",
+                            borderRadius: "16px",
+                            background: "rgba(99, 102, 241, 0.06)",
+                            border: "1px solid rgba(99, 102, 241, 0.15)",
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, color: "#6366f1" }}>⚡ {msg.model || "Sarvam AI"}</span>
+                          <span>•</span>
+                          <span>{msg.usage.total_tokens || 0} tokens ({msg.usage.prompt_tokens || 0} in / {msg.usage.completion_tokens || 0} out)</span>
+                          {msg.usage.cost_paise !== undefined && (
+                            <>
+                              <span>•</span>
+                              <span style={{ color: "#10b981", fontWeight: 600 }}>~{msg.usage.cost_paise} paise</span>
+                            </>
+                          )}
+                          {msg.usage.duration_ms && (
+                            <>
+                              <span>•</span>
+                              <span>{(msg.usage.duration_ms / 1000).toFixed(1)}s</span>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Question Mode Quick Actions: Load Next Batch & Explore Question Bank */}
