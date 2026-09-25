@@ -29,7 +29,10 @@ def _to_plain_obj(val: Any) -> Any:
 
 
 def _extract_document_text(derived_raw: Any) -> str:
-    """Extracts the richest text segments from Discovery Engine derived struct data."""
+    """
+    Extracts concise, non-redundant text segments from Discovery Engine derived struct data.
+    Prioritizes rich extractive segments without duplicating snippets and answers.
+    """
     derived_data = _to_plain_obj(derived_raw)
     if not isinstance(derived_data, dict):
         return ""
@@ -37,41 +40,45 @@ def _extract_document_text(derived_raw: Any) -> str:
     import re
     parts: List[str] = []
 
-    # 1. Snippets (often contain the exact keyword match and heading lines)
-    snippets = derived_data.get("snippets", [])
-    if isinstance(snippets, list):
-        for s in snippets:
-            if isinstance(s, dict) and s.get("snippet"):
-                clean = re.sub(r"</?[bi]>", "", s["snippet"]).strip()
-                if clean and clean not in parts:
-                    parts.append(clean)
-
-    # 2. Extractive segments (richest surrounding context for documents/PDFs)
+    # 1. Extractive segments (richest surrounding context for documents/PDFs)
     segments = derived_data.get("extractive_segments", [])
-    if isinstance(segments, list):
-        for s in segments:
+    if isinstance(segments, list) and segments:
+        for s in segments[:2]:  # Top 2 segments only to avoid token bloat
             if isinstance(s, dict) and s.get("content"):
                 c = s["content"].strip()
-                if c and c not in parts:
+                if c and len(c) > 30 and c not in parts:
                     parts.append(c)
+        if parts:
+            # Segments provide complete surrounding context; return immediately to prevent duplicate text
+            return "\n\n".join(parts)[:1400]
 
-    # 3. Extractive answers
+    # 2. Snippets fallback (if no extractive segments returned)
+    snippets = derived_data.get("snippets", [])
+    if isinstance(snippets, list) and snippets:
+        for s in snippets[:2]:
+            if isinstance(s, dict) and s.get("snippet"):
+                clean = re.sub(r"</?[bi]>", "", s["snippet"]).strip()
+                if clean and len(clean) > 30 and clean not in parts:
+                    parts.append(clean)
+        if parts:
+            return "\n\n".join(parts)[:1400]
+
+    # 3. Extractive answers fallback
     answers = derived_data.get("extractive_answers", [])
-    if isinstance(answers, list):
-        for a in answers:
+    if isinstance(answers, list) and answers:
+        for a in answers[:1]:
             if isinstance(a, dict) and a.get("content"):
                 c = a["content"].strip()
                 if c and c not in parts:
                     parts.append(c)
+        if parts:
+            return "\n\n".join(parts)[:1400]
 
-    if parts:
-        return "\n\n".join(parts)
-
-    # 4. Direct text fields
+    # 4. Direct text fields fallback
     for field in ["snippet", "text", "content", "body"]:
         val = derived_data.get(field)
         if val and isinstance(val, str):
-            return val.strip()
+            return val.strip()[:1400]
     return ""
 
 
@@ -134,14 +141,14 @@ class DiscoveryEngineRetrievalService:
                     serving_config=serving_config_id,
                 )
 
-            # Fast extractive content spec for maximum evidence quality
+            # Fast extractive content spec for maximum evidence quality and low token footprint
             content_search_spec = discoveryengine.SearchRequest.ContentSearchSpec(
                 snippet_spec=discoveryengine.SearchRequest.ContentSearchSpec.SnippetSpec(
                     return_snippet=True,
                 ),
                 extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
-                    max_extractive_answer_count=3,
-                    max_extractive_segment_count=5,
+                    max_extractive_answer_count=1,
+                    max_extractive_segment_count=2,
                 ),
             )
 

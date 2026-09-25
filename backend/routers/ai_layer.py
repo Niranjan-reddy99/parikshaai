@@ -262,7 +262,7 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     from google.genai import types
 
     thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "2048"))
+    max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "1000"))
     temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
@@ -1049,7 +1049,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
     raw_results = DiscoveryEngineRetrievalService.search_library(
         query=ctx_res.retrieval_query,
-        page_size=max(req.max_sources or 5, 8),
+        page_size=min(req.max_sources or 5, 5),
         filter_expr=filter_expr,
         timeout=10.0,
     )
@@ -1081,6 +1081,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         {"role": "user", "content": grounded_prompt}
                     ],
                     temperature=0.2,
+                    max_tokens=1000,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:

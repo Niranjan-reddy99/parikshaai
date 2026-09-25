@@ -147,8 +147,11 @@ class EvidenceSelector:
         has_higher_tier = any(c["tier"] in [1, 2] for c in scored_candidates)
 
         # Step 2: Select evidence respecting diversity & concentration limits
+        total_evidence_chars = 0
         for cand in scored_candidates:
             if len(selected_items) >= target_quota:
+                break
+            if len(selected_items) >= 2 and total_evidence_chars >= 2800:
                 break
 
             item = cand["item"]
@@ -157,6 +160,10 @@ class EvidenceSelector:
             cleaned = clean_ocr_chunk(raw_text)
             if len(cleaned) < 40:
                 continue
+
+            # Compact chunk length to avoid token bloat
+            if len(cleaned) > 1000:
+                cleaned = cleaned[:1000].rsplit(" ", 1)[0] + "..."
 
             # Deduplication: check if near-duplicate of already selected chunk
             is_duplicate = False
@@ -178,6 +185,7 @@ class EvidenceSelector:
                     continue
 
             seen_texts.append(cleaned)
+            total_evidence_chars += len(cleaned)
             derived = item.get("raw_derived") or {}
             page_num = extract_internal_page_number(cleaned, derived)
             is_suspicious = detect_suspicious_ocr(raw_text)
