@@ -264,7 +264,7 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     from google.genai import types
 
     thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "1500"))
+    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "3000"))
     temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
@@ -1036,7 +1036,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 1: Check Context-Safe Cache (includes engine & commission to isolate state materials)
     comm_val = getattr(req, "commission", None)
     cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
-    cache_key = generate_context_safe_key(f"v2:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cache_key = generate_context_safe_key(f"v3:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
     cached_payload = ContextSafeAICache.get(cache_key)
     if cached_payload:
         telemetry.cache_hit = True
@@ -1118,7 +1118,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         {"role": "user", "content": grounded_prompt}
                     ],
                     temperature=0.2,
-                    max_tokens=2048 if is_broad else 1200,
+                    max_tokens=3500 if is_broad else 1500,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
@@ -1178,7 +1178,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             gemini_resp = _generate_content_safe(
                 gemini_client,
                 grounded_prompt,
-                max_tokens_override=2048 if is_broad else 1500
+                max_tokens_override=4096 if is_broad else 2048
             )
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:

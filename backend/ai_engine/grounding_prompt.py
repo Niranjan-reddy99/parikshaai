@@ -106,7 +106,7 @@ Provide a comprehensive, high-yield, exam-focused civil services breakdown direc
   - **Core Concept:** (1-2 concise sentences defining the concept and historical/geographical context)
   - **Exam Relevance & Syllabus:** (1 short line: e.g. *GS Paper I • Ancient Indian History — High-yield Prelims & Mains themes*)
 - 🏛️ **Core Thematic Notes** (Dense, high-yield revision bullets with key terms, dates, and names bolded; maintain exact dynasty vs feudatory precision. Comprehensively cover all core pillars present in evidence: doctrines, literature, sects, and patrons).
-- 📊 **Key Councils / Milestones & Chronology** (If the topic involves councils, dynastic builders, or historical stages, list ALL verified items completely with Year, Venue, President, Patron Dynasty, and Result. Do not cut short).
+- 📊 **Key Councils / Milestones & Chronology** (If the topic involves councils, dynastic builders, or historical stages, list ALL verified items completely in structured bullet points — e.g. *1st Council (483 BC):* Venue, Chairman, Patron Dynasty, and Result. Do NOT use markdown pipe tables '|' which can cut off).
 - ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps: imperial dynasty vs feudatory distinctions, schisms, confusing terms/dates, or disputed facts).
 
 Remember: Strictly NO bracket citations like [chunk_1] or [1], NO book names, NO page numbers, and ZERO hallucinated details. Keep it dense, exam-comprehensive, and token-efficient."""
