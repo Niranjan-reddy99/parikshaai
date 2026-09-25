@@ -314,7 +314,7 @@ def extract_clean_topic(prompt: str) -> str:
     )
     cleaned = re.sub(r"^\s*\b\d{1,2}\b[\s\-_:,\.]*", "", cleaned)  # strip leading small counts like "5 " or "10-", keep 4-digit years
     cleaned = cleaned.strip(" ?.,!-")
-    if not cleaned:
+    if not cleaned or cleaned.lower() in QUESTION_NOISE_WORDS:
         return "Civil Services Practice"
     return cleaned.title()
 

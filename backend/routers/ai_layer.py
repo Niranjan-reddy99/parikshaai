@@ -981,6 +981,26 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "has_more": False,
                     "topic": clean_topic_title,
                 }
+            elif not extract_search_terms(query_topic) and not ctx_res.context_used:
+                guide_msg = (
+                    "🎯 **Which topic would you like to practice?**\n\n"
+                    "Please specify a syllabus topic to retrieve verified civil services questions from our official question bank.\n\n"
+                    "**Popular High-Yield Areas:**\n"
+                    "* 🏛️ **History:** Buddhism & Jainism, Indus Valley Civilization, 1857 Revolt, Mauryan Empire\n"
+                    "* 📜 **Polity:** Fundamental Rights, Preamble, Directive Principles, Writs & Judiciary\n"
+                    "* 📈 **Economy:** Inflation & Monetary Policy, Fiscal Deficit, Banking System\n"
+                    "* 🌍 **Geography:** Monsoons & Climate, River Systems, Soils & Agriculture\n\n"
+                    "*Tip:* Type **\"questions on Buddhism\"** or **\"practice Fundamental Rights\"**."
+                )
+                return {
+                    "response": guide_msg,
+                    "sources": [],
+                    "grounded": True,
+                    "questions_count": 0,
+                    "questions": [],
+                    "has_more": False,
+                    "topic": "Civil Services Practice",
+                }
             else:
                 # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
                 gemini_client = _get_gemini_client()
