@@ -52,6 +52,12 @@ APTITUDE_SUBJECTS = {
     "maths", "arithmetic", "reasoning", "logical reasoning", "data interpretation"
 }
 
+ENGLISH_LANGUAGE_SUBJECTS = {
+    "english", "general english", "english language", "verbal ability",
+    "reading comprehension", "grammar", "vocabulary", "english comprehension",
+    "para jumbles", "sentence rearrangement", "cloze test", "error spotting"
+}
+
 GENERIC_CATEGORY_WORDS = {
     "revolt", "revolts", "force", "forces", "administration", "system", "model",
     "policy", "policies", "rights", "act", "acts", "plan", "plans", "movement",
@@ -59,7 +65,23 @@ GENERIC_CATEGORY_WORDS = {
     "report", "amendment", "amendments", "sites", "site", "rulers", "ruler",
     "kings", "king", "dynasty", "period", "article", "articles", "rule", "rules",
     "provisions", "features", "critique", "structure", "structures", "prelims", "mains",
-    "question", "questions"
+    "question", "questions", "topic", "topics", "subject", "subjects", "concept", "concepts",
+    "theme", "themes", "chapter", "chapters", "lesson", "lessons", "syllabus", "notes"
+}
+
+DOMAIN_STEM_ALIASES = {
+    "buddhism": ["buddhism", "buddhist", "buddha"],
+    "buddhist": ["buddhist", "buddhism", "buddha"],
+    "buddha": ["buddha", "buddhism", "buddhist"],
+    "jainism": ["jainism", "jain", "tirthankara", "mahavira"],
+    "jain": ["jain", "jainism", "tirthankara", "mahavira"],
+    "mauryan": ["maurya", "mauryan", "ashoka", "chandragupta"],
+    "maurya": ["maurya", "mauryan", "ashoka", "chandragupta"],
+    "mughal": ["mughal", "mughals", "akbar", "babur"],
+    "gupta": ["gupta", "guptas", "samudragupta", "chandragupta"],
+    "maratha": ["maratha", "marathas", "shivaji", "peshwa"],
+    "harappan": ["harappa", "harappan", "indus valley"],
+    "harappa": ["harappa", "harappan", "indus valley"],
 }
 
 
@@ -172,9 +194,11 @@ def is_valid_exam_question(
     required_term: str = "",
     anchor_entity: Optional[str] = None,
     is_math_query: bool = False,
-    q_type: str = ""
+    q_type: str = "",
+    canonical_subject: str = "",
+    is_english_query: bool = False
 ) -> bool:
-    """Rejects exam booklet instructions, OCR collisions, substring-only number leaks, mismatched aptitude questions, and anchor mismatches."""
+    """Rejects exam booklet instructions, OCR collisions, substring-only number leaks, mismatched aptitude/English questions, and anchor mismatches."""
     # Guard: Reject rows explicitly tagged as instructions
     if q_type and str(q_type).strip().lower() in ["instruction", "instructions"]:
         return False
@@ -195,23 +219,31 @@ def is_valid_exam_question(
     if collisions >= 2:
         return False
 
-    # Guard: If the query is NOT asking for maths/aptitude, reject aptitude questions
-    if not is_math_query and subject:
-        sub_lower = subject.lower().strip()
-        if any(apt in sub_lower for apt in APTITUDE_SUBJECTS):
+    # Guard: If query is NOT asking for English/verbal ability, reject English Language questions
+    if not is_english_query:
+        sub_check = f"{subject} {canonical_subject} {topic}".lower().strip()
+        if any(eng in sub_check for eng in ENGLISH_LANGUAGE_SUBJECTS):
             return False
 
-    # Guard: Word-boundary check for terms (e.g. '1857' must be a standalone word, not part of '18579XYZ0')
+    # Guard: If the query is NOT asking for maths/aptitude, reject aptitude questions
+    if not is_math_query:
+        sub_check = f"{subject} {canonical_subject} {topic}".lower().strip()
+        if any(apt in sub_check for apt in APTITUDE_SUBJECTS):
+            return False
+
+    # Guard: Word-boundary check for terms (checking domain stem aliases if applicable)
     if required_term:
-        term_clean = required_term.strip()
-        if not re.search(rf"\b{re.escape(term_clean)}\b", cleaned_q, re.IGNORECASE):
+        term_clean = required_term.strip().lower()
+        aliases = DOMAIN_STEM_ALIASES.get(term_clean, [term_clean])
+        if not any(re.search(rf"\b{re.escape(al)}\b", cleaned_q, re.IGNORECASE) for al in aliases):
             return False
 
     # Guard: Anchor entity must be present as a whole word in either question_text, concept, or topic
     if anchor_entity:
         anchor_clean = anchor_entity.strip().lower()
         full_q_context = f"{cleaned_q} {topic} {concept}".lower()
-        if not re.search(rf"\b{re.escape(anchor_clean)}\b", full_q_context):
+        aliases = DOMAIN_STEM_ALIASES.get(anchor_clean, [anchor_clean])
+        if not any(re.search(rf"\b{re.escape(al)}\b", full_q_context) for al in aliases):
             return False
 
     # Guard: Ensure standard MCQs with partial options are rejected (all 4 options must be non-empty)
@@ -245,7 +277,9 @@ QUESTION_NOISE_WORDS = {
     "question", "questions", "more", "much", "many", "give", "show", "tell", "want", "like",
     "please", "can", "you", "typed", "type", "next", "another", "extra", "five", "year",
     "years", "time", "first", "second", "third", "number", "level", "civil", "services",
-    "exam", "test", "quiz", "prelims", "mcq", "mcqs", "pyq", "pyqs", "regarding", "related"
+    "exam", "test", "quiz", "prelims", "mcq", "mcqs", "pyq", "pyqs", "regarding", "related",
+    "topic", "topics", "subject", "subjects", "concept", "concepts", "theme", "themes",
+    "chapter", "chapters", "lesson", "lessons", "syllabus", "notes"
 }
 
 
@@ -260,14 +294,27 @@ def extract_clean_topic(prompt: str) -> str:
         flags=re.IGNORECASE
     )
     cleaned = re.sub(
-        r"\b(questions?(\s+(on|about|for|of|regarding|related\s+to|from))?|mcqs?(\s+(on|about|for|of|regarding|related\s+to|from))?|pyqs?(\s+(on|about|for|of|regarding|related\s+to|from))?|practice(\s+questions?)?|prelims|civil\s+services|exam|quiz|test|aspirant|upsc|appsc|tspsc)\b",
+        r"\b(questions?|mcqs?|pyqs?|practice(\s+questions?)?|prelims|civil\s+services|exam|quiz|test|aspirant|upsc|appsc|tspsc)\b",
+        "",
+        cleaned,
+        flags=re.IGNORECASE
+    )
+    # Strip meta phrases like "on the topic of", "on topic", "on subject", "about concept of", "topic", "subject", etc.
+    cleaned = re.sub(
+        r"\b((?:on|about|for|of|regarding|related\s+to|from)\s+(?:the\s+)?(?:topic|subject|concept|theme|chapter|lesson)\s*(?:of)?|(?:the\s+)?(?:topic|subject|concept|theme|chapter|lesson)\s*(?:of)?)\b",
+        "",
+        cleaned,
+        flags=re.IGNORECASE
+    )
+    cleaned = re.sub(
+        r"\b(on|about|for|of|regarding|related\s+to|from)\b",
         "",
         cleaned,
         flags=re.IGNORECASE
     )
     cleaned = re.sub(r"^\s*\b\d{1,2}\b[\s\-_:,\.]*", "", cleaned)  # strip leading small counts like "5 " or "10-", keep 4-digit years
     cleaned = cleaned.strip(" ?.,!-")
-    if not cleaned:
+    if not cleaned or cleaned.lower() in QUESTION_NOISE_WORDS:
         return "Civil Services Practice"
     return cleaned.title()
 
@@ -282,7 +329,18 @@ def extract_search_terms(prompt: str) -> List[str]:
         lower
     )
     cleaned = re.sub(
-        r"\b(questions?(\s+(on|about|for|of|regarding|related\s+to|from))?|practice(\s+questions?)?|show\s+me(\s+questions?)?|find|mcqs?(\s+(on|about|for|of|regarding|related\s+to|from))?|pyqs?(\s+(on|about|for|of|regarding|related\s+to|from))?|related\s+to|from|for|exam|test|quiz|prelims|aspirant|civil\s+services)\b",
+        r"\b(questions?|practice(\s+questions?)?|show\s+me(\s+questions?)?|find|mcqs?|pyqs?|exam|test|quiz|prelims|aspirant|civil\s+services)\b",
+        "",
+        cleaned
+    )
+    # Strip meta phrases like "on the topic of", "on topic", "on subject", "about concept of", "topic", "subject", etc.
+    cleaned = re.sub(
+        r"\b((?:on|about|for|of|regarding|related\s+to|from)\s+(?:the\s+)?(?:topic|subject|concept|theme|chapter|lesson)\s*(?:of)?|(?:the\s+)?(?:topic|subject|concept|theme|chapter|lesson)\s*(?:of)?)\b",
+        "",
+        cleaned
+    )
+    cleaned = re.sub(
+        r"\b(on|about|for|of|regarding|related\s+to|from|related)\b",
         "",
         cleaned
     )
@@ -310,6 +368,10 @@ def extract_search_terms(prompt: str) -> List[str]:
     for w in words:
         if w not in QUESTION_NOISE_WORDS:
             terms.append(w)
+            if w in DOMAIN_STEM_ALIASES:
+                for alias in DOMAIN_STEM_ALIASES[w]:
+                    if alias not in terms:
+                        terms.append(alias)
 
     return list(dict.fromkeys(terms))
 
@@ -516,6 +578,7 @@ class DatabaseQuestionRetriever:
         seen_signatures = set()
         comm_filter = commission.strip().upper() if commission and commission.strip().upper() not in ["ALL", "COMMON"] else None
         is_math_query = bool(re.search(r"\b(math|maths|mathematics|aptitude|reasoning|arithmetic|calculation|number\s+series)\b", prompt, re.IGNORECASE))
+        is_english_query = bool(re.search(r"\b(english|grammar|comprehension|verbal\s+ability|vocabulary|synonym|antonym|idiom|phrase|para\s*jumble)\b", prompt, re.IGNORECASE))
         anchor_entity = extract_anchor_entity(prompt)
 
         def _make_sig(row):
@@ -523,10 +586,12 @@ class DatabaseQuestionRetriever:
             oa = re.sub(r"\W+", " ", str(row.get("option_a") or "")).strip().lower()
             return f"{t[:140]}###{oa[:40]}"
 
-        # Step 1: Search question_text with multi-word phrase
-        for term in search_terms[:3]:
+        # Step 1: Search question_text with multi-word phrase and domain terms
+        for term in search_terms[:5]:
             if len(results) >= limit:
                 break
+            if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
+                continue
             try:
                 base_q = sb.table("questions").select(QUESTION_COLS).ilike("question_text", f"%{term}%")
                 if comm_filter:
@@ -536,13 +601,14 @@ class DatabaseQuestionRetriever:
                 for r in (resp.data or []):
                     qid = r.get("id")
                     q_text = (r.get("question_text") or "").strip()
-                    sub = r.get("subject") or r.get("canonical_subject") or ""
+                    sub = r.get("subject") or ""
+                    can_sub = r.get("canonical_subject") or ""
                     sig = _make_sig(r)
                     if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                         q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                         subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
                         required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
-                        q_type=r.get("question_type") or ""
+                        q_type=r.get("question_type") or "", canonical_subject=can_sub, is_english_query=is_english_query
                     ):
                         seen_ids.add(qid)
                         seen_signatures.add(sig)
@@ -554,9 +620,11 @@ class DatabaseQuestionRetriever:
 
         # Step 2: Search concept & canonical_topic_family if needed
         if len(results) < limit:
-            for term in search_terms[:3]:
+            for term in search_terms[:5]:
                 if len(results) >= limit:
                     break
+                if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
+                    continue
                 try:
                     base_q = sb.table("questions").select(QUESTION_COLS).ilike("concept", f"%{term}%")
                     if comm_filter:
@@ -566,13 +634,14 @@ class DatabaseQuestionRetriever:
                     for r in (resp.data or []):
                         qid = r.get("id")
                         q_text = r.get("question_text", "")
-                        sub = r.get("subject") or r.get("canonical_subject") or ""
+                        sub = r.get("subject") or ""
+                        can_sub = r.get("canonical_subject") or ""
                         sig = _make_sig(r)
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
                             required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
-                            q_type=r.get("question_type") or ""
+                            q_type=r.get("question_type") or "", canonical_subject=can_sub, is_english_query=is_english_query
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)
@@ -584,9 +653,11 @@ class DatabaseQuestionRetriever:
 
         # Step 3: Search canonical_topic_family and topic
         if len(results) < limit:
-            for term in search_terms[:3]:
+            for term in search_terms[:5]:
                 if len(results) >= limit:
                     break
+                if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
+                    continue
                 try:
                     base_q = sb.table("questions").select(QUESTION_COLS).ilike("topic", f"%{term}%")
                     if comm_filter:
@@ -596,13 +667,14 @@ class DatabaseQuestionRetriever:
                     for r in (resp.data or []):
                         qid = r.get("id")
                         q_text = r.get("question_text", "")
-                        sub = r.get("subject") or r.get("canonical_subject") or ""
+                        sub = r.get("subject") or ""
+                        can_sub = r.get("canonical_subject") or ""
                         sig = _make_sig(r)
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
                             required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
-                            q_type=r.get("question_type") or ""
+                            q_type=r.get("question_type") or "", canonical_subject=can_sub, is_english_query=is_english_query
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)
@@ -632,13 +704,14 @@ class DatabaseQuestionRetriever:
                     for r in (resp.data or []):
                         qid = r.get("id")
                         q_text = r.get("question_text", "")
-                        sub = r.get("subject") or r.get("canonical_subject") or ""
+                        sub = r.get("subject") or ""
+                        can_sub = r.get("canonical_subject") or ""
                         sig = _make_sig(r)
                         if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                             q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                             subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
                             required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
-                            q_type=r.get("question_type") or ""
+                            q_type=r.get("question_type") or "", canonical_subject=can_sub, is_english_query=is_english_query
                         ):
                             seen_ids.add(qid)
                             seen_signatures.add(sig)
