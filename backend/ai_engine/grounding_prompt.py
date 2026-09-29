@@ -91,6 +91,7 @@ class GroundingPromptBuilder:
             conflict_warning = f"\n⚠️ CRITICAL FACTUAL CONFLICT INSTRUCTIONS: {pack.conflict_notes}\n"
 
         is_syllabus_query = (pack.intent == "syllabus_strategy")
+        is_table_requested = bool(re.search(r"\b(table|tabular|in\s+a\s+table|matrix|chart)\b", pack.resolved_query.lower()))
 
         if is_syllabus_query:
             structure_directive = """Provide an authoritative, structured, high-yield civil services syllabus and strategy breakdown:
@@ -98,13 +99,21 @@ class GroundingPromptBuilder:
 - 🏛️ **High-Yield Thematic Pillars & Core Topics** (Group into prioritized modules, e.g. Pillar 1 [Top Priority], Pillar 2, Pillar 3; bold key terms, sub-themes, and high-frequency mechanisms)
 - 📊 **Exam Trends & High-Frequency Application Themes** (How questions are framed: application-based, current affairs linkage, assertion-reasoning, recent developments)
 - ⚠️ **High-Yield Examiner Traps & Strategic Nuances** (3-5 sharp negative-marking traps: common misconceptions, subtle distinctions, and strategic preparation advice)"""
+        elif is_table_requested:
+            structure_directive = """Provide a comprehensive, high-yield, exam-focused civil services breakdown featuring the requested tabular layout:
+- 📌 **At a Glance**
+  - **Core Concept:** (1-2 concise sentences defining the concept and scientific/historical context)
+  - **Exam Relevance & Syllabus:** (1 short line: e.g. *GS Paper III • Science & Technology — High-yield Prelims & Mains themes*)
+- 🏛️ **Core Thematic Notes** (Concise foundational notes with key terms and discoveries bolded).
+- 📊 **Comprehensive Tabular Matrix** (MANDATORY: The aspirant specifically requested a tabular format. Render a clean, complete Markdown pipe table `| Pathogen Type | Disease | Causative Agent | Target Organ / Symptoms | Key Exam Trap / Vector |`. Cover all major groups: Bacteria, Viruses, Fungi, Protozoa, and Helminthes. Complete all rows fully).
+- ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps: vector distinctions, viral vs bacterial pathogen confusion, and vaccine types)."""
         else:
             structure_directive = """Provide a comprehensive, high-yield, exam-focused civil services breakdown directly in clean Markdown:
 - 📌 **At a Glance**
   - **Core Concept:** (1-2 concise sentences defining the concept and historical/geographical/scientific context)
   - **Exam Relevance & Syllabus:** (1 short line: e.g. *GS Paper III • Science & Technology — High-yield Prelims & Mains themes*)
 - 🏛️ **Core Thematic Notes** (Dense, high-yield revision bullets with key terms, dates, and names bolded; maintain exact dynasty vs feudatory precision. Comprehensively cover all core pillars present in evidence).
-- 📊 **Key Framework & Core Mechanisms** (Structured thematic sequence or comparative matrix appropriate to the topic: for History, chronological evolution/milestones; for Science, core systems/mechanisms; for Polity, constitutional framework; for Economy, macroeconomic mechanisms. Do NOT use markdown pipe tables '|' which can cut off).
+- 📊 **Key Framework & Core Mechanisms** (Structured thematic sequence, key mechanisms, or comparative breakdown appropriate to the topic).
 - ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps: confusions, exceptions, tricky distinctions, or disputed facts)."""
 
         prompt = f"""{SYSTEM_GROUNDING_CONTRACT}

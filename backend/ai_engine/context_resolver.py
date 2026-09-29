@@ -53,19 +53,26 @@ class ContextResolver:
         lower_prompt = original.lower()
 
         # 1. Detect if the prompt contains pronouns or explicit follow-up connectives
+        # Guard: Check if the prompt introduces a NEW standalone topic (e.g. "about this topic called X", "concept of Y")
+        is_new_topic_intro = bool(re.search(
+            r"\b(?:topic\s+(?:called|named|is|as|of)|concept\s+(?:called|named|is|as|of)|about\s+(?:this\s+|the\s+)?topic|subject\s+of)\b",
+            lower_prompt
+        ))
+
         has_pronoun = False
         resolved_pronouns = []
-        for pat in PRONOUN_TRIGGERS:
-            m = re.search(pat, lower_prompt)
-            if m:
-                has_pronoun = True
-                resolved_pronouns.append(m.group(0))
+        if not is_new_topic_intro:
+            for pat in PRONOUN_TRIGGERS:
+                m = re.search(pat, lower_prompt)
+                if m:
+                    has_pronoun = True
+                    resolved_pronouns.append(m.group(0))
 
         # Only treat as a conversational follow-up if it explicitly starts with a connective
         is_connective_followup = bool(re.match(
             r"^(and\b|what\s+about\b|how\s+about\b|tell\s+me\s+more\b|tell\s+more\b|why\s+so\b|how\s+so\b|more\s+on\b|more\s+questions?\b|give\s+me\s+more\b|give\s+more\b|another\b|next\b|what\s+else\b|also\b|what\s+causes\b|how\s+does\b)",
             lower_prompt
-        )) and bool(history)
+        )) and bool(history) and not is_new_topic_intro
 
         resolved_question = original
         context_used = False
