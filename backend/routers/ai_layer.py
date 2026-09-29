@@ -1059,7 +1059,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 1: Check Context-Safe Cache (includes engine & commission to isolate state materials)
     comm_val = getattr(req, "commission", None)
     cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
-    cache_key = generate_context_safe_key(f"v3:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cache_key = generate_context_safe_key(f"v4:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
     cached_payload = ContextSafeAICache.get(cache_key)
     if cached_payload:
         telemetry.cache_hit = True
