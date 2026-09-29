@@ -263,14 +263,18 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     target = model_override or _get_gemini_model_name()
     from google.genai import types
 
-    thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "3000"))
+    thinking_budget_val = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
+    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "4000"))
     temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
-    config = types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
-        max_output_tokens=max_tokens,
-        temperature=temperature,
-    )
+    config_args = {
+        "max_output_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    # Only set thinking_config if an explicit positive budget is requested.
+    # Passing thinking_budget=0 to Gemini 2.5 Flash breaks attention on Markdown tables.
+    if thinking_budget_val > 0:
+        config_args["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget_val)
+    config = types.GenerateContentConfig(**config_args)
     try:
         return client.models.generate_content(
             model=target,
@@ -1075,7 +1079,8 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # Step 2A-1: Query Decomposition (detect broad topics like religions, dynasties, eras, or syllabus requests)
     gemini_client = _get_gemini_client()
     decomp_result = decompose_query(ctx_res.resolved_question, client=gemini_client)
-    is_broad = bool(decomp_result.get("is_broad", False)) or is_syllabus_query
+    is_table_requested = bool(re.search(r"\b(table|tabular|in\s+a\s+table|matrix|chart|comparison)\b", ctx_res.resolved_question.lower()))
+    is_broad = bool(decomp_result.get("is_broad", False)) or is_syllabus_query or is_table_requested
     sub_queries = decomp_result.get("sub_queries", [ctx_res.retrieval_query])
 
     raw_results = []
@@ -1087,7 +1092,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             try:
                 return DiscoveryEngineRetrievalService.search_library(
                     query=sq,
-                    page_size=2,
+                    page_size=3,
                     filter_expr=None,
                     timeout=8.0
                 )
@@ -1095,7 +1100,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 logger.warning(f"Sub-query '{sq}' search failed: {e}")
                 return []
 
-        with ThreadPoolExecutor(max_workers=min(len(sub_queries), 6)) as executor:
+        with ThreadPoolExecutor(max_workers=min(len(sub_queries), 7)) as executor:
             batch_results = list(executor.map(_fetch_sub, sub_queries))
 
         for r_list in batch_results:
@@ -1108,7 +1113,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     else:
         raw_results = DiscoveryEngineRetrievalService.search_library(
             query=ctx_res.retrieval_query,
-            page_size=min(req.max_sources or 6, 6),
+            page_size=min(req.max_sources or 8, 8),
             filter_expr=filter_expr,
             timeout=10.0,
         )

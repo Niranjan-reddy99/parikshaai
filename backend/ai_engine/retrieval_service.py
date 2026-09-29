@@ -83,16 +83,27 @@ def _extract_document_text(derived_raw: Any) -> str:
 
 
 def classify_source_authority(title: str, uri: str = "") -> Dict[str, Any]:
-    """Classifies document into Tier 1 (Official), Tier 2 (Standard Academic), or Tier 3 (Supplementary)."""
+    """Classifies document into Tier 1 (Official / State Reference), Tier 2 (Standard Academic), or Tier 3 (Supplementary)."""
     combined = f"{title} {uri}".lower()
-    # Tier 1: Official / Primary Government Documents
-    if any(k in combined for k in ["socio economic outlook", "economic survey", "budget", "niti aayog", "constitution", "ministry", "official", "rbi"]):
-        return {"authority_tier": 1, "source_type": "official", "edition_year": 2026}
-    # Tier 2: Standard Academic / Civil Services Canonical Textbooks
-    if any(k in combined for k in ["ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra", "nitin singhania"]):
+
+    # Tier 3 check FIRST for generic quick-revision guides (e.g. Lucent GK)
+    if "lucent" in combined:
+        return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2024}
+
+    # Tier 1: Official Government Documents & Standard State Commission Textbooks (PNR, Telugu Academy)
+    if any(k in combined for k in [
+        "socio economic outlook", "economic survey", "budget", "niti aayog",
+        "ministry", "official", "rbi", "pnr", "telangana em", "telugu academy",
+        "ap history", "state reorganization"
+    ]):
+        return {"authority_tier": 1, "source_type": "official", "edition_year": 2024}
+
+    # Tier 2: Standard National Civil Services Reference Books
+    if any(k in combined for k in ["ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra", "bipin chandra", "nitin singhania"]):
         return {"authority_tier": 2, "source_type": "standard_textbook", "edition_year": 2023}
-    # Tier 3: Supplementary / Coaching Compilations
-    return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2012}
+
+    # Fallback Tier 3
+    return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2020}
 
 
 class DiscoveryEngineRetrievalService:

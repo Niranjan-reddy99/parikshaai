@@ -107,8 +107,8 @@ class EvidenceSelector:
         # Determine quota adaptively based on complexity and topic scope
         complexity = context_res.complexity
         if is_broad:
-            target_quota = 7
-            max_total_chars = 12000
+            target_quota = 10
+            max_total_chars = 20000
         elif complexity == "simple_factual":
             target_quota = 2
             max_total_chars = 4000
@@ -130,11 +130,18 @@ class EvidenceSelector:
             rel = float(item.get("relevance", 1.0))
             composite_score = rel * weight
 
-            # Bonus for authoritative standard literature
-            if tier == 1:
-                composite_score += 0.3
-            elif tier == 2:
-                composite_score += 0.2
+            # Topic-Source Affinity Alignment:
+            # If the inquiry is historical (e.g. 1956, 1969, movement, safeguards, treaties, ancient/medieval/modern history),
+            # heavily penalize modern 2026 economic survey/budget documents so they don't displace textbook chapter pages!
+            is_historical = bool(re.search(r"\b(19\d\d|18\d\d|17\d\d|\d+th\s+century|ancient|medieval|modern\s+history|movement|struggle|safeguard|dynasty|revolt|treaty|accord)\b", context_res.resolved_question.lower()))
+            source_combined = f"{item.get('title', '')} {item.get('uri', '')}".lower()
+            if is_historical and any(k in source_combined for k in ["socio economic outlook", "budget", "economic survey"]):
+                composite_score *= 0.1
+
+            # Conversely, if the inquiry is about modern economy, schemes, inflation, or budget, penalize historical textbooks
+            is_current_economy = bool(re.search(r"\b(budget|economic\s+survey|current\s+gdp|inflation\s+rate|rbi\s+repo|deficit|fiscal\s+target|schemes\s+202|outlook\s+202)\b", context_res.resolved_question.lower()))
+            if is_current_economy and any(k in source_combined for k in ["pnr", "complete_history", "ancient"]):
+                composite_score *= 0.1
 
             scored_candidates.append({
                 "item": item,

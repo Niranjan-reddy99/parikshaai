@@ -32,6 +32,14 @@ Subject-aware dimensions to cover:
   4. architecture art monuments patrons
   5. major sects divisions decline
 
+- For State Movements & Regional History (Telangana / Andhra Movement, Safeguards, Reorganization):
+  1. Gentlemen's Agreement 14 clauses signatories Hyderabad House
+  2. financial surplus revenue allocation Kumar Lalith Bhargava committees
+  3. employment Mulki rules exemptions seniority non-locals Amos
+  4. river water sharing Krishna Godavari canal irrigation disparities Bachawat
+  5. Regional Council committee powers dilution cabinet representation
+  6. 1969 agitation student protests court rulings Chenna Reddy leaders
+
 - For Economy:
   1. macro indicators growth inflation GDP
   2. monetary policy banking RBI

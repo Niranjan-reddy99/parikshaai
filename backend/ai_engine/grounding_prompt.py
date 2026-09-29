@@ -105,7 +105,7 @@ class GroundingPromptBuilder:
   - **Core Concept:** (1-2 concise sentences defining the concept and historical/scientific/geographical context)
   - **Exam Relevance & Syllabus:** (1 short line: e.g. *GS Paper I/II/III/IV • Relevant Subject — High-yield Prelims & Mains themes*)
 - 🏛️ **Core Thematic Notes** (Concise foundational notes with key terms, dates, and core concepts bolded).
-- 📊 **Comprehensive Tabular Matrix** (MANDATORY: The aspirant specifically requested a tabular format. Render a clean, complete Markdown pipe table with logically structured columns directly matching the inquiry topic. Complete all rows fully with high-yield factual depth).
+- 📊 **Comprehensive Tabular Matrix** (MANDATORY: The aspirant specifically requested a tabular format. Render a clean, complete Markdown pipe table matching the inquiry topic, e.g. | Dimension / Feature | Topic A | Topic B | High-Yield Exam Nuance |. CRITICAL: Use compact pipe syntax without wide whitespace padding inside table cells to preserve clean layout. Complete all rows fully).
 - ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps strictly relevant to this specific topic: tricky distinctions, chronological mix-ups, common misconceptions, or confusing terminology. DO NOT introduce unrelated subjects)."""
         else:
             structure_directive = """Provide a comprehensive, high-yield, exam-focused civil services breakdown directly in clean Markdown:
