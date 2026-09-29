@@ -124,6 +124,9 @@ const ReferralView = lazy(() =>
 const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
+const StudyMaterialView = lazy(() =>
+  import("./views/StudyMaterialView").then((m) => ({ default: m.StudyMaterialView }))
+);
 const PremiumView = lazy(() =>
   (isMobileUI ? import("./views/PremiumView.android") : import("./views/PremiumView"))
     .then((m) => ({ default: m.PremiumView }))
@@ -189,6 +192,7 @@ const PUBLIC_LANDING_PATHS = new Set([
   "/police-si-pyq",
   "/contact",
   "/legal",
+  "/study-material",
 ]);
 
 const ONBOARDING_VERSION = "v2";
@@ -895,7 +899,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal",
+      "premium", "legal", "study-material",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -973,7 +977,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal",
+      "premium", "legal", "study-material",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -2491,6 +2495,37 @@ function AppContent() {
       </div>
     );
 
+  if (!user && window.location.pathname === "/study-material")
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch" as any,
+          background: "var(--c-bg)",
+          padding: "20px 16px",
+        }}
+      >
+        <Suspense fallback={<ViewLoadingFallback label="Loading study material..." />}>
+          <StudyMaterialView
+            user={user}
+            setView={setView}
+            onOpenAuth={() => setShowAuthModal(true)}
+            onShowToast={showToast}
+          />
+        </Suspense>
+        <AnimatePresence>
+          {showAuthModal && (
+            <AuthModal
+              onClose={() => setShowAuthModal(false)}
+              onGoogleSignIn={handleGoogleSignIn}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    );
+
   if (!user && isInstalledApp)
     return (
       <Suspense fallback={<AppBootFallback />}>
@@ -2911,6 +2946,16 @@ function AppContent() {
                   {view === "legal" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading..." />}>
                       <LegalView setView={setView} />
+                    </Suspense>
+                  )}
+                  {view === "study-material" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading study material..." />}>
+                      <StudyMaterialView
+                        user={user}
+                        setView={setView}
+                        onOpenAuth={() => setShowAuthModal(true)}
+                        onShowToast={showToast}
+                      />
                     </Suspense>
                   )}
                   {view === "premium" && (

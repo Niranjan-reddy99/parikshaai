@@ -449,6 +449,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <a href="/#features" className="lp2-nav-link">Features</a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
             <a href="/#pricing" className="lp2-nav-link">Pricing</a>
+            <a href="/study-material" className="lp2-nav-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span>Study Notes</span>
+              <span style={{ fontSize: 9.5, padding: '1px 5px', background: 'rgba(16, 185, 129, 0.15)', color: '#059669', borderRadius: 4, fontWeight: 800 }}>FREE</span>
+            </a>
           </nav>
           <div className="lp2-header-actions">
             <button className="lp2-btn-icon-sm" onClick={toggleTheme} aria-label="Toggle theme">
@@ -1226,7 +1230,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 <a href="/police-si-pyq">Police SI</a>
               </div>
               <div className="lp2-footer-col">
-                <h3>Company</h3>
+                <h3>Resources</h3>
+                <a href="/study-material">Free Study Notes</a>
                 <a href="/#faq">FAQ</a>
                 <a href="/contact">Contact</a>
                 <a href="/pricing">Premium</a>
