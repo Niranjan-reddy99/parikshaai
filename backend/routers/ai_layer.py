@@ -905,6 +905,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     is_questions_mode = mode in ["questions", "question", "practice", "mcq", "mcqs"]
     is_explainer_mode = mode in ["explainer", "notes", "summary", "context", "explain"]
     is_practice_req = ctx_res.intent == "practice_question" or _is_practice_question_request(raw_prompt)[0]
+    is_syllabus_query = (ctx_res.intent == "syllabus_strategy")
 
     target_limit = getattr(req, "question_limit", None) or 5
     exclude_ids = list(getattr(req, "exclude_ids", None) or [])
@@ -917,7 +918,9 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     ))
 
     # ── 1. QUESTION MODE (DB-First HARD GUARANTEE) ──
-    if is_questions_mode or (is_practice_req and not is_explainer_mode):
+    # If the user is asking for syllabus, strategy, or high-yield topics (e.g. "Give me the important topics on biology"),
+    # we NEVER route to Question Mode because dumping MCQs fails the user's intent!
+    if (is_questions_mode and not is_syllabus_query) or (is_practice_req and not is_explainer_mode and not is_syllabus_query):
         query_topic = ctx_res.resolved_question
         # If user asked a continuation like "more questions" and resolved_question is just noise or empty terms:
         if not extract_search_terms(query_topic) and ctx_res.topic:
@@ -1069,10 +1072,10 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
     # so filter_expr must remain None to prevent 400 Invalid filter syntax errors.
     filter_expr = None
 
-    # Step 2A-1: Query Decomposition (detect broad topics like religions, dynasties, eras)
+    # Step 2A-1: Query Decomposition (detect broad topics like religions, dynasties, eras, or syllabus requests)
     gemini_client = _get_gemini_client()
     decomp_result = decompose_query(ctx_res.resolved_question, client=gemini_client)
-    is_broad = bool(decomp_result.get("is_broad", False))
+    is_broad = bool(decomp_result.get("is_broad", False)) or is_syllabus_query
     sub_queries = decomp_result.get("sub_queries", [ctx_res.retrieval_query])
 
     raw_results = []
@@ -1138,7 +1141,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         {"role": "user", "content": grounded_prompt}
                     ],
                     temperature=0.2,
-                    max_tokens=3500 if is_broad else 1500,
+                    max_tokens=4000 if is_broad else 1500,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
@@ -1198,7 +1201,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             gemini_resp = _generate_content_safe(
                 gemini_client,
                 grounded_prompt,
-                max_tokens_override=4096 if is_broad else 2048
+                max_tokens_override=4096 if is_broad else 2500
             )
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:

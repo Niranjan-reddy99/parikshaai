@@ -440,6 +440,48 @@ def test_topic_meta_words_cleaning_and_english_subject_guard():
     ) is False
 
 
+def test_syllabus_strategy_intent_classification():
+    """Verify that syllabus, strategy, and important topic queries are classified as syllabus_strategy."""
+    from ai_engine.context_resolver import ContextResolver
+
+    queries = [
+        "Give me the important topics on biology",
+        "What are the high-yield topics in Modern Indian History?",
+        "Important topics in Indian Polity for UPSC",
+        "What to study in Indian Economy",
+        "Syllabus and strategy for Science and Technology",
+        "Core themes for Geography Prelims",
+    ]
+    for q in queries:
+        res = ContextResolver.resolve_context(q)
+        assert res.intent == "syllabus_strategy", f"Expected syllabus_strategy for query: '{q}', got '{res.intent}'"
+        assert res.complexity == "syllabus_strategy"
+
+
+def test_syllabus_strategy_prompt_builder():
+    """Verify that GroundingPromptBuilder structures syllabus queries into thematic pillars and trends."""
+    from ai_engine.grounding_prompt import GroundingPromptBuilder
+    from ai_engine.types import EvidencePack
+
+    pack = EvidencePack(
+        query="Give me the important topics on biology",
+        resolved_query="Give me the important topics on biology",
+        retrieval_query="biology",
+        topic="biology",
+        intent="syllabus_strategy",
+        complexity="syllabus_strategy",
+        items=[],
+    )
+    prompt = GroundingPromptBuilder.build_explainer_prompt(pack, "Civil Services", "UPSC")
+    assert "Executive Overview & Exam Relevance" in prompt
+    assert "High-Yield Thematic Pillars & Core Topics" in prompt
+    assert "Exam Trends & High-Frequency Application Themes" in prompt
+    assert "High-Yield Examiner Traps & Strategic Nuances" in prompt
+    # Ensure ancient councils are NOT forced onto biology
+    assert "Key Councils / Milestones & Chronology" not in prompt
+
+
+
 
 
 

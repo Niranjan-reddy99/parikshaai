@@ -12,18 +12,47 @@ logger = logging.getLogger(__name__)
 
 DECOMPOSITION_PROMPT = """Analyze this civil services exam query: "{user_query}"
 
-If it is a BROAD topic (religion, dynasty, empire, movement, era, broad concept, major exam theme):
-Set is_broad to true and generate 5-8 concise keyword-focused library search sub-queries (3-7 words each) that together retrieve all essential syllabus dimensions from our verified textbooks.
+If it is a BROAD topic or a SYLLABUS/STRATEGY inquiry (e.g. major subject, science field, economic sector, polity domain, dynasty, era, broad concept):
+Set is_broad to true and generate 5-7 concise keyword-focused textbook search sub-queries (3-6 words each) that together retrieve the core foundational pillars from our verified curriculum books.
 Do NOT include filler words like 'for upsc' or 'for civil services'. Keep them like library index search queries.
-Dimensions to cover:
-1. origin, founder life events, symbols
-2. core doctrines, philosophical tenets
-3. sacred literature, texts, commentaries
-4. all councils, venues, chairmen, patrons, results
-5. major sects, sub-sects, evolution
-6. architecture, stupas, chaityas, viharas, major shrines, royal patrons
 
-If it is a NARROW topic (specific fort, person, single article, battle, date, or specific question):
+Subject-aware dimensions to cover:
+- For Science & Tech / Biology:
+  1. cell structure organelles genetics DNA
+  2. human physiology vital systems nutrition
+  3. human diseases immunology vaccines pathogens
+  4. plant physiology photosynthesis plant hormones
+  5. biotechnology genetic engineering applications
+  6. ecology biodiversity environment conservation
+
+- For History / Culture / Religion:
+  1. origin founder milestones chronology
+  2. core doctrines tenets philosophy
+  3. administration literature texts
+  4. architecture art monuments patrons
+  5. major sects divisions decline
+
+- For Economy:
+  1. macro indicators growth inflation GDP
+  2. monetary policy banking RBI
+  3. fiscal policy taxation budget
+  4. agriculture industry infrastructure
+  5. external trade balance of payments
+
+- For Polity / Governance:
+  1. constitutional framework key articles
+  2. executive legislature judiciary powers
+  3. federalism center state relations
+  4. statutory constitutional bodies
+  5. landmark judicial doctrines amendments
+
+- For Geography / Environment:
+  1. geomorphology earth interior landforms
+  2. climatology monsoon atmospheric circulation
+  3. Indian drainage soils agriculture
+  4. biodiversity biomes conservation conventions
+
+If it is a NARROW topic (specific fort, person, single article, battle, single date, or specific focused question):
 Set is_broad to false and return only the original query.
 
 Output ONLY valid JSON in this schema:

@@ -151,7 +151,16 @@ class ContextResolver:
         complexity = "conceptual"
         lower_resolved = resolved_question.lower()
 
-        if any(w in lower_resolved for w in ["compare", "difference between", "distinction", "versus", " vs "]):
+        # Check for explicit practice requests first
+        if any(w in lower_resolved for w in ["questions on", "mcqs", "pyqs", "practice questions", "practice mcq", "solve questions", "more questions"]):
+            intent = "practice_question"
+            complexity = "simple_factual"
+        # Check for syllabus, strategy, or high-yield topic inquiries
+        elif re.search(r"\b(important|key|high[- ]yield|priority|core)\s+(topics?|chapters?|areas?|themes?|syllabus|concepts?)\b", lower_resolved) or \
+             re.search(r"\b(topics?\s+(?:on|in|of)|syllabus\s+(?:for|of)|what\s+to\s+study|how\s+to\s+prepare|strategy\s+for|weightage\s+(?:of|for)|roadmap\s+(?:for|of)|what\s+should\s+i\s+(?:prepare|study))\b", lower_resolved):
+            intent = "syllabus_strategy"
+            complexity = "syllabus_strategy"
+        elif any(w in lower_resolved for w in ["compare", "difference between", "distinction", "versus", " vs "]):
             intent = "comparison"
             complexity = "comparison"
         elif any(w in lower_resolved for w in ["all 12", "timeline", "chronology", "sequence", "five year plans", "table", "rulers in order"]):
@@ -159,9 +168,6 @@ class ContextResolver:
             complexity = "broad_sequence"
         elif any(w in lower_resolved for w in ["when was", "which year", "who founded", "headquarters", "percentage", "model of"]):
             intent = "factual"
-            complexity = "simple_factual"
-        elif any(w in lower_resolved for w in ["questions on", "mcqs", "pyqs", "practice", "more questions"]):
-            intent = "practice_question"
             complexity = "simple_factual"
 
         # 4. Construct keyword-focused retrieval query for Discovery Engine
