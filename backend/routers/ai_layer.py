@@ -1062,8 +1062,24 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
     # Step 1: Check Context-Safe Cache (includes engine & commission to isolate state materials)
     comm_val = getattr(req, "commission", None)
+    if not comm_val or comm_val.upper() == "ALL":
+        lower_q = (ctx_res.resolved_question or "").lower()
+        if any(k in lower_q for k in [
+            "telangana", "tspsc", "nizam", "hyderabad state", "mulki",
+            "gentlemen's agreement", "kakatiya", "golconda", "qutb shahi",
+            "asaf jahi", "kaleshwaram", "rythu bandhu", "pnr", "hyderabad tenant"
+        ]):
+            comm_val = "TSPSC"
+        elif any(k in lower_q for k in [
+            "andhra", "appsc", "amaravati", "ikshvaku", "bifurcation act",
+            "eastern chalukya", "satavahana"
+        ]):
+            comm_val = "APPSC"
+        else:
+            comm_val = "UPSC"
+
     cache_comm_prefix = f"[{comm_val.upper()}]" if comm_val else "[ALL]"
-    cache_key = generate_context_safe_key(f"v4:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
+    cache_key = generate_context_safe_key(f"v5:{mode}:{engine_tag}:{cache_comm_prefix}", ctx_res.resolved_question, ctx_res.topic, ctx_res.context_used)
     cached_payload = ContextSafeAICache.get(cache_key)
     if cached_payload:
         telemetry.cache_hit = True

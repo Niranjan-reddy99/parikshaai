@@ -43,14 +43,14 @@ def _extract_document_text(derived_raw: Any) -> str:
     # 1. Extractive segments (richest surrounding context for documents/PDFs)
     segments = derived_data.get("extractive_segments", [])
     if isinstance(segments, list) and segments:
-        for s in segments[:2]:  # Top 2 segments only to avoid token bloat
+        for s in segments[:4]:  # Top 4 segments for complete section/page depth
             if isinstance(s, dict) and s.get("content"):
                 c = s["content"].strip()
                 if c and len(c) > 30 and c not in parts:
                     parts.append(c)
         if parts:
-            # Segments provide complete surrounding context; return up to 2600 chars to preserve complete tables/councils
-            return "\n\n".join(parts)[:2600]
+            # Segments provide complete surrounding context; return up to 3800 chars
+            return "\n\n".join(parts)[:3800]
 
     # 2. Snippets fallback (if no extractive segments returned)
     snippets = derived_data.get("snippets", [])
@@ -158,8 +158,8 @@ class DiscoveryEngineRetrievalService:
                     return_snippet=True,
                 ),
                 extractive_content_spec=discoveryengine.SearchRequest.ContentSearchSpec.ExtractiveContentSpec(
-                    max_extractive_answer_count=1,
-                    max_extractive_segment_count=2,
+                    max_extractive_answer_count=2,
+                    max_extractive_segment_count=4,
                 ),
             )
 
