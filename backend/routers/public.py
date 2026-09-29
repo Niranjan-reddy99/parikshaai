@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Depends, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from config import supabase, _GENAI_EXECUTOR
@@ -991,3 +992,40 @@ def get_stats():
     except Exception as e:
         print(f"[ERROR] Stats error: {e}")
         raise HTTPException(500, "Stats error")
+
+
+_STUDY_MATERIAL_FILES = {
+    "biology-master-notes": {
+        "filename": "Biology_Complete_Master_Revision_Notes_ParikshaGPT.pdf",
+        "rel_path": os.path.join("assets", "study-materials", "Biology_Complete_Master_Revision_Notes_ParikshaGPT.pdf"),
+    }
+}
+
+@router.get("/study-material/{material_id}/download")
+async def download_study_material(
+    material_id: str,
+    user: dict = Depends(get_current_user),
+):
+    """
+    Downloads verified study material PDF.
+    STRICTLY requires an authenticated logged-in student (get_current_user).
+    Unauthenticated requests are rejected with 401 Unauthorized.
+    """
+    entry = _STUDY_MATERIAL_FILES.get(material_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Study material not found")
+
+    backend_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    full_path = os.path.join(backend_root, entry["rel_path"])
+
+    if not os.path.isfile(full_path):
+        raise HTTPException(status_code=404, detail="Material file not available on server")
+
+    return FileResponse(
+        path=full_path,
+        filename=entry["filename"],
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{entry["filename"]}"'
+        }
+    )

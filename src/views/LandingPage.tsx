@@ -4,13 +4,83 @@ import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
   Award, Shield, GraduationCap, Target, FileCheck2, History,
-  Twitter, Instagram,
+  Twitter, Instagram, ChevronLeft, ChevronRight, Lock,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
-import { LaunchOfferPopup } from '../components/LaunchOfferPopup';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
+
+const LANDING_STUDY_MATERIALS = [
+  {
+    id: 'biology',
+    title: 'Biology — Complete Master Revision Notes',
+    category: 'Biology & Life Sciences',
+    stats: '7.2 MB • 22 Pages • 12 Core Chapters',
+    badge: 'AVAILABLE NOW',
+    badgeColor: '#10b981',
+    coverImage: '/study-material/biology_cover.png',
+    description: 'Covers Cell Biology, Genetics, Human Physiology, Plant Science, Animal Kingdom, Nutrition, Diseases & Immunity, Biotechnology, and 40 Golden Master One-Liners.',
+    points: [
+      '4-Color learning taxonomy & "Don\'t Confuse" trap callouts',
+      'High-retention mnemonics & 30-second rapid revision checkpoints',
+      'Tailored for SSC CGL, RRB NTPC, State PSCs & UPSC Prelims',
+    ],
+    status: 'available',
+    tabLabel: '🧬 Biology (Available)',
+  },
+  {
+    id: 'physics',
+    title: 'Physics — Formulae & Conceptual Compendium',
+    category: 'Physics & Applied Sciences',
+    stats: '6.5 MB • 20 Pages • Optics & Mechanics',
+    badge: 'COMING SOON',
+    badgeColor: '#3b82f6',
+    coverImage: '/study-material/physics_cover.svg',
+    description: 'High-yield numerical shortcuts, SI dimensions, Ray Optics conventions, and Electricity circuit rules with NCERT-grounded formulas.',
+    points: [
+      'All high-frequency SI units, derived constants & error analysis',
+      'Mirror & lens formula sign conventions with ray diagram rules',
+      'Thermodynamics, kinetic theory & Modern Physics cheat sheet',
+    ],
+    status: 'coming_soon',
+    tabLabel: '⚡ Physics (Coming Soon)',
+  },
+  {
+    id: 'chemistry',
+    title: 'Chemistry — Core Concepts & Reaction Guide',
+    category: 'Chemistry & Materials',
+    stats: '5.8 MB • 18 Pages • Reactions & Trends',
+    badge: 'COMING SOON',
+    badgeColor: '#8b5cf6',
+    coverImage: '/study-material/chemistry_cover.svg',
+    description: 'Visual master charts for Acids, Bases, Periodic Trends, Everyday Polymers, and Industrial Metallurgy.',
+    points: [
+      'Periodic table trends (Electronegativity, Ionization potential, Radii)',
+      'Important ores, commercial extraction & alloy composition matrices',
+      'pH scale comparison, common salts & environmental chemistry',
+    ],
+    status: 'coming_soon',
+    tabLabel: '🧪 Chemistry (Coming Soon)',
+  },
+  {
+    id: 'telangana',
+    title: 'Telangana Movement & State Formation (1948–2014)',
+    category: 'Telangana & State History',
+    stats: '8.4 MB • 35 Pages • Full Timeline',
+    badge: 'COMING SOON',
+    badgeColor: '#f59e0b',
+    coverImage: '/study-material/telangana_cover.svg',
+    description: 'Complete chronological blueprint of Phase I (1948–1970), Phase II (1971–1990) & Phase III (1991–2014) with commission traps.',
+    points: [
+      'Committee recommendation matrix (Wanchoo, Bhargava, Kumarayya)',
+      'Official GO 36, Eight-Point & Five-Point Formulae, 32nd Amendment',
+      'High-yield PYQ patterns tailored for TSPSC Group 1, 2, 3 & Police SI',
+    ],
+    status: 'coming_soon',
+    tabLabel: '🏛️ Telangana (Coming Soon)',
+  },
+];
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -390,6 +460,31 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
   const pricingRef = useRef<HTMLDivElement>(null);
+  const [studySlideIdx, setStudySlideIdx] = useState(0);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const currentStudyItem = LANDING_STUDY_MATERIALS[studySlideIdx];
+
+  const handleNextStudy = () => {
+    setStudySlideIdx((prev) => (prev + 1) % LANDING_STUDY_MATERIALS.length);
+  };
+  const handlePrevStudy = () => {
+    setStudySlideIdx((prev) => (prev - 1 + LANDING_STUDY_MATERIALS.length) % LANDING_STUDY_MATERIALS.length);
+  };
+
+  const handleStudyTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0].clientX;
+  };
+  const handleStudyTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const diff = touchStartXRef.current - e.changedTouches[0].clientX;
+    if (diff > 40) {
+      handleNextStudy();
+    } else if (diff < -40) {
+      handlePrevStudy();
+    }
+    touchStartXRef.current = null;
+  };
   const pricingInView = useInView(pricingRef, { once: true, margin: '-60px' });
 
   useEffect(() => {
@@ -435,8 +530,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   return (
     <div className="lp2-shell" data-theme={theme}>
-      <LaunchOfferPopup onClaim={onUpgrade} />
-
       {/* ── Navbar ── */}
       <header className="lp2-header">
         <div className="lp2-header-inner">
@@ -449,7 +542,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <a href="/#features" className="lp2-nav-link">Features</a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
             <a href="/#pricing" className="lp2-nav-link">Pricing</a>
-            <a href="/study-material" className="lp2-nav-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <a
+              href="#study-notes"
+              className="lp2-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('study-notes')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
               <span>Study Notes</span>
               <span style={{ fontSize: 9.5, padding: '1px 5px', background: 'rgba(16, 185, 129, 0.15)', color: '#059669', borderRadius: 4, fontWeight: 800 }}>FREE</span>
             </a>
@@ -463,28 +564,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
       </header>
-
-      <button
-        type="button"
-        className="lp2-offer-ticker"
-        onClick={onUpgrade}
-        aria-label={`Get ${PREMIUM_OFFER.discount} — limited to the first 100 users`}
-      >
-        <span className="lp2-offer-track">
-          <span className="lp2-offer-sequence">
-            <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
-            <span className="lp2-offer-dot">•</span>
-            <span className="lp2-offer-cta">Claim your offer →</span>
-          </span>
-          <span className="lp2-offer-sequence" aria-hidden="true">
-            <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
-            <span className="lp2-offer-dot">•</span>
-            <span className="lp2-offer-cta">Claim your offer →</span>
-          </span>
-        </span>
-      </button>
 
       {/* ── Hero ── */}
       <section className="lp2-hero">
@@ -1052,6 +1131,255 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      {/* ── Free Study Notes Section with Side-Swipe Carousel ── */}
+      <section className="lp2-section" id="study-notes" style={{ scrollMarginTop: 80 }}>
+        <div className="lp2-section-inner">
+          <div className="lp2-section-head" style={{ marginBottom: 28 }}>
+            <div className="lp2-eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#10b981' }}>
+              <Sparkles size={14} /> Free Study Material
+            </div>
+            <h2 className="lp2-h2">High-Yield Master Revision Notes &amp; Cheat Sheets</h2>
+            <p className="lp2-section-p">
+              Visual, color-coded revision handbooks crafted to help you review entire subjects in under 30 minutes before your exam. 100% free for registered aspirants.
+            </p>
+          </div>
+
+          {/* Carousel Controls Bar */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 16,
+            flexWrap: 'wrap',
+          }}>
+            {/* Quick-switch Category Pills */}
+            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', paddingBottom: 4 }}>
+              {LANDING_STUDY_MATERIALS.map((item, idx) => {
+                const active = studySlideIdx === idx;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setStudySlideIdx(idx)}
+                    style={{
+                      border: active ? '1px solid #2563eb' : '1px solid var(--c-border)',
+                      background: active ? '#2563eb' : 'var(--c-surface)',
+                      color: active ? '#ffffff' : 'var(--c-subtext)',
+                      padding: '6px 14px',
+                      borderRadius: 99,
+                      fontSize: 12.5,
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {item.tabLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Next / Prev Arrow Buttons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-subtext)', marginRight: 4 }}>
+                {studySlideIdx + 1} / {LANDING_STUDY_MATERIALS.length}
+              </span>
+              <button
+                type="button"
+                onClick={handlePrevStudy}
+                aria-label="Previous handbook"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 99,
+                  border: '1px solid var(--c-border)',
+                  background: 'var(--c-surface)',
+                  color: 'var(--c-text)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={handleNextStudy}
+                aria-label="Next handbook"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 99,
+                  border: '1px solid var(--c-border)',
+                  background: 'var(--c-surface)',
+                  color: 'var(--c-text)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          </div>
+
+          {/* Swipeable Slide Card */}
+          <div
+            onTouchStart={handleStudyTouchStart}
+            onTouchEnd={handleStudyTouchEnd}
+            style={{
+              background: 'var(--c-surface)',
+              border: '1.5px solid rgba(37, 99, 235, 0.25)',
+              borderRadius: 20,
+              padding: 'clamp(20px, 3.5vw, 36px)',
+              boxShadow: '0 12px 36px -12px rgba(37, 99, 235, 0.12)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gap: 32,
+              alignItems: 'center',
+              userSelect: 'none',
+              transition: 'opacity 0.2s ease',
+            }}
+          >
+            {/* Book Cover Frame (Aspect Ratio Preserved, No Clipping) */}
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <div style={{
+                position: 'relative',
+                width: '100%',
+                maxWidth: 270,
+                aspectRatio: '1 / 1.414',
+                borderRadius: 14,
+                overflow: 'hidden',
+                boxShadow: '0 16px 36px rgba(15, 23, 42, 0.2)',
+                border: '1px solid var(--c-border)',
+                background: '#ffffff',
+              }}>
+                <img
+                  src={currentStudyItem.coverImage}
+                  alt={currentStudyItem.title}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                  loading="lazy"
+                />
+                <div style={{
+                  position: 'absolute',
+                  top: 12,
+                  left: 12,
+                  background: currentStudyItem.badgeColor,
+                  color: '#ffffff',
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: '3px 9px',
+                  borderRadius: 6,
+                  letterSpacing: '0.04em',
+                }}>
+                  {currentStudyItem.badge}
+                </div>
+              </div>
+            </div>
+
+            {/* Content & Action Column */}
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 750, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)', padding: '2px 8px', borderRadius: 5 }}>
+                  {currentStudyItem.category}
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--c-subtext)' }}>• {currentStudyItem.stats}</span>
+              </div>
+
+              <h3 style={{ fontSize: 'clamp(20px, 2.6vw, 25px)', fontWeight: 850, color: 'var(--c-text)', margin: '0 0 12px 0', lineHeight: 1.25 }}>
+                {currentStudyItem.title}
+              </h3>
+
+              <p style={{ fontSize: 14, color: 'var(--c-subtext)', lineHeight: 1.6, margin: '0 0 18px 0' }}>
+                {currentStudyItem.description}
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 22 }}>
+                {currentStudyItem.points.map((pt, i) => (
+                  <div key={i} style={{ fontSize: 13, color: 'var(--c-text)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ color: currentStudyItem.badgeColor }}>✓</span>
+                    <span>{pt}</span>
+                  </div>
+                ))}
+              </div>
+
+              {currentStudyItem.status === 'available' ? (
+                <div>
+                  <button
+                    type="button"
+                    className="lp2-btn-primary"
+                    onClick={onLogin}
+                    style={{ width: '100%', maxWidth: 360, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  >
+                    <Lock size={16} /> Sign In to Download Free PDF
+                  </button>
+                  <div style={{ fontSize: 12, color: 'var(--c-subtext)', marginTop: 8 }}>
+                    Instant unlock upon signing in with your Google account.
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <button
+                    type="button"
+                    disabled
+                    style={{
+                      width: '100%',
+                      maxWidth: 360,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                      padding: '12px 20px',
+                      background: 'var(--c-surface-2)',
+                      color: 'var(--c-subtext)',
+                      border: '1px solid var(--c-border)',
+                      borderRadius: 12,
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      cursor: 'not-allowed',
+                    }}
+                  >
+                    <Clock size={16} /> In Preparation — Releasing Soon
+                  </button>
+                  <div style={{ fontSize: 12, color: 'var(--c-subtext)', marginTop: 8 }}>
+                    Curating syllabus traps, diagrams, and formulas. Swipe to explore available notes.
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Swipe Indicator Dots */}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 18 }}>
+            {LANDING_STUDY_MATERIALS.map((_, dotIdx) => (
+              <button
+                key={dotIdx}
+                type="button"
+                onClick={() => setStudySlideIdx(dotIdx)}
+                aria-label={`Go to slide ${dotIdx + 1}`}
+                style={{
+                  width: studySlideIdx === dotIdx ? 24 : 8,
+                  height: 8,
+                  borderRadius: 99,
+                  background: studySlideIdx === dotIdx ? '#2563eb' : 'var(--c-border)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  transition: 'all 0.2s ease',
+                }}
+              />
+            ))}
+          </div>
+
+        </div>
+      </section>
+
       {/* ── Pricing ── */}
       <section className="lp2-section" id="pricing" ref={pricingRef}>
         <div className="lp2-section-inner">
@@ -1231,7 +1559,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               </div>
               <div className="lp2-footer-col">
                 <h3>Resources</h3>
-                <a href="/study-material">Free Study Notes</a>
+                <a
+                  href="#study-notes"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById('study-notes')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  Free Study Notes
+                </a>
                 <a href="/#faq">FAQ</a>
                 <a href="/contact">Contact</a>
                 <a href="/pricing">Premium</a>

@@ -568,42 +568,99 @@ export function AICopilotView({
     }
   };
 
-  // ── SuperKalam-Style Bottom Composer ───────────────────────────────────────
+  // ── Quick Topic Prompts for One-Tap Mobile / Desktop Inquiry ──────────────
+  const QUICK_TOPIC_PROMPTS = [
+    { emoji: "📜", title: "Indus Valley Sites", query: "Indus Valley Civilization town planning, Great Bath, seals and archaeological sites" },
+    { emoji: "⚖️", title: "Preamble & Writs", query: "Fundamental Rights, Writs under Article 32 vs 226, and Basic Structure doctrine" },
+    { emoji: "🏛️", title: "Telangana 1969", query: "1969 Telangana Agitation, GO 36, Wanchoo Committee, and Gentlemen's Agreement" },
+    { emoji: "🏦", title: "RBI Monetary Policy", query: "RBI Monetary Policy, Repo Rate, Inflation-Indexed Bonds, and SLR/CRR" },
+    { emoji: "🌿", title: "Biodiversity Reserves", query: "Biodiversity Hotspots, Biosphere Reserves, and Wildlife Protection Act" },
+    { emoji: "⚡", title: "Optics & Lens Traps", query: "Ray Optics, lens formula sign conventions, defect corrections, and mirrors" },
+  ];
+
+  // ── Ultra-Modern Floating AI Query Composer ────────────────────────────────
   const renderSuperKalamComposer = () => (
     <div className="pat-sk-composer-wrap">
-      {/* Mode Indicator & Question Batch Count */}
-      <div className="pat-sk-mode-row">
-        <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
-          <div
-            className="pat-sk-mode-tab is-active"
-            title="Question Mode: Practice official exam questions from question bank"
-          >
-            <HelpCircle size={13} />
-            <span>Question Mode (MCQs & PYQs)</span>
+      {/* Prompt Starters (Shown when query is empty on empty state) */}
+      {messages.length === 0 && !inputQuery.trim() && (
+        <div className="pat-sk-starters-ribbon">
+          <div className="pat-sk-starters-label">Suggested topics:</div>
+          <div className="pat-sk-starters-scroll">
+            {QUICK_TOPIC_PROMPTS.map((starter, i) => (
+              <button
+                key={i}
+                type="button"
+                className="pat-sk-starter-chip"
+                onClick={() => {
+                  setInputQuery(starter.query);
+                  if (inputRef.current) {
+                    inputRef.current.focus();
+                  }
+                }}
+              >
+                <span>{starter.emoji}</span>
+                <span>{starter.title}</span>
+              </button>
+            ))}
           </div>
         </div>
+      )}
 
-        <div className="pat-sk-batch-selector" title="Choose number of questions per set">
-          <span className="pat-sk-batch-label">Batch:</span>
-          {[5, 10, 15].map((count) => (
-            <button
-              key={count}
-              type="button"
-              onClick={() => {
-                setQuestionBatchSize(count);
-                try {
-                  localStorage.setItem("pariksha_ai_question_batch", String(count));
-                } catch {}
-              }}
-              className={`pat-sk-batch-pill ${questionBatchSize === count ? "is-selected" : ""}`}
-            >
-              {count} Qs
-            </button>
-          ))}
+      {/* Slim Micro-Controls Accessory Bar */}
+      <div className="pat-sk-micro-bar">
+        {/* Commission Scope Switcher Pill */}
+        <button
+          type="button"
+          onClick={() => {
+            const cycleOrder: TargetCommission[] = ["ALL", "UPSC", "TSPSC", "APPSC"];
+            const currentIndex = cycleOrder.indexOf(targetCommission);
+            const nextIndex = (currentIndex + 1) % cycleOrder.length;
+            const nextComm = cycleOrder[nextIndex];
+            setTargetCommission(nextComm);
+            try {
+              localStorage.setItem("pariksha_ai_commission", nextComm);
+            } catch {}
+          }}
+          className="pat-sk-micro-pill pat-sk-scope-pill"
+          title="Click to cycle scope: All / UPSC / TSPSC / APPSC"
+        >
+          <span className="pat-sk-pill-text">
+            {targetCommission === "ALL"
+              ? "🌐 All Civil Services"
+              : targetCommission === "TSPSC"
+              ? "🌾 TSPSC Scope"
+              : targetCommission === "APPSC"
+              ? "🌊 APPSC Scope"
+              : "🏛️ UPSC Scope"}
+          </span>
+          <ChevronDown size={11} className="pat-sk-pill-chevron" />
+        </button>
+
+        {/* Batch Size Switcher Pill */}
+        <button
+          type="button"
+          onClick={() => {
+            const nextBatch = questionBatchSize === 5 ? 10 : questionBatchSize === 10 ? 15 : 5;
+            setQuestionBatchSize(nextBatch);
+            try {
+              localStorage.setItem("pariksha_ai_question_batch", String(nextBatch));
+            } catch {}
+          }}
+          className="pat-sk-micro-pill pat-sk-batch-pill-btn"
+          title="Click to toggle questions per batch (5 → 10 → 15)"
+        >
+          <Zap size={11} className="pat-sk-zap-icon" />
+          <span>Batch: <strong>{questionBatchSize} Qs</strong></span>
+        </button>
+
+        {/* Mode Tag */}
+        <div className="pat-sk-micro-pill pat-sk-mode-pill-tag">
+          <span className="pat-sk-green-pulse" />
+          <span>MCQs &amp; PYQs</span>
         </div>
       </div>
 
-      {/* Main Composer Box */}
+      {/* Main Unified Input Capsule */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -611,12 +668,15 @@ export function AICopilotView({
         }}
         className="pat-sk-composer-card"
       >
-        {/* Clean Textarea */}
         <textarea
           id="tour-input-console"
           ref={inputRef}
           value={inputQuery}
-          onChange={(e) => setInputQuery(e.target.value)}
+          onChange={(e) => {
+            setInputQuery(e.target.value);
+            e.target.style.height = "auto";
+            e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -628,42 +688,25 @@ export function AICopilotView({
               ? "Upgrade to Premium to practice topic-wise official exam questions..."
               : isListening
               ? "Listening… speak your query aloud"
-              : "Ask any civil services topic for exam questions (e.g. Indus Valley, Preamble, Monetary Policy)..."
+              : "Ask any civil services topic (e.g. Indus Valley, Preamble, Repo Rate)..."
           }
-          rows={messages.length === 0 ? 2 : 1}
+          rows={1}
           className="pat-sk-textarea"
           disabled={isLoading || !isPremium}
         />
 
-        {/* Action Toolbar */}
+        {/* Bottom Actions Cluster */}
         <div className="pat-sk-composer-bottom">
           <div className="pat-sk-bottom-left">
-            {/* Commission Scope Badge with Quick Click-to-Cycle */}
-            <button
-              type="button"
-              onClick={() => {
-                const cycleOrder: TargetCommission[] = ["ALL", "UPSC", "TSPSC", "APPSC"];
-                const currentIndex = cycleOrder.indexOf(targetCommission);
-                const nextIndex = (currentIndex + 1) % cycleOrder.length;
-                const nextComm = cycleOrder[nextIndex];
-                setTargetCommission(nextComm);
-                try {
-                  localStorage.setItem("pariksha_ai_commission", nextComm);
-                } catch {}
-              }}
-              className="pat-sk-comm-badge-btn"
-              title="Click to cycle commission scope (All / UPSC / TSPSC / APPSC)"
-            >
-              <span>
-                {targetCommission === "ALL"
-                  ? "🌐 All Civil Services"
-                  : targetCommission === "TSPSC"
-                  ? "🌾 TSPSC Scope"
-                  : targetCommission === "APPSC"
-                  ? "🌊 APPSC Scope"
-                  : "🏛️ UPSC Scope"}
-              </span>
-            </button>
+            <span className="pat-sk-composer-hint">
+              {isListening ? (
+                <span className="pat-sk-listening-tag">
+                  <span className="pat-sk-pulse-dot" /> Listening...
+                </span>
+              ) : (
+                <span className="pat-sk-hint-desktop">Press <kbd>↵ Enter</kbd> to search questions</span>
+              )}
+            </span>
           </div>
 
           <div className="pat-sk-bottom-right">
@@ -673,10 +716,10 @@ export function AICopilotView({
               type="button"
               onClick={toggleListening}
               className={`pat-sk-mic-btn ${isListening ? "is-active-mic" : ""}`}
-              title={isListening ? "Stop listening" : "Try asking by voice"}
+              title={isListening ? "Stop listening" : "Ask by voice"}
               aria-label="Voice input"
             >
-              {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+              {isListening ? <MicOff size={16} /> : <Mic size={16} />}
             </button>
 
             {/* Circular Send Button with Up Arrow */}
@@ -687,14 +730,14 @@ export function AICopilotView({
                 handleSendMessage();
               }}
               disabled={!inputQuery.trim() || isLoading}
-              className="pat-sk-send-btn"
+              className={`pat-sk-send-btn ${inputQuery.trim() ? "is-ready" : ""}`}
               title="Send inquiry (Enter ↵)"
               aria-label="Send"
             >
               {isLoading ? (
                 <div className="pat-sk-send-spinner" />
               ) : (
-                <ArrowUp size={18} strokeWidth={2.8} />
+                <ArrowUp size={17} strokeWidth={2.8} />
               )}
             </button>
           </div>
