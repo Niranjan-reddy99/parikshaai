@@ -70,18 +70,63 @@ GENERIC_CATEGORY_WORDS = {
 }
 
 DOMAIN_STEM_ALIASES = {
-    "buddhism": ["buddhism", "buddhist", "buddha"],
-    "buddhist": ["buddhist", "buddhism", "buddha"],
-    "buddha": ["buddha", "buddhism", "buddhist"],
-    "jainism": ["jainism", "jain", "tirthankara", "mahavira"],
-    "jain": ["jain", "jainism", "tirthankara", "mahavira"],
-    "mauryan": ["maurya", "mauryan", "ashoka", "chandragupta"],
-    "maurya": ["maurya", "mauryan", "ashoka", "chandragupta"],
-    "mughal": ["mughal", "mughals", "akbar", "babur"],
-    "gupta": ["gupta", "guptas", "samudragupta", "chandragupta"],
-    "maratha": ["maratha", "marathas", "shivaji", "peshwa"],
-    "harappan": ["harappa", "harappan", "indus valley"],
-    "harappa": ["harappa", "harappan", "indus valley"],
+    # Indus Valley & Harappan Civilization
+    "indus": ["indus", "indus valley", "harappa", "harappan", "harappans", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira", "banawali", "chanhudaro"],
+    "valley": ["valley", "indus", "indus valley", "harappa", "harappan"],
+    "indus valley": ["indus valley", "harappan", "harappa", "mohenjodaro", "mohenjo", "lothal", "kalibangan", "dholavira"],
+    "harappan": ["harappa", "harappan", "indus valley", "indus", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira"],
+    "harappa": ["harappa", "harappan", "indus valley", "indus", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira"],
+    "mohenjo": ["mohenjo", "mohenjodaro", "harappan", "harappa", "indus valley"],
+    "mohenjodaro": ["mohenjodaro", "mohenjo", "harappan", "harappa", "indus valley"],
+    "lothal": ["lothal", "harappan", "harappa", "indus valley"],
+    "kalibangan": ["kalibangan", "harappan", "harappa", "indus valley"],
+    "dholavira": ["dholavira", "harappan", "harappa", "indus valley"],
+
+    # Buddhism
+    "buddhism": ["buddhism", "buddhist", "buddha", "gautama", "hinayana", "mahayana", "theravada", "tripitaka", "vinaya", "sutta", "abhidhamma"],
+    "buddhist": ["buddhist", "buddhism", "buddha", "gautama", "hinayana", "mahayana", "theravada"],
+    "buddha": ["buddha", "buddhism", "buddhist", "gautama"],
+
+    # Jainism
+    "jainism": ["jainism", "jain", "tirthankara", "mahavira", "digambara", "svetambara"],
+    "jain": ["jain", "jainism", "tirthankara", "mahavira", "digambara", "svetambara"],
+    "tirthankara": ["tirthankara", "jainism", "mahavira"],
+    "mahavira": ["mahavira", "jainism", "tirthankara"],
+
+    # Mauryan Empire
+    "mauryan": ["maurya", "mauryan", "ashoka", "chandragupta", "arthashastra", "megasthenes", "kautilya"],
+    "maurya": ["maurya", "mauryan", "ashoka", "chandragupta", "arthashastra", "kautilya"],
+    "ashoka": ["ashoka", "maurya", "mauryan", "dhamma", "edicts"],
+
+    # Gupta Empire
+    "gupta": ["gupta", "guptas", "samudragupta", "chandragupta", "kumargupta", "skandagupta"],
+    "guptas": ["gupta", "guptas", "samudragupta", "chandragupta"],
+
+    # Delhi Sultanate
+    "sultanate": ["sultanate", "delhi sultanate", "ilbari", "mamluk", "khilji", "khalji", "tughlaq", "sayyid", "lodi", "alauddin", "balban", "iltutmish"],
+    "delhi sultanate": ["delhi sultanate", "sultanate", "khilji", "tughlaq", "lodi", "mamluk"],
+
+    # Mughal Empire
+    "mughal": ["mughal", "mughals", "akbar", "babur", "humayun", "jahangir", "shah jahan", "aurangzeb", "mansabdari"],
+    "mughals": ["mughal", "mughals", "akbar", "babur", "humayun", "aurangzeb"],
+
+    # Marathas
+    "maratha": ["maratha", "marathas", "shivaji", "peshwa", "chhatrapati", "ashtapradhan"],
+    "marathas": ["maratha", "marathas", "shivaji", "peshwa"],
+
+    # Vijayanagara
+    "vijayanagara": ["vijayanagar", "vijayanagara", "krishnadevaraya", "hampi", "sangama", "tuluva"],
+    "vijayanagar": ["vijayanagar", "vijayanagara", "krishnadevaraya", "hampi", "sangama", "tuluva"],
+
+    # 1857 Revolt
+    "1857": ["1857", "sepoy mutiny", "mutiny", "revolt of 1857"],
+    "mutiny": ["1857", "sepoy mutiny", "mutiny", "1857"],
+
+    # Hyderabad / Nizams / Salar Jung
+    "salar jung": ["salar jung", "salarjung", "hali sikka", "zilabandi", "sadar-ul-mihams", "hyderabad"],
+    "salarjung": ["salar jung", "salarjung", "hali sikka", "zilabandi", "sadar-ul-mihams", "hyderabad"],
+    "nizam": ["nizam", "asaf jahi", "hyderabad", "salar jung"],
+    "asaf jahi": ["asaf jahi", "nizam", "hyderabad"],
 }
 
 
@@ -363,6 +408,10 @@ def extract_search_terms(prompt: str) -> List[str]:
             terms.append(f"{bi} plans")
         else:
             terms.append(bi)
+        if bi in DOMAIN_STEM_ALIASES:
+            for alias in DOMAIN_STEM_ALIASES[bi]:
+                if alias not in terms:
+                    terms.append(alias)
 
     # 3. Domain nouns (exclude generic numbers and noise words)
     for w in words:
@@ -587,7 +636,7 @@ class DatabaseQuestionRetriever:
             return f"{t[:140]}###{oa[:40]}"
 
         # Step 1: Search question_text with multi-word phrase and domain terms
-        for term in search_terms[:5]:
+        for term in search_terms[:8]:
             if len(results) >= limit:
                 break
             if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
@@ -620,7 +669,7 @@ class DatabaseQuestionRetriever:
 
         # Step 2: Search concept & canonical_topic_family if needed
         if len(results) < limit:
-            for term in search_terms[:5]:
+            for term in search_terms[:8]:
                 if len(results) >= limit:
                     break
                 if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
