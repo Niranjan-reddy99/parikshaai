@@ -1162,7 +1162,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         {"role": "user", "content": grounded_prompt}
                     ],
                     temperature=0.2,
-                    max_tokens=4000 if is_broad else 1500,
+                    max_tokens=4000,
                 )
                 gen_duration_ms = (time.time() - t_gen0) * 1000
                 if sarvam_resp and sarvam_resp.choices and sarvam_resp.choices[0].message.content:
@@ -1222,7 +1222,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             gemini_resp = _generate_content_safe(
                 gemini_client,
                 grounded_prompt,
-                max_tokens_override=4096 if is_broad else 2500
+                max_tokens_override=4096
             )
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
