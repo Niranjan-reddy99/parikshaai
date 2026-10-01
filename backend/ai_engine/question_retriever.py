@@ -70,18 +70,85 @@ GENERIC_CATEGORY_WORDS = {
 }
 
 DOMAIN_STEM_ALIASES = {
-    "buddhism": ["buddhism", "buddhist", "buddha"],
-    "buddhist": ["buddhist", "buddhism", "buddha"],
-    "buddha": ["buddha", "buddhism", "buddhist"],
-    "jainism": ["jainism", "jain", "tirthankara", "mahavira"],
-    "jain": ["jain", "jainism", "tirthankara", "mahavira"],
-    "mauryan": ["maurya", "mauryan", "ashoka", "chandragupta"],
-    "maurya": ["maurya", "mauryan", "ashoka", "chandragupta"],
-    "mughal": ["mughal", "mughals", "akbar", "babur"],
-    "gupta": ["gupta", "guptas", "samudragupta", "chandragupta"],
-    "maratha": ["maratha", "marathas", "shivaji", "peshwa"],
-    "harappan": ["harappa", "harappan", "indus valley"],
-    "harappa": ["harappa", "harappan", "indus valley"],
+    # ── Ancient History ──────────────────────────────────────────────────────────
+    "indus": ["indus", "indus valley", "harappa", "harappan", "harappans", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira", "banawali", "chanhudaro"],
+    "valley": ["valley", "indus", "indus valley", "harappa", "harappan"],
+    "indus valley": ["indus valley", "harappan", "harappa", "mohenjodaro", "mohenjo", "lothal", "kalibangan", "dholavira"],
+    "harappan": ["harappa", "harappan", "indus valley", "indus", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira"],
+    "harappa": ["harappa", "harappan", "indus valley", "indus", "mohenjo", "mohenjodaro", "lothal", "kalibangan", "dholavira"],
+    "mohenjo": ["mohenjo", "mohenjodaro", "harappan", "harappa", "indus valley"],
+    "mohenjodaro": ["mohenjodaro", "mohenjo", "harappan", "harappa", "indus valley"],
+    "lothal": ["lothal", "harappan", "harappa", "indus valley"],
+    "kalibangan": ["kalibangan", "harappan", "harappa", "indus valley"],
+    "dholavira": ["dholavira", "harappan", "harappa", "indus valley"],
+    "vedic": ["vedic", "veda", "rigveda", "later vedic", "sabha", "samiti", "ashvamedha", "upanishad"],
+    "buddhism": ["buddhism", "buddhist", "buddha", "gautama", "hinayana", "mahayana", "theravada", "tripitaka", "vinaya", "sutta", "abhidhamma"],
+    "buddhist": ["buddhist", "buddhism", "buddha", "gautama", "hinayana", "mahayana", "theravada"],
+    "buddha": ["buddha", "buddhism", "buddhist", "gautama"],
+    "jainism": ["jainism", "jain", "tirthankara", "mahavira", "digambara", "svetambara"],
+    "jain": ["jain", "jainism", "tirthankara", "mahavira", "digambara", "svetambara"],
+    "tirthankara": ["tirthankara", "jainism", "mahavira"],
+    "mahavira": ["mahavira", "jainism", "tirthankara"],
+    "mauryan": ["maurya", "mauryan", "ashoka", "chandragupta", "arthashastra", "megasthenes", "kautilya"],
+    "maurya": ["maurya", "mauryan", "ashoka", "chandragupta", "arthashastra", "kautilya"],
+    "ashoka": ["ashoka", "maurya", "mauryan", "dhamma", "edicts"],
+    "gupta": ["gupta", "guptas", "samudragupta", "chandragupta", "kumargupta", "skandagupta"],
+    "guptas": ["gupta", "guptas", "samudragupta", "chandragupta"],
+    "sangam": ["sangam", "tolkappiyam", "chola", "chera", "pandya", "silappadikaram"],
+
+    # ── Medieval History ────────────────────────────────────────────────────────
+    "sultanate": ["sultanate", "delhi sultanate", "ilbari", "mamluk", "khilji", "khalji", "tughlaq", "sayyid", "lodi", "alauddin", "balban", "iltutmish"],
+    "delhi sultanate": ["delhi sultanate", "sultanate", "khilji", "tughlaq", "lodi", "mamluk"],
+    "mughal": ["mughal", "mughals", "akbar", "babur", "humayun", "jahangir", "shah jahan", "aurangzeb", "mansabdari"],
+    "mughals": ["mughal", "mughals", "akbar", "babur", "humayun", "aurangzeb"],
+    "maratha": ["maratha", "marathas", "shivaji", "peshwa", "chhatrapati", "ashtapradhan"],
+    "marathas": ["maratha", "marathas", "shivaji", "peshwa"],
+    "vijayanagara": ["vijayanagar", "vijayanagara", "krishnadevaraya", "hampi", "sangama", "tuluva"],
+    "vijayanagar": ["vijayanagar", "vijayanagara", "krishnadevaraya", "hampi", "sangama", "tuluva"],
+    "bhakti": ["bhakti", "sufi", "kabir", "guru nanak", "mirabai", "ramananda", "chaitanya"],
+
+    # ── Modern History & Freedom Movement ──────────────────────────────────────
+    "1857": ["1857", "sepoy mutiny", "mutiny", "revolt of 1857"],
+    "mutiny": ["1857", "sepoy mutiny", "mutiny", "1857"],
+    "swadeshi": ["swadeshi", "boycott", "partition of bengal", "1905", "curzon"],
+    "non-cooperation": ["non-cooperation", "khilafat", "chauri chaura", "1920"],
+    "civil disobedience": ["civil disobedience", "dandi march", "salt satyagraha", "round table", "gandhi-irwin"],
+    "quit india": ["quit india", "do or die", "august kranti", "1942", "aruna asaf ali"],
+    "reform": ["brahmo samaj", "arya samaj", "raja ram mohan roy", "dayanand", "ishwar chandra", "jyotirao phule"],
+
+    # ── Indian Polity & Constitution ──────────────────────────────────────────
+    "fundamental rights": ["fundamental rights", "article 21", "article 19", "article 14", "article 32", "writ", "habeas corpus", "part iii"],
+    "dpsp": ["directive principles", "dpsp", "part iv", "article 44", "uniform civil code", "article 40"],
+    "preamble": ["preamble", "secular", "socialist", "sovereign", "objective resolution", "kesavananda"],
+    "parliament": ["parliament", "lok sabha", "rajya sabha", "speaker", "money bill", "joint sitting", "ordinance"],
+    "judiciary": ["supreme court", "high court", "judicial review", "basic structure", "collegium", "curative petition"],
+    "panchayati raj": ["panchayati raj", "73rd amendment", "74th amendment", "balwant rai", "ashok mehta", "gram sabha"],
+    "amendment": ["amendment", "42nd amendment", "44th amendment", "article 368", "73rd amendment"],
+
+    # ── Indian Economy ────────────────────────────────────────────────────────
+    "monetary policy": ["monetary policy", "repo rate", "reverse repo", "rbi", "crr", "slr", "open market operations", "mpc"],
+    "fiscal policy": ["fiscal policy", "fiscal deficit", "revenue deficit", "frbm", "budget", "taxation", "gst"],
+    "inflation": ["inflation", "cpi", "wpi", "deflation", "stagflation", "headline inflation", "core inflation"],
+    "banking": ["banking", "npa", "insolvency", "ibc", "basel", "priority sector", "rbi"],
+    "bop": ["balance of payments", "bop", "current account", "capital account", "forex"],
+
+    # ── Physical & Indian Geography ───────────────────────────────────────────
+    "plate tectonics": ["plate tectonics", "continental drift", "seafloor spreading", "convergent", "divergent", "pangaea"],
+    "monsoon": ["monsoon", "el nino", "la nina", "western disturbances", "coriolis", "jet stream", "itcz"],
+    "earthquake": ["earthquake", "volcano", "seismic", "epicenter", "focus", "tsunami", "ring of fire"],
+
+    # ── Regional / State PSCs (Telangana & Andhra Pradesh) ──────────────────────
+    "salar jung": ["salar jung", "salarjung", "hali sikka", "zilabandi", "sadar-ul-mihams", "hyderabad"],
+    "salarjung": ["salar jung", "salarjung", "hali sikka", "zilabandi", "sadar-ul-mihams", "hyderabad"],
+    "nizam": ["nizam", "asaf jahi", "hyderabad", "salar jung", "operation polo"],
+    "asaf jahi": ["asaf jahi", "nizam", "hyderabad"],
+    "kakatiya": ["kakatiya", "kakatiyas", "rudrama devi", "prataparudra", "warangal", "orugallu", "motupalli", "ramappa"],
+    "kakatiyas": ["kakatiya", "kakatiyas", "rudrama devi", "prataparudra", "warangal", "orugallu"],
+    "qutb shahi": ["qutb shahi", "qutub shahi", "golconda", "charminar", "ibrahim qutb shah", "muhammad quli"],
+    "1969": ["1969", "telangana praja samithi", "tps", "chenna reddy", "mulki rules", "bhargava committee"],
+    "gentlemen": ["gentlemen's agreement", "gentlemen agreement", "1956", "telangana regional committee"],
+    "satavahana": ["satavahana", "satavahanas", "gautamiputra satakarni", "amaravati", "hala"],
+    "satavahanas": ["satavahana", "satavahanas", "gautamiputra satakarni", "amaravati", "hala"],
 }
 
 
@@ -363,6 +430,10 @@ def extract_search_terms(prompt: str) -> List[str]:
             terms.append(f"{bi} plans")
         else:
             terms.append(bi)
+        if bi in DOMAIN_STEM_ALIASES:
+            for alias in DOMAIN_STEM_ALIASES[bi]:
+                if alias not in terms:
+                    terms.append(alias)
 
     # 3. Domain nouns (exclude generic numbers and noise words)
     for w in words:
@@ -586,14 +657,15 @@ class DatabaseQuestionRetriever:
             oa = re.sub(r"\W+", " ", str(row.get("option_a") or "")).strip().lower()
             return f"{t[:140]}###{oa[:40]}"
 
-        # Step 1: Search question_text with multi-word phrase and domain terms
-        for term in search_terms[:5]:
-            if len(results) >= limit:
-                break
-            if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
-                continue
+        # Step 1: Single-shot batch query across all search terms using PostgREST .or_()
+        valid_terms = [
+            t for t in search_terms[:8]
+            if t.lower() not in QUESTION_NOISE_WORDS and t.lower() not in GENERIC_CATEGORY_WORDS and len(t) >= 3
+        ]
+        if valid_terms:
             try:
-                base_q = sb.table("questions").select(QUESTION_COLS).ilike("question_text", f"%{term}%")
+                or_expr = ",".join([f"question_text.ilike.%{t}%" for t in valid_terms])
+                base_q = sb.table("questions").select(QUESTION_COLS).or_(or_expr)
                 if comm_filter:
                     base_q = base_q.ilike("exam_name", f"{comm_filter}%")
                 fetch_count = min(100, (limit - len(results)) * 3 + len(seen_ids))
@@ -607,7 +679,7 @@ class DatabaseQuestionRetriever:
                     if qid and qid not in seen_ids and sig not in seen_signatures and is_valid_exam_question(
                         q_text, r.get("option_a", ""), r.get("option_b", ""), r.get("option_c", ""), r.get("option_d", ""),
                         subject=sub, topic=r.get("topic") or "", concept=r.get("concept") or "",
-                        required_term=term, anchor_entity=anchor_entity, is_math_query=is_math_query,
+                        required_term=None, anchor_entity=anchor_entity, is_math_query=is_math_query,
                         q_type=r.get("question_type") or "", canonical_subject=can_sub, is_english_query=is_english_query
                     ):
                         seen_ids.add(qid)
@@ -616,11 +688,11 @@ class DatabaseQuestionRetriever:
                         if len(results) >= limit:
                             break
             except Exception as e:
-                logger.debug(f"Question text search error for term '{term}': {e}")
+                logger.debug(f"Batch OR search error: {e}")
 
         # Step 2: Search concept & canonical_topic_family if needed
         if len(results) < limit:
-            for term in search_terms[:5]:
+            for term in search_terms[:8]:
                 if len(results) >= limit:
                     break
                 if term.lower() in QUESTION_NOISE_WORDS or term.lower() in GENERIC_CATEGORY_WORDS:
@@ -721,6 +793,23 @@ class DatabaseQuestionRetriever:
                 except Exception:
                     pass
 
+        # Batch-fetch explanations from the dedicated `explanations` table
+        if results and sb:
+            q_ids = [r.get("id") for r in results if r.get("id")]
+            if q_ids:
+                try:
+                    expl_res = sb.table("explanations").select("question_id, explanation").in_("question_id", q_ids).execute()
+                    expl_map = {
+                        row["question_id"]: row["explanation"]
+                        for row in (expl_res.data or [])
+                        if row.get("question_id") and row.get("explanation")
+                    }
+                    for r in results:
+                        if r.get("id") in expl_map:
+                            r["explanation"] = expl_map[r["id"]]
+                except Exception as e:
+                    logger.debug(f"Could not batch fetch explanations: {e}")
+
         return results
 
     @staticmethod
@@ -763,14 +852,18 @@ class DatabaseQuestionRetriever:
                 lines.append("\n".join(opts))
                 lines.append("")
 
-
             ans = q.get("correct_answer")
             if ans:
-                lines.append(f"✅ **Correct Answer:** Option {str(ans).strip()}")
+                lines.append(f"✅ **Correct Answer:** Option {str(ans).strip()}\n")
 
-            trap = q.get("examiner_trap") or q.get("why_asked") or q.get("concept")
-            if trap and len(str(trap).strip()) > 5:
-                lines.append(f"💡 *Key Takeaway & Trap:* {str(trap).strip()[:260]}")
+            expl = q.get("explanation")
+            if expl and str(expl).strip():
+                clean_expl = str(expl).strip()
+                lines.append(f"📖 **Detailed Explanation:**\n{clean_expl}\n")
+            else:
+                trap = q.get("examiner_trap") or q.get("why_asked") or q.get("concept")
+                if trap and len(str(trap).strip()) > 5:
+                    lines.append(f"💡 *Key Takeaway & Trap:* {str(trap).strip()[:260]}\n")
 
             lines.append("\n---\n")
 
