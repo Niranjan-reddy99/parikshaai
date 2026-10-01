@@ -182,7 +182,7 @@ def _get_gemini_model_name() -> str:
     return name
 
 
-def _generate_content_safe(client, contents: str, model_override: Optional[str] = None):
+def _generate_content_safe(client, contents: str, model_override: Optional[str] = None, max_tokens_override: Optional[int] = None):
     """
     Safely invokes Gemini content generation.
     If the requested model returns 404 (model not found / deprecated in project),
@@ -193,7 +193,7 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     from google.genai import types
 
     thinking_budget = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "2048"))
+    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "4096"))
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_budget=thinking_budget),
         max_output_tokens=max_tokens,
@@ -1049,7 +1049,7 @@ def grounded_ai_tutor(
     if gemini_client:
         t_gen0 = time.time()
         try:
-            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt)
+            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt, max_tokens_override=4096)
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
                 in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0

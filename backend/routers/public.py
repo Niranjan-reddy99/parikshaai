@@ -998,7 +998,15 @@ _STUDY_MATERIAL_FILES = {
     "biology-master-notes": {
         "filename": "Biology_Complete_Master_Revision_Notes_ParikshaGPT.pdf",
         "rel_path": os.path.join("assets", "study-materials", "Biology_Complete_Master_Revision_Notes_ParikshaGPT.pdf"),
-    }
+    },
+    "physics-master-notes": {
+        "filename": "Physics_Complete_Master_Revision_Notes_ParikshaGPT.pdf",
+        "rel_path": os.path.join("assets", "study-materials", "Physics_Complete_Master_Revision_Notes_ParikshaGPT.pdf"),
+    },
+    "chemistry-master-notes": {
+        "filename": "Chemistry_Complete_Master_Revision_Notes_ParikshaGPT.pdf",
+        "rel_path": os.path.join("assets", "study-materials", "Chemistry_Complete_Master_Revision_Notes_ParikshaGPT.pdf"),
+    },
 }
 
 @router.get("/study-material/{material_id}/download")
