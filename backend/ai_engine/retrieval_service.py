@@ -82,7 +82,7 @@ def classify_source_authority(title: str, uri: str = "") -> Dict[str, Any]:
     if any(k in combined for k in ["socio economic outlook", "economic survey", "budget", "niti aayog", "constitution", "ministry", "official", "rbi"]):
         return {"authority_tier": 1, "source_type": "official", "edition_year": 2026}
     # Tier 2: Standard Academic / Civil Services Canonical Textbooks
-    if any(k in combined for k in ["ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra", "nitin singhania"]):
+    if any(k in combined for k in ["ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra", "nitin singhania", "rajiv ahir", "modern india", "history of modern india"]):
         return {"authority_tier": 2, "source_type": "standard_textbook", "edition_year": 2023}
     # Tier 3: Supplementary / Coaching Compilations
     return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2012}
