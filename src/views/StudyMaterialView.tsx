@@ -96,7 +96,7 @@ const STUDY_MATERIALS: MaterialItem[] = [
   },
   {
     id: 'physics-master-notes',
-    title: 'Complete High-Yield Physics Revision Notes',
+    title: 'Physics — Complete Master Revision Notes',
     category: 'physics',
     categoryLabel: 'Physics & Applied Sciences',
     categoryColor: '#3b82f6',
@@ -105,12 +105,13 @@ const STUDY_MATERIALS: MaterialItem[] = [
     coverImage: '/study-material/physics_cover.png',
     examTags: ['State PSCs', 'SSC CGL / CHSL / CPO', 'RRB NTPC / JE', 'Defence & UPSC Prelims'],
     tagline: 'v4.0 Concept + Application + Trap Edition with 30-Second Revision Strips.',
-    description: 'Engineered for fast revision with 7 Fundamental SI Units, Named Derived Units, Astronomical Constants, Kinematics, Newton’s Laws, and negative marking traps.',
+    description: 'Engineered for rapid revision with 7 Fundamental SI Units, Named Derived Units, Astronomical Constants, Kinematics, Newton’s Laws, and negative marking traps.',
     status: 'available',
     features: [
-      { title: '7 Fundamental SI Units & Derived Constants', desc: 'Base dimensions, derived SI units, and astronomical units (Parsec > Ly > AU)', icon: '📐' },
-      { title: 'Examiner Traps & Warning Callouts', desc: 'Current is scalar, Parsec is distance not time, CSL mass limit', icon: '⚠️' },
-      { title: '30-Second Revision & Exam Triggers', desc: 'High-frequency exam triggers for instant recall in competitive exams', icon: '⚡' },
+      { title: '7 Fundamental SI Units & Constants', desc: 'Base dimensions, derived SI units, and astronomical units (Parsec > Ly > AU)', icon: '📐' },
+      { title: 'Examiner Trap Warnings', desc: 'Current is scalar, Parsec is distance not time, CSL mass limit', icon: '⚠️' },
+      { title: 'Newton\'s Laws & Mechanics', desc: 'Kinematics formulas, inertia, impulse (F·Δt = Δp), and action-reaction examples', icon: '🍎' },
+      { title: '30-Second Fast Revision Strips', desc: 'High-frequency exam triggers & 1-liner triggers on every single page', icon: '⚡' },
     ],
     chapters: [
       { number: '01', title: 'Units, Measurements & Constants', subtopics: '7 Fundamental SI units, derived units, dimensional formulas, scalars vs vectors vs tensors' },
@@ -131,7 +132,7 @@ const STUDY_MATERIALS: MaterialItem[] = [
   },
   {
     id: 'chemistry-master-notes',
-    title: 'Complete Chemistry Revision Notes',
+    title: 'Chemistry — Complete Master Revision Notes',
     category: 'chemistry',
     categoryLabel: 'Chemistry & Materials',
     categoryColor: '#10b981',
@@ -143,10 +144,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Curated for State PSCs, SSC, RRB & UPSC Prelims. Covers 5 States of Matter, Colloids, Phase Interconversions, Sublimation Mnemonics, and Separation Chart.',
     status: 'available',
     features: [
-      { title: '5 States of Matter & Phase Transitions', desc: 'Solid, Liquid, Gas, Plasma & BEC with intermolecular force & kinetic energy trends', icon: '🧊' },
+      { title: '5 States of Matter & Energy Trends', desc: 'Solid, Liquid, Gas, Plasma & BEC with intermolecular force and kinetic energy trends', icon: '🧊' },
       { title: 'Colloids & Tyndall Effect Guide', desc: 'True solution (<1nm) vs Colloid (1–100nm) vs Suspension (>100nm)', icon: '🧪' },
-      { title: 'C-N-A-D I Sublimation Mnemonics', desc: 'Camphor, Naphthalene, Ammonium Chloride, Dry Ice, Iodine quick-memory hook', icon: '💡' },
-      { title: '9 Separation Techniques Master Chart', desc: 'Evaporation, Centrifugation, Fractional Distillation, Chromatography with real-life uses', icon: '⚗️' },
+      { title: 'High-Retention Mnemonics', desc: 'C-N-A-D I Sublimation hook (Camphor, Naphthalene, NH₄Cl, Dry Ice, Iodine)', icon: '💡' },
+      { title: '9 Separation Techniques Chart', desc: 'Evaporation, Centrifugation, Fractional Distillation & Chromatography', icon: '⚗️' },
     ],
     chapters: [
       { number: '01', title: 'Matter, States & Separation Techniques', subtopics: 'Five states of matter, Tyndall effect, Sublimation mnemonics, separation chart' },
@@ -799,10 +800,10 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
                 onClick={() => setActiveIdx(idx)}
                 className={`sn-filter-btn ${active ? 'active' : ''}`}
               >
-                {item.category === 'biology' && '🧬 Biology (Available)'}
-                {item.category === 'physics' && '⚡ Physics (Coming Soon)'}
-                {item.category === 'chemistry' && '🧪 Chemistry (Coming Soon)'}
-                {item.category === 'history' && '🏛️ Telangana (Coming Soon)'}
+                {item.category === 'biology' && `🧬 Biology (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
+                {item.category === 'physics' && `⚡ Physics (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
+                {item.category === 'chemistry' && `🧪 Chemistry (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
+                {item.category === 'history' && `🏛️ Telangana (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
               </button>
             );
           })}
