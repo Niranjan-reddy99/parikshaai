@@ -108,11 +108,11 @@ class EvidenceSelector:
         if complexity == "simple_factual":
             target_quota = 2
         elif complexity == "comparison":
-            target_quota = 4
-        elif complexity == "broad_sequence":
             target_quota = 5
+        elif complexity == "broad_sequence":
+            target_quota = 7
         else:  # conceptual
-            target_quota = 3
+            target_quota = 5
 
         # Step 1: Score candidates by Authority-Weighted Composite Ranking
         scored_candidates = []

@@ -1049,7 +1049,7 @@ def grounded_ai_tutor(
     if gemini_client:
         t_gen0 = time.time()
         try:
-            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt, max_tokens_override=4096)
+            gemini_resp = _generate_content_safe(gemini_client, grounded_prompt, max_tokens_override=8192)
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
                 in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
@@ -1115,7 +1115,7 @@ class AIAskRequest(BaseModel):
     prompt: Optional[str] = None
     conversation_history: Optional[List[Dict[str, Any]]] = None
     exam_context: Optional[str] = "Civil Services Examination"
-    max_sources: Optional[int] = 3
+    max_sources: Optional[int] = 5
     question_limit: Optional[int] = 5
     exclude_ids: Optional[List[str]] = None
     mode: Optional[str] = "questions"
@@ -1140,7 +1140,7 @@ def ai_ask_alias(
             prompt=text_query,
             exam_context=req.exam_context,
             commission=req.commission,
-            max_sources=req.max_sources or 3,
+            max_sources=req.max_sources or 5,
             question_limit=req.question_limit or 5,
             exclude_ids=req.exclude_ids or [],
             mode=req.mode or "questions",
