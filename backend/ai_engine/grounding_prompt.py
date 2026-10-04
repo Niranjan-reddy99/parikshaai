@@ -106,17 +106,13 @@ class GroundingPromptBuilder:
 ### ASPIRANT INQUIRY:
 {pack.resolved_query}
 
-Provide a **comprehensive, detailed, exam-focused civil services breakdown**. This is a high-stakes civil services topic — be THOROUGH, not brief. Cover ALL dimensions relevant to the question. Include every important thematic angle. Do NOT abbreviate or summarize — write full, complete bullets and paragraphs for each section.
+Provide a crisp, high-yield, exam-focused civil services breakdown. Adapt your sections to match the question:
+- 📌 **At a Glance** (Core concept, exam relevance, syllabus mapping)
+- 🏛️ **Core Thematic Notes** (Structured revision bullets with key terms bolded)
+- 📊 **High-Yield Revision Matrix** (Structured chronological timeline or thematic key-value bullets with bold titles; do NOT use markdown pipe tables `|`)
+- ⚠️ **High-Yield Examiner Traps & Nuances** (Negative-marking traps, common confusions, exceptions)
 
-Structure your response using ALL applicable sections below:
-- 📌 **At a Glance** (Core concept, exam relevance, syllabus mapping — 3-5 sentences minimum)
-- 🏛️ **Core Thematic Notes** (Comprehensive structured revision bullets — cover administrative, social, economic, political dimensions with key terms bolded; minimum 10-15 bullets)
-- 📊 **High-Yield Revision Matrix** (Full chronological timeline OR thematic key-value matrix with ALL major events/facts, bold titles; do NOT use markdown pipe tables `|` — use bullet/dash format instead)
-- ⚠️ **High-Yield Examiner Traps & Nuances** (All negative-marking traps, common confusions, subtle exceptions — minimum 5-7 bullets)
-
-DEPTH RULE: For rulers, dynasties, movements, or multi-faceted policy topics — always cover ALL of: political context, administrative reforms, social changes, economic impact, cultural contributions, and historical significance. Never omit a dimension.
-
-Remember: Strictly NO bracket citations, NO book names, NO page numbers, and ZERO hallucinated details. Always complete every section fully to the final conclusion. Never stop mid-section."""
+Remember: Strictly NO bracket citations, NO book names, NO page numbers, and ZERO hallucinated details. Always complete every section fully to the final conclusion."""
 
         return prompt.strip()
 
