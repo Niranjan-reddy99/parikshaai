@@ -108,13 +108,15 @@ class GroundingPromptBuilder:
 - 📊 **Comprehensive Tabular Matrix** (MANDATORY: The aspirant specifically requested a tabular format. Render a clean Markdown pipe table using compact syntax, e.g. | Dimension / Feature | Specific Measure / Key Provision | Year(s) / Exam Details |. Never pad columns with consecutive space characters. Write each cell tightly next to the pipe delimiter |Cell content|. Complete all key rows fully).
 - ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps strictly relevant to this specific topic: tricky distinctions, chronological mix-ups, common misconceptions, or confusing terminology. DO NOT introduce unrelated subjects)."""
         else:
-            structure_directive = """Provide a comprehensive, high-yield, exam-focused civil services breakdown directly in clean Markdown:
+            structure_directive = """Provide a **comprehensive, detailed, exam-focused** civil services breakdown directly in clean Markdown. Be THOROUGH — do NOT abbreviate. Cover ALL dimensions relevant to the topic:
 - 📌 **At a Glance**
-  - **Core Concept:** (1-2 concise sentences defining the concept and historical/geographical/scientific context)
+  - **Core Concept:** (2-3 concise sentences defining the concept and historical/geographical/scientific context)
   - **Exam Relevance & Syllabus:** (1 short line: e.g. *GS Paper I/II/III/IV • Relevant Subject — High-yield Prelims & Mains themes*)
-- 🏛️ **Core Thematic Notes** (Dense, high-yield revision bullets with key terms, dates, and names bolded; state exact relationships, years, and jurisdictions. Comprehensively cover all core pillars present in evidence).
-- 📊 **Key Framework & Core Mechanisms** (Structured thematic sequence, key mechanisms, or comparative breakdown appropriate to the topic).
-- ⚠️ **High-Yield Examiner Traps & Nuances** (2-4 sharp negative-marking traps strictly relevant to this topic: confusions, exceptions, tricky distinctions, or disputed facts. DO NOT introduce unrelated subjects)."""
+- 🏛️ **Core Thematic Notes** (Comprehensive, high-yield revision bullets — minimum 10-15 bullets. Cover ALL pillars: political context, administrative reforms, social changes, economic impact, cultural contributions, and historical significance. Bold all key terms, dates, and names. State exact relationships, years, and jurisdictions.)
+- 📊 **Key Framework & Core Mechanisms** (Full structured thematic sequence, key mechanisms, or chronological timeline with ALL major events/facts. Bold titles. Never truncate this section.)
+- ⚠️ **High-Yield Examiner Traps & Nuances** (Minimum 5-7 sharp negative-marking traps strictly relevant to this topic: confusions, exceptions, tricky distinctions, disputed facts, or commonly confused dates/figures.)
+
+DEPTH RULE: For rulers, dynasties, movements, or multi-faceted policy topics — always cover ALL of: political context, administrative reforms, social changes, economic impact, cultural contributions, and historical significance. Never omit a dimension. Never stop mid-section."""
 
         prompt = f"""{SYSTEM_GROUNDING_CONTRACT}
 

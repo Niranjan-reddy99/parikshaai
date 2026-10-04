@@ -1222,7 +1222,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
             gemini_resp = _generate_content_safe(
                 gemini_client,
                 grounded_prompt,
-                max_tokens_override=4096
+                max_tokens_override=8192
             )
             gen_duration_ms = (time.time() - t_gen0) * 1000
             if gemini_resp and gemini_resp.text:
