@@ -37,7 +37,7 @@ interface ChapterInfo {
 interface MaterialItem {
   id: string;
   title: string;
-  category: 'biology' | 'physics' | 'chemistry' | 'history';
+  category: 'biology' | 'physics' | 'chemistry' | 'history' | 'current-affairs';
   categoryLabel: string;
   categoryColor: string;
   pages: number;
@@ -168,6 +168,44 @@ const STUDY_MATERIALS: MaterialItem[] = [
       { label: 'Evolution of Periodic Table & Trends', src: '/study-material/preview/chemistry_p7.png' },
       { label: 'pH Scale, Indicators & Neutralization', src: '/study-material/preview/chemistry_p11.png' },
       { label: 'Environmental Pollutants & Water Hardness', src: '/study-material/preview/chemistry_p20.png' },
+    ],
+  },
+  {
+    id: 'pib-september-2026-notes',
+    title: 'PIB Monthly Revision Notes — September 2026',
+    category: 'current-affairs',
+    categoryLabel: 'PIB & Current Affairs',
+    categoryColor: '#0284c7',
+    pages: 29,
+    fileSize: '4.5 MB',
+    coverImage: '/study-material/pib_september_2026_cover.png',
+    examTags: ['UPSC Prelims', 'State PSCs (APPSC / TSPSC / UPPCS / BPSC)', 'SSC CGL / CHSL', 'RBI Grade B / Regulatory', 'Defence & CAPF'],
+    tagline: 'Exam-centric 29-page monthly revision notes with 47 PIB topics, 25+ schemes matrix, and 24 practice MCQs.',
+    description: 'Synthesizes all essential Press Information Bureau releases from September 2026 into 8 core thematic modules, exam-pin recall lines, rapid-fire statistical triggers, a complete Schemes-at-a-Glance master table, and 24 practice MCQs with solutions.',
+    status: 'available',
+    features: [
+      { title: '47 Thematic Topic Modules', desc: 'Economy, Sci-Tech, Energy, Infrastructure, Agriculture, Social Sector, Polity & Security', icon: '📰' },
+      { title: 'Exam-Pin Memory Triggers', desc: 'Dedicated "Exam pin" one-liner summaries on every single topic for rapid night-before recall', icon: '📌' },
+      { title: 'Schemes at a Glance Matrix', desc: 'Launch dates, nodal ministries, financial outlays, and key facts across 25+ government initiatives', icon: '🏛️' },
+      { title: 'Rapid-Fire Stats & 24 MCQs', desc: 'High-frequency economic indicators, September calendar, and 24 exam-tested MCQs with solutions', icon: '⚡' },
+    ],
+    chapters: [
+      { number: '01', title: 'Economy & Business (7 Topics)', subtopics: 'GDP Q1 2026-27 (7.8%), 12 Yrs Make in India, Districts as Export Hubs (DEH), ECLGS 5.0, NSWS, Bharat Maritime Insurance Pool (BMIP), Global Fintech Fest 2026 & DPI' },
+      { number: '02', title: 'Science, Tech & Industry (4 Topics)', subtopics: 'Semicon 2.0 (₹1.27L cr) & ECMS, Data Centres & Tax Holiday, IMEI Tampering & Telecom Act 2023, WAVES OTT & MyWAVES' },
+      { number: '03', title: 'Energy, Environment & Infrastructure (7 Topics)', subtopics: 'Geothermal Energy (Puga Valley), Green Highways & NH-GCI, Domestic PNG Incentive, Clean Air: NCAP & CAQM, Water Security (JSJB, IIWW, Namami Gange), Swachh Bharat & SHS 2026, PMKKKY & DMF' },
+      { number: '04', title: 'Agriculture, Rural & Fisheries (5 Topics)', subtopics: 'Jute Golden Fibre & MSP, PM Kisan Maandhan (PM-KMY), Decentralised Grain Storage & PACS, PM Matsya Sampada (PMMSY), Bamboo & DAY-NRLM Community Cadres' },
+      { number: '05', title: 'Social Sector, Health & Education (6 Topics)', subtopics: 'AB PM-JAY 70+ Expansion, PMAY-U 2.0 (4 Verticals), Poshan Maah 2026 & Janaushadhi, PM Vishwakarma (18 Trades), DDU-GKY 2.0 & PM-AJAY, PM SHRI Schools & ULLAS' },
+      { number: '06', title: 'Polity, Governance, Security & IR (4 Topics)', subtopics: '18th BRICS Summit (New Delhi), UPSC Centenary (1926–2026), Bankers\' Books Evidence Act 2026, Vibrant Villages Programme (VVP-I & II)' },
+      { number: '07', title: 'Culture, Tourism & Days (2 Topics)', subtopics: 'World Tourism Day 2026 (AI in Tourism), 72nd National Film Awards & India Cine Hub' },
+      { number: '08', title: 'PIB Deep Dives, Master Matrix & 24 MCQs', subtopics: 'Samudra Manthan, Bio-CNG, Dumpsite Biomining, Water+, Schemes at a Glance Table, September Calendar, Rapid-Fire Numbers & 24 Practice Questions' },
+    ],
+    previewImages: [
+      { label: 'Cover & Topic Overview', src: '/study-material/preview/pib_sep_p1.png' },
+      { label: 'Economy: Global Fintech Fest & DPI', src: '/study-material/preview/pib_sep_p4.png' },
+      { label: 'Science & Tech: Semicon 2.0 & ECMS', src: '/study-material/preview/pib_sep_p5.png' },
+      { label: 'Energy & Water: JSJB & Swachhata Hi Seva', src: '/study-material/preview/pib_sep_p9.png' },
+      { label: 'Schemes at a Glance Master Matrix', src: '/study-material/preview/pib_sep_p23.png' },
+      { label: 'Practice Questions (12 Exam MCQs)', src: '/study-material/preview/pib_sep_p25.png' },
     ],
   },
   {
@@ -805,6 +843,7 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
                 {item.category === 'biology' && `🧬 Biology (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'physics' && `⚡ Physics (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'chemistry' && `🧪 Chemistry (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
+                {item.category === 'current-affairs' && `📰 PIB Monthly (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'history' && `🏛️ Telangana (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
               </button>
             );

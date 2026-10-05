@@ -64,6 +64,23 @@ const LANDING_STUDY_MATERIALS = [
     tabLabel: '🧪 Chemistry (Available)',
   },
   {
+    id: 'pib-september',
+    title: 'PIB Monthly Revision Notes — September 2026',
+    category: 'PIB & Current Affairs',
+    stats: '4.5 MB • 29 Pages • 47 Topics & 24 MCQs',
+    badge: 'AVAILABLE NOW',
+    badgeColor: '#0284c7',
+    coverImage: '/study-material/pib_september_2026_cover.png',
+    description: 'Complete 29-page high-yield revision handbook covering 47 PIB topics across Economy, Sci-Tech, Energy, Agriculture, Social Schemes, Polity, Schemes Matrix & 24 MCQs.',
+    points: [
+      '47 Core PIB Topics with bold exam-pin takeaways for rapid recall',
+      'Schemes at a Glance master matrix covering 25+ government initiatives & outlays',
+      'September 2026 Calendar, Rapid-Fire numbers & 24 curated practice MCQs with solutions',
+    ],
+    status: 'available',
+    tabLabel: '📰 PIB Sep (Available)',
+  },
+  {
     id: 'telangana',
     title: 'Telangana Movement & State Formation (1948–2014)',
     category: 'Telangana & State History',

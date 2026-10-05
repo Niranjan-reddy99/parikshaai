@@ -1007,6 +1007,10 @@ _STUDY_MATERIAL_FILES = {
         "filename": "Chemistry_Complete_Master_Revision_Notes_ParikshaGPT.pdf",
         "rel_path": os.path.join("assets", "study-materials", "Chemistry_Complete_Master_Revision_Notes_ParikshaGPT.pdf"),
     },
+    "pib-september-2026-notes": {
+        "filename": "PIB_September_2026_Complete_Revision_Notes_ParikshaGPT.pdf",
+        "rel_path": os.path.join("assets", "study-materials", "PIB_September_2026_Complete_Revision_Notes_ParikshaGPT.pdf"),
+    },
 }
 
 @router.get("/study-material/{material_id}/download")
