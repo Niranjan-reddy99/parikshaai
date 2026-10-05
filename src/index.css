@@ -2184,9 +2184,7 @@ body {
 .app-shell {
   height: 100vh;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at top left, rgba(15, 108, 189, 0.05), transparent 20rem),
-    linear-gradient(180deg, rgba(255,255,255,0.5) 0%, rgba(237,242,247,0) 12rem);
+  background: #ffffff;
 }
 
 .app-topbar {
@@ -2226,6 +2224,7 @@ body {
   overflow-y: auto;
   will-change: scroll-position;
   min-width: 0;
+  background: #ffffff;
 }
 
 .app-content-inner {
