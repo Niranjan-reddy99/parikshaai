@@ -1117,12 +1117,22 @@ function FormattedExamContent({ content }: { content: string }) {
 
     // ── Emoji Section Headings (📌 **At a Glance**, 🏛️ **Core Thematic Notes**, etc.) ──
     if (isEmojiHeading(trimmed)) {
-      const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
-      const isQuestion = trimmed.includes("🔮") || trimmed.includes("❓") || trimmed.toLowerCase().includes("question") || trimmed.toLowerCase().includes("forecast");
-      inMcqSection = isMcq;
+      const isTrap = trimmed.startsWith("⚠️") || trimmed.toLowerCase().includes("trap") || trimmed.toLowerCase().includes("examiner");
+      const isQuestion = trimmed.startsWith("🔮") || trimmed.startsWith("❓") || trimmed.toLowerCase().includes("question") || trimmed.toLowerCase().includes("forecast");
+      const isThematic = trimmed.startsWith("🏛️") || trimmed.startsWith("🏛");
+      const isFramework = trimmed.startsWith("📊") || trimmed.startsWith("📈") || trimmed.startsWith("🗓");
+      inMcqSection = isTrap;
       // Strip **bold** wrappers for clean heading text
       const headingText = trimmed.replace(/\*\*(.*?)\*\*/g, "$1");
-      const modifierClass = isMcq ? "is-trap-heading" : isQuestion ? "is-question-heading" : "";
+      const modifierClass = isTrap
+        ? "is-trap-heading"
+        : isQuestion
+        ? "is-question-heading"
+        : isThematic
+        ? "is-thematic-heading"
+        : isFramework
+        ? "is-framework-heading"
+        : "";
       elements.push(
         <div key={`eh-${index}`} className={`pat-emoji-heading ${modifierClass}`}>
           {headingText}
