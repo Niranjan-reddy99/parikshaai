@@ -1,0 +1,139 @@
+# ParikshaGPT — Comprehensive Platform Knowledge Base
+
+> Website: https://parikshagpt.in/
+> Contact: support@parikshagpt.in
+> Last Updated: October 2026
+
+## 1. Overview & Core Philosophy
+
+ParikshaGPT is an Indian educational technology platform dedicated to previous year question (PYQ) practice for aspirants of the Union Public Service Commission (UPSC) and State Public Service Commissions (APPSC, TSPSC, APSLPRB, TSLPRB).
+
+### Core Pillars
+1. **100% Official Papers Only**: Every question is extracted directly from published official commission question booklets and calibrated to the commission's final master answer keys. There are zero synthetic, simulated, or AI-generated MCQs.
+2. **Pattern Intelligence**: Beyond simple answer keys, each question is classified across three pedagogical layers:
+   - *Question Frame*: The structural format of the question (e.g., statement-based multi-option, assertion-reason, pair-matching, chronological ordering, direct conceptual).
+   - *Examiner Trap*: The psychological distractor technique employed (e.g., extreme qualifiers like "only/all/never", chronological inversion, fact juxtaposition, subtle negations).
+   - *Cognitive Skill*: The analytical requirement to solve (e.g., elimination reasoning, factual recall, conceptual deduction).
+3. **Timed Exam Simulation**: Fully simulated mock test conditions with exact negative marking schemes, countdown timers matching official papers, and comprehensive post-submission analytics.
+4. **Mistake Review Loop**: Automatically highlights incorrect and skipped questions, with AI explanations breaking down why the correct option is right and why each distractor is wrong.
+
+---
+
+## 2. Supported Commissions & Examination Patterns
+
+### 2.1 Union Public Service Commission (UPSC)
+- **Live Examinations**:
+  - Civil Services Preliminary Examination (CSE Prelims) — General Studies Paper I
+  - Combined Defence Services (CDS) — General Studies
+  - Central Armed Police Forces (CAPF AC) — General Studies Paper I
+  - National Defence Academy (NDA) — General Ability Test (GAT)
+- **UPSC CSE Prelims GS Pattern**:
+  - Questions: 100 MCQs
+  - Maximum Marks: 200 Marks (2 marks per question)
+  - Time Allowed: 2 Hours (120 Minutes)
+  - Negative Marking: 1/3rd penalty (-0.66 marks per wrong answer)
+  - Nature: Merit-ranking qualifying screening test for UPSC CSE Mains
+- **Syllabus Coverage**:
+  - Indian Polity and Governance (Constitution, Political System, Panchayati Raj, Public Policy, Rights Issues)
+  - History of India and Indian National Movement (Ancient, Medieval, Modern History, Art & Culture)
+  - Indian and World Geography (Physical, Social, Economic Geography)
+  - Economic and Social Development (Sustainable Development, Poverty, Inclusion, Demographics, Social Initiatives)
+  - Environmental Ecology, Biodiversity, and Climate Change
+  - General Science and Technology in Daily Life
+
+### 2.2 Andhra Pradesh Public Service Commission (APPSC)
+- **Live Examinations**:
+  - APPSC Group 1 Services Screening Test (General Studies & Mental Ability)
+  - APPSC Group 2 Services Preliminary Examination / Paper 1 (General Studies)
+  - APPSC Assistant Executive Engineers (AEE) — Paper 1 General Studies
+- **APPSC Exam Pattern**:
+  - Questions: 120 or 150 MCQs depending on notification
+  - Maximum Marks: 120 or 150 Marks (1 mark per question)
+  - Duration: 120 or 150 Minutes
+  - Negative Marking: 1/3rd penalty (-0.33 marks per wrong answer)
+- **Syllabus Highlights**:
+  - History and Culture of Andhra Pradesh (Satavahanas, Ikshvakus, Eastern Chalukyas, Vijayanagara, Modern AP)
+  - Bifurcation of Andhra Pradesh & AP Reorganisation Act 2014 provisions and challenges
+  - Economic Survey, State Schemes, and Annual Budget of Andhra Pradesh
+  - National & International Current Affairs, Indian Constitution, General Science
+
+### 2.3 Telangana State Public Service Commission (TSPSC)
+- **Live Examinations**:
+  - TSPSC Group 1 Preliminary Test (General Studies & Mental Ability)
+  - TSPSC Group 2 Services Paper 1 (General Studies & General Abilities)
+  - TSPSC Divisional Accounts Officer (DAO) — Paper 1
+  - TSPSC Assistant Executive Engineers (AEE) — Paper 1
+- **TSPSC Exam Pattern**:
+  - Questions: 150 MCQs
+  - Maximum Marks: 150 Marks (1 mark per question)
+  - Duration: 150 Minutes (2.5 Hours)
+  - Marking: As per official notification
+- **Syllabus Highlights**:
+  - Telangana Movement and Statehood Formation (1948-2014: Mulki Rules, Gentlemen Agreement, 1969 Agitation, Committees, Statehood)
+  - Society, Culture, Heritage, Arts, and Literature of Telangana
+  - Policies and Flagship Schemes of Telangana State (Mission Bhagiratha, Rythu Bandhu, etc.)
+  - Indian Polity, National History, Geography, Economy, Logical Reasoning
+
+### 2.4 Police Sub-Inspector Examinations (APSLPRB & TSLPRB)
+- **Live Examinations**:
+  - Andhra Pradesh State Level Police Recruitment Board (APSLPRB) SCT Sub-Inspector
+  - Telangana State Level Police Recruitment Board (TSLPRB) SCT Sub-Inspector
+- **Police SI Exam Pattern**:
+  - Preliminary Written Test: Arithmetic & Test of Reasoning + General Studies (100-200 MCQs, 3 Hours)
+  - Final Written Examination (Mains): Arithmetic, Reasoning, and Objective General Studies
+- **Syllabus Highlights**:
+  - Arithmetic: Number Systems, HCF/LCM, Percentages, Profit & Loss, Work/Time, Distance/Speed
+  - Reasoning: Verbal/Non-verbal, Coding, Blood Relations, Syllogisms, Sequences
+  - General Studies: Indian History, Indian Geography, Indian Polity, General Science, State GK
+
+---
+
+## 3. Pricing & Subscription Plans
+
+ParikshaGPT maintains transparent, affordable pricing with zero hidden charges or per-exam fees.
+
+### 3.1 Plan Comparison Table
+
+| Feature | Free Trial Plan | 6 Months Premium Plan | 12 Months Premium Plan |
+| :--- | :--- | :--- | :--- |
+| **Launch Price** | **₹0 (Free Forever)** | **₹299** *(was ₹997, 70% off)* | **₹599** *(was ₹1,997, 70% off)* |
+| **Validity** | Unlimited | 6 Months | 12 Months |
+| **Verified Paper Access** | 1 Free Paper per Commission | All Live Papers across All Commissions | All Live Papers across All Commissions |
+| **Timed Exam Simulation**| Included on Free Papers | Unlimited on All Papers | Unlimited on All Papers |
+| **AI Explanations & Traps**| Sample / Limited | Unlimited on All Questions | Unlimited on All Questions |
+| **Attempt History** | Basic | Complete Saved Sessions & Trends | Complete Saved Sessions & Trends |
+| **Bookmarks** | Up to 100 Bookmarks | Unlimited Bookmarks | Unlimited Bookmarks |
+| **Future Papers Added** | No | Included at Zero Extra Charge | Included at Zero Extra Charge |
+| **Payment Gateways** | No payment required | UPI (GPay, PhonePe, Paytm), Cards, Net Banking | UPI (GPay, PhonePe, Paytm), Cards, Net Banking |
+
+---
+
+## 4. Free Master Study Material & Revision Handbooks
+
+ParikshaGPT provides free visual revision handbooks for registered aspirants:
+1. **Biology Master Revision Notes** (22 pages, 7.2 MB): Cell biology, genetics, human physiology (circulatory, digestive, nervous, excretory), plant taxonomy, biomolecules, vitamins tables, and 40 golden exam one-liners.
+2. **Physics Master Revision Notes** (25 pages, 14.9 MB): 7 SI units, kinematics, Newton's laws, gravitation, fluids, thermodynamics, optics, wave motion, electricity, and scientific instruments.
+3. **Chemistry Master Revision Notes** (21 pages, 12.7 MB): States of matter, Tyndall effect, periodic trends, chemical bonding, acids/bases/salts, metallurgy, organic hydrocarbons, and environmental chemistry.
+4. **PIB Current Affairs — September Edition** (29 pages, 4.5 MB): Monthly synthesis of Press Information Bureau releases, Cabinet approvals, welfare schemes, bilateral pacts, and science pointers.
+
+---
+
+## 5. Frequently Asked Questions (FAQ Database)
+
+**Q: What is ParikshaGPT?**
+A: ParikshaGPT is an AI-powered PYQ practice platform for civil services (UPSC) and state PSC (APPSC, TSPSC, Police SI) exams, featuring verified official papers, timed exam simulation, pattern intelligence tags, and AI explanations.
+
+**Q: Are questions simulated or official?**
+A: 100% of questions are extracted from published official question papers and calibrated against final commission answer keys. ParikshaGPT does not use AI to generate artificial questions.
+
+**Q: How does Pattern Intelligence work?**
+A: Every question is tagged by its question frame (statement-based, assertion-reason), examiner trap (absolute qualifiers, negation traps), and cognitive skill needed, helping students master exam mechanics.
+
+**Q: How much does ParikshaGPT cost?**
+A: ParikshaGPT has a free trial with 1 paper per commission. For the first 100 aspirants, Premium is 70% off: ₹299 for 6 months or ₹599 for 12 months. All commissions are included under one subscription.
+
+**Q: Does ParikshaGPT simulate real negative marking?**
+A: Yes. Timed exam mode applies official negative marking rules (-0.66 for UPSC, -0.33 for APPSC, etc.) to give realistic score benchmarking.
+
+**Q: How can I reach support?**
+A: Write to support@parikshagpt.in for account assistance, payment queries, or paper feedback.

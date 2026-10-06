@@ -13,23 +13,26 @@
  * built SPA shell so the same JS bundle still boots and mounts normally once
  * a user's browser loads it.
  *
- * Pre-rendered content gives crawlers:
- * - Exactly one canonical <h1>
+ * STEP 2 & 3 Enhancements:
+ * - Exactly one canonical <h1> per page (no duplicate noscript H1)
  * - Direct-answer summary paragraph right under the H1
  * - Structured exam pattern / pricing / directory tables
  * - Syllabus overviews
- * - 5 to 8 real, factual FAQs
- *
- * Also reads live pricing from `src/lib/pricing.ts` and synchronizes
- * JSON-LD schema across all static HTML files so pricing never drifts.
+ * - 5 to 8 real, factual FAQs per page
+ * - Internal cross-links between exam pages with keyword-rich anchor text
+ * - Dynamic route-specific JSON-LD (FAQPage, Course, Product, ContactPage, BreadcrumbList)
+ * - Dynamic XML sitemap generation with git commit lastmod, priority, changefreq
+ * - Syncs robots.txt, llms.txt, and llms-full.txt into dist/
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { execSync } from 'node:child_process';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../src/lib/seoRoutes';
-import { SEO_PAGE_CONTENT } from '../src/lib/seoContent';
+import { SEO_PAGE_CONTENT, type SeoPageContent } from '../src/lib/seoContent';
 import { PREMIUM_PLANS } from '../src/lib/pricing';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
+const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 const SITE_URL = 'https://parikshagpt.in';
 
 const PRERENDER_CSS = `
@@ -262,6 +265,35 @@ const PRERENDER_CSS = `
         color: #475569;
         line-height: 1.6;
       }
+      .prerender-related-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .prerender-related-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 16px;
+        background: #f8fafc;
+        text-decoration: none;
+        display: block;
+        transition: border-color 0.15s ease;
+      }
+      .prerender-related-card:hover {
+        border-color: #0f9f8c;
+      }
+      .prerender-related-card h3 {
+        font-size: 15px;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0 0 6px 0;
+      }
+      .prerender-related-card p {
+        margin: 0;
+        color: #475569;
+        font-size: 13px;
+        line-height: 1.5;
+      }
       .prerender-footer {
         margin-top: 50px;
         padding-top: 24px;
@@ -292,33 +324,6 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
     throw new Error(`generate-seo-pages: expected tag not found in dist/index.html — pattern: ${pattern}`);
   }
   return html.replace(pattern, replacement);
-}
-
-function syncPricingJsonLd(html: string): string {
-  const p6 = PREMIUM_PLANS.half_yearly.price.replace(/[^\d]/g, '');
-  const p6orig = PREMIUM_PLANS.half_yearly.originalPrice.replace(/[^\d]/g, '');
-  const p12 = PREMIUM_PLANS.yearly.price.replace(/[^\d]/g, '');
-  const p12orig = PREMIUM_PLANS.yearly.originalPrice.replace(/[^\d]/g, '');
-
-  // Update offer 6 months
-  html = html.replace(
-    /"name":\s*"6 Months Plan",\s*"price":\s*"\d+",\s*"priceCurrency":\s*"INR",\s*"availability":\s*"[^"]*",\s*"description":\s*"[^"]*"/,
-    `"name": "6 Months Plan",\n              "price": "${p6}",\n              "priceCurrency": "INR",\n              "availability": "https://schema.org/InStock",\n              "description": "First 100 aspirants launch offer: 70% off the original Rs.${p6orig} price."`
-  );
-
-  // Update offer 12 months
-  html = html.replace(
-    /"name":\s*"12 Months Plan",\s*"price":\s*"\d+",\s*"priceCurrency":\s*"INR",\s*"availability":\s*"[^"]*",\s*"description":\s*"[^"]*"/,
-    `"name": "12 Months Plan",\n              "price": "${p12}",\n              "priceCurrency": "INR",\n              "availability": "https://schema.org/InStock",\n              "description": "First 100 aspirants launch offer: 70% off the original Rs.${p12orig} price."`
-  );
-
-  // Update FAQ pricing answer
-  html = html.replace(
-    /("name":\s*"How much does ParikshaGPT cost\?",\s*"acceptedAnswer":\s*\{\s*"@type":\s*"Answer",\s*"text":\s*")[^"]*(")/,
-    `$1ParikshaGPT offers a free trial with no payment details required. For the first 100 aspirants, Premium is 70% off: Rs.${p6} for 6 months instead of Rs.${p6orig}, and Rs.${p12} for 12 months instead of Rs.${p12orig}. There are no per-exam fees — every new paper added during your subscription is included at no extra charge.$2`
-  );
-
-  return html;
 }
 
 function renderPrerenderBody(path: PublicLandingPath): string {
@@ -384,6 +389,16 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <h3>${escape(faq.q)}</h3>
           <p>${escape(faq.a)}</p>
         </div>`
+    )
+    .join('');
+
+  const relatedLinksHtml = content.relatedLinks
+    .map(
+      (rel) => `
+        <a href="${escape(rel.href)}" class="prerender-related-card">
+          <h3>${escape(rel.title)} &rarr;</h3>
+          <p>${escape(rel.description)}</p>
+        </a>`
     )
     .join('');
 
@@ -453,6 +468,13 @@ function renderPrerenderBody(path: PublicLandingPath): string {
             ${faqsHtml}
           </div>
         </section>
+
+        <section class="prerender-section prerender-related-section">
+          <h2>Related Examinations &amp; Practice Modules</h2>
+          <div class="prerender-related-grid">
+            ${relatedLinksHtml}
+          </div>
+        </section>
       </main>
 
       <footer class="prerender-footer">
@@ -469,6 +491,240 @@ function renderPrerenderBody(path: PublicLandingPath): string {
   `;
 }
 
+function buildJsonLdForRoute(path: PublicLandingPath): string {
+  const content = SEO_PAGE_CONTENT[path];
+  const canonicalUrl = `${SITE_URL}${path === '/' ? '' : path}`;
+  const p6 = PREMIUM_PLANS.half_yearly.price.replace(/[^\d]/g, '');
+  const p6orig = PREMIUM_PLANS.half_yearly.originalPrice.replace(/[^\d]/g, '');
+  const p12 = PREMIUM_PLANS.yearly.price.replace(/[^\d]/g, '');
+  const p12orig = PREMIUM_PLANS.yearly.originalPrice.replace(/[^\d]/g, '');
+
+  const orgNode = {
+    '@type': 'Organization',
+    '@id': `${SITE_URL}/#organization`,
+    name: 'ParikshaGPT',
+    url: SITE_URL,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${SITE_URL}/icon.svg`,
+      width: 512,
+      height: 512,
+    },
+    description: 'AI-powered UPSC and State PSC previous year question practice platform for UPSC, APPSC, TSPSC, APSLPRB and TSLPRB',
+  };
+
+  const breadcrumbNode =
+    path === '/'
+      ? null
+      : {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: 'Home',
+              item: SITE_URL,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: content.h1,
+              item: canonicalUrl,
+            },
+          ],
+        };
+
+  const faqNode = {
+    '@type': 'FAQPage',
+    mainEntity: content.faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: f.a,
+      },
+    })),
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const graph: any[] = [orgNode];
+  if (breadcrumbNode) graph.push(breadcrumbNode);
+
+  if (path === '/') {
+    graph.push({
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: 'ParikshaGPT',
+      description: 'Practice UPSC & State PSC previous year questions with AI explanations. Covers UPSC Prelims, APPSC Group 1, TSPSC Group 1, APSLPRB, and TSLPRB.',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+      inLanguage: 'en-IN',
+    });
+    graph.push({
+      '@type': 'SoftwareApplication',
+      '@id': `${SITE_URL}/#app`,
+      name: 'ParikshaGPT',
+      applicationCategory: 'EducationApplication',
+      operatingSystem: 'Web, Android, iOS',
+      url: SITE_URL,
+      offers: [
+        {
+          '@type': 'Offer',
+          name: 'Free Trial',
+          price: '0',
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: '1 free verified paper per commission with up to 100 bookmarks.',
+        },
+        {
+          '@type': 'Offer',
+          name: '6 Months Plan',
+          price: p6,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: `First 100 aspirants launch offer: 70% off original Rs.${p6orig} price.`,
+        },
+        {
+          '@type': 'Offer',
+          name: '12 Months Plan',
+          price: p12,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: `First 100 aspirants launch offer: 70% off original Rs.${p12orig} price.`,
+        },
+      ],
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    });
+    graph.push(faqNode);
+  } else if (path === '/pricing') {
+    graph.push({
+      '@type': 'Product',
+      name: 'ParikshaGPT Premium Subscription',
+      description: 'Full access to verified question papers across UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB with AI explanations and timed mocks.',
+      brand: { '@id': `${SITE_URL}/#organization` },
+      offers: [
+        {
+          '@type': 'Offer',
+          name: 'Free Trial Plan',
+          price: '0',
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: '1 free paper per commission, zero payment card required.',
+        },
+        {
+          '@type': 'Offer',
+          name: '6 Months Plan',
+          price: p6,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: `70% off launch discount: Rs.${p6} for 6 months (was Rs.${p6orig}).`,
+        },
+        {
+          '@type': 'Offer',
+          name: '12 Months Plan',
+          price: p12,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          description: `70% off launch discount: Rs.${p12} for 12 months (was Rs.${p12orig}).`,
+        },
+      ],
+    });
+    graph.push(faqNode);
+  } else if (path === '/contact') {
+    graph.push({
+      '@type': 'ContactPage',
+      name: content.h1,
+      url: canonicalUrl,
+      description: content.directAnswer,
+      mainEntity: {
+        '@type': 'ContactPoint',
+        contactType: 'customer support',
+        email: 'support@parikshagpt.in',
+        availableLanguage: ['English', 'Telugu', 'Hindi'],
+      },
+    });
+    graph.push(faqNode);
+  } else if (path === '/exams') {
+    graph.push({
+      '@type': 'CollectionPage',
+      name: content.h1,
+      url: canonicalUrl,
+      description: content.directAnswer,
+      hasPart: [
+        { '@type': 'Course', name: 'UPSC Civil Services Prelims PYQ Practice', url: `${SITE_URL}/upsc-pyq` },
+        { '@type': 'Course', name: 'APPSC Group 1 & 2 PYQ Practice', url: `${SITE_URL}/appsc-pyq` },
+        { '@type': 'Course', name: 'TSPSC Group 1 & 2 PYQ Practice', url: `${SITE_URL}/tspsc-pyq` },
+        { '@type': 'Course', name: 'Police Sub-Inspector SI PYQ Practice', url: `${SITE_URL}/police-si-pyq` },
+      ],
+    });
+    graph.push(faqNode);
+  } else if (path === '/study-material') {
+    graph.push({
+      '@type': ['CollectionPage', 'LearningResource'],
+      name: content.h1,
+      url: canonicalUrl,
+      description: content.directAnswer,
+      learningResourceType: 'Revision Handbooks',
+      educationalLevel: 'Competitive Examination',
+      isAccessibleForFree: true,
+      hasPart: [
+        { '@type': 'LearningResource', name: 'Biology Master Revision Notes', educationalLevel: 'All Exams' },
+        { '@type': 'LearningResource', name: 'Physics Master Revision Notes', educationalLevel: 'All Exams' },
+        { '@type': 'LearningResource', name: 'Chemistry Master Revision Notes', educationalLevel: 'All Exams' },
+        { '@type': 'LearningResource', name: 'PIB Current Affairs September Notes', educationalLevel: 'All Exams' },
+      ],
+    });
+    graph.push(faqNode);
+  } else if (path === '/upsc-pyq' || path === '/appsc-pyq' || path === '/tspsc-pyq' || path === '/police-si-pyq') {
+    graph.push({
+      '@type': ['Course', 'LearningResource'],
+      name: content.h1,
+      description: content.directAnswer,
+      url: canonicalUrl,
+      provider: { '@id': `${SITE_URL}/#organization` },
+      educationalLevel: 'Competitive Examination Preparation',
+      isAccessibleForFree: true,
+      hasCourseInstance: {
+        '@type': 'CourseInstance',
+        courseMode: 'Online',
+        courseWorkload: 'PT120M',
+      },
+      offers: [
+        {
+          '@type': 'Offer',
+          name: 'Free Sample Paper',
+          price: '0',
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+        {
+          '@type': 'Offer',
+          name: '6 Months Premium Access',
+          price: p6,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+      ],
+    });
+    graph.push(faqNode);
+  } else {
+    graph.push({
+      '@type': 'WebPage',
+      name: content.h1,
+      url: canonicalUrl,
+      description: content.directAnswer,
+    });
+    graph.push(faqNode);
+  }
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  };
+
+  return `    <script type="application/ld+json">\n${JSON.stringify(jsonLd, null, 2)}\n    </script>`;
+}
+
 function injectPrerenderIntoHtml(html: string, path: PublicLandingPath): string {
   // 1. Inject prerender CSS before </head> if not already present
   if (!html.includes('id="prerender-styles"')) {
@@ -482,6 +738,15 @@ function injectPrerenderIntoHtml(html: string, path: PublicLandingPath): string 
     throw new Error(`generate-seo-pages: could not find root element and noscript tag in HTML for ${path}`);
   }
   html = html.replace(rootPattern, `$1\n${bodyHtml}\n    $2`);
+
+  // 3. Inject route-specific JSON-LD schema
+  const routeJsonLd = buildJsonLdForRoute(path);
+  const jsonLdPattern = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+  if (jsonLdPattern.test(html)) {
+    html = html.replace(jsonLdPattern, routeJsonLd.trim());
+  } else {
+    html = html.replace('</head>', `${routeJsonLd}\n  </head>`);
+  }
 
   return html;
 }
@@ -505,18 +770,82 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
   return html;
 }
 
+function generateSitemapXml(): void {
+  let lastmod = new Date().toISOString().slice(0, 10);
+  try {
+    const gitDate = execSync('git log -1 --format=%cs', { encoding: 'utf-8' }).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(gitDate)) {
+      lastmod = gitDate;
+    }
+  } catch {
+    // fallback to current date
+  }
+
+  const routeMeta: Record<PublicLandingPath, { changefreq: string; priority: string }> = {
+    '/': { changefreq: 'weekly', priority: '1.0' },
+    '/upsc-pyq': { changefreq: 'weekly', priority: '0.9' },
+    '/appsc-pyq': { changefreq: 'weekly', priority: '0.85' },
+    '/tspsc-pyq': { changefreq: 'weekly', priority: '0.85' },
+    '/police-si-pyq': { changefreq: 'weekly', priority: '0.8' },
+    '/exams': { changefreq: 'weekly', priority: '0.8' },
+    '/pricing': { changefreq: 'weekly', priority: '0.8' },
+    '/study-material': { changefreq: 'weekly', priority: '0.8' },
+    '/contact': { changefreq: 'monthly', priority: '0.5' },
+    '/legal': { changefreq: 'monthly', priority: '0.4' },
+  };
+
+  const routes = Object.keys(routeMeta) as PublicLandingPath[];
+
+  const urlEntries = routes
+    .map((r) => {
+      const loc = `${SITE_URL}${r === '/' ? '/' : r}`;
+      const { changefreq, priority } = routeMeta[r];
+      return `  <url>
+    <loc>${loc}</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>${changefreq}</changefreq>
+    <priority>${priority}</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="${loc}"/>
+  </url>`;
+    })
+    .join('\n');
+
+  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urlEntries}
+</urlset>
+`;
+
+  const publicSitemapPath = join(PUBLIC_DIR, 'sitemap.xml');
+  const distSitemapPath = join(DIST_DIR, 'sitemap.xml');
+  writeFileSync(publicSitemapPath, sitemapXml, 'utf-8');
+  writeFileSync(distSitemapPath, sitemapXml, 'utf-8');
+  console.log(`  sitemap: generated sitemap.xml with ${routes.length} URLs (lastmod: ${lastmod}) in public/ and dist/`);
+}
+
+function syncPublicFilesToDist(): void {
+  const filesToSync = ['robots.txt', 'llms.txt', 'llms-full.txt'];
+  for (const file of filesToSync) {
+    const src = join(PUBLIC_DIR, file);
+    const dest = join(DIST_DIR, file);
+    if (existsSync(src)) {
+      copyFileSync(src, dest);
+      console.log(`  sync: copied ${file} to dist/${file}`);
+    }
+  }
+}
+
 function main() {
   const indexPath = join(DIST_DIR, 'index.html');
-  let baseHtml = readFileSync(indexPath, 'utf-8');
+  const baseHtml = readFileSync(indexPath, 'utf-8');
 
-  // Synchronize JSON-LD pricing from src/lib/pricing.ts into dist/index.html
-  baseHtml = syncPricingJsonLd(baseHtml);
-
-  // Pre-render home page into dist/index.html
+  // 1. Pre-render home page into dist/index.html with route-specific JSON-LD and semantic body
   const homeHtml = injectPrerenderIntoHtml(baseHtml, '/');
   writeFileSync(indexPath, homeHtml, 'utf-8');
-  console.log(`  seo: pre-rendered dist/index.html (/) with semantic body, table, syllabus & FAQs`);
+  console.log(`  seo: pre-rendered dist/index.html (/) with semantic body, table, syllabus, cross-links & JSON-LD`);
 
+  // 2. Generate sub-routes
   const routes = (Object.keys(PUBLIC_PAGE_CONFIG) as PublicLandingPath[]).filter((p) => p !== '/');
 
   for (const path of routes) {
@@ -524,10 +853,16 @@ function main() {
     const dir = join(DIST_DIR, path.slice(1)); // '/upsc-pyq' -> dist/upsc-pyq
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'index.html'), html, 'utf-8');
-    console.log(`  seo: wrote dist${path}/index.html (${PUBLIC_PAGE_CONFIG[path].metaTitle}) with pre-rendered body`);
+    console.log(`  seo: wrote dist${path}/index.html (${PUBLIC_PAGE_CONFIG[path].metaTitle}) with pre-rendered body & tailored JSON-LD`);
   }
 
-  console.log(`generate-seo-pages: ${routes.length + 1} static SEO pages written with pre-rendered body content.`);
+  // 3. Generate dynamic XML sitemap
+  generateSitemapXml();
+
+  // 4. Sync robots.txt, llms.txt, and llms-full.txt to dist/
+  syncPublicFilesToDist();
+
+  console.log(`generate-seo-pages: ${routes.length + 1} static SEO pages written with full Step 2 & 3 enhancements.`);
 }
 
 main();

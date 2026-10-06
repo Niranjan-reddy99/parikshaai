@@ -1,4 +1,52 @@
+# robots.txt for https://parikshagpt.in/
+
 User-agent: *
 Allow: /
+Allow: /upsc-pyq
+Allow: /appsc-pyq
+Allow: /tspsc-pyq
+Allow: /police-si-pyq
+Allow: /exams
+Allow: /pricing
+Allow: /study-material
+Allow: /contact
+Allow: /legal
+Disallow: /dashboard/
+Disallow: /practice/
+Disallow: /mock/
+Disallow: /results/
+Disallow: /report/
+Disallow: /admin/
+Disallow: /api/
 
+# Explicitly allow AI Answer Engines & Generative Search Crawlers
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: cohere-ai
+Allow: /
+
+# XML Sitemap
 Sitemap: https://parikshagpt.in/sitemap.xml
+
+# LLM Directives & Context Files (https://llmstxt.org/)
+# Concise context: https://parikshagpt.in/llms.txt
+# Comprehensive context: https://parikshagpt.in/llms-full.txt

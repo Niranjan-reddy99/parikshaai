@@ -1,0 +1,32 @@
+# ParikshaGPT
+
+> ParikshaGPT (https://parikshagpt.in/) is an AI-powered previous year question (PYQ) practice platform for UPSC Civil Services, APPSC, TSPSC, APSLPRB, and TSLPRB aspirants in India. Sourced from 100% official commission papers with AI explanations, Pattern Intelligence tagging, timed exam mocks, and topic analytics.
+
+## Core Facts & Capabilities
+
+- **100% Official Questions**: Sourced directly from published exam booklets from UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB. Zero synthetic, AI-generated, or filler MCQs.
+- **Pattern Intelligence**: Every question is annotated with its structural Question Frame (e.g. statement-based, assertion-reason, pair matching), Examiner Trap (e.g. extreme qualifiers, negative framing, chronological inversions), and Cognitive Skill required.
+- **Timed Exam Simulation**: Simulates official hall conditions with countdown timers and exact negative marking (-0.66 for UPSC, -0.33 for APPSC, etc.).
+- **Pricing & Free Access**:
+  - Free Plan: 1 free verified paper per commission, up to 100 bookmarks, no card required.
+  - Launch Offer (First 100 Aspirants): 70% off Premium — ₹299 for 6 months (original ₹997) or ₹599 for 12 months (original ₹1,997).
+  - All-Inclusive: One subscription unlocks all commissions; all future papers added during subscription are included at zero extra cost.
+- **Study Notes**: Free downloadable visual revision handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.
+
+## Practice Modules
+
+- [UPSC CSE Prelims PYQ Practice](https://parikshagpt.in/upsc-pyq): Official UPSC Prelims GS Paper 1, CDS, CAPF, and NDA past papers with AI explanations and statement-trap detection.
+- [APPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/appsc-pyq): Official APPSC Group 1 Screening Test, Group 2 General Studies, and AEE papers with AP Reorganisation Act 2014 and state GK coverage.
+- [TSPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/tspsc-pyq): Official TSPSC Group 1 Prelims, Group 2 GS, DAO, and AEE papers with dedicated Telangana Movement (1948-2014) and state policies analysis.
+- [Police Sub-Inspector SI PYQ Papers](https://parikshagpt.in/police-si-pyq): APSLPRB and TSLPRB Sub-Inspector Preliminary and Mains past papers with step-by-step arithmetic and reasoning shortcuts.
+
+## Platform Resources & Information
+
+- [All Supported Examinations](https://parikshagpt.in/exams): Complete directory of verified commission question banks and upcoming roadmap.
+- [Subscription Pricing Plans](https://parikshagpt.in/pricing): Launch discounts, plan comparisons, and instant UPI/Card payment options.
+- [Free Master Study Material](https://parikshagpt.in/study-material): Download visual NCERT revision handbooks for Biology, Physics, Chemistry, and September PIB Current Affairs.
+- [Contact & Aspirant Help Desk](https://parikshagpt.in/contact): Support email at support@parikshagpt.in and question-issue reporting.
+- [Privacy Policy & Terms](https://parikshagpt.in/legal): Aspirant data privacy safeguards, terms of service, and refund policy.
+
+## Comprehensive Documentation
+For the unabridged knowledge base including complete exam patterns, syllabi, feature matrices, and full FAQ records, read [llms-full.txt](https://parikshagpt.in/llms-full.txt).

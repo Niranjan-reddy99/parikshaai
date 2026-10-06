@@ -16,6 +16,12 @@ export interface SeoFaq {
   a: string;
 }
 
+export interface SeoRelatedLink {
+  title: string;
+  href: string;
+  description: string;
+}
+
 export interface SeoPageContent {
   path: PublicLandingPath;
   badge: string;
@@ -34,6 +40,7 @@ export interface SeoPageContent {
   featuresTitle: string;
   features: SeoFeature[];
   faqs: SeoFaq[];
+  relatedLinks: SeoRelatedLink[];
 }
 
 const p6 = PREMIUM_PLANS.half_yearly.price;
@@ -127,6 +134,13 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         q: 'Can I review my mistakes and revisit wrong questions?',
         a: 'Yes. Your attempt history records all answered, incorrect, and skipped questions. You can filter by incorrect answers to analyze explanations anytime before your next mock.',
       },
+    ],
+    relatedLinks: [
+      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Practice official UPSC Civil Services GS Paper 1 questions with AI-powered trap detection.' },
+      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Practice verified APPSC screening tests and General Studies papers with AP state GK.' },
+      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Solve official TSPSC past papers with dedicated Telangana Movement and policy coverage.' },
+      { title: 'Police Sub-Inspector SI Papers', href: '/police-si-pyq', description: 'Practice APSLPRB & TSLPRB Police SI prelims and mains questions with math solutions.' },
+      { title: 'Free NCERT Revision Notes', href: '/study-material', description: 'Download master handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.' },
     ],
   },
 
@@ -240,6 +254,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. You can attempt a complete official UPSC paper for free with zero payment details required.',
       },
     ],
+    relatedLinks: [
+      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Preparing for state civil services? Practice official APPSC screening and General Studies papers.' },
+      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Preparing for Telangana civil services? Practice official TSPSC Group 1 and 2 past papers.' },
+      { title: 'Police Sub-Inspector SI Papers', href: '/police-si-pyq', description: 'Practice police recruitment General Studies and mental ability papers.' },
+      { title: 'Free Science & PIB Notes', href: '/study-material', description: 'High-yield visual NCERT revision handbooks to boost your Prelims General Studies score.' },
+    ],
   },
 
   '/appsc-pyq': {
@@ -330,6 +350,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         q: 'Is there a free APPSC test available?',
         a: 'Yes. You can attempt a complete verified APPSC paper for free with no payment required.',
       },
+    ],
+    relatedLinks: [
+      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Writing TSPSC as well? Practice official Telangana PSC papers and compare question formats.' },
+      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Strengthen core General Studies with official UPSC Civil Services past questions.' },
+      { title: 'AP Police SI PYQ Papers', href: '/police-si-pyq', description: 'Practice Andhra Pradesh Police Sub-Inspector past papers with arithmetic shortcuts.' },
+      { title: 'Free Science & PIB Notes', href: '/study-material', description: 'Download visual revision handbooks for APPSC General Studies revision.' },
     ],
   },
 
@@ -423,6 +449,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. You can start practicing official TSPSC papers for free without entering payment details.',
       },
     ],
+    relatedLinks: [
+      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Writing APPSC as well? Practice official Andhra Pradesh PSC papers.' },
+      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Practice official UPSC Civil Services General Studies Paper 1 questions.' },
+      { title: 'TS Police SI Previous Papers', href: '/police-si-pyq', description: 'Practice Telangana Police Sub-Inspector past papers with step-by-step arithmetic solutions.' },
+      { title: 'Free Study Material Handbooks', href: '/study-material', description: 'Download visual revision handbooks for TSPSC General Studies.' },
+    ],
   },
 
   '/police-si-pyq': {
@@ -507,6 +539,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         q: 'Is there a free SI practice paper available?',
         a: 'Yes. You can attempt a free official Police SI paper immediately without entering payment details.',
       },
+    ],
+    relatedLinks: [
+      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Practice APPSC General Studies screening papers for broader GS preparation.' },
+      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Practice TSPSC General Studies & Mental Ability papers.' },
+      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Solve UPSC Prelims questions to master high-difficulty GS concepts.' },
+      { title: 'Free Science Study Notes', href: '/study-material', description: 'Download free Biology, Physics, and Chemistry revision notes for SI exams.' },
     ],
   },
 
@@ -595,6 +633,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         q: 'Who can I contact if I have a payment query?',
         a: 'Write to support@parikshagpt.in with your registered email and payment ID for prompt assistance within 24 hours.',
       },
+    ],
+    relatedLinks: [
+      { title: 'Explore All Verified Exams', href: '/exams', description: 'Browse the complete directory of live question papers across all commissions.' },
+      { title: 'Free UPSC Paper Practice', href: '/upsc-pyq', description: 'Attempt a full verified UPSC Prelims GS paper at no cost.' },
+      { title: 'Free APPSC Paper Practice', href: '/appsc-pyq', description: 'Attempt a full verified APPSC Group paper at no cost.' },
+      { title: 'Free TSPSC Paper Practice', href: '/tspsc-pyq', description: 'Attempt a full verified TSPSC Group paper at no cost.' },
     ],
   },
 
@@ -685,6 +729,13 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. Every live commission offers a free full-length verified paper to try before upgrading.',
       },
     ],
+    relatedLinks: [
+      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Official UPSC CSE Prelims GS, CDS, CAPF, and NDA past papers.' },
+      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Official APPSC Group 1, Group 2, and AEE question papers.' },
+      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Official TSPSC Group 1, Group 2, DAO, and AEE papers.' },
+      { title: 'Police SI PYQ Practice', href: '/police-si-pyq', description: 'Official APSLPRB and TSLPRB Sub-Inspector papers.' },
+      { title: 'Free Study Material Handbooks', href: '/study-material', description: 'Download master revision notes for Science and PIB.' },
+    ],
   },
 
   '/study-material': {
@@ -764,6 +815,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. Once downloaded to your device, the PDF handbooks can be read completely offline anytime.',
       },
     ],
+    relatedLinks: [
+      { title: 'Practice UPSC Prelims Questions', href: '/upsc-pyq', description: 'Test your NCERT science and current affairs knowledge on real UPSC PYQs.' },
+      { title: 'Practice APPSC Group Questions', href: '/appsc-pyq', description: 'Apply revision concepts to verified APPSC screening tests.' },
+      { title: 'Practice TSPSC Group Questions', href: '/tspsc-pyq', description: 'Solve official TSPSC questions covering science and state GK.' },
+      { title: 'Practice Police SI Questions', href: '/police-si-pyq', description: 'Practice General Science MCQs from official Police SI papers.' },
+    ],
   },
 
   '/contact': {
@@ -842,6 +899,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'To maintain written records and swift resolution tracking, all support is presently managed via support@parikshagpt.in and the in-app feedback tool.',
       },
     ],
+    relatedLinks: [
+      { title: 'Explore Subscription Plans', href: '/pricing', description: 'Review transparent pricing options and launch discounts.' },
+      { title: 'Supported Exams Directory', href: '/exams', description: 'View all live commissions and question paper coverage.' },
+      { title: 'Free Study Material', href: '/study-material', description: 'Download free master revision handbooks.' },
+      { title: 'Privacy & Terms', href: '/legal', description: 'Review terms of service, payment policies, and data safeguards.' },
+    ],
   },
 
   '/legal': {
@@ -912,6 +975,11 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         q: 'How do I request account deletion or data export?',
         a: 'Contact support@parikshagpt.in from your registered email address with your deletion request.',
       },
+    ],
+    relatedLinks: [
+      { title: 'Support & Contact Desk', href: '/contact', description: 'Get in touch for questions regarding privacy, billing, or account details.' },
+      { title: 'Subscription Pricing', href: '/pricing', description: 'Review our clear, no-hidden-cost pricing tiers.' },
+      { title: 'All Supported Exams', href: '/exams', description: 'Browse verified exam coverage across all commissions.' },
     ],
   },
 };
