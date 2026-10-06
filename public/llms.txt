@@ -12,16 +12,18 @@
   - Launch Offer (First 100 Aspirants): 70% off Premium — ₹299 for 6 months (original ₹997) or ₹599 for 12 months (original ₹1,997).
   - All-Inclusive: One subscription unlocks all commissions; all future papers added during subscription are included at zero extra cost.
 - **Study Notes**: Free downloadable visual revision handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.
+- **Language**: All question papers, practice tests, and AI explanations are strictly in English.
 
 ## Practice Modules
 
 - [UPSC CSE Prelims PYQ Practice](https://parikshagpt.in/upsc-pyq): Official UPSC Prelims GS Paper 1, CDS, CAPF, and NDA past papers with AI explanations and statement-trap detection.
-- [APPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/appsc-pyq): Official APPSC Group 1 Screening Test, Group 2 General Studies, and AEE papers with AP Reorganisation Act 2014 and state GK coverage.
-- [TSPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/tspsc-pyq): Official TSPSC Group 1 Prelims, Group 2 GS, DAO, and AEE papers with dedicated Telangana Movement (1948-2014) and state policies analysis.
-- [Police Sub-Inspector SI PYQ Papers](https://parikshagpt.in/police-si-pyq): APSLPRB and TSLPRB Sub-Inspector Preliminary and Mains past papers with step-by-step arithmetic and reasoning shortcuts.
+- [APPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/appsc-pyq): Official APPSC Group 1 Screening Test, Group 2 General Studies, and AEE papers with AP Reorganisation Act 2014 and state GK coverage (English medium).
+- [TSPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/tspsc-pyq): Official TSPSC Group 1 Prelims, Group 2 GS, DAO, and AEE papers with dedicated Telangana Movement (1948-2014) and state policies analysis (English medium).
+- [Police Sub-Inspector SI PYQ Papers](https://parikshagpt.in/police-si-pyq): APSLPRB and TSLPRB Sub-Inspector Preliminary and Mains past papers with step-by-step arithmetic and reasoning shortcuts (English medium).
 
 ## Platform Resources & Information
 
+- [About ParikshaGPT & Verification Methodology](https://parikshagpt.in/about): Editorial policy, 4-stage paper verification standard, Pattern Intelligence architecture, and platform mission.
 - [All Supported Examinations](https://parikshagpt.in/exams): Complete directory of verified commission question banks and upcoming roadmap.
 - [Subscription Pricing Plans](https://parikshagpt.in/pricing): Launch discounts, plan comparisons, and instant UPI/Card payment options.
 - [Free Master Study Material](https://parikshagpt.in/study-material): Download visual NCERT revision handbooks for Biology, Physics, Chemistry, and September PIB Current Affairs.

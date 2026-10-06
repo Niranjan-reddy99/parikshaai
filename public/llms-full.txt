@@ -16,6 +16,7 @@ ParikshaGPT is an Indian educational technology platform dedicated to previous y
    - *Cognitive Skill*: The analytical requirement to solve (e.g., elimination reasoning, factual recall, conceptual deduction).
 3. **Timed Exam Simulation**: Fully simulated mock test conditions with exact negative marking schemes, countdown timers matching official papers, and comprehensive post-submission analytics.
 4. **Mistake Review Loop**: Automatically highlights incorrect and skipped questions, with AI explanations breaking down why the correct option is right and why each distractor is wrong.
+5. **Language Medium**: All questions, simulated exams, and AI explanations on ParikshaGPT are strictly in English. Regional language papers (Telugu medium) are not offered.
 
 ---
 
@@ -118,10 +119,24 @@ ParikshaGPT provides free visual revision handbooks for registered aspirants:
 
 ---
 
-## 5. Frequently Asked Questions (FAQ Database)
+## 5. Editorial Policy & 4-Stage Question Verification Standard
+
+ParikshaGPT enforces a rigorous 4-stage pipeline for every paper uploaded to the platform:
+
+1. **Stage 1 — Official Booklet Extraction**: Questions and option keys are digitized directly from original commission question booklets (Series A/B/C/D) published by UPSC, APPSC, TSPSC, APSLPRB, or TSLPRB.
+2. **Stage 2 — Master Key Calibration**: Answer keys are verified against the final revised answer keys issued by the respective commission after objection windows close. Canceled or deleted questions are flagged.
+3. **Stage 3 — Pattern Intelligence & AI Explanation Review**: Every question is classified by Question Frame (e.g., statement-based), Examiner Trap (e.g., absolute qualifier, negation), and Cognitive Skill, and paired with multi-layer AI explanations.
+4. **Stage 4 — Aspirant Feedback Loop & 48-Hour SLA**: Aspirants can flag disputed questions directly in the practice interface. All flagged items are re-verified by human subject reviewers within 48 hours.
+
+---
+
+## 6. Frequently Asked Questions (FAQ Database)
 
 **Q: What is ParikshaGPT?**
 A: ParikshaGPT is an AI-powered PYQ practice platform for civil services (UPSC) and state PSC (APPSC, TSPSC, Police SI) exams, featuring verified official papers, timed exam simulation, pattern intelligence tags, and AI explanations.
+
+**Q: Are questions and explanations available in Telugu?**
+A: No. All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English. While state PSC exams (APPSC, TSPSC, Police SI) are covered in-depth for their state-specific syllabi, the question bank and explanations are maintained exclusively in English.
 
 **Q: Are questions simulated or official?**
 A: 100% of questions are extracted from published official question papers and calibrated against final commission answer keys. ParikshaGPT does not use AI to generate artificial questions.
@@ -135,5 +150,6 @@ A: ParikshaGPT has a free trial with 1 paper per commission. For the first 100 a
 **Q: Does ParikshaGPT simulate real negative marking?**
 A: Yes. Timed exam mode applies official negative marking rules (-0.66 for UPSC, -0.33 for APPSC, etc.) to give realistic score benchmarking.
 
-**Q: How can I reach support?**
-A: Write to support@parikshagpt.in for account assistance, payment queries, or paper feedback.
+**Q: How can I reach support or report an error?**
+A: Write to support@parikshagpt.in for account assistance, payment queries, or paper feedback. Reported questions are audited under a 48-hour SLA.
+

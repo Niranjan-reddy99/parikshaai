@@ -267,7 +267,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     badge: 'APPSC Group 1 · Group 2 · AEE · Official PYQ Practice',
     h1: 'APPSC Group 1, Group 2 & AEE Previous Year Questions Practice',
     directAnswer:
-      'Prepare for Andhra Pradesh Public Service Commission (APPSC) competitive examinations including Group 1 Services Screening Test, Group 2 Services General Studies, and Assistant Executive Engineers (AEE). ParikshaGPT offers verified APPSC previous year question papers with timed test simulation, Andhra Pradesh state-specific topic analysis, and bilingual AI explanations.',
+      'Prepare for Andhra Pradesh Public Service Commission (APPSC) competitive examinations including Group 1 Services Screening Test, Group 2 Services General Studies, and Assistant Executive Engineers (AEE). ParikshaGPT offers verified APPSC previous year question papers with timed test simulation, Andhra Pradesh state-specific topic analysis, and AI-powered explanations.',
     ctaPrimaryText: 'Practice Free APPSC Paper',
     ctaPrimaryHref: '/#login',
     ctaSecondaryText: 'View APPSC Plans',
@@ -276,7 +276,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       { title: 'Group 1, Group 2 & AEE Papers', desc: 'Verified official question papers from published APPSC examination booklets.' },
       { title: '1/3rd Negative Marking', desc: 'Simulates official APPSC negative marking (-0.33) for accurate score benchmarking.' },
       { title: 'Andhra Pradesh State Syllabus', desc: 'Focused coverage of AP Reorganisation Act 2014, state history, and state economy.' },
-      { title: 'Bilingual AI Explanations', desc: 'Explanations clarify technical terminology in English with Telugu context.' },
+      { title: 'Official English Medium Papers', desc: 'All questions, options, and AI explanations are strictly in English, matching official English papers.' },
     ],
     tableTitle: 'APPSC Examination Pattern & Scheme of Assessment',
     tableHeaders: ['Examination', 'Paper Details', 'Questions', 'Total Marks', 'Duration', 'Negative Marking'],
@@ -331,8 +331,8 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. APPSC applies 1/3rd negative marking (-0.33 per incorrect answer), which is faithfully calculated in our timed exam mode.',
       },
       {
-        q: 'Are questions available in English and Telugu?',
-        a: 'Question papers are presented in English with bilingual terminology and clear AI explanations.',
+        q: 'Are APPSC questions and explanations available in Telugu?',
+        a: 'No. All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English. We cover the official English versions of APPSC question papers.',
       },
       {
         q: 'How are AP Reorganisation Act questions explained?',
@@ -429,6 +429,10 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. The question bank thoroughly covers the historic phases of the Telangana Movement, agreements, policies, and cultural heritage.',
       },
       {
+        q: 'Are TSPSC questions and explanations available in Telugu?',
+        a: 'No. All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English. We cover the official English versions of TSPSC question papers.',
+      },
+      {
         q: 'Are question keys verified with TSPSC final keys?',
         a: 'Yes. Every question is verified against final master answer keys published by TSPSC after resolving candidate objections.',
       },
@@ -447,6 +451,10 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       {
         q: 'Can I attempt a free TSPSC test paper?',
         a: 'Yes. You can start practicing official TSPSC papers for free without entering payment details.',
+      },
+      {
+        q: 'Are TSPSC questions and explanations available in Telugu?',
+        a: 'No. All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English. We cover the official English versions of TSPSC question papers.',
       },
     ],
     relatedLinks: [
@@ -522,6 +530,10 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       {
         q: 'Does ParikshaGPT provide step-by-step arithmetic solutions?',
         a: 'Yes. Every quantitative aptitude question features step-by-step derivations, formulas, and shortcut methods.',
+      },
+      {
+        q: 'Are Police SI questions and explanations available in Telugu?',
+        a: 'No. All Police SI question papers, test simulations, and AI explanations on ParikshaGPT are strictly in English.',
       },
       {
         q: 'How does timed mode help for the SI exam?',
@@ -904,6 +916,95 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       { title: 'Supported Exams Directory', href: '/exams', description: 'View all live commissions and question paper coverage.' },
       { title: 'Free Study Material', href: '/study-material', description: 'Download free master revision handbooks.' },
       { title: 'Privacy & Terms', href: '/legal', description: 'Review terms of service, payment policies, and data safeguards.' },
+    ],
+  },
+
+  '/about': {
+    path: '/about',
+    badge: 'Our Mission · Verification Standards · E-E-A-T Transparency',
+    h1: 'About ParikshaGPT — Built for Serious Civil Services & State PSC Aspirants',
+    directAnswer:
+      'ParikshaGPT is an Indian educational technology platform built to solve a fundamental problem in exam preparation: aspirants waste hundreds of hours practicing unverified questions with unreliable answer keys. We digitize official, published question booklets from UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB, pairing every question with deep AI explanations, Pattern Intelligence, and timed exam simulation—strictly in English.',
+    ctaPrimaryText: 'Practice Free Official Paper',
+    ctaPrimaryHref: '/#login',
+    ctaSecondaryText: 'Explore Verified Exams',
+    ctaSecondaryHref: '/exams',
+    highlights: [
+      { title: '100% Official Question Papers', desc: 'Zero synthetic or hallucinated MCQs. Every single question has appeared in an official examination.' },
+      { title: 'Final Revised Key Matching', desc: 'Every answer is verified against final master keys published after commission objection windows.' },
+      { title: 'Pattern Intelligence Taxonomy', desc: 'Questions classified across three pedagogical layers: frame, distractor trap, and cognitive skill.' },
+      { title: 'Strictly in English', desc: 'Complete focus on high-fidelity English papers across all covered commissions.' },
+    ],
+    tableTitle: 'Our 4-Stage Paper Verification Methodology',
+    tableHeaders: ['Stage', 'Process Details', 'Verification Standard'],
+    tableRows: [
+      ['1. Official Booklet Digitization', 'Sourced directly from published commission question booklets (UPSC, APPSC, TSPSC, Police boards).', '100% authentic paper transcription'],
+      ['2. Final Answer Key Matching', 'Cross-checked against the official revised answer key released after public objection scrutiny.', 'Disputed questions flagged & updated'],
+      ['3. Pattern Intelligence Tagging', 'Each question is classified by structural frame, distractor trap mechanism, and cognitive skill.', 'Standardized 3-layer taxonomy'],
+      ['4. Pedagogical AI Explanations', 'Detailed option-level explanations breaking down why the correct answer holds and why distractors fail.', 'Conceptual & elimination reasoning'],
+    ],
+    syllabusTitle: 'Our Core Educational Commitments',
+    syllabusSections: [
+      {
+        title: 'What We Do',
+        items: [
+          'Provide 100% authentic past examination papers in timed test and practice modes',
+          'Deliver deep conceptual explanations explaining why distractors are traps',
+          'Enable topic-wise and subject-wise weak area diagnostics',
+          'Provide free high-yield visual study notes in General Science and Current Affairs',
+        ],
+      },
+      {
+        title: 'What We Never Do',
+        items: [
+          'We never use AI to generate simulated or made-up MCQs',
+          'We never charge per-exam unlock fees; one plan covers all commissions',
+          'We never sell or commercialize aspirant test performance data',
+          'We never promote unverified answer keys before commission confirmation',
+        ],
+      },
+    ],
+    featuresTitle: 'Why We Built ParikshaGPT',
+    features: [
+      { title: 'Built by Aspirants & Engineers', desc: 'Designed with first-hand experience of the frustrations of competitive exam preparation in India.' },
+      { title: 'Continuous Quality Monitoring', desc: 'In-app error reporting allows users to flag potential discrepancies, which are reviewed within 48 hours.' },
+      { title: 'Transparent Pricing', desc: 'Free trial forever with 1 paper per commission, and simple flat-rate subscriptions with zero hidden renewals.' },
+    ],
+    faqs: [
+      {
+        q: 'Who created ParikshaGPT and why?',
+        a: 'ParikshaGPT was created by engineers and educators who experienced the shortcomings of existing exam preparation apps—specifically, low-quality fake MCQs, incorrect answer keys, and lack of option-level explanations. We built a platform focused purely on official exam papers.',
+      },
+      {
+        q: 'Does ParikshaGPT use AI to generate questions?',
+        a: 'No. AI is never used to create questions. Every question is an official past examination question. AI is only used to generate clear explanations, analyze distractors, and classify question patterns.',
+      },
+      {
+        q: 'What languages does ParikshaGPT support?',
+        a: 'All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English.',
+      },
+      {
+        q: 'Are question papers and explanations available in Telugu?',
+        a: 'No. All question papers, mock tests, and AI explanations on ParikshaGPT are strictly in English. While state examinations like APPSC and TSPSC are covered for their specific syllabi, the question bank and explanations are maintained exclusively in English.',
+      },
+      {
+        q: 'How are question keys verified?',
+        a: 'We verify all questions against official master answer keys published by respective commissions (UPSC, APPSC, TSPSC, APSLPRB, TSLPRB) after official objection processes conclude.',
+      },
+      {
+        q: 'How do you handle question errors or disputed keys?',
+        a: 'If an aspirant spots a typo or ambiguity, they can flag it using the in-app "Report" tool. Our team reviews flags against official errata within 48 hours.',
+      },
+      {
+        q: 'How can I contact the ParikshaGPT team?',
+        a: 'You can email us directly at support@parikshagpt.in for any inquiries, paper suggestions, or account assistance.',
+      },
+    ],
+    relatedLinks: [
+      { title: 'All Supported Examinations', href: '/exams', description: 'Browse verified question papers across UPSC, APPSC, TSPSC, and Police boards.' },
+      { title: 'Subscription Pricing Plans', href: '/pricing', description: 'Review transparent plans and launch offers for complete access.' },
+      { title: 'Free Study Material', href: '/study-material', description: 'Download visual revision handbooks for Biology, Physics, Chemistry, and PIB.' },
+      { title: 'Contact Support Desk', href: '/contact', description: 'Reach our team for account help, paper suggestions, or billing inquiries.' },
     ],
   },
 

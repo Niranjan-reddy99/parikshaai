@@ -414,6 +414,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/exams">All Exams</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Notes</a>
+          <a href="/about">About</a>
           <a href="/contact">Support</a>
         </nav>
       </header>
@@ -483,6 +484,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/exams">Exams</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Material</a>
+          <a href="/about">About Us</a>
           <a href="/contact">Contact</a>
           <a href="/legal">Privacy &amp; Terms</a>
         </div>
@@ -675,6 +677,18 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
       ],
     });
     graph.push(faqNode);
+  } else if (path === '/about') {
+    graph.push({
+      '@type': 'AboutPage',
+      name: content.h1,
+      url: canonicalUrl,
+      description: content.directAnswer,
+      mainEntity: {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+      },
+    });
+    graph.push(faqNode);
   } else if (path === '/upsc-pyq' || path === '/appsc-pyq' || path === '/tspsc-pyq' || path === '/police-si-pyq') {
     graph.push({
       '@type': ['Course', 'LearningResource'],
@@ -791,6 +805,7 @@ function generateSitemapXml(): void {
     '/pricing': { changefreq: 'weekly', priority: '0.8' },
     '/study-material': { changefreq: 'weekly', priority: '0.8' },
     '/contact': { changefreq: 'monthly', priority: '0.5' },
+    '/about': { changefreq: 'monthly', priority: '0.7' },
     '/legal': { changefreq: 'monthly', priority: '0.4' },
   };
 

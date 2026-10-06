@@ -14,6 +14,7 @@ export type PublicLandingPath =
   | '/tspsc-pyq'
   | '/police-si-pyq'
   | '/contact'
+  | '/about'
   | '/legal'
   | '/study-material';
 
@@ -155,6 +156,21 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Contact ParikshaGPT',
     panelCopy: 'For payment, login, paper coverage or question-bank issues, write to support@parikshagpt.in with your registered email address.',
     points: ['Payment and subscription support', 'Question-bank issue reporting', 'Exam coverage requests'],
+  },
+  '/about': {
+    path: '/about',
+    title: 'About ParikshaGPT — Built for serious civil services and state PSC aspirants.',
+    metaTitle: 'About ParikshaGPT | Verification & AI Methodology',
+    description: 'Learn how ParikshaGPT verifies official UPSC and State PSC exam papers, creates AI explanations, and maintains rigorous question accuracy standards.',
+    ogTitle: 'About ParikshaGPT — Mission & Methodology',
+    ogDescription: 'How ParikshaGPT verifies official UPSC and State PSC question papers with AI explanations and Pattern Intelligence.',
+    eyebrow: 'About us · Mission, verification standards and AI methodology',
+    ctaLabel: 'Start practicing free',
+    secondaryHref: '/exams',
+    secondaryLabel: 'Explore exams',
+    panelTitle: 'Our verification promise',
+    panelCopy: 'Every single question is sourced directly from published official booklets and verified against final revised commission keys.',
+    points: ['100% official past papers', 'Dual-stage key verification', 'AI for explanations only, never fake MCQs'],
   },
   '/legal': {
     path: '/legal',

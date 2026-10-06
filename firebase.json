@@ -46,6 +46,7 @@
         { "source": "/tspsc-pyq", "destination": "/tspsc-pyq/index.html" },
         { "source": "/police-si-pyq", "destination": "/police-si-pyq/index.html" },
         { "source": "/contact", "destination": "/contact/index.html" },
+        { "source": "/about", "destination": "/about/index.html" },
         { "source": "/legal", "destination": "/legal/index.html" },
         { "source": "/study-material", "destination": "/study-material/index.html" },
         { "source": "/home", "destination": "/index.html" },

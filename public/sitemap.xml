@@ -65,6 +65,13 @@
     <xhtml:link rel="alternate" hreflang="en-IN" href="https://parikshagpt.in/contact"/>
   </url>
   <url>
+    <loc>https://parikshagpt.in/about</loc>
+    <lastmod>2026-10-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://parikshagpt.in/about"/>
+  </url>
+  <url>
     <loc>https://parikshagpt.in/legal</loc>
     <lastmod>2026-10-06</lastmod>
     <changefreq>monthly</changefreq>
