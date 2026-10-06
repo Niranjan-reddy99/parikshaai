@@ -12,12 +12,13 @@
  * `dist/<route>/index.html`, copied from the built SPA shell so the same
  * JS bundle still boots and hydrates normally once a user's browser loads it.
  *
- * `/` is skipped — dist/index.html already carries the correct default
- * metadata, and every other public route inherits it as their base.
+ * Also reads live pricing from `src/lib/pricing.ts` and synchronizes
+ * JSON-LD schema across all static HTML files so pricing never drifts.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../src/lib/seoRoutes';
+import { PREMIUM_PLANS } from '../src/lib/pricing';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const SITE_URL = 'https://parikshagpt.in';
@@ -27,6 +28,33 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
     throw new Error(`generate-seo-pages: expected tag not found in dist/index.html — pattern: ${pattern}`);
   }
   return html.replace(pattern, replacement);
+}
+
+function syncPricingJsonLd(html: string): string {
+  const p6 = PREMIUM_PLANS.half_yearly.price.replace(/[^\d]/g, '');
+  const p6orig = PREMIUM_PLANS.half_yearly.originalPrice.replace(/[^\d]/g, '');
+  const p12 = PREMIUM_PLANS.yearly.price.replace(/[^\d]/g, '');
+  const p12orig = PREMIUM_PLANS.yearly.originalPrice.replace(/[^\d]/g, '');
+
+  // Update offer 6 months
+  html = html.replace(
+    /"name":\s*"6 Months Plan",\s*"price":\s*"\d+",\s*"priceCurrency":\s*"INR",\s*"availability":\s*"[^"]*",\s*"description":\s*"[^"]*"/,
+    `"name": "6 Months Plan",\n              "price": "${p6}",\n              "priceCurrency": "INR",\n              "availability": "https://schema.org/InStock",\n              "description": "First 100 aspirants launch offer: 70% off the original Rs.${p6orig} price."`
+  );
+
+  // Update offer 12 months
+  html = html.replace(
+    /"name":\s*"12 Months Plan",\s*"price":\s*"\d+",\s*"priceCurrency":\s*"INR",\s*"availability":\s*"[^"]*",\s*"description":\s*"[^"]*"/,
+    `"name": "12 Months Plan",\n              "price": "${p12}",\n              "priceCurrency": "INR",\n              "availability": "https://schema.org/InStock",\n              "description": "First 100 aspirants launch offer: 70% off the original Rs.${p12orig} price."`
+  );
+
+  // Update FAQ pricing answer
+  html = html.replace(
+    /("name":\s*"How much does ParikshaGPT cost\?",\s*"acceptedAnswer":\s*\{\s*"@type":\s*"Answer",\s*"text":\s*")[^"]*(")/,
+    `$1ParikshaGPT offers a free trial with no payment details required. For the first 100 aspirants, Premium is 70% off: Rs.${p6} for 6 months instead of Rs.${p6orig}, and Rs.${p12} for 12 months instead of Rs.${p12orig}. There are no per-exam fees — every new paper added during your subscription is included at no extra charge.$2`
+  );
+
+  return html;
 }
 
 function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
@@ -48,7 +76,12 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
 
 function main() {
   const indexPath = join(DIST_DIR, 'index.html');
-  const baseHtml = readFileSync(indexPath, 'utf-8');
+  let baseHtml = readFileSync(indexPath, 'utf-8');
+
+  // Synchronize JSON-LD pricing from src/lib/pricing.ts into dist/index.html
+  baseHtml = syncPricingJsonLd(baseHtml);
+  writeFileSync(indexPath, baseHtml, 'utf-8');
+  console.log(`  seo: synchronized live pricing (Rs. ${PREMIUM_PLANS.half_yearly.price} / Rs. ${PREMIUM_PLANS.yearly.price}) to dist/index.html`);
 
   const routes = (Object.keys(PUBLIC_PAGE_CONFIG) as PublicLandingPath[]).filter((p) => p !== '/');
 

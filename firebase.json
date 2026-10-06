@@ -17,11 +17,6 @@
       "cleanUrls": true,
       "redirects": [
         {
-          "source": "/404.html",
-          "destination": "/404",
-          "type": 301
-        },
-        {
           "source": "/appsc",
           "destination": "/appsc-pyq",
           "type": 301
@@ -43,16 +38,46 @@
         }
       ],
       "rewrites": [
-        {
-          "source": "**",
-          "destination": "/index.html"
-        }
+        { "source": "/", "destination": "/index.html" },
+        { "source": "/pricing", "destination": "/pricing/index.html" },
+        { "source": "/exams", "destination": "/exams/index.html" },
+        { "source": "/upsc-pyq", "destination": "/upsc-pyq/index.html" },
+        { "source": "/appsc-pyq", "destination": "/appsc-pyq/index.html" },
+        { "source": "/tspsc-pyq", "destination": "/tspsc-pyq/index.html" },
+        { "source": "/police-si-pyq", "destination": "/police-si-pyq/index.html" },
+        { "source": "/contact", "destination": "/contact/index.html" },
+        { "source": "/legal", "destination": "/legal/index.html" },
+        { "source": "/study-material", "destination": "/study-material/index.html" },
+        { "source": "/home", "destination": "/index.html" },
+        { "source": "/dashboard", "destination": "/index.html" },
+        { "source": "/browse", "destination": "/index.html" },
+        { "source": "/feed", "destination": "/index.html" },
+        { "source": "/bookmarks", "destination": "/index.html" },
+        { "source": "/badges", "destination": "/index.html" },
+        { "source": "/leaderboard", "destination": "/index.html" },
+        { "source": "/profile", "destination": "/index.html" },
+        { "source": "/pattern-practice", "destination": "/index.html" },
+        { "source": "/referral", "destination": "/index.html" },
+        { "source": "/premium", "destination": "/index.html" },
+        { "source": "/ai-copilot", "destination": "/index.html" },
+        { "source": "/practice", "destination": "/index.html" },
+        { "source": "/practice/**", "destination": "/index.html" },
+        { "source": "/mock", "destination": "/index.html" },
+        { "source": "/mock/**", "destination": "/index.html" },
+        { "source": "/results", "destination": "/index.html" },
+        { "source": "/results/**", "destination": "/index.html" },
+        { "source": "/results-review", "destination": "/index.html" },
+        { "source": "/results-review/**", "destination": "/index.html" },
+        { "source": "/report", "destination": "/index.html" },
+        { "source": "/report/**", "destination": "/index.html" },
+        { "source": "/commission/**", "destination": "/index.html" },
+        { "source": "/exam-detail/**", "destination": "/index.html" }
       ],
       "headers": [
         {
           "source": "**",
           "headers": [
-            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+            { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
             { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
             { "key": "X-Content-Type-Options", "value": "nosniff" },
             { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
@@ -84,11 +109,6 @@
       "cleanUrls": true,
       "redirects": [
         {
-          "source": "/404.html",
-          "destination": "/404",
-          "type": 301
-        },
-        {
           "source": "/appsc",
           "destination": "/appsc-pyq",
           "type": 301
@@ -110,16 +130,46 @@
         }
       ],
       "rewrites": [
-        {
-          "source": "**",
-          "destination": "/index.html"
-        }
+        { "source": "/", "destination": "/index.html" },
+        { "source": "/pricing", "destination": "/pricing/index.html" },
+        { "source": "/exams", "destination": "/exams/index.html" },
+        { "source": "/upsc-pyq", "destination": "/upsc-pyq/index.html" },
+        { "source": "/appsc-pyq", "destination": "/appsc-pyq/index.html" },
+        { "source": "/tspsc-pyq", "destination": "/tspsc-pyq/index.html" },
+        { "source": "/police-si-pyq", "destination": "/police-si-pyq/index.html" },
+        { "source": "/contact", "destination": "/contact/index.html" },
+        { "source": "/legal", "destination": "/legal/index.html" },
+        { "source": "/study-material", "destination": "/study-material/index.html" },
+        { "source": "/home", "destination": "/index.html" },
+        { "source": "/dashboard", "destination": "/index.html" },
+        { "source": "/browse", "destination": "/index.html" },
+        { "source": "/feed", "destination": "/index.html" },
+        { "source": "/bookmarks", "destination": "/index.html" },
+        { "source": "/badges", "destination": "/index.html" },
+        { "source": "/leaderboard", "destination": "/index.html" },
+        { "source": "/profile", "destination": "/index.html" },
+        { "source": "/pattern-practice", "destination": "/index.html" },
+        { "source": "/referral", "destination": "/index.html" },
+        { "source": "/premium", "destination": "/index.html" },
+        { "source": "/ai-copilot", "destination": "/index.html" },
+        { "source": "/practice", "destination": "/index.html" },
+        { "source": "/practice/**", "destination": "/index.html" },
+        { "source": "/mock", "destination": "/index.html" },
+        { "source": "/mock/**", "destination": "/index.html" },
+        { "source": "/results", "destination": "/index.html" },
+        { "source": "/results/**", "destination": "/index.html" },
+        { "source": "/results-review", "destination": "/index.html" },
+        { "source": "/results-review/**", "destination": "/index.html" },
+        { "source": "/report", "destination": "/index.html" },
+        { "source": "/report/**", "destination": "/index.html" },
+        { "source": "/commission/**", "destination": "/index.html" },
+        { "source": "/exam-detail/**", "destination": "/index.html" }
       ],
       "headers": [
         {
           "source": "**",
           "headers": [
-            { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+            { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
             { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
             { "key": "X-Content-Type-Options", "value": "nosniff" },
             { "key": "X-Frame-Options", "value": "SAMEORIGIN" },

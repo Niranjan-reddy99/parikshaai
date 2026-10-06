@@ -13,7 +13,9 @@ export type PublicLandingPath =
   | '/appsc-pyq'
   | '/tspsc-pyq'
   | '/police-si-pyq'
-  | '/contact';
+  | '/contact'
+  | '/legal'
+  | '/study-material';
 
 export interface PublicPageConfig {
   path: PublicLandingPath;
@@ -37,9 +39,9 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/': {
     path: '/',
     title: 'Stop guessing what to practise. Attempt real PYQ papers and learn from every mistake.',
-    metaTitle: 'ParikshaGPT | Practice UPSC, APPSC & TSPSC PYQs with AI Explanations',
-    description: 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, and explanation-led mistake review.',
-    ogTitle: 'ParikshaGPT — Practice UPSC & State PSC PYQs with AI Explanations',
+    metaTitle: 'ParikshaGPT: UPSC, APPSC & TSPSC PYQ Practice with AI',
+    description: 'Practice official UPSC, APPSC, TSPSC & Police previous year questions with AI explanations, timed mocks, and Pattern Intelligence. Start free trial.',
+    ogTitle: 'ParikshaGPT — UPSC & State PSC PYQ Practice with AI',
     ogDescription: 'Official PYQs from UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. AI explanations, timed mocks, attempt history, and Pattern Intelligence. Free trial — no card needed.',
     eyebrow: 'Free paper for every commission · Premium unlocks the full bank',
     ctaLabel: 'Start free trial',
@@ -53,10 +55,10 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     path: '/pricing',
     title: 'Launch pricing for complete PYQ access across live commissions.',
     metaTitle: 'ParikshaGPT Pricing | Premium PYQ Practice Plans',
-    description: 'First 100 aspirants get 50% off Premium. Start with one free paper per commission, then upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.',
+    description: 'First 100 aspirants get 70% off Premium: ₹299 for 6 months or ₹599 for 12 months. Unlock verified papers across all commissions with AI explanations.',
     ogTitle: 'ParikshaGPT Pricing — Premium PYQ Practice Plans',
-    ogDescription: 'First 100 aspirants get 50% off Premium. One free paper per commission, then unlock every verified paper, exam mode, and attempt history.',
-    eyebrow: 'First 100 aspirants · 50% off',
+    ogDescription: 'First 100 aspirants get 70% off Premium: ₹299 for 6 months or ₹599 for 12 months. Unlock all verified papers, exam mode, and attempt history.',
+    eyebrow: 'First 100 aspirants · 70% off',
     ctaLabel: 'Unlock premium',
     secondaryHref: '/#commissions',
     secondaryLabel: 'See exams',
@@ -67,8 +69,8 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/exams': {
     path: '/exams',
     title: 'Practice verified papers from UPSC, APPSC, TSPSC and police boards.',
-    metaTitle: 'ParikshaGPT Exams | UPSC, APPSC, TSPSC & Police PYQ Practice',
-    description: 'Browse the live ParikshaGPT exam bank across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. SSC and more commissions are added after verification.',
+    metaTitle: 'ParikshaGPT Exams | UPSC, APPSC & TSPSC PYQ Practice',
+    description: 'Browse verified previous year papers across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. Practice real exam questions with AI explanations and timed mocks.',
     ogTitle: 'ParikshaGPT Exams — UPSC, APPSC, TSPSC & Police PYQ Practice',
     ogDescription: 'Browse the live exam bank across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB — verified papers only, more commissions added carefully.',
     eyebrow: 'Verified exam coverage · More papers added carefully',
@@ -82,7 +84,7 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/upsc-pyq': {
     path: '/upsc-pyq',
     title: 'Practice UPSC previous year questions with explanations and pattern tags.',
-    metaTitle: 'UPSC PYQ Practice | ParikshaGPT',
+    metaTitle: 'UPSC PYQ Practice & AI Explanations | ParikshaGPT',
     description: 'Attempt official UPSC PYQs in practice or timed exam mode, then review mistakes with explanations, topics, traps and question-frame intelligence.',
     ogTitle: 'UPSC PYQ Practice with AI Explanations | ParikshaGPT',
     ogDescription: 'Attempt official UPSC previous year questions in practice or timed exam mode, then review mistakes with explanations and pattern tags.',
@@ -97,8 +99,8 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/appsc-pyq': {
     path: '/appsc-pyq',
     title: 'Prepare for APPSC with official previous year question papers.',
-    metaTitle: 'APPSC PYQ Practice | ParikshaGPT',
-    description: 'Practice verified APPSC papers with explanations, topic breakdowns, timed mocks and saved attempt history.',
+    metaTitle: 'APPSC Group 1 & 2 PYQ Practice | ParikshaGPT',
+    description: 'Practice verified APPSC Group 1, Group 2 and AEE previous year questions with AI explanations, topic analytics, and timed mocks. Start your free trial today.',
     ogTitle: 'APPSC PYQ Practice | ParikshaGPT',
     ogDescription: 'Practice verified APPSC papers with explanations, topic breakdowns, timed mocks and saved attempt history.',
     eyebrow: 'APPSC practice · Group papers and state exams',
@@ -112,8 +114,8 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/tspsc-pyq': {
     path: '/tspsc-pyq',
     title: 'Practice TSPSC previous year questions with clear mistake review.',
-    metaTitle: 'TSPSC PYQ Practice | ParikshaGPT',
-    description: 'Use verified TSPSC papers for practice, exam simulation, explanations and weak-area tracking.',
+    metaTitle: 'TSPSC Group 1 & 2 PYQ Practice | ParikshaGPT',
+    description: 'Practice official TSPSC Group 1, Group 2 and departmental exam papers with AI explanations, timed mock tests, and pattern analysis. Start free trial.',
     ogTitle: 'TSPSC PYQ Practice | ParikshaGPT',
     ogDescription: 'Use verified TSPSC papers for practice, exam simulation, explanations and weak-area tracking.',
     eyebrow: 'TSPSC practice · Verified question banks',
@@ -127,8 +129,8 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
   '/police-si-pyq': {
     path: '/police-si-pyq',
     title: 'Practice AP and Telangana Police SI papers with timed mocks.',
-    metaTitle: 'Police SI PYQ Practice | ParikshaGPT',
-    description: 'Practice APSLPRB and TSLPRB SI previous year questions with explanations, exam mode and score review.',
+    metaTitle: 'AP & TS Police SI PYQ Practice | ParikshaGPT',
+    description: 'Practice verified APSLPRB and TSLPRB Sub-Inspector previous year papers with AI explanations, timed exam simulation, and score review. Start free trial.',
     ogTitle: 'AP & Telangana Police SI PYQ Practice | ParikshaGPT',
     ogDescription: 'Practice APSLPRB and TSLPRB SI previous year questions with explanations, exam mode and score review.',
     eyebrow: 'Police SI PYQs · APSLPRB and TSLPRB',
@@ -143,7 +145,7 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     path: '/contact',
     title: 'Need help with ParikshaGPT? We are easy to reach.',
     metaTitle: 'Contact ParikshaGPT | Support for Aspirants',
-    description: 'Contact ParikshaGPT support for account, payment, exam coverage or question-bank issues.',
+    description: 'Contact ParikshaGPT support for questions regarding your account, premium billing, exam paper coverage, or question verification. We are here to help.',
     ogTitle: 'Contact ParikshaGPT Support',
     ogDescription: 'Get help with account, payment, exam coverage or question-bank issues.',
     eyebrow: 'Support · Questions, billing and paper coverage',
@@ -153,5 +155,35 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     panelTitle: 'Contact ParikshaGPT',
     panelCopy: 'For payment, login, paper coverage or question-bank issues, write to support@parikshagpt.in with your registered email address.',
     points: ['Payment and subscription support', 'Question-bank issue reporting', 'Exam coverage requests'],
+  },
+  '/legal': {
+    path: '/legal',
+    title: 'ParikshaGPT Legal Documentation, Terms & Privacy.',
+    metaTitle: 'Privacy Policy & Terms of Service | ParikshaGPT',
+    description: 'Review the ParikshaGPT Privacy Policy and Terms of Service. Learn how we safeguard aspirant data, ensure account security, and provide our services.',
+    ogTitle: 'ParikshaGPT Legal — Privacy Policy & Terms of Service',
+    ogDescription: 'Review the ParikshaGPT Privacy Policy and Terms of Service. Learn how we protect aspirant data and privacy.',
+    eyebrow: 'Legal · Privacy policy, terms of service and compliance',
+    ctaLabel: 'Read policy',
+    secondaryHref: '/contact',
+    secondaryLabel: 'Contact support',
+    panelTitle: 'Privacy & Terms of Service',
+    panelCopy: 'ParikshaGPT complies with applicable data protection requirements. Questions regarding terms or personal data can be directed to support.',
+    points: ['Account data protection', 'No sale of personal information', 'Transparent subscription terms'],
+  },
+  '/study-material': {
+    path: '/study-material',
+    title: 'Free master revision notes and handbooks for civil services aspirants.',
+    metaTitle: 'Free UPSC & PSC Study Material | ParikshaGPT',
+    description: 'Download free master revision notes and handbooks for Biology, Physics, Chemistry, and PIB Current Affairs. Structured with exam pins and formulas.',
+    ogTitle: 'ParikshaGPT Free Study Material & Master Notes',
+    ogDescription: 'Download free master revision notes and handbooks for Biology, Physics, Chemistry, and PIB Current Affairs. Structured with exam pins.',
+    eyebrow: 'Free study material · Master revision handbooks',
+    ctaLabel: 'Download free notes',
+    secondaryHref: '/exams',
+    secondaryLabel: 'Explore exams',
+    panelTitle: 'Visual handbooks built for fast revision',
+    panelCopy: 'Designed for rapid revision before competitive exams. Synthesizes core facts into structured tables, comparative callouts, and memory hooks.',
+    points: ['Biology, Physics & Chemistry master notes', 'PIB September monthly revision notes', 'Free downloads for all registered aspirants'],
   },
 };
