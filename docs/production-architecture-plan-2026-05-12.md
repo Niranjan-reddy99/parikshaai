@@ -106,7 +106,7 @@ So production should preserve that separation instead of collapsing everything i
 
 ### Admin frontend
 - Protect behind a non-public URL
-- Require strong `VITE_ADMIN_KEY`
+- Never ship an admin API key in a frontend bundle; require an allowlisted admin identity token
 - Prefer access only for internal operators
 
 ### Admin backend

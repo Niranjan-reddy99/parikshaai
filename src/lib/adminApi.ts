@@ -2,10 +2,6 @@ import { API_BASE } from './api';
 import { supabase } from '../supabase';
 
 let adminAuthToken = '';
-const rawAdminKey =
-  import.meta.env.DEV
-    ? (import.meta.env.VITE_ADMIN_KEY as string | undefined)
-    : undefined;
 
 supabase.auth.onAuthStateChange((_event, session) => {
   adminAuthToken = session?.access_token ?? '';
@@ -20,15 +16,12 @@ export function setAdminAuthToken(token: string | null | undefined) {
 }
 
 export function hasAdminAuth() {
-  return Boolean(adminAuthToken || rawAdminKey);
+  return Boolean(adminAuthToken);
 }
 
 export function adminHeaders(): HeadersInit {
   if (adminAuthToken) {
     return { Authorization: `Bearer ${adminAuthToken}` };
-  }
-  if (rawAdminKey) {
-    return { 'x-admin-key': rawAdminKey };
   }
   throw new Error('Admin sign-in is required for admin requests.');
 }
