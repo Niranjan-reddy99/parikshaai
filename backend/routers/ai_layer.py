@@ -3,15 +3,19 @@ AI Knowledge Layer Router — Modular Service
 Integrates Gemini Enterprise Agent Platform (Vertex AI) and Google Cloud Discovery Engine (Vertex AI Search).
 Grounded across the official Cloud Storage staging library (parikshagpt-library-staging).
 """
+import collections
 import os
 import re
 import json
+import threading
 import time
 import logging
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Depends, Query
 from ai_models import configure_google_adc_from_env
+from auth import get_current_user, verify_admin
+from subscriptions import _get_subscription
 
 logger = logging.getLogger("ai_layer")
 
@@ -21,6 +25,7 @@ from ai_engine.retrieval_service import DiscoveryEngineRetrievalService
 from ai_engine.evidence_selector import EvidenceSelector
 from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_facing_output
 from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
+from ai_engine.claim_verifier import ClaimVerifier
 from ai_engine.question_retriever import DatabaseQuestionRetriever, extract_clean_topic, extract_search_terms
 from ai_engine.telemetry import RequestTelemetry, get_recent_session_stats, reset_session_stats
 from ai_engine.query_decomposer import decompose_query
@@ -32,11 +37,65 @@ router = APIRouter(prefix="/ai", tags=["AI Knowledge Layer"])
 # Configuration pulled from environment variables (Render Dashboard / secrets)
 PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT_ID")
 LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
-DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "parikshagpt-library-staging_1789050000362")
-ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "parikshagpt-knowledge-stag_1789050169025")
+DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "")
+ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "")
 SERVING_CONFIG_ID = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", "default_config")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
 VERTEX_LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
+
+
+def _positive_int_env(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+_AI_MINUTE_LIMIT = _positive_int_env("AI_RATE_LIMIT_PER_MINUTE", 20)
+_AI_DAY_LIMIT = _positive_int_env("AI_RATE_LIMIT_PER_DAY", 200)
+_ai_rate_store: dict[str, tuple[collections.deque, collections.deque]] = {}
+_ai_rate_lock = threading.Lock()
+
+
+def _check_ai_rate_limit(uid: str) -> None:
+    """Apply a stricter per-user limit before any paid retrieval/model call."""
+    now = time.time()
+    minute_cutoff = now - 60
+    day_cutoff = now - 86_400
+    with _ai_rate_lock:
+        minute_window, day_window = _ai_rate_store.setdefault(
+            uid, (collections.deque(), collections.deque())
+        )
+        while minute_window and minute_window[0] < minute_cutoff:
+            minute_window.popleft()
+        while day_window and day_window[0] < day_cutoff:
+            day_window.popleft()
+        if len(minute_window) >= _AI_MINUTE_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="AI request limit reached. Please wait a minute and try again.",
+                headers={"Retry-After": "60"},
+            )
+        if len(day_window) >= _AI_DAY_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Daily AI request limit reached. Please try again tomorrow.",
+            )
+        minute_window.append(now)
+        day_window.append(now)
+
+
+def _require_retrieval_configuration() -> None:
+    if not _get_project_id():
+        raise HTTPException(503, "GOOGLE_CLOUD_PROJECT is not configured.")
+    data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
+    engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
+    if not data_store_id and not engine_id:
+        raise HTTPException(
+            503,
+            "Discovery Engine datastore/engine is not configured.",
+        )
 
 
 def _get_project_id() -> Optional[str]:
@@ -50,19 +109,19 @@ def _get_project_id() -> Optional[str]:
 # ── Request / Response Schemas ──────────────────────────────────────────────
 
 class AITutorRequest(BaseModel):
-    prompt: str = Field(..., description="Aspirant query or question explanation request")
-    context: Optional[str] = Field(None, description="Optional PYQ question text or syllabus context")
+    prompt: str = Field(..., min_length=1, max_length=4000, description="Aspirant query or question explanation request")
+    context: Optional[str] = Field(None, max_length=8000, description="Optional PYQ question text or syllabus context")
     question_id: Optional[str] = Field(None, description="Optional question identifier for context")
 
 
 class KnowledgeSearchRequest(BaseModel):
-    query: str = Field(..., description="Search query across verified library documents")
+    query: str = Field(..., min_length=1, max_length=1000, description="Search query across verified library documents")
     page_size: int = Field(5, ge=1, le=20, description="Max number of search results to return")
     filter: Optional[str] = Field(None, description="Optional Discovery Engine filter expression")
 
 
 class GroundedTutorRequest(BaseModel):
-    prompt: str = Field(..., description="Question or concept to explain")
+    prompt: str = Field(..., min_length=1, max_length=4000, description="Question or concept to explain")
     exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
     question_limit: Optional[int] = Field(5, ge=1, le=50, description="Max questions to retrieve")
@@ -311,7 +370,7 @@ def _generate_with_gemini(prompt: str) -> str:
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(verify_admin)])
 def get_ai_layer_status():
     """
     Health and configuration status for the AI Knowledge Layer.
@@ -346,7 +405,11 @@ def get_ai_layer_status():
 
 
 @router.post("/tutor")
-def ai_tutor(req: AITutorRequest):
+def ai_tutor(
+    req: AITutorRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
     """
     AI Tutor interaction grounded via Vertex AI Search (GenAI App Builder).
     Consumes GenAI App Builder trial credits rather than billing general platform foundation models.
@@ -356,7 +419,7 @@ def ai_tutor(req: AITutorRequest):
         exam_context=req.context,
         max_sources=3,
     )
-    result = grounded_ai_tutor(grounded_req)
+    result = grounded_ai_tutor(grounded_req, request=request, user=user)
     return {"response": result.get("response", "")}
 
 
@@ -410,11 +473,18 @@ def _extract_document_text(derived_raw: Any) -> str:
 
 
 @router.post("/search")
-def search_knowledge_layer(req: KnowledgeSearchRequest):
+def search_knowledge_layer(
+    req: KnowledgeSearchRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
     """
     Search the staged Cloud Storage library (parikshagpt-library-staging)
     using Vertex AI Search (Discovery Engine).
     """
+    _verify_premium_access(request, user)
+    _check_ai_rate_limit(user["uid"])
+    _require_retrieval_configuration()
     configure_google_adc_from_env()
     project = _get_project_id()
     if not project:
@@ -874,8 +944,35 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
     return "\n".join(lines).strip()
 
 
+def _verify_premium_access(request: Optional[Request], user: dict) -> None:
+    if not user or not user.get("uid"):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in to access Pariksha AI Question Copilot.",
+        )
+    admin_emails = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    if (user.get("email") or "").strip().lower() in admin_emails:
+        return
+    app_env = os.getenv("APP_ENV", "production").strip().lower()
+    if (
+        app_env in {"development", "dev", "local", "test"}
+        and os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
+    ):
+        return
+    sub = _get_subscription(user["uid"])
+    if not sub.get("is_premium"):
+        raise HTTPException(
+            status_code=403,
+            detail="AI Question Mode is an exclusive feature for Pariksha Premium members. Please upgrade your subscription to access.",
+        )
+
+
 @router.post("/grounded-tutor")
-def grounded_ai_tutor(req: GroundedTutorRequest):
+def grounded_ai_tutor(
+    req: GroundedTutorRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
     """
     Modular Retrieval-Augmented Tutor:
     1. Question Mode: Hard guarantee that Supabase question bank is queried first.
@@ -889,12 +986,8 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
        - Gemini 2.5 Flash synthesizes clean, grounded civil services revision notes.
        - Strictly NO visible citations, bracket numbers, or internal metadata to students.
     """
-    project = _get_project_id()
-    if not project:
-        raise HTTPException(
-            status_code=503,
-            detail="GOOGLE_CLOUD_PROJECT environment variable is not configured."
-        )
+    _verify_premium_access(request, user)
+    _check_ai_rate_limit(user["uid"])
 
     raw_prompt = req.prompt.strip()
     history = req.conversation_history or []
@@ -1009,45 +1102,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "topic": "Civil Services Practice",
                 }
             else:
-                # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
-                gemini_client = _get_gemini_client()
-                if gemini_client:
-                    synth_prompt = (
-                        f"Generate exactly 3 exam-grade Prelims MCQs based strictly on the syllabus topic: '{clean_topic_title}'. "
-                        f"Target exam commission: {getattr(req, 'commission', None) or req.exam_context or 'Civil Services'}.\n"
-                        "Format with Question, Options (A, B, C, D), Correct Answer, and a concise 2-sentence explanation with examiner traps."
-                    )
-                    try:
-                        synth_resp = _generate_content_safe(gemini_client, synth_prompt)
-                        if synth_resp and synth_resp.text:
-                            in_tok = getattr(getattr(synth_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
-                            out_tok = getattr(getattr(synth_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
-                            telemetry.record_generation(
-                                model=_get_gemini_model_name(),
-                                duration_ms=0,
-                                in_tokens=in_tok,
-                                out_tokens=out_tok,
-                            )
-                            telemetry.finalize()
-                            return {
-                                "response": sanitize_student_facing_output(synth_resp.text),
-                                "sources": [],
-                                "grounded": False,
-                                "questions_count": 3,
-                                "questions": [],
-                                "usage": {
-                                    "prompt_tokens": in_tok,
-                                    "completion_tokens": out_tok,
-                                    "total_tokens": in_tok + out_tok,
-                                    "cost_inr": telemetry.cost_inr,
-                                    "cost_paise": round(telemetry.cost_inr * 100, 2),
-                                },
-                            }
-                    except Exception as e:
-                        logger.warning(f"Synthesis fallback failed: {e}")
-
+                # Official/PYQ mode must never invent replacement questions. If
+                # the verified database has no match, report that honestly.
                 return {
-                    "response": f"No questions found in the question bank for **{clean_topic_title}**.",
+                    "response": (
+                        f"No verified exam questions were found in the question bank for "
+                        f"**{clean_topic_title}**. Try a broader topic or another commission."
+                    ),
                     "sources": [],
                     "grounded": False,
                     "questions_count": 0,
@@ -1057,6 +1118,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 }
 
     # ── 2. EXPLAINER MODE (Grounding with Discovery Engine & Strict Grounding Contract) ──
+    _require_retrieval_configuration()
     model_pref = (getattr(req, "model_engine", None) or "gemini").lower().strip()
     engine_tag = "sarvam" if "sarvam" in model_pref else "gemini"
 
@@ -1185,6 +1247,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         raw_text,
                         default_chunks=[f"chunk_{i}" for i in range(1, len(evidence_pack.items) + 1)]
                     )
+                    verification = ClaimVerifier.audit_answer(clean_text, evidence_pack)
+                    library_verified = bool(
+                        evidence_pack.items
+                        and found_in_books
+                        and verification["total_claims"] > 0
+                        and verification["unsupported_claims"] == 0
+                    )
                     payload = {
                         "response": clean_text,
                         "sources": [],  # Strictly no visible citations/sources
@@ -1192,6 +1261,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         "sources_count": len(evidence_pack.items),
                         "confidence": confidence,
                         "internal_citations": internal_citations,
+                        "library_verified": library_verified,
+                        "verification": {
+                            "total_claims": verification["total_claims"],
+                            "supported_claims": verification["supported_claims"],
+                            "unsupported_claims": verification["unsupported_claims"],
+                            "grounding_ratio": verification["grounding_ratio"],
+                        },
                         "questions": [],
                         "questions_count": 0,
                         "model": "sarvam-105b",
@@ -1202,7 +1278,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                             "cost_inr": round(cost_inr, 4),
                             "cost_paise": round(cost_inr * 100, 2),
                             "duration_ms": round(gen_duration_ms, 1),
-                            "library_verified": bool(evidence_pack.items and found_in_books),
+                            "library_verified": library_verified,
                             "confidence": confidence,
                             "internal_citations": internal_citations,
                         },
@@ -1243,6 +1319,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     gemini_resp.text,
                     default_chunks=[f"chunk_{i}" for i in range(1, len(evidence_pack.items) + 1)]
                 )
+                verification = ClaimVerifier.audit_answer(clean_text, evidence_pack)
+                library_verified = bool(
+                    evidence_pack.items
+                    and found_in_books
+                    and verification["total_claims"] > 0
+                    and verification["unsupported_claims"] == 0
+                )
                 payload = {
                     "response": clean_text,
                     "sources": [],  # Strictly no visible citations/sources
@@ -1250,6 +1333,13 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                     "sources_count": len(evidence_pack.items),
                     "confidence": confidence,
                     "internal_citations": internal_citations,
+                    "library_verified": library_verified,
+                    "verification": {
+                        "total_claims": verification["total_claims"],
+                        "supported_claims": verification["supported_claims"],
+                        "unsupported_claims": verification["unsupported_claims"],
+                        "grounding_ratio": verification["grounding_ratio"],
+                    },
                     "questions": [],
                     "questions_count": 0,
                     "model": "gemini-2.5-flash",
@@ -1260,7 +1350,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                         "cost_inr": round(cost_inr, 4),
                         "cost_paise": round(cost_inr * 100, 2),
                         "duration_ms": round(gen_duration_ms, 1),
-                        "library_verified": bool(evidence_pack.items and found_in_books),
+                        "library_verified": library_verified,
                         "confidence": confidence,
                         "internal_citations": internal_citations,
                     },
@@ -1280,6 +1370,7 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
                 "response": sanitize_student_facing_output(fallback_text),
                 "sources": [],
                 "grounded": True,
+                "library_verified": False,
                 "questions": [],
                 "questions_count": 0,
             }
@@ -1301,12 +1392,12 @@ def grounded_ai_tutor(req: GroundedTutorRequest):
 
 
 class AIAskRequest(BaseModel):
-    query: Optional[str] = None
-    prompt: Optional[str] = None
-    conversation_history: Optional[List[Dict[str, Any]]] = None
-    exam_context: Optional[str] = "Civil Services Examination"
-    max_sources: Optional[int] = 3
-    question_limit: Optional[int] = 5
+    query: Optional[str] = Field(None, max_length=4000)
+    prompt: Optional[str] = Field(None, max_length=4000)
+    conversation_history: Optional[List[Dict[str, Any]]] = Field(None, max_length=8)
+    exam_context: Optional[str] = Field("Civil Services Examination", max_length=200)
+    max_sources: Optional[int] = Field(3, ge=1, le=5)
+    question_limit: Optional[int] = Field(5, ge=1, le=50)
     exclude_ids: Optional[List[str]] = None
     mode: Optional[str] = "explainer"
     commission: Optional[str] = None
@@ -1314,7 +1405,11 @@ class AIAskRequest(BaseModel):
 
 
 @router.post("/ask")
-def ai_ask_alias(req: AIAskRequest):
+def ai_ask_alias(
+    req: AIAskRequest,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
     """
     Unified query endpoint supporting both { query } and { prompt } schemas.
     Preserves conversation_history and routes to the modular AI engine.
@@ -1322,29 +1417,31 @@ def ai_ask_alias(req: AIAskRequest):
     text_query = (req.query or req.prompt or "").strip()
     if not text_query:
         raise HTTPException(status_code=400, detail="Query or prompt is required")
-    return grounded_ai_tutor(GroundedTutorRequest(
-        prompt=text_query,
-        exam_context=req.exam_context,
-        commission=req.commission,
-        max_sources=req.max_sources or 3,
-        question_limit=req.question_limit or 5,
-        exclude_ids=req.exclude_ids or [],
-        mode=req.mode or "explainer",
-        model_engine=req.model_engine or "gemini",
-        conversation_history=req.conversation_history or [],
-    ))
+    return grounded_ai_tutor(
+        GroundedTutorRequest(
+            prompt=text_query,
+            exam_context=req.exam_context,
+            commission=req.commission,
+            max_sources=req.max_sources or 3,
+            question_limit=req.question_limit or 5,
+            exclude_ids=req.exclude_ids or [],
+            mode=req.mode or "explainer",
+            model_engine=req.model_engine or "gemini",
+            conversation_history=req.conversation_history or [],
+        ),
+        request=request,
+        user=user,
+    )
 
 
-@router.get("/telemetry-stats")
-def get_telemetry_stats(limit: int = 10):
+@router.get("/telemetry-stats", dependencies=[Depends(verify_admin)])
+def get_telemetry_stats(limit: int = Query(10, ge=1, le=100)):
     """Returns real-time token counts, latency, and estimated cost in INR for recent queries."""
     return get_recent_session_stats(limit=limit)
 
 
-@router.post("/telemetry-reset")
+@router.post("/telemetry-reset", dependencies=[Depends(verify_admin)])
 def reset_telemetry_stats_endpoint():
     """Resets the query session buffer."""
     reset_session_stats()
     return {"status": "ok", "message": "Session stats reset"}
-
-

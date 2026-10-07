@@ -30,7 +30,9 @@ RETRIEVAL_STOP_WORDS = {
     "up", "down", "in", "out", "on", "off", "over", "under", "again",
     "further", "then", "once", "here", "there", "when", "where", "why",
     "how", "all", "any", "both", "each", "few", "more", "most", "other",
-    "some", "such", "no", "nor", "not", "only", "own", "same", "so",
+    # Negations are deliberately retained: dropping "no", "not", "except",
+    # or "incorrect" can invert the meaning of an exam question.
+    "some", "such", "only", "own", "same", "so",
     "than", "too", "very", "s", "t", "can", "will", "just", "don", "should",
     "now", "tell", "me", "give", "please", "want", "explain", "overview",
     "notes", "civil", "services", "upsc", "aspirant", "student", "briefly"

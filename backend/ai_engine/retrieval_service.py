@@ -11,9 +11,10 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger("ai_engine.retrieval")
 
-# Default staging configuration
-DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "parikshagpt-library-staging_1789050000362")
-ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "parikshagpt-knowledge-stag_1789050169025")
+# Retrieval targets must be supplied by the deployment environment. Hard-coded
+# fallbacks can silently query the wrong commission or an obsolete corpus.
+DATA_STORE_ID = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", "")
+ENGINE_ID = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", "")
 SERVING_CONFIG_ID = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", "default_config")
 
 
@@ -86,24 +87,29 @@ def classify_source_authority(title: str, uri: str = "") -> Dict[str, Any]:
     """Classifies document into Tier 1 (Official / State Reference), Tier 2 (Standard Academic), or Tier 3 (Supplementary)."""
     combined = f"{title} {uri}".lower()
 
-    # Tier 3 check FIRST for generic quick-revision guides (e.g. Lucent GK)
-    if "lucent" in combined:
-        return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2024}
+    # Quick-revision and coaching compilations must not outrank primary sources.
+    if any(k in combined for k in ["lucent", "pnr"]):
+        return {"authority_tier": 3, "source_type": "supplementary", "edition_year": None}
 
-    # Tier 1: Official Government Documents & Standard State Commission Textbooks (PNR, Telugu Academy)
+    # Tier 1: Official / primary government documents and state references.
     if any(k in combined for k in [
         "socio economic outlook", "economic survey", "budget", "niti aayog",
-        "ministry", "official", "rbi", "pnr", "telangana em", "telugu academy",
-        "ap history", "state reorganization"
+        "constitution", "ministry", "official", "rbi", "gov.in",
+        "telugu academy",
     ]):
-        return {"authority_tier": 1, "source_type": "official", "edition_year": 2024}
+        return {"authority_tier": 1, "source_type": "official", "edition_year": None}
 
-    # Tier 2: Standard National Civil Services Reference Books
-    if any(k in combined for k in ["ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra", "bipin chandra", "nitin singhania"]):
-        return {"authority_tier": 2, "source_type": "standard_textbook", "edition_year": 2023}
+    # Tier 2: Standard academic / civil-services canonical textbooks.
+    if any(k in combined for k in [
+        "ramesh singh", "ncert", "spectrum", "laxmikanth", "bipan chandra",
+        "bipin chandra", "nitin singhania", "rajiv ahir", "modern india",
+        "history of modern india", "telangana em", "ap history",
+        "state reorganization",
+    ]):
+        return {"authority_tier": 2, "source_type": "standard_textbook", "edition_year": None}
 
-    # Fallback Tier 3
-    return {"authority_tier": 3, "source_type": "supplementary", "edition_year": 2020}
+    # Tier 3: Supplementary / unknown sources. Do not invent an edition year.
+    return {"authority_tier": 3, "source_type": "supplementary", "edition_year": None}
 
 
 class DiscoveryEngineRetrievalService:
@@ -122,12 +128,18 @@ class DiscoveryEngineRetrievalService:
         project = (
             os.getenv("GOOGLE_CLOUD_PROJECT")
             or os.getenv("GOOGLE_CLOUD_PROJECT_ID")
-            or "gen-lang-client-0116070427"
         )
         location = os.getenv("DISCOVERY_ENGINE_LOCATION") or "global"
         data_store_id = os.getenv("DISCOVERY_ENGINE_DATA_STORE_ID", DATA_STORE_ID)
         engine_id = os.getenv("DISCOVERY_ENGINE_ENGINE_ID", ENGINE_ID)
         serving_config_id = os.getenv("DISCOVERY_ENGINE_SERVING_CONFIG", SERVING_CONFIG_ID)
+
+        if not project:
+            raise RuntimeError("GOOGLE_CLOUD_PROJECT is required for AI retrieval")
+        if not engine_id and not data_store_id:
+            raise RuntimeError(
+                "DISCOVERY_ENGINE_ENGINE_ID or DISCOVERY_ENGINE_DATA_STORE_ID is required for AI retrieval"
+            )
 
         try:
             from google.cloud import discoveryengine_v1 as discoveryengine
@@ -174,7 +186,7 @@ class DiscoveryEngineRetrievalService:
             response = client.search(search_request, timeout=timeout)
 
             results = []
-            for item in getattr(response, "results", []):
+            for rank, item in enumerate(getattr(response, "results", []), start=1):
                 doc_data = item.document
                 derived_data = getattr(doc_data, "derived_struct_data", {})
                 snippet_text = _extract_document_text(derived_data)
@@ -190,7 +202,10 @@ class DiscoveryEngineRetrievalService:
                     "uri": uri,
                     "snippet": snippet_text,
                     "raw_derived": plain_derived,
-                    "relevance": 1.0,
+                    # Preserve Discovery Engine's ordering instead of pretending
+                    # every result has equal relevance.
+                    "relevance": 1.0 / rank,
+                    "search_rank": rank,
                     "authority_tier": auth_info["authority_tier"],
                     "source_type": auth_info["source_type"],
                     "edition_year": auth_info["edition_year"],
