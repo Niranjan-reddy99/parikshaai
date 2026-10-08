@@ -76,7 +76,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(13,148,136,0.08)',
     weightage: 'High Yield • 15–18 Qs',
     topics: 'Preamble, Fundamental Rights & Parliament',
-    qsCount: '1,420+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
   {
     num: 2,
@@ -88,7 +88,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(194,65,12,0.08)',
     weightage: 'High Yield • 14–16 Qs',
     topics: 'Monetary Policy, Inflation, Budget & Schemes',
-    qsCount: '1,280+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
   {
     num: 3,
@@ -100,7 +100,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(4,120,87,0.08)',
     weightage: 'Top Yield • 16–20 Qs',
     topics: 'Biodiversity, Climate Change, Ramsar & Wildlife',
-    qsCount: '1,150+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
   {
     num: 4,
@@ -112,7 +112,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(146,64,14,0.08)',
     weightage: 'Core GS-I • 12–15 Qs',
     topics: 'Ancient, Medieval, Modern & Art Heritage',
-    qsCount: '1,640+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
   {
     num: 5,
@@ -124,7 +124,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(2,132,199,0.08)',
     weightage: 'Concepts • 10–14 Qs',
     topics: 'Physical, Indian, Economic & World Maps',
-    qsCount: '980+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
   {
     num: 6,
@@ -136,7 +136,7 @@ const CANONICAL_SUBJECTS: SubjectCardInfo[] = [
     softBg: 'rgba(124,58,237,0.08)',
     weightage: 'Applied • 10–12 Qs',
     topics: 'Space, Biotechnology, AI, Defense & Health',
-    qsCount: '820+ PYQs',
+    qsCount: 'Explore verified PYQs',
   },
 ];
 
@@ -849,7 +849,7 @@ export function HomeView({
                     }}
                   >
                     <Flame size={12} color="#14b8a6" />
-                    <span>3,420+ practicing today</span>
+                    <span>{todayCount > 0 ? `${todayCount} completed today` : `${dailyGoal} planned today`}</span>
                   </div>
                 </div>
               </div>

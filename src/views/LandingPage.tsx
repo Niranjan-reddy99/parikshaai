@@ -177,14 +177,6 @@ const OUTCOME_CARDS = [
 
 // ── Hero trust badge ──────────────────────────────────────────────────────────────────
 
-const TRUST_AVATARS = [
-  { initials: 'MK', color: '#10b981' },
-  { initials: 'AR', color: '#3b82f6' },
-  { initials: 'KP', color: '#8b5cf6' },
-  { initials: 'RS', color: '#f59e0b' },
-  { initials: 'DV', color: '#ec4899' },
-];
-
 function HeroTrustBadge() {
   return (
     <motion.div
@@ -193,19 +185,13 @@ function HeroTrustBadge() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, delay: 0.3 }}
     >
-      <div className="lp2-trust-avatars">
-        {TRUST_AVATARS.map((a) => (
-          <span
-            key={a.initials}
-            className="lp2-trust-avatar"
-            style={{ background: a.color + '22', color: a.color, borderColor: a.color + '55' }}
-          >
-            {a.initials}
-          </span>
-        ))}
+      <div className="lp2-trust-avatars" aria-hidden="true">
+        <span className="lp2-trust-avatar" style={{ background: 'rgba(16,185,129,0.12)', color: '#059669', borderColor: 'rgba(16,185,129,0.32)' }}>
+          <ShieldCheck size={17} />
+        </span>
       </div>
       <span className="lp2-trust-text">
-        <strong>2,400+</strong> aspirants active this week
+        <strong>Verified PYQs</strong> for focused exam preparation
       </span>
     </motion.div>
   );

@@ -111,6 +111,7 @@ function GoalSheet({
 }
 
 export function HomeView({
+  catalogSummary,
   commissionMap,
   openExam,
   startPractice,
@@ -156,6 +157,9 @@ export function HomeView({
   );
   const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
   const hasStarted = totals.total > 0;
+  const verifiedQuestionBankLabel = catalogSummary?.total_questions
+    ? `${catalogSummary.total_questions.toLocaleString('en-IN')} verified PYQs`
+    : 'verified PYQs';
 
   const FLAGSHIP_KEYWORDS = ['prelims', 'group', 'cse', 'civil', 'cgl'];
 
@@ -258,8 +262,8 @@ export function HomeView({
             <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
             <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{hasStarted
-              ? `Daily target: ${todayCount}/${dailyGoal} completed · Access 9,400+ verified PYQs.`
-              : freePaper ? `${freePaper.count} official questions with AI explanations · 9,400+ total question bank.` : 'Choose an official paper from 9,400+ question bank.'}</p>
+              ? `Daily target: ${todayCount}/${dailyGoal} completed · Continue with verified PYQs.`
+              : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
           </div>
         </div>
 
