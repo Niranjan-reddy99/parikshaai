@@ -46,6 +46,7 @@ interface MaterialItem {
   examTags: string[];
   tagline: string;
   description: string;
+  accuracyNote?: string;
   status: 'available' | 'coming_soon';
   chapters: ChapterInfo[];
   features: { title: string; desc: string; icon: string }[];
@@ -220,6 +221,7 @@ const STUDY_MATERIALS: MaterialItem[] = [
     examTags: ['TSLPRB SI Prelims', 'Telangana Police', 'State Police Exams'],
     tagline: '897 questions from six SI papers — know what to study, attempt first, and leave for later.',
     description: 'A 50-page previous-year analysis of Telangana SI Arithmetic and Reasoning papers from 2016, 2018, 2022, and 2023. It maps focus topics, recurring patterns, attempt strategy, question levels, and the source-question bank.',
+    accuracyNote: 'Study-aid notice: this analysis was prepared from available source data. Although reviewed, occasional transcription or classification errors may remain. Verify exam-critical details with the original question paper and report any issue to ParikshaGPT.',
     status: 'available',
     features: [
       { title: '897 Questions, Six Papers', desc: 'Analysis covers 2016, 2018, 2022, and 2023 Telangana SI papers', icon: '🧭' },
@@ -579,6 +581,16 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
           color: var(--text-sec);
           line-height: 1.6;
           margin: 0 0 20px 0;
+        }
+        .sn-accuracy-note {
+          margin: 2px 0 0;
+          padding: 10px 12px;
+          border-left: 3px solid #f59e0b;
+          border-radius: 8px;
+          background: rgba(245, 158, 11, 0.09);
+          color: var(--text-sec);
+          font-size: 12px;
+          line-height: 1.55;
         }
 
         /* 2x2 Feature Grid */
@@ -991,6 +1003,9 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
 
             <h2 className="sn-card-title">{current.title}</h2>
             <p className="sn-card-desc">{current.description}</p>
+            {current.accuracyNote && (
+              <p className="sn-accuracy-note">{current.accuracyNote}</p>
+            )}
 
             {/* 2x2 Feature Highlights */}
             <div className="sn-features-grid">
