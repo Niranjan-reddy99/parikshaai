@@ -10,8 +10,29 @@ from routers import ai_layer
 
 
 @pytest.fixture
-def client():
-    return TestClient(main.app)
+def client(monkeypatch):
+    """Authenticated premium/admin client for endpoint behavior tests.
+
+    Authentication requirements themselves are covered separately by
+    test_ai_security.py. These overrides let this module exercise the route
+    behavior behind those security gates.
+    """
+    main.app.dependency_overrides[ai_layer.get_current_user] = lambda: {
+        "uid": "test-ai-user",
+        "email": "admin@example.com",
+    }
+    main.app.dependency_overrides[ai_layer.verify_admin] = lambda: {
+        "uid": "test-admin-user",
+        "email": "admin@example.com",
+    }
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("FORCE_PREMIUM", "true")
+    monkeypatch.setenv("DISCOVERY_ENGINE_DATA_STORE_ID", "test-data-store")
+    try:
+        yield TestClient(main.app)
+    finally:
+        main.app.dependency_overrides.pop(ai_layer.get_current_user, None)
+        main.app.dependency_overrides.pop(ai_layer.verify_admin, None)
 
 
 def test_ai_layer_routes_registered():
@@ -479,7 +500,6 @@ def test_syllabus_strategy_prompt_builder():
     assert "High-Yield Examiner Traps & Strategic Nuances" in prompt
     # Ensure ancient councils are NOT forced onto biology
     assert "Key Councils / Milestones & Chronology" not in prompt
-
 
 
 

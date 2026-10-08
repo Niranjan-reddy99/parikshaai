@@ -224,6 +224,7 @@ interface ChatMessage {
     cost_inr?: number;
     cost_paise?: number;
     duration_ms?: number;
+    library_verified?: boolean;
   };
 }
 
