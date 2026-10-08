@@ -166,7 +166,10 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 const isLocalDevHost = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
-if ((isLocalDevHost || import.meta.env.VITE_ENABLE_PWA !== 'true') && 'serviceWorker' in navigator) {
+// Development builds intentionally omit the PWA plugin. Do not unregister
+// workers in deployed builds: doing so makes an installed app alternate between
+// PWA and browser behavior depending on a manually supplied build variable.
+if (isLocalDevHost && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.getRegistrations().then((registrations) => {
     registrations.forEach((registration) => {
       void registration.unregister();
