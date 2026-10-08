@@ -1161,7 +1161,8 @@ export function HomeView({
         {/* ── RIGHT: Sticky Sidebar (Professional & Engaging Widgets) ─────── */}
         <div className="home-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 20 }}>
 
-          {/* Widget 1: Attempt Today's MCQs (Inspired by SuperKalam's top-tier engagement card) */}
+          {/* Widget 1: A focused daily loop. Uses real learner progress rather
+              than unverified social-proof counters. */}
           <div
             style={{
               borderRadius: 20,
@@ -1173,43 +1174,36 @@ export function HomeView({
               overflow: 'hidden',
             }}
           >
-            <div style={{ fontSize: 15, fontWeight: 850, color: 'var(--text, #0f172a)', marginBottom: 6 }}>
-              Attempt Today's MCQs
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0d9488', letterSpacing: '0.08em', marginBottom: 4 }}>
+              TODAY'S STUDY LOOP
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <div style={{ display: 'flex', marginLeft: 4 }}>
-                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#0d9488', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff' }}>S</span>
-                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#0284c7', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: -6, border: '2px solid #fff' }}>R</span>
-                <span style={{ width: 22, height: 22, borderRadius: '50%', background: '#7c3aed', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: -6, border: '2px solid #fff' }}>P</span>
-              </div>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#0d9488' }}>
-                3035+ already attempted
-              </span>
+            <div style={{ fontSize: 15, fontWeight: 850, color: 'var(--text, #0f172a)', marginBottom: 5 }}>
+              Build consistency, one useful action at a time
             </div>
+            <p style={{ margin: '0 0 14px', fontSize: 12, lineHeight: 1.55, color: 'var(--text-sec, #475569)' }}>
+              Your target: {todayCount}/{dailyGoal} {targetCommission} PYQs completed today.
+            </p>
 
-            <button
-              type="button"
-              onClick={() => startCommissionPractice?.(targetCommission, dailyGoal)}
-              style={{
-                width: '100%',
-                padding: '10px 0',
-                borderRadius: 12,
-                border: 'none',
-                background: '#0d9488',
-                color: '#ffffff',
-                fontSize: 13,
-                fontWeight: 800,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                boxShadow: '0 4px 14px rgba(13, 148, 136, 0.35)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={e => (e.currentTarget.style.background = '#0f766e')}
-              onMouseLeave={e => (e.currentTarget.style.background = '#0d9488')}
-            >
-              Practice Now
-            </button>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setView('current-affairs')}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px', borderRadius: 12, border: '1px solid rgba(13, 148, 136, 0.24)', background: '#ffffff', color: 'var(--text, #0f172a)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
+              >
+                <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(13,148,136,0.1)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#0d9488' }}><Calendar size={16} /></span>
+                <span style={{ flex: 1 }}><strong style={{ display: 'block', fontSize: 12.5 }}>Review current affairs</strong><small style={{ color: 'var(--text-tert, #64748b)', fontSize: 10.5 }}>Read what matters for your exam</small></span>
+                <ChevronRight size={15} color="#0d9488" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('ai-copilot')}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px', borderRadius: 12, border: '1px solid rgba(124,58,237,0.2)', background: '#ffffff', color: 'var(--text, #0f172a)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
+              >
+                <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(124,58,237,0.1)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#7c3aed' }}><Sparkles size={16} /></span>
+                <span style={{ flex: 1 }}><strong style={{ display: 'block', fontSize: 12.5 }}>Ask Pariksha AI</strong><small style={{ color: 'var(--text-tert, #64748b)', fontSize: 10.5 }}>Clarify a doubt or revise a concept</small></span>
+                <ChevronRight size={15} color="#7c3aed" />
+              </button>
+            </div>
           </div>
 
           {/* Widget 2: Daily Progress Calendar (Exact SuperKalam Finesse) */}

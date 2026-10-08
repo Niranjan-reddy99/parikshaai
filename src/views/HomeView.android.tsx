@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { Brain, Calendar, Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
@@ -289,6 +289,39 @@ export function HomeView({
           </button>
         </section>
       )}
+
+      <section
+        aria-label="Today's study loop"
+        style={{
+          marginTop: 18,
+          padding: 16,
+          borderRadius: 18,
+          background: 'linear-gradient(135deg, rgba(20,184,166,0.08), rgba(99,102,241,0.06))',
+          border: '1px solid rgba(20,184,166,0.2)',
+        }}
+      >
+        <span style={{ display: 'block', marginBottom: 4, fontSize: 10, fontWeight: 850, letterSpacing: '0.08em', color: '#0d9488' }}>TODAY'S STUDY LOOP</span>
+        <h2 style={{ margin: 0, fontSize: 17, letterSpacing: '-0.02em', color: 'var(--text, #0f172a)' }}>Keep your preparation connected</h2>
+        <p style={{ margin: '5px 0 13px', fontSize: 12, lineHeight: 1.5, color: 'var(--text-sec, #475569)' }}>Read current affairs, practise PYQs, and resolve doubts in one focused routine.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+          <button
+            type="button"
+            onClick={() => setView('current-affairs')}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 48, padding: '9px 10px', borderRadius: 12, border: '1px solid rgba(13,148,136,0.2)', background: '#fff', color: '#0f172a', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
+          >
+            <Calendar size={16} color="#0d9488" />
+            <span style={{ fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>Current<br />affairs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('ai-copilot')}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 48, padding: '9px 10px', borderRadius: 12, border: '1px solid rgba(124,58,237,0.2)', background: '#fff', color: '#0f172a', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
+          >
+            <Brain size={16} color="#7c3aed" />
+            <span style={{ fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>Ask<br />Pariksha AI</span>
+          </button>
+        </div>
+      </section>
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">
