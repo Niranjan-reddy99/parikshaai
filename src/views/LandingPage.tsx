@@ -81,6 +81,23 @@ const LANDING_STUDY_MATERIALS = [
     tabLabel: '📰 PIB Sep (Available)',
   },
   {
+    id: 'telangana-si-pyq-analysis',
+    title: 'Telangana SI — Arithmetic & Reasoning PYQ Analysis',
+    category: 'TSLPRB SI / Previous-Year Analysis',
+    stats: '1.0 MB • 50 Pages • 897 Questions Across 6 Papers',
+    badge: 'AVAILABLE NOW',
+    badgeColor: '#0f766e',
+    coverImage: '/study-material/telangana_si_pyq_analysis_cover.svg',
+    description: 'A previous-year analysis of Telangana SI Arithmetic and Reasoning papers from 2016, 2018, 2022, and 2023 — built to show what to study, what to attempt, and what to leave.',
+    points: [
+      '897 analysed questions across six Telangana SI papers',
+      '30 ranked topics and 81 recurring question patterns',
+      'Easy, medium, and hard attempt strategy with source-question bank',
+    ],
+    status: 'available',
+    tabLabel: '🎯 SI PYQ Analysis (Available)',
+  },
+  {
     id: 'telangana',
     title: 'Telangana Movement & State Formation (1948–2014)',
     category: 'Telangana & State History',
