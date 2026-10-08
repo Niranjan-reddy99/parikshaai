@@ -37,7 +37,7 @@ interface ChapterInfo {
 interface MaterialItem {
   id: string;
   title: string;
-  category: 'biology' | 'physics' | 'chemistry' | 'history' | 'current-affairs';
+  category: 'biology' | 'physics' | 'chemistry' | 'history' | 'current-affairs' | 'exam-analysis';
   categoryLabel: string;
   categoryColor: string;
   pages: number;
@@ -207,6 +207,33 @@ const STUDY_MATERIALS: MaterialItem[] = [
       { label: 'Schemes at a Glance Master Matrix', src: '/study-material/preview/pib_sep_p23.png' },
       { label: 'Practice Questions (12 Exam MCQs)', src: '/study-material/preview/pib_sep_p25.png' },
     ],
+  },
+  {
+    id: 'telangana-si-pyq-analysis-2022',
+    title: 'Telangana SI — Arithmetic & Reasoning PYQ Analysis',
+    category: 'exam-analysis',
+    categoryLabel: 'TSLPRB SI / Previous-Year Analysis',
+    categoryColor: '#0f766e',
+    pages: 50,
+    fileSize: '1.0 MB',
+    coverImage: '/study-material/telangana_si_pyq_analysis_cover.svg',
+    examTags: ['TSLPRB SI Prelims', 'Telangana Police', 'State Police Exams'],
+    tagline: '897 questions from six SI papers — know what to study, attempt first, and leave for later.',
+    description: 'A 50-page previous-year analysis of Telangana SI Arithmetic and Reasoning papers from 2016, 2018, 2022, and 2023. It maps focus topics, recurring patterns, attempt strategy, question levels, and the source-question bank.',
+    status: 'available',
+    features: [
+      { title: '897 Questions, Six Papers', desc: 'Analysis covers 2016, 2018, 2022, and 2023 Telangana SI papers', icon: '🧭' },
+      { title: '30 Topics & 81 Patterns', desc: 'Prioritise recurring Arithmetic and Reasoning areas by actual question frequency', icon: '📊' },
+      { title: 'Attempt Strategy', desc: 'Separate easy, medium, and hard questions to manage time under pressure', icon: '🎯' },
+      { title: 'Source Question Bank', desc: 'Review each listed question with its level and preparation guidance', icon: '✅' },
+    ],
+    chapters: [
+      { number: '01', title: 'Focus Topics', subtopics: 'Ranked Arithmetic and Reasoning topics by question frequency across six papers' },
+      { number: '02', title: 'Exam Patterns', subtopics: 'Repeated patterns and the time they generally demand' },
+      { number: '03', title: 'Attempt Strategy', subtopics: 'Easy, medium, and hard question selection for the exam hall' },
+      { number: '04', title: 'Question Bank & Data Notes', subtopics: 'Source questions, levels, guidance, and how the analysis was counted' },
+    ],
+    previewImages: [],
   },
   {
     id: 'telangana-movement-notes',
@@ -844,6 +871,7 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
                 {item.category === 'physics' && `⚡ Physics (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'chemistry' && `🧪 Chemistry (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'current-affairs' && `📰 PIB Monthly (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
+                {item.category === 'exam-analysis' && `🎯 SI PYQ Analysis (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
                 {item.category === 'history' && `🏛️ Telangana (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
               </button>
             );

@@ -1011,6 +1011,10 @@ _STUDY_MATERIAL_FILES = {
         "filename": "PIB_September_2026_Complete_Revision_Notes_ParikshaGPT.pdf",
         "rel_path": os.path.join("assets", "study-materials", "PIB_September_2026_Complete_Revision_Notes_ParikshaGPT.pdf"),
     },
+    "telangana-si-pyq-analysis-2022": {
+        "filename": "ParikshaGPT_Telangana_SI_PYQ_Analysis_Final.pdf",
+        "rel_path": os.path.join("assets", "study-materials", "ParikshaGPT_Telangana_SI_PYQ_Analysis_Final.pdf"),
+    },
 }
 
 @router.get("/study-material/{material_id}/download")
