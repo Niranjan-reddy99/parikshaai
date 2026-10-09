@@ -14,10 +14,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
-import { type UserStats } from '../lib/stats';
+import { localDateStr, type UserStats } from '../lib/stats';
+import { PreparationPanel } from '../components/PreparationPanel';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
-import { Confetti } from '../components/ui/Confetti';
-import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 
 interface HomeViewProps {
   catalogSummary: CatalogSummary | null;
@@ -493,7 +492,6 @@ export function HomeView({
   const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
   const [hoveredSubject, setHoveredSubject] = useState<number | null>(null);
   const [showGoals, setShowGoals] = useState(false);
-  const celebrateOpen = useDailyOpenCelebration(userId);
 
   const firstName = userDisplayName?.split(' ')[0] || 'Aspirant';
 
@@ -504,7 +502,7 @@ export function HomeView({
     localStorage.getItem(`pyq_targetcommission_${userId}`) || 'UPSC'
   );
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
   const goalPct = Math.min(100, Math.round((todayCount / dailyGoal) * 100));
   const remainingToday = Math.max(dailyGoal - todayCount, 0);
@@ -566,9 +564,9 @@ export function HomeView({
       return {
         chip: 'Target Reached',
         heading: `Daily ${targetCommission} Target Accomplished!`,
-        sub: `You've solved ${todayCount} questions today with strong consistency. Continue with a bonus round to push your rank further.`,
-        primaryLabel: `Practice bonus questions`,
-        primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
+        sub: `You've reached your daily question goal. Review your results and choose one concept to revisit tomorrow.`,
+        primaryLabel: 'Review my progress',
+        primaryAction: () => setView('dashboard'),
         secondaryLabel: `${todayCount}/${dailyGoal} completed`,
       };
     }
@@ -578,16 +576,16 @@ export function HomeView({
         heading: `Continue ${targetCommission} Prep Session`,
         sub: `You are on a roll! Just ${remainingToday} more question${remainingToday === 1 ? '' : 's'} needed to lock in today's target.`,
         primaryLabel: 'Resume practice',
-        primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
+        primaryAction: () => startCommissionPractice?.(targetCommission, Math.min(10, remainingToday)),
         secondaryLabel: `${todayCount}/${dailyGoal} done`,
       };
     }
     return {
       chip: 'Daily Strategy Focus',
       heading: `Practice ${targetCommission} Prelims Questions`,
-      sub: `Solve ${dailyGoal} curated PYQs calibrated for ${COMMISSION_META[targetCommission]?.label || targetCommission} pattern. Train exam intuition and avoid traps.`,
-      primaryLabel: `Start practicing (${dailyGoal} Qs)`,
-      primaryAction: () => startCommissionPractice?.(targetCommission, dailyGoal),
+      sub: `Start a short ${targetCommission} PYQ session, then review your answers. Your daily goal is ${dailyGoal} questions across all exams.`,
+      primaryLabel: `Start practicing (${Math.min(10, dailyGoal)} Qs)`,
+      primaryAction: () => startCommissionPractice?.(targetCommission, Math.min(10, dailyGoal)),
       secondaryLabel: `Target: ${dailyGoal} questions`,
     };
   })();
@@ -608,7 +606,6 @@ export function HomeView({
 
   return (
     <div style={{ position: 'relative', minHeight: '100%', paddingBottom: 40 }}>
-      {celebrateOpen && <Confetti />}
       {showGoals && (
         <GoalsModal
           dailyGoal={dailyGoal}
@@ -1161,50 +1158,8 @@ export function HomeView({
         {/* ── RIGHT: Sticky Sidebar (Professional & Engaging Widgets) ─────── */}
         <div className="home-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 20 }}>
 
-          {/* Widget 1: A focused daily loop. Uses real learner progress rather
-              than unverified social-proof counters. */}
-          <div
-            style={{
-              borderRadius: 20,
-              padding: '18px 20px',
-              background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.08) 0%, rgba(59, 130, 246, 0.05) 100%)',
-              border: '1.5px solid rgba(20, 184, 166, 0.28)',
-              boxShadow: '0 8px 24px -6px rgba(13, 148, 136, 0.12)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0d9488', letterSpacing: '0.08em', marginBottom: 4 }}>
-              TODAY'S STUDY LOOP
-            </div>
-            <div style={{ fontSize: 15, fontWeight: 850, color: 'var(--text, #0f172a)', marginBottom: 5 }}>
-              Build consistency, one useful action at a time
-            </div>
-            <p style={{ margin: '0 0 14px', fontSize: 12, lineHeight: 1.55, color: 'var(--text-sec, #475569)' }}>
-              Your target: {todayCount}/{dailyGoal} {targetCommission} PYQs completed today.
-            </p>
-
-            <div style={{ display: 'grid', gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setView('current-affairs')}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px', borderRadius: 12, border: '1px solid rgba(13, 148, 136, 0.24)', background: '#ffffff', color: 'var(--text, #0f172a)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
-              >
-                <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(13,148,136,0.1)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#0d9488' }}><Calendar size={16} /></span>
-                <span style={{ flex: 1 }}><strong style={{ display: 'block', fontSize: 12.5 }}>Review current affairs</strong><small style={{ color: 'var(--text-tert, #64748b)', fontSize: 10.5 }}>Read what matters for your exam</small></span>
-                <ChevronRight size={15} color="#0d9488" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setView('ai-copilot')}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 11px', borderRadius: 12, border: '1px solid rgba(124,58,237,0.2)', background: '#ffffff', color: 'var(--text, #0f172a)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
-              >
-                <span style={{ width: 30, height: 30, borderRadius: 9, background: 'rgba(124,58,237,0.1)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#7c3aed' }}><Sparkles size={16} /></span>
-                <span style={{ flex: 1 }}><strong style={{ display: 'block', fontSize: 12.5 }}>Ask Pariksha AI</strong><small style={{ color: 'var(--text-tert, #64748b)', fontSize: 10.5 }}>Clarify a doubt or revise a concept</small></span>
-                <ChevronRight size={15} color="#7c3aed" />
-              </button>
-            </div>
-          </div>
+      <PreparationPanel stats={stats} dailyGoal={dailyGoal} commission={targetCommission}
+        startPractice={startCommissionPractice} setView={setView} openSubject={openFeedWithSubject} />
 
           {/* Widget 2: Daily Progress Calendar (Exact SuperKalam Finesse) */}
           <div

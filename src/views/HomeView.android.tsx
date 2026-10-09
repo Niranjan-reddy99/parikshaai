@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Brain, Calendar, Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
-import { type UserStats } from '../lib/stats';
+import { localDateStr, type UserStats } from '../lib/stats';
+import { PreparationPanel } from '../components/PreparationPanel';
 import { getSubjectEmoji } from '../lib/displayMeta';
-import { Confetti } from '../components/ui/Confetti';
-import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 
 interface HomeViewProps {
   catalogSummary?: CatalogSummary | null;
@@ -133,7 +132,6 @@ export function HomeView({
   }), [commissionMap]);
 
   const [showSettings, setShowSettings] = useState(false);
-  const celebrateOpen = useDailyOpenCelebration(userId);
   const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${userId}`)) || 20);
   const [targetCommission, setTargetCommission] = useState(() => localStorage.getItem(`pyq_targetcommission_${userId}`) || '');
 
@@ -149,7 +147,7 @@ export function HomeView({
 
   const activeCommission = commissions.includes(targetCommission) ? targetCommission : defaultCommission(commissions);
   const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
   const totals = Object.values(stats.bySubject || {}).reduce(
     (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
@@ -195,11 +193,15 @@ export function HomeView({
   };
 
   const startMainAction = () => {
+    if (todayCount >= dailyGoal) {
+      setView('dashboard');
+      return;
+    }
     if (!hasStarted && freePaper) {
       startPractice(freePaper.examName, freePaper.year);
       return;
     }
-    startCommissionPractice?.(activeCommission, dailyGoal);
+    startCommissionPractice?.(activeCommission, Math.min(10, Math.max(1, dailyGoal - todayCount)));
   };
 
   const openPractice = (subject = '') => {
@@ -209,7 +211,6 @@ export function HomeView({
 
   return (
     <main className="home-simple-shell">
-      {celebrateOpen && <Confetti />}
       {showSettings && (
         <GoalSheet
           commission={activeCommission}
@@ -260,7 +261,7 @@ export function HomeView({
         <div className="home-start-content">
           <div>
             <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
-            <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
+            <h2>{todayCount >= dailyGoal ? 'Daily question goal complete' : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{hasStarted
               ? `Daily target: ${todayCount}/${dailyGoal} completed · Continue with verified PYQs.`
               : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
@@ -269,7 +270,7 @@ export function HomeView({
 
         <button type="button" className="home-start-button" onClick={startMainAction}>
           <Play size={17} fill="currentColor" />
-          {hasStarted ? 'Continue practice' : 'Start free paper'}
+          {todayCount >= dailyGoal ? 'Review my progress' : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>
       </section>
@@ -294,38 +295,8 @@ export function HomeView({
         </section>
       )}
 
-      <section
-        aria-label="Today's study loop"
-        style={{
-          marginTop: 18,
-          padding: 16,
-          borderRadius: 18,
-          background: 'linear-gradient(135deg, rgba(20,184,166,0.08), rgba(99,102,241,0.06))',
-          border: '1px solid rgba(20,184,166,0.2)',
-        }}
-      >
-        <span style={{ display: 'block', marginBottom: 4, fontSize: 10, fontWeight: 850, letterSpacing: '0.08em', color: '#0d9488' }}>TODAY'S STUDY LOOP</span>
-        <h2 style={{ margin: 0, fontSize: 17, letterSpacing: '-0.02em', color: 'var(--text, #0f172a)' }}>Keep your preparation connected</h2>
-        <p style={{ margin: '5px 0 13px', fontSize: 12, lineHeight: 1.5, color: 'var(--text-sec, #475569)' }}>Read current affairs, practise PYQs, and resolve doubts in one focused routine.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-          <button
-            type="button"
-            onClick={() => setView('current-affairs')}
-            style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 48, padding: '9px 10px', borderRadius: 12, border: '1px solid rgba(13,148,136,0.2)', background: '#fff', color: '#0f172a', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
-          >
-            <Calendar size={16} color="#0d9488" />
-            <span style={{ fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>Current<br />affairs</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('ai-copilot')}
-            style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 48, padding: '9px 10px', borderRadius: 12, border: '1px solid rgba(124,58,237,0.2)', background: '#fff', color: '#0f172a', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
-          >
-            <Brain size={16} color="#7c3aed" />
-            <span style={{ fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>Ask<br />Pariksha AI</span>
-          </button>
-        </div>
-      </section>
+      <PreparationPanel stats={stats} dailyGoal={dailyGoal} commission={activeCommission}
+        startPractice={startCommissionPractice} setView={setView} openSubject={openFeedWithSubject} />
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">
