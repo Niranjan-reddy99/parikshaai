@@ -10,20 +10,20 @@ describe('onboarding tour', () => {
     const onComplete = vi.fn();
     render(<OnboardingModal userName="Niranjan Reddy" onComplete={onComplete}/>);
     expect(screen.getByText(/Hi Niranjan/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'APPSC', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'APPSC' }));
     expect(screen.getByText('APPSC · Previous-year papers')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Exam', exact: true })).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Exam', exact: true }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exam' })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Exam' }));
     expect(screen.getByText('Test your exam rhythm.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back', exact: true }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'APPSC', exact: true })).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'APPSC' })).toHaveAttribute('aria-pressed', 'true'));
     await user.click(screen.getByRole('button', { name: 'Step 3: Keep moving' }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Review a recent mistake/ })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /Review a recent mistake/ }));
     expect(screen.getByText('One small step, done. Keep going!')).toBeInTheDocument();
     expect(onComplete).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Start practice', exact: true }));
+    await user.click(screen.getByRole('button', { name: 'Start practice' }));
     expect(onComplete).toHaveBeenCalledOnce();
   });
   it('traps keyboard focus, supports Escape, and restores scroll and launcher focus', async () => {
