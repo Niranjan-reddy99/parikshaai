@@ -1,0 +1,55 @@
+name: Publish onboarding preview
+
+on:
+  push:
+    branches: [design/animated-onboarding]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onboarding-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build isolated tour
+        run: npx vite build --config vite.onboarding-preview.config.ts
+      - name: Publish temporary preview channel
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then
+            echo "FIREBASE_TOKEN is missing; reuse the credential required by the existing staging deployment."
+            exit 1
+          fi
+          npx firebase-tools hosting:channel:deploy onboarding \
+            --config firebase.onboarding-preview.json \
+            --project gen-lang-client-0575996387 \
+            --expires 7d --non-interactive --json > preview-result.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const response = JSON.parse(fs.readFileSync('preview-result.json', 'utf8'));
+          const urls = new Set();
+          function collect(value) {
+            if (!value || typeof value !== 'object') return;
+            for (const [key, item] of Object.entries(value)) {
+              if (key === 'url' && typeof item === 'string' && item.startsWith('https://parikshagpt-staging--')) urls.add(item);
+              else collect(item);
+            }
+          }
+          collect(response.result);
+          if (response.status !== 'success' || urls.size === 0) throw new Error('Firebase did not return a staging preview URL. Inspect this deployment step.');
+          const links = [...urls].map(url => `[Open onboarding preview](${url})`).join('\n\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Onboarding preview\n\n${links}\n\nCommit: ${process.env.GITHUB_SHA}\n\nPreview expires after seven days. The production and staging live channels are unchanged.\n`);
+          console.log(links);
+          JS

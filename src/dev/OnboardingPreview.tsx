@@ -13,6 +13,6 @@ function OnboardingPreview() {
     {open && <OnboardingModal userName="Aspirant" onComplete={() => setOpen(false)}/>}
   </main>;
 }
-// This entry is only served by Vite during development; the production build
-// includes index.html only, so no preview or authentication bypass is shipped.
-if (import.meta.env.DEV) createRoot(document.getElementById('root')!).render(<OnboardingPreview/>);
+// The regular production build excludes this entry. A dedicated preview
+// build explicitly enables it and bundles only this tour, without authentication.
+if (import.meta.env.DEV || import.meta.env.VITE_ONBOARDING_PREVIEW === true) createRoot(document.getElementById('root')!).render(<OnboardingPreview/>);

@@ -1,0 +1,13 @@
+{
+  "hosting": {
+    "site": "parikshagpt-staging",
+    "public": "dist/onboarding-preview",
+    "ignore": ["firebase.onboarding-preview.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [{ "source": "**", "destination": "/onboarding-preview.html" }],
+    "headers": [{ "source": "**", "headers": [
+      { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+      { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" }
+    ]}]
+  }
+}
