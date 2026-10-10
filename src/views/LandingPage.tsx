@@ -1,14 +1,14 @@
 import { useRef, useState, useEffect, type CSSProperties } from 'react';
-import { motion, useInView, AnimatePresence } from 'motion/react';
+import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
+import './landing-polish.css';
 import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
   Award, Shield, GraduationCap, Target, FileCheck2, History,
-  Twitter, Instagram, Youtube,
+  Twitter, Instagram, Youtube, Menu, X, PencilLine, Leaf,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
-import { LaunchOfferPopup } from '../components/LaunchOfferPopup';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 
@@ -177,271 +177,10 @@ const OUTCOME_CARDS = [
 
 // ── Hero trust badge ──────────────────────────────────────────────────────────────────
 
-function HeroTrustBadge() {
-  return (
-    <motion.div
-      className="lp2-trust-badge"
-      initial={{ opacity: 0, y: -12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay: 0.3 }}
-    >
-      <div className="lp2-trust-avatars" aria-hidden="true">
-        <span className="lp2-trust-avatar" style={{ background: 'rgba(16,185,129,0.12)', color: '#059669', borderColor: 'rgba(16,185,129,0.32)' }}>
-          <ShieldCheck size={17} />
-        </span>
-      </div>
-      <span className="lp2-trust-text">
-        <strong>Verified PYQs</strong> for focused exam preparation
-      </span>
-    </motion.div>
-  );
-}
-
-// ── Marquee label band ───────────────────────────────────────────────────────────────
-
-const MARQUEE_LABELS = [
-  '[ UPSC Prelims 2017–2024 ]',
-  '[ APPSC Group I ]',
-  '[ TSPSC Group I & II ]',
-  '[ Pattern Intelligence ]',
-  '[ Timed Exam Mode ]',
-  '[ Free paper to start ]',
-  '[ AI explanations ]',
-  '[ Police SI papers ]',
-  '[ All commissions ]',
-  '[ Mistake review ]',
-  '[ No card needed ]',
-];
-
-function MarqueeLabels() {
-  const doubled = [...MARQUEE_LABELS, ...MARQUEE_LABELS];
-  return (
-    <div className="lp2-marquee-band" aria-hidden="true">
-      <div className="lp2-marquee-track">
-        {doubled.map((label, i) => (
-          <span key={i} className="lp2-marquee-item">{label}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── Aspirant score cards row ─────────────────────────────────────────────────────────────
-
-const ASPIRANT_CARDS = [
-  { initials: 'MK', color: '#10b981', name: 'Meera K.', exam: 'APPSC Group I', topic: 'History', before: 38, after: 74 },
-  { initials: 'AR', color: '#3b82f6', name: 'Arjun R.', exam: 'UPSC Prelims', topic: 'Polity', before: 51, after: 82 },
-  { initials: 'KP', color: '#8b5cf6', name: 'Kiran P.', exam: 'TSPSC Group II', topic: 'Economy', before: 44, after: 71 },
-  { initials: 'RS', color: '#f59e0b', name: 'Rahul S.', exam: 'UPSC Prelims', topic: 'Environment', before: 33, after: 68 },
-  { initials: 'DV', color: '#ec4899', name: 'Divya V.', exam: 'APPSC Group I', topic: 'Geography', before: 42, after: 79 },
-  { initials: 'SK', color: '#ef4444', name: 'Suresh K.', exam: 'Police SI', topic: 'GK & Current Affairs', before: 55, after: 88 },
-];
-
-function AspirantScrollRow() {
-  const doubled = [...ASPIRANT_CARDS, ...ASPIRANT_CARDS];
-  return (
-    <section className="lp2-aspirant-section">
-      <div className="lp2-aspirant-label">
-        <span>Score improvements · Real aspirants · Real papers</span>
-      </div>
-      <div className="lp2-aspirant-track-outer">
-        <div className="lp2-aspirant-track">
-          {doubled.map((a, i) => (
-            <div key={i} className="lp2-aspirant-card">
-              <div className="lp2-aspirant-top">
-                <span
-                  className="lp2-aspirant-avatar"
-                  style={{ background: a.color + '20', color: a.color, borderColor: a.color + '40' }}
-                >
-                  {a.initials}
-                </span>
-                <div>
-                  <strong>{a.name}</strong>
-                  <small>{a.exam}</small>
-                </div>
-              </div>
-              <div className="lp2-aspirant-topic">{a.topic}</div>
-              <div className="lp2-aspirant-scores">
-                <span className="lp2-aspirant-before">{a.before}%</span>
-                <span className="lp2-aspirant-arrow">→</span>
-                <span className="lp2-aspirant-after">{a.after}%</span>
-              </div>
-              <div className="lp2-aspirant-bar">
-                <div className="lp2-aspirant-bar-bg">
-                  <div
-                    className="lp2-aspirant-bar-fill"
-                    style={{ width: `${a.after}%`, background: a.color }}
-                  />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function AnimatedRing({ percent, label, size = 64 }: { percent: number; label: string; size?: number }) {
-  const radius = (size - 8) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const ref = useRef<SVGSVGElement>(null);
-  const inView = useInView(ref as any, { once: true });
-  const offset = inView ? circumference * (1 - percent / 100) : circumference;
-
-  return (
-    <div className="lp2-ring-wrap" style={{ width: size, height: size }}>
-      <svg ref={ref} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-        <circle
-          cx={size / 2} cy={size / 2} r={radius}
-          fill="none" stroke="var(--lp-border-card)" strokeWidth="4"
-        />
-        <circle
-          cx={size / 2} cy={size / 2} r={radius}
-          fill="none" stroke="#14b8a6" strokeWidth="4" strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          transform={`rotate(-90 ${size/2} ${size/2})`}
-          style={{ transition: 'stroke-dashoffset 1.4s cubic-bezier(0.4, 0, 0.2, 1)' }}
-        />
-      </svg>
-      <span className="lp2-ring-label">{label}</span>
-    </div>
-  );
-}
-
-// ── Floating topic cloud ────────────────────────────────────────────────────────────
-
-const TOPIC_BUBBLES = [
-  { label: 'Ancient History', color: '#f59e0b', size: 'lg', row: 0, delay: '0s', dur: '6s' },
-  { label: 'Polity', color: '#8b5cf6', size: 'xl', row: 0, delay: '0.4s', dur: '7s' },
-  { label: 'Geography', color: '#3b82f6', size: 'lg', row: 0, delay: '0.8s', dur: '5.5s' },
-  { label: 'Economy', color: '#10b981', size: 'xl', row: 0, delay: '1.2s', dur: '6.5s' },
-  { label: 'Environment', color: '#14b8a6', size: 'md', row: 0, delay: '0.2s', dur: '8s' },
-  { label: 'Art & Culture', color: '#ec4899', size: 'md', row: 1, delay: '0.6s', dur: '7.5s' },
-  { label: 'Science & Tech', color: '#ef4444', size: 'lg', row: 1, delay: '1s', dur: '6s' },
-  { label: 'Modern History', color: '#f59e0b', size: 'md', row: 1, delay: '0s', dur: '5s' },
-  { label: 'International', color: '#3b82f6', size: 'md', row: 1, delay: '1.4s', dur: '8.5s' },
-  { label: 'Ethics & GS IV', color: '#8b5cf6', size: 'sm', row: 1, delay: '0.3s', dur: '7s' },
-  { label: 'Social Issues', color: '#10b981', size: 'sm', row: 2, delay: '0.7s', dur: '6.5s' },
-  { label: 'Medieval History', color: '#ec4899', size: 'sm', row: 2, delay: '0.1s', dur: '5.5s' },
-];
-
-function FloatingTopicCloud() {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-80px' });
-
-  return (
-    <section className="lp2-topic-cloud-section" aria-hidden="true">
-      <div className="lp2-topic-cloud-inner" ref={ref}>
-        <div className="lp2-topic-cloud-label">Topics covered across all exams</div>
-        <div className="lp2-topic-cloud-grid">
-          {TOPIC_BUBBLES.map((b, i) => (
-            <motion.span
-              key={b.label}
-              className={`lp2-topic-bubble lp2-topic-bubble-${b.size}`}
-              style={{
-                color: b.color,
-                background: b.color + '15',
-                borderColor: b.color + '35',
-                animationDelay: b.delay,
-                animationDuration: b.dur,
-              }}
-              initial={{ opacity: 0, scale: 0.7 }}
-              animate={inView ? { opacity: 1, scale: 1 } : {}}
-              transition={{ duration: 0.5, delay: i * 0.055, ease: [0.34, 1.56, 0.64, 1] }}
-            >
-              {b.label}
-            </motion.span>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function formatQuestionCount(value: number) {
   if (value >= 1000) return `${Math.floor(value / 100) * 100}+`;
   if (value >= 100) return `${Math.floor(value / 10) * 10}+`;
   return `${value}+`;
-}
-
-// ── Live Activity Pulse ──────────────────────────────────────────────────────
-
-const ACTIVITY_MESSAGES = [
-  { icon: '📝', text: 'Arjun started a UPSC Prelims 2023 mock test' },
-  { icon: '✅', text: 'Meera reviewed 8 wrong answers in History' },
-  { icon: '🔥', text: '5 aspirants are practicing right now' },
-  { icon: '📊', text: 'Kiran completed APPSC Group I · scored 71%' },
-  { icon: '📚', text: 'Rahul unlocked TSPSC Group II paper' },
-  { icon: '⚡', text: '12 questions solved in the last 10 minutes' },
-  { icon: '🎯', text: 'Divya fixed her Geography weak area today' },
-  { icon: '🏆', text: 'Suresh hit 80%+ accuracy on Polity PYQs' },
-];
-
-function LiveActivityPulse() {
-  const [idx, setIdx] = useState(0);
-  const [visible, setVisible] = useState(true);
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    const cycle = setInterval(() => {
-      setVisible(false);
-      setTimeout(() => {
-        setIdx(i => (i + 1) % ACTIVITY_MESSAGES.length);
-        setVisible(true);
-      }, 350);
-    }, 5000);
-    return () => clearInterval(cycle);
-  }, []);
-
-  if (dismissed) return null;
-  const msg = ACTIVITY_MESSAGES[idx];
-
-  return (
-    <div
-      className="lp2-activity-pulse"
-      style={{ opacity: visible ? 1 : 0, transition: 'opacity 0.35s ease' }}
-    >
-      <span className="lp2-activity-dot" />
-      <span className="lp2-activity-icon">{msg.icon}</span>
-      <span className="lp2-activity-text">{msg.text}</span>
-      <button
-        className="lp2-activity-close"
-        onClick={() => setDismissed(true)}
-        aria-label="Dismiss"
-      >×</button>
-    </div>
-  );
-}
-
-// ── Typewriter exam cycler ───────────────────────────────────────────────────
-
-const EXAM_CYCLE = ['UPSC Prelims', 'APPSC Group I', 'TSPSC Group I', 'Police SI'];
-
-function TypewriterExam() {
-  const [examIdx, setExamIdx] = useState(0);
-  const [fade, setFade] = useState(true);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setFade(false);
-      setTimeout(() => {
-        setExamIdx(i => (i + 1) % EXAM_CYCLE.length);
-        setFade(true);
-      }, 300);
-    }, 2200);
-    return () => clearInterval(t);
-  }, []);
-
-  return (
-    <span
-      className="lp2-exam-cycler"
-      style={{ opacity: fade ? 1 : 0, transition: 'opacity 0.3s ease' }}
-    >
-      {EXAM_CYCLE[examIdx]}
-    </span>
-  );
 }
 
 function getCatalogStats(catalogSummary: CatalogSummary | null) {
@@ -505,8 +244,11 @@ function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true });
   const [count, setCount] = useState(0);
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
     if (!inView) return;
+    if (reducedMotion) { setCount(to); return; }
+    let frameId = 0;
     const duration = 1600;
     const start = performance.now();
     const frame = (now: number) => {
@@ -514,81 +256,67 @@ function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
       const progress = Math.min(elapsed / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       setCount(Math.floor(eased * to));
-      if (progress < 1) requestAnimationFrame(frame);
+      if (progress < 1) frameId = requestAnimationFrame(frame);
       else setCount(to);
     };
-    requestAnimationFrame(frame);
-  }, [inView, to]);
+    frameId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(frameId);
+  }, [inView, to, reducedMotion]);
   return <span ref={ref}>{count.toLocaleString()}{suffix}</span>;
 }
 
-function HeroProductVisual({ onLogin, totalQuestions }: { onLogin: () => void; totalQuestions: number }) {
-  const [activeTab, setActiveTab] = useState(0);
-  const TABS = [
-    ['Question bank', `${formatQuestionCount(totalQuestions)} PYQs`],
-    ['Exam mode', 'Timed papers'],
-    ['Mistake review', 'Saved attempts'],
-  ];
+function StudyDoodles() {
+  return <svg className="lp-study-doodles" viewBox="0 0 600 540" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path className="lp-doodle-arrow" d="M36 122C-4 77 40 29 109 47M93 33l17 14-20 9" />
+      <g transform="translate(465 23) rotate(14)"><path d="M0 10Q20 0 40 10v49Q20 49 0 59ZM40 10Q60 0 80 10v49Q60 49 40 59Z"/><path d="M10 20l19-2M10 30l19-2M51 18l19 3M51 29l19 3"/></g>
+      <path d="M550 419l5 14 15 2-12 9 3 15-12-9-13 7 5-14-10-11 15 1Z" />
+      <path d="M43 443q-30 22-4 38t38-22q-8-20-28-10M67 485q30 16 64-2" />
+      <path d="M568 138v20m-10-10h20M103 12v12m-6-6h12" />
+    </g>
+  </svg>;
+}
 
-  useEffect(() => {
-    const t = setInterval(() => setActiveTab(i => (i + 1) % TABS.length), 2500);
-    return () => clearInterval(t);
-  }, [TABS.length]);
-
+function HeroProductVisual({ onLogin }: { onLogin: () => void }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const options = ['Article 14', 'Article 19', 'Article 21', 'Article 32'];
   return (
-    <div className="lp2-product-hero-card">
-      <div className="lp2-product-hero-topbar">
-        <div className="lp2-product-hero-dots"><span /><span /><span /></div>
-        <strong>ParikshaGPT · Exam Workspace</strong>
-        <span className="lp2-product-hero-live">Live</span>
-      </div>
-      <div className="lp2-product-hero-body">
-        <aside className="lp2-product-hero-sidebar">
-          {TABS.map(([label, value], index) => (
-            <div
-              key={label}
-              className={index === activeTab ? 'is-active' : ''}
-              style={{ cursor: 'pointer', transition: 'all 0.3s ease' }}
-              onClick={() => setActiveTab(index)}
-            >
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </div>
-          ))}
-        </aside>
-
-        <main className="lp2-product-hero-main">
-          <div className="lp2-product-hero-paper">
-            <span>UPSC Prelims 2023 · History · Q14</span>
-            <strong>Which statements about the Regulating Act of 1773 are correct?</strong>
-            <div className="lp2-product-hero-options">
-              {['1 only', '2 only', 'Both 1 and 2', 'Neither 1 nor 2'].map((option, index) => (
-                <div key={option} className={index === 2 ? 'is-correct' : ''}>
-                  <small>{['A', 'B', 'C', 'D'][index]}</small>
-                  <span>{option}</span>
-                  {index === 2 && <CheckCircle2 size={14} />}
-                </div>
-              ))}
-            </div>
+    <div className="lp-preview-scene">
+      <StudyDoodles />
+      <div className="lp-preview-note"><PencilLine size={15} /> A little practice. A lot of clarity.</div>
+      <div className="lp-practice-window">
+        <div className="lp-practice-topbar"><span className="lp-window-dots"><i/><i/><i/></span><span>Your daily practice</span><span className="lp-demo-label">Interactive sample</span></div>
+        <div className="lp-practice-content">
+          <div className="lp-practice-meta"><span><BookOpenCheck size={14}/> Indian Polity</span><span>Sample question</span></div>
+          <div className="lp-practice-progress"><span/></div>
+          <h3>Which Article guarantees equality before the law?</h3>
+          <p className="lp-practice-hint">Try a question. See how the review works.</p>
+          <div className="lp-practice-options" role="group" aria-label="Answer choices">
+            {options.map((option, index) => <button type="button" key={option}
+              aria-pressed={selected === index} disabled={revealed}
+              className={[selected === index ? 'is-selected' : '', revealed && index === 0 ? 'is-correct' : '', revealed && selected === index && index !== 0 ? 'is-incorrect' : ''].join(' ')}
+              onClick={() => setSelected(index)}>
+              <span className="lp-option-letter">{String.fromCharCode(65 + index)}</span>{option}
+              {revealed && index === 0 && <CheckCircle2 size={18}/>}
+              {revealed && selected === index && index !== 0 && <XCircle size={18}/>}
+            </button>)}
           </div>
-
-          <div className="lp2-product-hero-insight">
-            <div>
-              <span>After submission</span>
-              <strong>Know what to revise next</strong>
-              <p>Pattern: statement-based · Trap: is/are · Skill: elimination</p>
-            </div>
-            <button type="button" onClick={onLogin}>Try a free paper</button>
+          <div aria-live="polite" className="lp-answer-feedback">
+            {revealed && <motion.div initial={{opacity: 0, y: 6}} animate={{opacity: 1, y: 0}} className="lp-explanation">
+              <strong>{selected === 0 ? 'Exactly right. Nicely done!' : 'A small mistake. A useful lesson.'}</strong>
+              <p>Article 14 guarantees equality before the law and equal protection of the laws. Remember: 14 = equality, 19 = freedoms.</p>
+            </motion.div>}
           </div>
-        </main>
-
-        <aside className="lp2-product-hero-score">
-          <AnimatedRing percent={72} label="72%" size={72} />
-          <span>Exam readiness</span>
-          <strong>Weak spots</strong>
-          <p>Ancient History, Geography mapping, Science basics</p>
-        </aside>
+          <div className="lp-practice-bottom"><span><ShieldCheck size={14}/> Learn the why, not just the answer</span>
+            <button type="button" className="lp-demo-action" disabled={selected === null} onClick={() => {
+              if (revealed) {setSelected(null); setRevealed(false);} else setRevealed(true);
+            }}>{revealed ? 'Try again' : 'Check answer'}<ArrowRight size={15}/></button>
+          </div>
+        </div>
       </div>
+      <div className="lp-floating-insight"><span className="lp-insight-icon"><TrendingUp size={19}/></span><div><strong>Every attempt moves you forward.</strong><span>Practice → understand → improve</span></div></div>
+      <button type="button" className="lp-preview-link" onClick={onLogin}>Explore real previous-year papers <ArrowRight size={14}/></button>
     </div>
   );
 }
@@ -616,6 +344,9 @@ function FaqList() {
           }}
         >
           <button
+            type="button"
+            aria-expanded={open === i}
+            aria-controls={`landing-faq-${i}`}
             onClick={() => setOpen(open === i ? null : i)}
             style={{
               width: '100%', textAlign: 'left', background: 'none', border: 'none',
@@ -640,6 +371,7 @@ function FaqList() {
             {open === i && (
               <motion.div
                 key="body"
+                id={`landing-faq-${i}`}
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
@@ -672,18 +404,18 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const isLandingSectionPath = publicPath === '/pricing' || publicPath === '/exams';
   const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
 
-  const [heroMouse, setHeroMouse] = useState({ x: 50, y: 50 });
-  const heroRef = useRef<HTMLElement>(null);
-
-  const handleHeroMouseMove = (e: React.MouseEvent<HTMLElement>) => {
-    const rect = heroRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setHeroMouse({
-      x: ((e.clientX - rect.left) / rect.width) * 100,
-      y: ((e.clientY - rect.top) / rect.height) * 100,
-    });
-  };
-
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        document.getElementById('landing-menu-toggle')?.focus();
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileMenuOpen]);
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
   const pricingRef = useRef<HTMLDivElement>(null);
@@ -731,8 +463,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   }, [isLandingSectionPath, publicPath]);
 
   return (
-    <div className="lp2-shell" data-theme={theme}>
-      <LaunchOfferPopup onClaim={onUpgrade} />
+    <MotionConfig reducedMotion="user">
+    <div className="lp2-shell lp-polished" data-theme={theme}>
 
       {/* ── Navbar ── */}
       <header className="lp2-header">
@@ -741,7 +473,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <LogoMark />
             <span className="lp2-brand-name">Pariksha<span className="lp2-brand-dot">GPT</span></span>
           </a>
-          <nav className="lp2-nav">
+          <nav className="lp2-nav" aria-label="Main navigation">
             <a href="/#proof" className="lp2-nav-link">Why it works</a>
             <a href="/#features" className="lp2-nav-link">Features</a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
@@ -752,48 +484,18 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               {theme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
             </button>
             <button className="lp2-btn-ghost-sm" onClick={onLogin}>Sign in</button>
-            <button className="lp2-btn-primary-sm" onClick={onLogin}>Get started free</button>
+            <button className="lp2-btn-primary-sm" onClick={onLogin}>Get started free <ArrowRight size={14}/></button>
+            <button type="button" className="lp-mobile-toggle" id="landing-menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} aria-controls="landing-mobile-menu" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>{mobileMenuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
           </div>
         </div>
+        {mobileMenuOpen && <nav id="landing-mobile-menu" className="lp-mobile-menu" aria-label="Mobile navigation">
+          {[['Why it works', 'proof'], ['Features', 'features'], ['Exams', 'commissions'], ['Pricing', 'pricing']].map(([label, id]) => <a key={id} href={`/#${id}`} onClick={() => setMobileMenuOpen(false)}>{label}<ArrowRight size={15}/></a>)}
+        </nav>}
       </header>
 
-      <button
-        type="button"
-        className="lp2-offer-ticker"
-        onClick={onUpgrade}
-        aria-label={`Get ${PREMIUM_OFFER.discount} — limited to the first 100 users`}
-      >
-        <span className="lp2-offer-track">
-          <span className="lp2-offer-sequence">
-            <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
-            <span className="lp2-offer-dot">•</span>
-            <span className="lp2-offer-cta">Claim your offer →</span>
-          </span>
-          <span className="lp2-offer-sequence" aria-hidden="true">
-            <span className="lp2-offer-label">🎉 Limited offer</span>
-            <span><strong>{PREMIUM_OFFER.discount}</strong> for the first 100 users</span>
-            <span className="lp2-offer-dot">•</span>
-            <span className="lp2-offer-cta">Claim your offer →</span>
-          </span>
-        </span>
-      </button>
-
       {/* ── Hero ── */}
-      <section
-        className="lp2-hero"
-        ref={heroRef}
-        onMouseMove={handleHeroMouseMove}
-      >
+      <section className="lp2-hero">
         <HeroBg />
-        {/* Mouse-tracking spotlight */}
-        <div
-          className="lp2-hero-spotlight"
-          aria-hidden
-          style={{
-            background: `radial-gradient(700px circle at ${heroMouse.x}% ${heroMouse.y}%, rgba(20,184,166,0.09) 0%, transparent 60%)`,
-          }}
-        />
         <div className="lp2-hero-inner">
 
           {/* Left: text */}
@@ -803,27 +505,26 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: [0.22, 0.61, 0.36, 1] }}
           >
-            <HeroTrustBadge />
 
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
               {publicPath === '/' || isLandingSectionPath
-                ? <><TypewriterExam /> PYQ practice · AI mistake review</>
+                ? 'A calmer way to prepare'
                 : heroConfig.eyebrow}
             </div>
 
             <h1 className="lp2-h1">
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Practice real exam papers.{' '}
-                  <span className="lp2-h1-accent">Know exactly what to revise next.</span>
+                  Big ambitions.<br/>Small daily steps.<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">Better prepared.</span>
                 </>
               ) : heroConfig.title}
             </h1>
 
             <p className="lp2-hero-p">
               {publicPath === '/' || isLandingSectionPath
-                ? 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, AI explanations and weak-area insights.'
+                ? 'Make every study session count. Practice official exam papers, understand your mistakes, and find your next step—all in one thoughtful workspace.'
                 : heroConfig.description}
             </p>
 
@@ -840,7 +541,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             </div>
 
             <div className="lp2-trust-row">
-              {['Official papers only', 'Timed exam mode', 'Mistakes become revision targets'].map(t => (
+              {['Real exam questions', 'One paper free', 'No credit card'].map(t => (
                 <div key={t} className="lp2-trust-item">
                   <CheckCircle2 size={12} color="#14b8a6" />
                   {t}
@@ -875,45 +576,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroProductVisual onLogin={onLogin} totalQuestions={totalQuestions} />
-
-            {/* Floating annotation cards */}
-            <motion.div
-              className="lp2-float-card lp2-float-card-score"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 1.0 }}
-            >
-              <span className="lp2-float-icon">📊</span>
-              <div>
-                <strong>Score: 71%</strong>
-                <small>APPSC Group I 2023</small>
-                <div className="lp2-float-bar"><div style={{ width: '71%' }} /></div>
-              </div>
-            </motion.div>
-
-            <motion.div
-              className="lp2-float-card lp2-float-card-alert"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 1.3 }}
-            >
-              <span className="lp2-float-icon lp2-float-icon-amber">⚠</span>
-              <div>
-                <strong>12 mistakes in History</strong>
-                <small>Review weak topics now</small>
-              </div>
-            </motion.div>
-
-            <motion.div
-              className="lp2-float-card lp2-float-card-live"
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 1.6 }}
-            >
-              <span className="lp2-float-dot" />
-              <span><strong>340</strong> practice sessions today</span>
-            </motion.div>
+            <HeroProductVisual onLogin={onLogin} />
 
           </motion.div>
         </div>
@@ -940,6 +603,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </section>
       )}
+
+      <div className="lp-exam-ribbon"><span>Built for your next big chapter</span><div>{['UPSC', 'APPSC', 'TSPSC', 'APSLPRB', 'TSLPRB'].map(name => <span key={name}><GraduationCap size={17}/>{name}</span>)}</div><span className="lp-ribbon-note"><Leaf size={16}/> Less noise. More progress.</span></div>
 
       <section className="lp2-announcement-band">
         <div className="lp2-announcement-inner">
@@ -972,7 +637,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           <div className="lp2-outcome-panel">
             <div className="lp2-outcome-copy">
               <div className="lp2-eyebrow">What ParikshaGPT does</div>
-              <h2 className="lp2-h2 lp2-h2-left">Turns past papers into a daily preparation system.</h2>
+              <h2 className="lp2-h2 lp2-h2-left">A little more focused. Every single day.</h2>
               <p className="lp2-section-p lp2-section-p-left">
                 Aspirants do not need more random questions. They need a focused loop that starts with official papers,
                 shows why marks were lost, and tells them what to fix before the next attempt.
@@ -999,10 +664,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       {/* ── Floating topic cloud ── */}
-      <FloatingTopicCloud />
+
 
       {/* ── Marquee labels ── */}
-      <MarqueeLabels />
+
 
       {/* ── Product demo video ── */}
       <section className="lp2-section lp2-demo-section" id="demo">
@@ -1417,7 +1082,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       {/* ── Aspirant score cards ── */}
-      <AspirantScrollRow />
+
 
       {/* ── Pricing ── */}
       <section className="lp2-section" id="pricing" ref={pricingRef}>
@@ -1507,7 +1172,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">FAQ</div>
-            <h2 className="lp2-h2">Frequently Asked Questions</h2>
+            <h2 className="lp2-h2">Good questions. Clear answers.</h2>
             <p className="lp2-section-p">Everything you need to know before you start.</p>
           </div>
           <FaqList />
@@ -1535,12 +1200,11 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               <BookOpenCheck size={32} color="#14b8a6" />
             </div>
             <h2 className="lp2-cta-h2">
-              Stop practising blind.<br />
-              <span className="lp2-h1-accent">Start practising what actually appeared.</span>
+              Your next chapter<br />
+              <span className="lp2-h1-accent">starts with one question.</span>
             </h2>
             <p className="lp2-cta-p">
-              Every minute spent on questions your exam never asked is a minute wasted.
-              Real papers. Real patterns. Every commission.
+              You bring the ambition. We’ll bring the official papers, thoughtful explanations, and a clearer path forward.
             </p>
             <motion.button
               className="lp2-btn-primary lp2-btn-primary-lg"
@@ -1548,10 +1212,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.97 }}
             >
-              Start your free trial <ArrowRight size={18} />
+              Start practising free <ArrowRight size={18} />
             </motion.button>
             <div style={{ marginTop: 16, fontSize: 12, color: 'var(--lp-text-4)' }}>
-              No credit card · Cancel anytime · Free questions saved automatically
+              One free paper per commission · No credit card required
             </div>
           </motion.div>
         </div>
@@ -1623,8 +1287,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </footer>
 
       {/* ── Live Activity Pulse ── */}
-      <LiveActivityPulse />
+
 
     </div>
+    </MotionConfig>
   );
 }
