@@ -260,10 +260,11 @@
 
 .oj-content h2 {
   margin:0;
-  font-size:clamp(27px,3vw,35px);
-  line-height:1.16;
-  letter-spacing:-1.1px;
-  font-weight:800;
+  font-family:var(--font-sans);
+  font-size:clamp(28px,3vw,38px);
+  line-height:1.08;
+  letter-spacing:0;
+  font-weight:850;
   max-width:390px;
   min-height:82px;
 }
