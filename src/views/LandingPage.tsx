@@ -1,6 +1,8 @@
 import { useRef, useState, useEffect, type CSSProperties } from 'react';
-import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion } from 'motion/react';
+import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import './landing-polish.css';
+import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
+import { FeatureSketch } from '../components/landing/LearningIllustrations';
 import {
   ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
@@ -148,13 +150,6 @@ const TESTIMONIALS = [
     stars: 5,
     text: 'I wanted one place for official papers across commissions without paying separately for each. The free paper let me try it properly first — then premium was an easy decision.',
   },
-];
-
-const PRODUCT_FLOW = [
-  { label: 'Choose', title: 'Pick commission and paper', desc: 'Start from UPSC, APPSC, TSPSC or police exam papers.' },
-  { label: 'Attempt', title: 'Practice or exam mode', desc: 'Use topic practice for revision or timed mode for real-paper simulation.' },
-  { label: 'Review', title: 'See score and mistakes', desc: 'Every wrong and skipped question becomes part of your revision loop.' },
-  { label: 'Improve', title: 'Return to weak topics', desc: 'Use subject and topic breakdowns to decide what to study next.' },
 ];
 
 const OUTCOME_CARDS = [
@@ -416,6 +411,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [mobileMenuOpen]);
+  const { scrollYProgress } = useScroll();
+  const scrollProgress = useSpring(scrollYProgress, { stiffness: 100, damping: 30 });
   const stepsRef = useRef<HTMLDivElement>(null);
   const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
   const pricingRef = useRef<HTMLDivElement>(null);
@@ -465,6 +462,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   return (
     <MotionConfig reducedMotion="user">
     <div className="lp2-shell lp-polished" data-theme={theme}>
+      <motion.div className="la-scroll-progress" style={{ scaleX: scrollProgress }} aria-hidden="true" />
 
       {/* ── Navbar ── */}
       <header className="lp2-header">
@@ -516,8 +514,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <h1 className="lp2-h1">
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Big ambitions.<br/>Small daily steps.<br/>
-                  <span className="lp2-h1-accent lp-handwritten-underline">Better prepared.</span>
+                  Your ambition.<br/>Your daily practice.<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">Your next chapter.</span>
                 </>
               ) : heroConfig.title}
             </h1>
@@ -549,6 +547,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               ))}
             </div>
 
+            <LearnerAvatars />
+
             {/* Mini stat row under trust badges */}
             <div className="lp2-hero-stats-mini">
               <div className="lp2-hero-stat-mini">
@@ -576,7 +576,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroProductVisual onLogin={onLogin} />
+            <HeroLearningScene />
 
           </motion.div>
         </div>
@@ -745,84 +745,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
-      {/* ── Product walkthrough ── */}
-      <section className="lp2-section lp2-section-alt" id="product">
-        <div className="lp2-section-inner">
-          <div className="lp2-product-grid">
-            <div className="lp2-product-copy">
-              <div className="lp2-eyebrow">Product walkthrough</div>
-              <h2 className="lp2-h2 lp2-h2-left">From paper attempt to revision plan in one flow.</h2>
-              <p className="lp2-section-p lp2-section-p-left">
-                Most test apps stop at a score. ParikshaGPT keeps the useful parts connected:
-                real PYQs, timed attempts, explanations, attempt history, and weak-topic practice.
-              </p>
-              <div className="lp2-product-flow">
-                {PRODUCT_FLOW.map((item, index) => (
-                  <div key={item.label} className="lp2-product-flow-row">
-                    <span>{index + 1}</span>
-                    <div>
-                      <strong>{item.title}</strong>
-                      <small>{item.desc}</small>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+      <LearningJourney onLogin={onLogin} />
 
-            <motion.div
-              className="lp2-product-preview"
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.55 }}
-            >
-              <div className="lp2-product-window">
-                <div className="lp2-product-topbar">
-                  <span />
-                  <span />
-                  <span />
-                  <strong>UPSC Prelims 2024 · Exam Mode</strong>
-                </div>
-                <div className="lp2-product-content">
-                  <div className="lp2-product-score">
-                    <div>
-                      <small>Latest attempt</small>
-                      <strong>92 / 150</strong>
-                      <span>61% accuracy · 1h 48m</span>
-                    </div>
-                    <div className="lp2-product-score-ring">61%</div>
-                  </div>
-                  <div className="lp2-product-bars">
-                    {[
-                      ['Polity', 78, '#14b8a6'],
-                      ['Environment', 64, '#3b82f6'],
-                      ['Ancient History', 38, '#f59e0b'],
-                      ['Geography', 44, '#ef4444'],
-                    ].map(([label, value, color]) => (
-                      <div key={label as string} className="lp2-product-bar-row">
-                        <div>
-                          <span>{label}</span>
-                          <small>{value}%</small>
-                        </div>
-                        <i><b style={{ width: `${value}%`, background: color as string }} /></i>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="lp2-product-review-card">
-                    <div>
-                      <small>Focus here next</small>
-                      <strong>Ancient History · Art & Culture</strong>
-                      <span>12 wrong questions from your last 3 attempts.</span>
-                    </div>
-                    <button type="button" onClick={onLogin}>Practice weak topic</button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
+      <section className="lp2-section la-try-section" id="practice-demo">
+        <div className="lp2-section-inner la-try-layout">
+          <div className="la-try-copy"><div className="lp2-eyebrow">A SMALL PREVIEW</div><h2 className="lp2-h2 lp2-h2-left">Try a question.<br/>Take away an insight.</h2><p className="lp2-section-p lp2-section-p-left">Pick an answer and see the reasoning. This sample is a taste of the practice-and-review experience.</p><LearnerAvatars /><a className="lp2-btn-ghost" href="#features">Explore the toolkit <ArrowRight size={15}/></a></div>
+          <HeroProductVisual onLogin={onLogin} />
         </div>
       </section>
-
 
       {/* ── Pattern Intelligence ── */}
       <section className="lp2-section">
@@ -908,6 +838,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 transition={{ duration: 0.45, delay: (i % 3) * 0.08 }}
                 whileHover={{ y: -5, transition: { duration: 0.2 } }}
               >
+                <FeatureSketch kind={i} />
                 <div className="lp2-feature-icon-wrap" style={{ background: f.color + '15', borderColor: f.color + '30' }}>
                   <div style={{ color: f.color }}>{f.icon}</div>
                 </div>
