@@ -507,39 +507,19 @@ app.add_middleware(_RateLimitMiddleware)
 app.add_middleware(_RequestMetricsMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
-# ── Startup: reset stuck jobs ─────────────────────────────────────────────
-# If uvicorn was killed mid-run, jobs stay "processing" forever.
-# Auto-requeueing them caused fresh sessions to immediately resume stale work,
-# so on startup we now fail them explicitly and require an intentional retry.
-try:
-    _stuck_jobs = (
-        supabase.table("jobs")
-        .select("id, pdf_path, paper_id, exam_name, exam_year")
-        .eq("status", "processing")
-        .execute()
-        .data or []
-    )
-    for _sj in _stuck_jobs:
-        _sjid = _sj["id"]
-        try:
-            supabase.table("jobs").update({
-                "status": "failed",
-                "progress": 0,
-                "error_log": "Server restarted mid-job — marked failed to avoid stale auto-resume. Retry intentionally or re-upload.",
-            }).eq("id", _sjid).execute()
-            print(f"[startup] Job {_sjid[:8]}: marked failed instead of auto-requeue")
-        except Exception as _re:
-            supabase.table("jobs").update({
-                "status": "failed",
-                "error_log": f"Server restarted — could not reset stale job cleanly ({_re}). Please retry or re-upload.",
-                "progress": 0,
-            }).eq("id", _sjid).execute()
-            print(f"[startup] Job {_sjid[:8]}: reset failed — {_re}")
+# Database maintenance must not run at import time: Uvicorn cannot bind its
+# port until module import and startup handlers finish.
+@app.on_event("startup")
+async def _startup_reset_stuck_jobs():
+    from startup_jobs import reset_stuck_jobs
 
-    if not _stuck_jobs:
-        pass  # no stuck jobs on clean start
-except Exception as _e:
-    print(f"[startup] Could not handle stuck jobs: {_e}")
+    threading.Thread(
+        target=reset_stuck_jobs,
+        args=(supabase,),
+        daemon=True,
+        name="stale-job-cleanup",
+    ).start()
+
 
 # ── Dependencies ─────────────────────────────────────────
 # Moved to auth.py: token caching, get_current_user, optional_user,
