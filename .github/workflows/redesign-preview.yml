@@ -1,0 +1,96 @@
+name: Publish staging-redesign preview
+
+on:
+  push:
+    branches: [staging-redesign]
+    paths-ignore:
+      - docs/previews/staging-redesign.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: staging-redesign-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
+      VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}
+      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Require staging settings
+        run: |
+          node --input-type=module <<'JS'
+          for (const name of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_API_URL', 'FIREBASE_TOKEN']) {
+            if (!process.env[name]) throw new Error(`Missing GitHub repository secret for ${name}; preview was not deployed.`);
+          }
+          if (new URL(process.env.VITE_API_URL).origin !== 'https://parikshagpt-backend-staging.onrender.com') {
+            throw new Error('STAGING_VITE_API_URL must use the staging backend.');
+          }
+          if (!new URL(process.env.VITE_SUPABASE_URL).hostname.endsWith('.supabase.co')) {
+            throw new Error('STAGING_VITE_SUPABASE_URL must be a Supabase project URL.');
+          }
+          JS
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare isolated preview configuration
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+          const staging = config.hosting.find(item => item.target === 'staging');
+          if (!staging) throw new Error('Staging hosting configuration is missing.');
+          const {target, ...hosting} = staging;
+          fs.writeFileSync('firebase.redesign-preview.json', JSON.stringify({hosting: {...hosting, site: 'parikshagpt-staging'}}, null, 2));
+          JS
+      - name: Publish preview channel only
+        run: |
+          npx --yes firebase-tools@14.22.0 hosting:channel:deploy redesign \
+            --config firebase.redesign-preview.json \
+            --project gen-lang-client-0575996387 \
+            --expires 7d --non-interactive --json > preview-result.json
+      - name: Record preview link
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const response = JSON.parse(fs.readFileSync('preview-result.json', 'utf8'));
+          if (response.status !== 'success') throw new Error('Firebase did not confirm deployment success.');
+          const urls = [];
+          function visit(value) {
+            if (typeof value === 'string' && /^https:\/\/parikshagpt-staging--redesign-[a-z0-9-]+\.web\.app\/?$/.test(value)) urls.push(value);
+            else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+          }
+          visit(response.result);
+          const url = [...new Set(urls)][0];
+          if (!url) throw new Error('Firebase returned no expected preview URL.');
+          fs.mkdirSync('docs/previews', {recursive: true});
+          fs.writeFileSync('docs/previews/staging-redesign.json', JSON.stringify({url, commit: process.env.GITHUB_SHA, deployedAt: new Date().toISOString(), lifetime: '7 days from deployment', backend: 'staging'}, null, 2) + '\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Staging-redesign preview\n\n[Open website preview](${url})\n\nBuilt commit: ${process.env.GITHUB_SHA}\n\nExpires 7 days after deployment. Production and staging live hosting releases are unchanged.\n\nGoogle login requires this URL in the staging Supabase redirect allowlist.\n`);
+          console.log(`Preview URL: ${url}`);
+          JS
+      - name: Save link on staging-redesign for Codex
+        run: |
+          cp docs/previews/staging-redesign.json /tmp/redesign-preview-link.json
+          git fetch origin staging-redesign
+          if [ "$(git rev-parse origin/staging-redesign)" != "$GITHUB_SHA" ]; then
+            echo 'A newer change exists. The deployed link is in this run summary; the newer run will save its link.'
+            exit 0
+          fi
+          git checkout -B staging-redesign origin/staging-redesign
+          mkdir -p docs/previews
+          cp /tmp/redesign-preview-link.json docs/previews/staging-redesign.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/previews/staging-redesign.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'docs(preview): save staging-redesign browser link [skip ci]'
+          git push origin HEAD:staging-redesign
