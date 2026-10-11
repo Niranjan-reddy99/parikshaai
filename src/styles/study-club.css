@@ -96,3 +96,10 @@ html .app-shell :is(.practice-option-button, .mock-option-button):focus-visible 
   .app-shell :is(.home-commission-card, .home-subject-card, .home-profile-card, .home-signals-card, .commission-exam-card, .commission-paper-card, .prep-panel, .study-mode-card, .practice-option-button, .mock-option-button) { transition: none !important; transform: none !important; }
   .study-home-companion *, .study-mode-art *, .study-mode-cue * { animation: none !important; }
 }
+
+/* Illustration ink and paper retain contrast independently of page surfaces. */
+.study-mode-illustration { --mode-paper:#ffffff; --mode-ink:#10243e; --mode-accent:var(--brand-teal); --mode-wash:var(--green-soft); }
+.study-mode-illustration-exam { --mode-accent:var(--blue); --mode-wash:var(--blue-soft); }
+html[data-theme="dark"] .study-mode-illustration { --mode-paper:#d7f5ef; --mode-ink:#10243e; --mode-wash:rgba(20,184,166,.18); }
+html[data-theme="dark"] .study-mode-illustration-exam { --mode-paper:#dbeafe; --mode-wash:rgba(59,130,246,.18); }
+.app-shell .study-home-companion .study-buddy { --buddy-paper:#ffffff; --buddy-ink:#10243e; --buddy-wash:#d7f5ef; }

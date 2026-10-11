@@ -67,3 +67,16 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     configurable: true,
   });
 }
+
+// jsdom lacks native dialog methods. Browser QA verifies actual modal focus,
+// Escape dismissal and scrolling; unit tests exercise disclosure/save state.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+}
+if (!HTMLDialogElement.prototype.close) {
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+}
