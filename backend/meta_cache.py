@@ -220,6 +220,7 @@ def _fallback_catalog_summary() -> dict[str, Any]:
     }
 
 
+
 def _catalog_summary_from_full_catalog(catalog: dict[str, Any] | None) -> dict[str, Any] | None:
     """Build the lightweight catalog summary from an already available full catalog.
 
@@ -1049,10 +1050,34 @@ def _topic_first_page_questions(
         _topic_first_page_cache[cache_key] = (now, fallback)
         return fallback
 
-    has_more = len(result.data or []) >= fetch_limit or len(questions) >= limit
+    # The old fast path returned ``limit + 1`` as a stand-in for the total.
+    # That made the practice navigator look as if a topic contained only 21
+    # questions, until a student happened to request another page.  Count the
+    # same indexed topic bucket separately: PostgREST returns the count in the
+    # response header, so this does not download every question just to render
+    # its navigator.
+    total = _count_public_topic_questions(
+        subject=subject,
+        topic=topic,
+        supported_cols=supported_cols,
+        subject_col=subject_col,
+        topic_col=topic_col,
+        publishable_paper_ids=publishable_paper_ids,
+    )
+    # Never let a count/filter mismatch hide rows we have already verified as
+    # public. In that rare case retain the honest lower-bound behaviour.
+    if total is not None and total < len(questions):
+        total = None
+    has_more = total > len(questions) if total is not None else (
+        len(result.data or []) >= fetch_limit or len(questions) >= limit
+    )
     response = {
         "questions": questions[:limit],
-        "total": max(len(questions), limit + 1 if has_more else len(questions)),
+        # Keep a conservative lower bound only if the count service is
+        # temporarily unavailable.  The client will then say "20+" rather
+        # than incorrectly claiming that 21 is the full topic.
+        "total": total if total is not None else max(len(questions), limit + 1 if has_more else len(questions)),
+        "total_is_exact": total is not None,
         "limit": limit,
         "offset": 0,
         "has_more": has_more,
@@ -1067,6 +1092,50 @@ def _topic_first_page_questions(
             f"query_ms={query_ms:.1f} sanitize_ms={sanitize_ms:.1f} total_ms={total_ms:.1f}"
         )
     return response
+
+
+def _count_public_topic_questions(
+    *,
+    subject: str,
+    topic: str,
+    supported_cols: set[str],
+    subject_col: str,
+    topic_col: str,
+    publishable_paper_ids: Optional[set[str]],
+) -> Optional[int]:
+    """Return the lightweight, public count for a canonical topic bucket.
+
+    This deliberately requests only ``id`` plus PostgREST's exact-count
+    header.  A count failure must never prevent the first practice page from
+    loading, so callers can fall back to an explicitly inexact lower bound.
+    """
+    try:
+        query = _apply_public_question_filter(
+            supabase.table("questions").select("id", count="exact"),
+            supported_cols,
+        )
+        query = query.eq(subject_col, subject.strip()).eq(topic_col, topic.strip())
+
+        # Hidden structural rows are excluded by the sanitizer.  Match that
+        # public behaviour in the count without excluding older rows where
+        # public_visibility is NULL.
+        if "public_visibility" in supported_cols:
+            query = query.or_("public_visibility.is.null,public_visibility.neq.hidden_structural")
+
+        # When the legacy paper publish gate is active, retain rows without a
+        # paper_id just as _row_matches_selected_papers does.
+        if publishable_paper_ids is not None:
+            ids = sorted(str(value) for value in publishable_paper_ids if str(value))
+            if ids:
+                query = query.or_(f"paper_id.is.null,paper_id.in.({','.join(ids)})")
+            else:
+                query = query.is_("paper_id", "null")
+
+        result = query.limit(1).execute()
+        return max(0, int(result.count or 0))
+    except Exception as exc:
+        print(f"[topic-questions] count unavailable subject={subject!r} topic={topic!r}: {exc}")
+        return None
 
 
 def _row_matches_topic_request(row: dict, sanitized: dict, subject: str, topic: str) -> bool:
@@ -2654,5 +2723,3 @@ def _repair_decision_for_exam(
             "missing_explanations": missing_explanations,
         },
     }
-
-

@@ -88,7 +88,27 @@ export function PracticeSessionSidebar({
               border: '1px solid rgba(37,99,235,0.16)', lineHeight: 1.4,
             }}
           >
-            Q1–{practiceQueueLength} loaded · tap a grey box to load more
+            <div>
+              {practiceQueueLength} of {totalCells} questions ready. Grey boxes are still available to load.
+            </div>
+            {onLoadMore && (
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={loadingMoreQuestions}
+                style={{
+                  marginTop: 8, padding: '6px 9px', borderRadius: 8,
+                  border: '1px solid rgba(37,99,235,0.28)', background: 'white',
+                  color: '#1d4ed8', fontSize: 11.5, fontWeight: 750,
+                  cursor: loadingMoreQuestions ? 'wait' : 'pointer',
+                  opacity: loadingMoreQuestions ? 0.65 : 1,
+                }}
+              >
+                {loadingMoreQuestions
+                  ? 'Loading questions…'
+                  : `Load next questions (${practiceQueueLength + 1}–${Math.min(practiceQueueLength + 20, totalCells)})`}
+              </button>
+            )}
           </div>
         )}
 
