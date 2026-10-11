@@ -68,27 +68,42 @@ export function StudyScene({ chapter }: { chapter: number }) {
   );
 }
 
+/** Small study scenes tie the artwork directly to each feature. */
 export function FeatureSketch({ kind }: { kind: number }) {
-  const ref = useRef<SVGSVGElement>(null);
-  const visible = useInView(ref, { once: true, margin: '-30px' });
   return (
-    <svg ref={ref} data-visible={visible} className="la-feature-sketch" viewBox="0 0 240 150" fill="none" aria-hidden="true">
-      <g stroke="var(--la-ink)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg className="la-feature-sketch" viewBox="0 0 320 146" fill="none" aria-hidden="true">
+      <g stroke="var(--la-ink)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         {kind === 0 ? <>
-          <rect x="62" y="30" width="92" height="100" rx="8" fill="var(--lp-card-bg)" transform="rotate(-9 62 30)" />
-          <rect x="82" y="20" width="92" height="112" rx="8" fill="var(--lp-card-bg)" />
-          <path d="M99 45h50m-50 14h32m-32 20h45m-45 12h37" opacity=".4" />
-          <circle cx="166" cy="107" r="23" fill="var(--la-wash)" stroke="var(--lp-accent)" />
-          <path className="la-drawn-check" d="m155 107 8 8 16-18" stroke="var(--lp-accent)" strokeWidth="3" />
-          <path d="m36 61 7-15m-7 28-15-3m169-36 9-9" stroke="var(--lp-accent)" />
+          <rect x="77" y="22" width="150" height="112" rx="8" fill="var(--lp-card-bg)" transform="rotate(-5 77 22)" />
+          <rect x="91" y="12" width="150" height="122" rx="8" fill="var(--lp-card-bg)" />
+          <path d="M106 42h118" opacity=".18" />
+          <path d="M109 59h66m-66 10h93m-93 22h51m-51 10h73" opacity=".4" />
+          <rect x="192" y="79" width="64" height="38" rx="7" fill="var(--la-wash)" stroke="var(--lp-accent)" transform="rotate(-8 192 79)" />
+          <path className="la-drawn-check" d="m213 95 6 6 13-15" stroke="var(--lp-accent)" strokeWidth="2.8" />
+          <path d="M155 11v-2q0-12 9-12t9 12v17q0 6-5 6t-5-6V8" transform="translate(62 8)" />
+          <path d="m60 81-10 9m13-24-12-3m211-26 9-8" stroke="var(--lp-accent)" />
+          <text x="108" y="32" stroke="none" fill="var(--la-ink)" fontSize="10" fontWeight="700">OFFICIAL PYQ</text>
         </> : kind === 1 ? <>
-          <path d="M76 101c-28-4-34-47-12-57-1-26 32-38 45-19 24-17 50 4 47 22 30 7 27 45 6 51-11 32-48 24-52 4-6 27-35 23-34-1Z" fill="var(--la-wash)" />
-          <path d="M109 29v80m-16-58q-22-8-22 13m53-14q23-5 21 15m-53 10q-14 11-3 24m36-17q18 9 11 22" />
-          <g className="la-sparkle"><path d="M185 28v20m-10-10h20m-153 69v16m-8-8h16" stroke="var(--lp-accent)" /></g>
+          <rect x="57" y="16" width="174" height="116" rx="8" fill="var(--lp-card-bg)" transform="rotate(-3 57 16)" />
+          <text x="74" y="36" stroke="none" fill="var(--la-ink)" fontSize="10" fontWeight="700">READ. REASON. REMEMBER.</text>
+          <path d="M75 51h124m-124 10h75" opacity=".35" />
+          <path d="M154 61h46" stroke="var(--lp-accent)" strokeWidth="5" opacity=".35" />
+          <rect x="73" y="76" width="136" height="21" rx="5" fill="var(--la-wash)" stroke="var(--lp-accent)" />
+          <path className="la-drawn-check" d="m81 85 4 4 7-9" stroke="var(--lp-accent)" strokeWidth="2" />
+          <path d="M101 86h83m-110 27h94" opacity=".35" />
+          <path d="M200 60q36-34 63-11m-9-4 11 5-12 5" stroke="var(--lp-accent)" />
+          <text x="237" y="75" stroke="none" fill="var(--lp-accent)" fontSize="12" fontStyle="italic">aha!</text>
+          <path d="m249 112 25-34 8 6-25 34-11 5Z" fill="var(--la-wash)" /><path d="m249 112 8 6" />
         </> : <>
-          <path d="M55 117h132M66 117V86h22v31m18 0V66h22v51m18 0V39h22v78" fill="var(--la-wash)" />
-          <path className="la-chart-path" d="m58 70 41-17 32-16 45-19" stroke="var(--lp-accent)" strokeWidth="3" /><path d="m161 16 17 1-4 16" stroke="var(--lp-accent)" />
-          <circle cx="48" cy="40" r="10" stroke="var(--lp-accent)" /><path d="M200 93v19m-9-9h19" stroke="var(--lp-accent)" />
+          <rect x="75" y="14" width="174" height="119" rx="9" fill="var(--lp-card-bg)" />
+          <path d="M90 14v119" opacity=".25" />
+          <text x="104" y="36" stroke="none" fill="var(--la-ink)" fontSize="10" fontWeight="700">YOUR NEXT SMALL WIN</text>
+          <rect x="105" y="49" width="13" height="13" rx="3" fill="var(--la-wash)" stroke="var(--lp-accent)" />
+          <path className="la-drawn-check" d="m108 55 3 3 5-6" stroke="var(--lp-accent)" /><path d="M128 55h87" opacity=".4" />
+          <rect x="105" y="75" width="13" height="13" rx="3" /><path d="M128 81h67" opacity=".4" />
+          <rect x="105" y="101" width="13" height="13" rx="3" /><path d="M128 107h80" opacity=".4" />
+          <path d="m263 30 4 9 10 1-8 7 3 10-9-5-9 5 2-10-8-7 11-1Z" fill="var(--la-wash)" stroke="var(--lp-accent)" />
+          <path d="m50 86 4 10m-12-5 13-1M65 42h13m-7-6v12" stroke="var(--lp-accent)" />
         </>}
       </g>
     </svg>

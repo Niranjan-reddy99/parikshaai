@@ -236,3 +236,15 @@
   .lp-notes-card:hover { transform: translateY(-4px); }
   .lp-notes-card:hover img { transform: rotate(-2deg); }
 }
+/* One integrated illustration per feature, with a compact shared rhythm. */
+.lp-polished .lp2-feature-card { padding: 22px; display: flex; flex-direction: column; }
+.lp-feature-kicker { display: flex; align-items: center; gap: 8px; color: var(--lp-text-3); font-size: 11px; font-weight: 600; }
+.lp-feature-kicker > span { width: 6px; height: 6px; border-radius: 50%; }
+.lp-feature-kicker small { margin-left: auto; color: var(--lp-text-3); font-size: 10px; }
+.lp-feature-scene { margin: 18px 0 22px; border-radius: 12px; background: var(--lp-bg-alt); padding: 8px; }
+.lp-feature-scene .la-feature-sketch { height: auto; width: 100%; margin: 0; aspect-ratio: 320 / 146; }
+.lp-polished .lp2-feature-title { font-size: 17px; line-height: 1.4; margin-bottom: 10px; }
+.lp-polished .lp2-feature-desc { font-size: 13px; line-height: 1.75; }
+@media (prefers-reduced-motion: reduce) {
+  .lp-polished .lp2-feature-card, .lp-feature-scene .la-feature-sketch { transition: none !important; transform: none !important; }
+}

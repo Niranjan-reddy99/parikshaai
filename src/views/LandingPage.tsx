@@ -5,7 +5,7 @@ import { OnboardingModal } from '../components/OnboardingModal';
 import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
 import { FeatureSketch } from '../components/landing/LearningIllustrations';
 import {
-  ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
+  ArrowRight, BarChart3, BookOpenCheck, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
   Award, Shield, GraduationCap, Target, FileCheck2, History,
   Twitter, Instagram, Youtube, Menu, X, PencilLine, Leaf,
@@ -81,9 +81,9 @@ const COMMISSIONS = [
 ];
 
 const FEATURES = [
-  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official Exam Papers Only', desc: 'Every question is sourced directly from published official exam papers. Covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB, and more as we add verified papers. Zero filler — ever.' },
-  { icon: <Brain size={22} />, color: '#8b5cf6', title: 'Pattern Intelligence & AI', desc: 'Every question has detailed AI explanations and is tagged with its question frame, trap type, and cognitive skill needed to solve it.' },
-  { icon: <BarChart3 size={22} />, color: '#14b8a6', title: 'Performance & Trend Tracking', desc: 'Track your weakness by topic and subtopic automatically. Simulates real past papers under timed mock test conditions.' },
+  { label: 'The real thing', color: '#3b82f6', title: 'Real papers. Real practice.', desc: 'Published official PYQs from UPSC, APPSC, TSPSC and police exams. Start with the questions your examiners actually asked.' },
+  { label: 'Your aha moment', color: '#8b5cf6', title: 'Find the why behind an answer.', desc: 'AI explanations and Pattern Intelligence help you spot the question’s frame, examiner trap and solving skill.' },
+  { label: 'A little momentum', color: '#14b8a6', title: 'Know your next small win.', desc: 'Review topic-wise performance after practice and timed mocks. Find the weak spots to revisit in your next session.' },
 ];
 
 const STEPS = [
@@ -833,8 +833,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">What you get</div>
-            <h2 className="lp2-h2">Built for serious government exam aspirants</h2>
-            <p className="lp2-section-p">Not a generic quiz app. Every feature is designed around how official examiners actually test — across every commission we cover.</p>
+            <h2 className="lp2-h2">Good practice. Clearer next steps.</h2>
+            <p className="lp2-section-p">Real papers to start with, explanations that make things click, and a clearer idea of what to practise next.</p>
           </div>
           <div className="lp2-features-grid">
             {FEATURES.map((f, i) => (
@@ -847,13 +847,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 transition={{ duration: 0.45, delay: (i % 3) * 0.08 }}
                 whileHover={{ y: -5, transition: { duration: 0.2 } }}
               >
-                <FeatureSketch kind={i} />
-                <div className="lp2-feature-icon-wrap" style={{ background: f.color + '15', borderColor: f.color + '30' }}>
-                  <div style={{ color: f.color }}>{f.icon}</div>
-                </div>
+                <div className="lp-feature-kicker"><span style={{ background: f.color }} aria-hidden="true" />{f.label}<small>0{i + 1}</small></div>
+                <div className="lp-feature-scene"><FeatureSketch kind={i} /></div>
                 <h3 className="lp2-feature-title">{f.title}</h3>
                 <p className="lp2-feature-desc">{f.desc}</p>
-                <div className="lp2-feature-accent-line" style={{ background: f.color }} />
               </motion.div>
             ))}
           </div>
