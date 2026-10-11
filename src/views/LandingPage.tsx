@@ -509,22 +509,22 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
               {publicPath === '/' || isLandingSectionPath
-                ? 'The one-question club'
+                ? 'Your daily practice club'
                 : heroConfig.eyebrow}
             </div>
 
-            <h1 className="lp2-h1">
+            <h1 className={publicPath === '/' || isLandingSectionPath ? 'lp2-h1 lp-club-heading' : 'lp2-h1'}>
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Big syllabus?<br/>Start small.<br/>
-                  <span className="lp2-h1-accent lp-handwritten-underline">One question today.</span>
+                  A little practice.<br/>A lot more<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">confidence.</span>
                 </>
               ) : heroConfig.title}
             </h1>
 
-            <p className="lp2-hero-p">
+            <p className={publicPath === '/' || isLandingSectionPath ? 'lp2-hero-p lp-club-intro' : 'lp2-hero-p'}>
               {publicPath === '/' || isLandingSectionPath
-                ? 'You don’t have to figure it all out today. Pick a real exam paper, try a few questions, and work out what to revise next. We’ll keep your place.'
+                ? 'Real exam questions. Clear explanations. A little momentum for tomorrow. Pick a paper and find your rhythm.'
                 : heroConfig.description}
             </p>
 

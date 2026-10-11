@@ -182,3 +182,29 @@
   .lp-polished .lp2-trust-row { flex-direction: row; }
   .lp-polished .lp2-hero-stats-mini { margin-top: 22px; }
 }
+
+/* Heading refinement requested by the user; scoped to the public club hero. */
+@font-face {
+  font-family: 'Outfit Club';
+  src: url('/fonts/outfit-latin-600-normal.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+.lp-polished .lp2-h1.lp-club-heading {
+  font-family: 'Outfit Club', var(--font-sans);
+  font-size: clamp(34px, 4.2vw, 56px);
+  font-weight: 600;
+  line-height: 1.17;
+  letter-spacing: -.025em;
+  margin-bottom: 23px;
+  text-wrap: balance;
+}
+.lp-club-heading .lp-handwritten-underline { padding-bottom: 7px; }
+.lp-polished .lp2-hero-p.lp-club-intro { font-size: 16px; line-height: 1.7; max-width: 410px; }
+.lp-polished .lp2-hero-text:has(.lp-club-heading) > .lp2-eyebrow { text-transform: none; letter-spacing: .02em; font-weight: 600; font-size: 12px; }
+@media (max-width: 480px) {
+  .lp-polished .lp2-h1.lp-club-heading { font-size: 36px !important; letter-spacing: -.025em; }
+  .lp-polished .lp2-hero-p.lp-club-intro { font-size: 14px; }
+}
+@media (max-width: 360px) { .lp-polished .lp2-h1.lp-club-heading { font-size: 33px !important; } }
