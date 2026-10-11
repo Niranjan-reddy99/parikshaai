@@ -1,0 +1,17 @@
+.pro-lb-shell
+  :is(
+    .pro-lb-spotlight-avatar,
+    .pro-lb-podium-avatar,
+    .pro-lb-aspirant-avatar
+  ) {
+  overflow: hidden;
+}
+.pro-lb-shell
+  :is(.pro-lb-spotlight-avatar, .pro-lb-podium-avatar, .pro-lb-aspirant-avatar)
+  > :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  flex-shrink: 0;
+}

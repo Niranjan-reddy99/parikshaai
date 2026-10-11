@@ -2,7 +2,13 @@ import { ProfilePortrait } from "./ProfilePortrait";
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle, UserRound } from "lucide-react";
 import { supabase } from "../../supabase";
-import { avatarPath, profileAvatars } from "../../lib/profileAvatars";
+import {
+  avatarPath,
+  profileAvatars,
+  profilePhoto,
+} from "../../lib/profileAvatars";
+import { withTimeout } from "../../lib/utils";
+import { API_BASE } from "../../lib/api";
 import type { AppUser } from "../../types";
 import "./profile-avatars.css";
 
@@ -14,20 +20,57 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [pendingSync, setPendingSync] = useState<{
+    photo: string | null;
+  } | null>(null);
   useEffect(() => {
     setDraft(current);
     setMessage("");
   }, [current, user.uid]);
+  useEffect(() => { setPendingSync(null); }, [user.uid]);
+  async function syncLeaderboard(photo: string | null) {
+    try {
+      const token = await withTimeout(
+        user.getIdToken(),
+        10000,
+        "Profile credentials timed out",
+      );
+      const response = await withTimeout(
+        fetch(`${API_BASE}/me/profile-sync`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ photo_url: photo }),
+        }),
+        10000,
+        "Leaderboard profile sync timed out",
+      );
+      if (!response.ok) throw new Error("Profile sync unavailable");
+      setPendingSync(null);
+      setMessage("Avatar saved to your account. Leaderboard update queued.");
+    } catch {
+      setPendingSync({ photo });
+      setMessage(
+        "Avatar saved to your account. Couldn’t update the leaderboard yet—please retry.",
+      );
+    }
+  }
   async function save() {
     setSaving(true);
     setMessage("");
     setFailed(false);
     try {
-      const { error } = await supabase.auth.updateUser({
+      const { data, error } = await supabase.auth.updateUser({
         data: { pariksha_avatar_id: draft },
       });
       if (error) throw error;
-      setMessage("Avatar saved to your account.");
+      await syncLeaderboard(
+        draft
+          ? avatarPath(draft)
+          : profilePhoto(data?.user?.user_metadata || {}),
+      );
     } catch {
       setFailed(true);
       setMessage("Couldn’t save your avatar. Please try again.");
@@ -102,7 +145,7 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
         ))}
       </div>
       <div className="profile-portrait-footer">
-          <p>Fictional portraits. Save your choice to your account.</p>
+        <p>Fictional portraits. Save your choice to your account.</p>
         <button
           type="button"
           disabled={saving || draft === current}
@@ -116,6 +159,23 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
           {saving ? "Saving…" : "Save avatar"}
         </button>
       </div>
+      {pendingSync && (
+        <button
+          type="button"
+          className="profile-portrait-sync-retry"
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await syncLeaderboard(pendingSync.photo);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          Retry leaderboard update
+        </button>
+      )}
       {message && (
         <p
           className="profile-portrait-message"

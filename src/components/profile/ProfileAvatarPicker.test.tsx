@@ -21,10 +21,14 @@ const user: AppUser = {
   getIdToken: async () => "test-token",
 };
 beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
   updateUser.mockReset();
   updateUser.mockResolvedValue({ error: null });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 describe("Profile portraits", () => {
   it("uses only known bundled portrait IDs and retains the existing account photo as fallback", () => {
     expect(avatarPath("../unknown")).toBeNull();
@@ -53,7 +57,9 @@ describe("Profile portraits", () => {
     ).toBe("/avatars/cartoon-portraits-v3.webp");
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
     expect(
-      await screen.findByText("Avatar saved to your account."),
+      await screen.findByText(
+        "Avatar saved to your account. Leaderboard update queued.",
+      ),
     ).toBeTruthy();
     expect(updateUser).toHaveBeenCalledWith({
       data: { pariksha_avatar_id: "round-glasses" },
@@ -72,7 +78,9 @@ describe("Profile portraits", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2));
     expect(
-      await screen.findByText("Avatar saved to your account."),
+      await screen.findByText(
+        "Avatar saved to your account. Leaderboard update queued.",
+      ),
     ).toBeTruthy();
   });
   it("restores the account photo without deleting it and follows authenticated profile updates", async () => {
@@ -88,7 +96,9 @@ describe("Profile portraits", () => {
     ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Account photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
-    await screen.findByText("Avatar saved to your account.");
+    await screen.findByText(
+      "Avatar saved to your account. Leaderboard update queued.",
+    );
     expect(updateUser).toHaveBeenCalledWith({
       data: { pariksha_avatar_id: null },
     });
@@ -103,4 +113,28 @@ describe("Profile portraits", () => {
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
+});
+
+it("syncs the chosen portrait for leaderboard readers and lets a failed sync retry without rewriting auth metadata", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response);
+  render(<ProfileAvatarPicker user={user} />);
+  fireEvent.click(screen.getByRole("button", { name: "Turban" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+  await screen.findByRole("button", { name: "Retry leaderboard update" });
+  expect(updateUser).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(
+    JSON.stringify({ photo_url: "/avatars/turban.svg" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Retry leaderboard update" }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Retry leaderboard update" }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(updateUser).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Leaderboard update queued",
+  );
 });
