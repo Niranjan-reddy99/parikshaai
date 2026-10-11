@@ -65,3 +65,14 @@
 }
 @media (max-width: 360px) { .wt-copy { padding: 16px; } .wt-art { padding-inline: 10px; grid-template-columns: 95px 1fr; } .wt-character { width: 95px; } .wt-progress small { font-size: 9px; } .wt-options button { padding-inline: 9px; } }
 @media (prefers-reduced-motion: reduce) { .wt-shell * { animation: none !important; transition: none !important; } }
+.wt-bubble { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--border-h); }
+.wt-club-picker { text-align: center; }
+.wt-club-picker > span { display: block; font-size: 11px; color: var(--text-sec); margin: 5px 0 12px; }
+.wt-club-sticker { margin-top: 22px; }
+.wt-art { background-image: radial-gradient(var(--border-h) .8px, transparent .8px); background-size: 18px 18px; }
+.wt-scribble { margin-block: 15px; }
+.wt-question, .wt-plan { border: 2px solid var(--text); box-shadow: 4px 5px 0 var(--border-h); }
+.wt-next { box-shadow: 3px 3px 0 var(--text); transition: transform .15s, box-shadow .15s; }
+.wt-next:hover { transform: translate(-2px,-2px); box-shadow: 5px 5px 0 var(--text); }
+.wt-next:active { transform: translate(2px,2px); box-shadow: 0 0 0 var(--text); }
+@media (max-width: 700px) { .wt-art { padding-bottom: 15px; } .wt-club-picker { grid-row: 2; grid-column: 1 / -1; } .wt-club-picker > span { margin: 0 0 8px; font-size: 10px; } .wt-club-picker .club-picker { gap: 15px; } .wt-club-picker .club-picker button { width: 64px; } .wt-club-sticker { position: absolute; right: 12px; top: 2px; margin: 0; transform: scale(.7); transform-origin: right top; } .wt-club-sticker .club-sticker { box-shadow: none; } .wt-bubble { margin-top: 28px; } }

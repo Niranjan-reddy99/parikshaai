@@ -1,25 +1,40 @@
 import './study-buddy.css';
 
 export type BuddyMood = 'hello' | 'thinking' | 'encourage' | 'celebrate';
+const members = ['Curious', 'Comeback', 'Focused'];
 
-/** An original notebook character. Its expression follows the learner's action. */
-export function StudyBuddy({ mood = 'hello' }: { mood?: BuddyMood }) {
-  return <svg className="study-buddy" data-mood={mood} viewBox="0 0 280 245" fill="none" role="img" aria-label={`Notebook study companion: ${mood}`}>
-    <ellipse cx="143" cy="225" rx="79" ry="7" fill="currentColor" opacity=".07"/>
-    <g className="buddy-body" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m107 190-9 27-15 2m83-29 13 26 17 2"/>
-      <path className="buddy-left-arm" d="M77 133q-32 2-41-24m0 0-9-2m9 2-1-11"/>
-      <g className="buddy-wave"><path d="M206 136q26-4 32-31l-1-19m1 19 10-10m-10 10-9-11"/></g>
-      <path d="M83 53q-5-13 8-16l103 7q14 1 14 14l-6 130q-1 14-15 13l-103-6q-14-1-13-16Z" fill="var(--buddy-accent)"/>
-      <path d="m94 39 97 7q11 1 10 14l-5 124q0 10-11 9l-97-5q-10-1-10-11l6-126q0-12 10-12Z" fill="var(--buddy-paper)"/>
-      <path d="m171 45-2 29 9-5 8 6 2-30" fill="var(--buddy-accent)"/>
-      {[63,88,113,138,163].map(y=><path key={y} d={`M88 ${y}q-21-7-20 3t20 7`}/>)}
-      <path d="m109 66 36 2m-37 10 23 1m-24 89 46 3m-47 7 62 4" opacity=".18"/>
+/** Original aspirant characters for the illustrated club; these aren't user profiles. */
+export function StudyBuddy({ mood = 'hello', variant = 0 }: { mood?: BuddyMood; variant?: number }) {
+  const female = variant === 1;
+  return <svg className="study-buddy" data-mood={mood} viewBox="0 0 280 245" fill="none" role="img" aria-label={`Study club companion: ${mood}`}>
+    <path d="M51 139C22 51 87 16 151 29c102-32 127 97 78 165-50 67-158 35-178-55Z" fill="var(--buddy-wash)"/>
+    <g stroke="var(--buddy-accent)" strokeWidth="2" strokeLinecap="round"><path d="m39 48 4 10 10 3-10 4-4 10-4-10-10-4 10-3ZM227 42l6-8m3 22 12-1M34 180l-11 6"/><path d="M214 207q20 17 33-2t-12-16q-16 8 3 21"/></g>
+    <g className="buddy-body" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      {female && <path d="M93 121V73c0-55 90-51 92 1v56" fill="currentColor"/>}
+      <path d="M65 223c1-55 25-78 74-78 48 0 70 26 74 78Z" fill="var(--buddy-accent)"/>
+      <path d="m94 171-8 49m91-49 8 49" opacity=".5"/>
+      <path d="M123 136v18q17 21 33 0v-18" fill="#e9b78e"/>
+      <path d="M100 80c0-51 80-51 80 0v30c0 29-19 44-40 44s-40-18-40-44Z" fill="#f4c9a4"/>
+      <path d={female ? 'M100 86q25-4 44-35 8 27 35 31V68c-1-41-77-38-79 5Z' : variant === 2 ? 'M99 87q2-24 22-28 25 19 60 7 1-43-48-34-40-6-34 55Z' : 'M99 86q16-4 22-25 21 15 59 10 10-35-25-35-38-18-58 19-4 16 2 31Z'} fill="currentColor"/>
       <g className="buddy-face">
-        {mood === 'celebrate' ? <path d="m111 113 5-6 5 6m37 3 5-6 5 6m-40 11q13 23 27 1Z"/> : <><path className="buddy-eyes" d="m118 111-.3 5m43-2-.3 5"/>{mood === 'thinking' ? <path d="m138 137 8 1m-34-37 12-2m32 2 12 5"/> : <path d={mood === 'encourage' ? 'M131 137q10 7 20 0m-42-32 12-3m37 4 12 1' : 'M131 135q11 13 23 1'}/>}</>}
-        <path d="m102 130 6 1m63 4 6 1" stroke="var(--buddy-accent)" strokeWidth="5"/>
+        {mood==='celebrate' ? <path d="m115 100 6-6 6 6m27 0 6-6 6 6m-39 22q13 21 27 0Z"/> : <><path className="buddy-eyes" d="M121 100v4m39-4v4"/><path d={mood==='thinking' ? 'M133 126h13m-33-35 14-3m27 1 13 5' : mood==='encourage' ? 'M129 126q13 9 24 0m-40-34 14-2m27 0 13 2' : 'M129 124q12 15 25 0'}/></>}
+        <path d="m140 108-3 7h6"/>
+        <path d="m109 116 4 1m53-1 4-1" stroke="var(--buddy-accent)" strokeWidth="4"/>
+        {variant===2 && <><rect x="110" y="92" width="25" height="20" rx="7"/><rect x="148" y="92" width="25" height="20" rx="7"/><path d="M135 100h13"/></>}
       </g>
+      <path className="buddy-left-arm" d="m76 181 8 29 53-10 3-16-40 4" fill="var(--buddy-accent)"/>
+      <g className="buddy-wave"><path d="m193 180 21-34-12-8-20 24" fill="var(--buddy-accent)"/><path d="m202 138-8-17q-2-8 4-6l10 15-6-28q-1-8 5-6l9 26 1-29q1-7 6-3l2 31 10-22q4-6 7-1l-9 35q-3 17-19 18Z" fill="#f4c9a4"/></g>
+      <g transform="rotate(-9 143 187)"><rect x="120" y="165" width="48" height="60" rx="5" fill="var(--buddy-paper)"/><path d="M130 166v59m10-43h18m-18 9h12"/><path d="m143 207 5 5 12-14" stroke="var(--buddy-accent)"/></g>
+      <path d="M125 186q-12-1-11 8t14 6" fill="#f4c9a4"/>
     </g>
-    {mood === 'celebrate' && <g className="buddy-cheer" stroke="var(--buddy-accent)" strokeWidth="3" strokeLinecap="round"><path d="m48 52-6-8m180 12 8-7M145 20v-9m86 155 9 3m-186-7-9 3"/><path d="m55 28 2 7 7 2-7 3-2 7-3-7-7-3 7-2Z"/></g>}
+    {mood==='celebrate' && <g className="buddy-cheer" stroke="var(--buddy-accent)" strokeWidth="3" strokeLinecap="round"><path d="m44 92-12-5m184-63 8-9M141 17v-9m105 164 10 4m-213-12-9 8"/><circle cx="64" cy="23" r="4"/><path d="m244 73 8 6m-36 136 9-6"/></g>}
   </svg>;
+}
+
+export function ClubPicker({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return <div className="club-picker" role="group" aria-label="Choose your study avatar">{members.map((name,index)=><button type="button" key={name} aria-label={`${name} avatar`} aria-pressed={value===index} onClick={()=>onChange(index)}><span aria-hidden="true"><StudyBuddy variant={index}/></span><small>{name}</small></button>)}</div>;
+}
+
+export function ClubSticker({ earned = false }: { earned?: boolean }) {
+  return <div key={String(earned)} className={`club-sticker ${earned ? 'club-sticker-earned' : ''}`} aria-live="polite"><svg viewBox="0 0 50 50" aria-hidden="true"><path d="m25 3 6 8 10 1 1 10 6 8-8 6-3 10-10-2-9 5-5-9-10-4 4-10-1-10 10-3Z" fill="currentColor"/>{earned ? <path d="m15 25 7 7 14-17" stroke="var(--buddy-paper, var(--bg-canvas))" strokeWidth="3" fill="none"/> : <path d="m25 14 3 8 9 1-7 6 2 8-7-4-7 4 2-8-7-6 9-1Z" stroke="var(--buddy-paper, var(--bg-canvas))" strokeWidth="2" fill="none"/>}</svg><span>{earned ? 'SMALL WIN!' : 'PYQ CLUB'}<small>{earned ? 'you showed up. that counts.' : 'try · learn · repeat'}</small></span></div>;
 }

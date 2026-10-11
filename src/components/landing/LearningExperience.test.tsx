@@ -27,10 +27,12 @@ describe('illustrated preparation journey', () => {
     const user = userEvent.setup();
     const tour = vi.fn();
     render(<HeroLearningScene onTour={tour}/>);
+    await user.click(screen.getByRole('button',{name:'Comeback avatar'}));
+    expect(screen.getByRole('button',{name:'Comeback avatar'})).toHaveAttribute('aria-pressed','true');
     await user.click(screen.getByRole('button', { name: /Article 19/ }));
-    expect(screen.getByRole('img', { name: 'Notebook study companion: encourage' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Study club companion: encourage' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Article 14/ }));
-    expect(screen.getByRole('img', { name: 'Notebook study companion: celebrate' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Study club companion: celebrate' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Improve' }));
     await user.click(screen.getByRole('button', { name: /Revisit Articles/ }));
     expect(screen.getByText('A small win. That counts.')).toBeInTheDocument();

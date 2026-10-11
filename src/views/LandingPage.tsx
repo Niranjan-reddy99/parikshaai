@@ -509,7 +509,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
               {publicPath === '/' || isLandingSectionPath
-                ? 'A calmer way to prepare'
+                ? 'The one-question club'
                 : heroConfig.eyebrow}
             </div>
 

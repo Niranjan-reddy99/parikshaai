@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, CheckCircle2, Lightbulb, Pause, Play, Sparkles, Target } from 'lucide-react';
 import { AspirantAvatar } from './LearningIllustrations';
-import { StudyBuddy, type BuddyMood } from '../study/StudyBuddy';
+import { StudyBuddy, ClubPicker, ClubSticker, type BuddyMood } from '../study/StudyBuddy';
 import './study-desk.css';
 import './learning-experience.css';
 
@@ -25,6 +25,7 @@ export function HeroLearningScene({ onTour }: { onTour?: () => void }) {
   const [answer, setAnswer] = useState<number | null>(null);
   const [revised, setRevised] = useState(false);
   const [hello, setHello] = useState(0);
+  const [avatar, setAvatar] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref);
   const reduced = useReducedMotion();
@@ -32,13 +33,14 @@ export function HeroLearningScene({ onTour }: { onTour?: () => void }) {
   const mood: BuddyMood = chapter === 2 ? revised ? 'celebrate' : 'hello' : chapter === 1 ? 'thinking' : answer === 0 ? 'celebrate' : answer !== null ? 'encourage' : 'hello';
   const message = chapter === 2 ? revised ? 'A plan you can actually finish. I like it.' : 'We don’t need to finish the whole syllabus today.' : chapter === 1 ? 'The trick? Give each Article a little memory hook.' : answer === 0 ? 'You knew that one! Let’s keep going.' : answer !== null ? 'These two are easy to mix up. Let’s untangle them.' : 'Hey, future officer. Got a minute?';
   return <div ref={ref} className="la-hero-experience sd-desk" data-motion={visible && !paused && !reduced ? 'active' : 'paused'}>
-    <div className="sd-desk-note"><span>your tiny study corner</span><svg viewBox="0 0 85 28" aria-hidden="true"><path d="M2 5q34-7 72 16m-10-13 11 14-19 0" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
+    <div className="sd-desk-note"><span>the study club is in session</span><svg viewBox="0 0 85 28" aria-hidden="true"><path d="M2 5q34-7 72 16m-10-13 11 14-19 0" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
     <div className="sd-buddy-row">
-      <button type="button" className="sd-buddy-button" aria-label="Say hello to your study companion" onClick={() => setHello(n => n + 1)}><StudyBuddy key={`${mood}-${hello}`} mood={mood}/></button>
-      <div className="sd-speech" aria-live="polite"><span>YOUR STUDY BUDDY</span><p>{hello > 0 && answer === null && chapter === 0 ? 'Hi back! I’ll hold the page. You try the question.' : message}</p></div>
+      <button type="button" className="sd-buddy-button" aria-label="Say hello to your study companion" onClick={() => setHello(n => n + 1)}><StudyBuddy key={`${mood}-${hello}-${avatar}`} mood={mood} variant={avatar}/></button>
+      <div className="sd-speech" aria-live="polite"><span>YOUR STUDY CREW</span><p>{hello > 0 && answer === null && chapter === 0 ? 'Hi back! I’ll hold the page. You try the question.' : message}</p></div>
     </div>
+    <div className="sd-club-tools"><ClubPicker value={avatar} onChange={setAvatar}/><ClubSticker earned={answer===0 || revised}/></div>
     <div className="sd-notebook">
-      <div className="sd-notebook-meta"><span>01 / a small start</span><span>Try it here</span></div>
+      <div className="sd-notebook-meta"><span>THE ONE-QUESTION CHALLENGE</span><span>you’re up!</span></div>
       {chapter === 0 ? <>
         <h3>Equality before the law.<br/>Which Article was that again?</h3>
         <div className="sd-answers" role="group" aria-label="Study corner answers">{['Article 14', 'Article 19', 'Article 21'].map((text,index) => <button type="button" key={text} aria-pressed={answer === index} onClick={() => setAnswer(index)} className={answer !== null && index === 0 ? 'sd-answer-correct' : ''}><span>{String.fromCharCode(65+index)}</span>{text}{answer !== null && index === 0 && <CheckCircle2 size={16}/>}</button>)}</div>

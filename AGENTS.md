@@ -7,6 +7,8 @@
   changes this scope. Do not switch working branches without a user request.
 - Preserve the existing colors and typography during visual work. Focus visual
   improvements on illustrations, animations, transitions, and interactions.
+- The user selected a playful study club direction: expressive aspirant avatars,
+  notebook stickers, doodles, and interactive reactions. Preserve colors/fonts.
 - Do not silently merge the earlier `design/animated-onboarding` work into this
   branch; it is a separate saved feature.
 - Verify changes with the relevant frontend/backend checks. Report local/mocked
