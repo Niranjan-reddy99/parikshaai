@@ -13,6 +13,29 @@
   gap: 12px;
   margin: 0 0 18px;
 }
+.ca-curated-edition {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  margin: 0 0 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--green-soft);
+}
+.ca-curated-edition svg {
+  flex-shrink: 0;
+  color: var(--ca-accent);
+}
+.ca-curated-edition strong {
+  font-size: 13px;
+}
+.ca-curated-edition p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-sec);
+  margin: 5px 0 0;
+}
 .ca-format-row > span {
   font-size: 11px;
   color: var(--text-sec);

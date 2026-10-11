@@ -55,9 +55,51 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("Current affairs briefing", () => {
+  it("shows the attributed preview edition on an empty API feed only when enabled", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
+    show();
+    expect(
+      await screen.findByText("Curated PIB edition · 11 October 2026"),
+    ).toBeTruthy();
+    expect(screen.getByText("5 articles")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    expect(screen.getByText("Story 1 of 5")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "PIB" }).getAttribute("href")).toBe(
+      "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
+    );
+  });
+  it("keeps published records instead of duplicating a curated source and respects shared dates", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      respond([
+        item({
+          source_url:
+            "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
+        }),
+      ]) as Response,
+    );
+    const view = show();
+    await screen.findByText("5 articles");
+    expect(
+      screen.queryByRole("button", { name: /KONKAN-26: INS Trishul/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    view.unmount();
+    window.history.replaceState({}, "", "/?caDate=2026-09-11");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
+    show();
+    expect(await screen.findByText("No briefings published yet")).toBeTruthy();
+    expect(
+      screen.queryByText("Curated PIB edition · 11 October 2026"),
+    ).toBeNull();
+  });
   it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });

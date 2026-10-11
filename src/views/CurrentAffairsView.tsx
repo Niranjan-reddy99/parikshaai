@@ -148,6 +148,7 @@ export function CurrentAffairsView({
   const [items, setItems] = useState<CurrentAffairsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [curatedCount, setCuratedCount] = useState(0);
   const [retry, setRetry] = useState(0);
   const [edition, setEdition] = useState(requestedDate);
   const [exam, setExam] = useState("All");
@@ -175,6 +176,7 @@ export function CurrentAffairsView({
     let cancelled = false;
     setLoading(true);
     setError("");
+    setCuratedCount(0);
     void (async () => {
       try {
         const response = await fetch(
@@ -190,6 +192,25 @@ export function CurrentAffairsView({
             typeof item.id === "string" &&
             typeof item.title === "string",
         );
+        // Enabled only by the isolated redesign workflow. This is an attributed
+        // editorial snapshot, not an invented API response or automatic feed.
+        if (import.meta.env.VITE_CURRENT_AFFAIRS_CURATED_PREVIEW === "true") {
+          const { default: snapshot } = await import(
+            "./data/pib-edition-2026-10-11.json"
+          );
+          const added = snapshot.filter(
+            (item) =>
+              (!requestedDate ||
+                dateKey(item.published_date) === requestedDate) &&
+              !articles.some(
+                (existing) =>
+                  existing.id === item.id ||
+                  existing.source_url === item.source_url,
+              ),
+          );
+          articles.push(...added);
+          if (!cancelled) setCuratedCount(added.length);
+        }
         articles.sort((a, b) =>
           dateKey(b.published_date).localeCompare(dateKey(a.published_date)),
         );
@@ -418,6 +439,19 @@ export function CurrentAffairsView({
           <NewsArtwork />
         </div>
       </header>
+      {!!curatedCount && !loading && !error && (
+        <div className="ca-curated-edition" role="note">
+          <Newspaper size={18} aria-hidden="true" />
+          <div>
+            <strong>Curated PIB edition · 11 October 2026</strong>
+            <p>
+              {curatedCount} sourced briefings added for this redesign preview.
+              Summaries, exam connections and quick checks are prepared by
+              ParikshaGPT. This dated edition does not update automatically.
+            </p>
+          </div>
+        </div>
+      )}
       {notice && (
         <div className="ca-notice" role="status">
           {notice}
