@@ -5,13 +5,12 @@
 - `main` is live production; `staging` is the existing testing deployment.
   Do not merge into, push to, or deploy either branch unless the user explicitly
   changes this scope. Do not switch working branches without a user request.
-- Preserve the existing colors and app typography during visual work. The user
-  explicitly requested refining the public hero heading/font on 2026-10-11;
-  heading typography changes scoped to that hero are authorized. Focus other
-  visual improvements on illustrations, animations, transitions, and interactions.
+- Preserve existing brand colors. On 2026-10-11 the user explicitly authorized
+  changing app fonts and redesigning cards throughout the app in a playful,
+  professional style. Keep bottom navigation and question/session navigators
+  in their existing positions and preserve their behavior.
 - The user selected a playful study club direction: expressive aspirant avatars,
-  notebook stickers, doodles, and interactive reactions. Preserve colors and
-  app fonts; the public hero typography may be refined as requested above.
+  notebook stickers, doodles, and interactive reactions.
 - Do not silently merge the earlier `design/animated-onboarding` work into this
   branch; it is a separate saved feature.
 - Verify changes with the relevant frontend/backend checks. Report local/mocked

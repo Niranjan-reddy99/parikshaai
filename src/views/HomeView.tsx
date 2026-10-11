@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
+import { StudyBuddy } from '../components/study/StudyBuddy';
 import { PreparationPanel } from '../components/PreparationPanel';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
@@ -665,7 +666,7 @@ export function HomeView({
                   lineHeight: 1.55,
                 }}
               >
-                Your daily progress, targeted PYQ feeds, and exam strategy — all in one place.
+                Pick a paper. Practise a little. Know what to revise next.
               </p>
             </div>
 
@@ -851,62 +852,65 @@ export function HomeView({
                 </div>
               </div>
 
-              {/* Circular Progress Gauge */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '14px 18px',
-                  borderRadius: 16,
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  minWidth: 120,
-                  textAlign: 'center',
-                }}
-              >
-                <div style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
-                  <svg width="68" height="68" viewBox="0 0 68 68">
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r="28"
-                      fill="none"
-                      stroke="rgba(255, 255, 255, 0.12)"
-                      strokeWidth="5"
-                    />
-                    <circle
-                      cx="34"
-                      cy="34"
-                      r="28"
-                      fill="none"
-                      stroke="#14b8a6"
-                      strokeWidth="5"
-                      strokeDasharray={176}
-                      strokeDashoffset={176 - (176 * goalPct) / 100}
-                      strokeLinecap="round"
-                      transform="rotate(-90 34 34)"
-                      style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                    />
-                  </svg>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 14,
-                      fontWeight: 850,
-                      color: '#ffffff',
-                    }}
-                  >
-                    {goalPct}%
+              <div className="study-home-sidekick">
+                <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
+                {/* Circular Progress Gauge */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '14px 18px',
+                    borderRadius: 16,
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    minWidth: 120,
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
+                    <svg width="68" height="68" viewBox="0 0 68 68">
+                      <circle
+                        cx="34"
+                        cy="34"
+                        r="28"
+                        fill="none"
+                        stroke="rgba(255, 255, 255, 0.12)"
+                        strokeWidth="5"
+                      />
+                      <circle
+                        cx="34"
+                        cy="34"
+                        r="28"
+                        fill="none"
+                        stroke="#14b8a6"
+                        strokeWidth="5"
+                        strokeDasharray={176}
+                        strokeDashoffset={176 - (176 * goalPct) / 100}
+                        strokeLinecap="round"
+                        transform="rotate(-90 34 34)"
+                        style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                      />
+                    </svg>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14,
+                        fontWeight: 850,
+                        color: '#ffffff',
+                      }}
+                    >
+                      {goalPct}%
+                    </div>
                   </div>
-                </div>
-                <div style={{ fontSize: 11, fontWeight: 750, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  {todayCount}/{dailyGoal} Done
+                  <div style={{ fontSize: 11, fontWeight: 750, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {todayCount}/{dailyGoal} Done
+                  </div>
                 </div>
               </div>
             </div>

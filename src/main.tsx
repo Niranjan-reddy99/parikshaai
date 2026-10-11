@@ -5,6 +5,7 @@ import App from './App.tsx';
 import { MotionConfig } from 'motion/react';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
+import './styles/study-club.css';
 import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
