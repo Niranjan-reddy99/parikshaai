@@ -1,0 +1,34 @@
+.practice-week {
+  margin: 20px 0;
+}
+.practice-week > strong {
+  font-size: 13px;
+}
+.practice-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.practice-week-days > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 2px;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.practice-week-days > div[data-today="true"] {
+  border-color: var(--brand-teal);
+}
+.practice-week-days span,
+.practice-week-days small {
+  font-size: 10px;
+  color: var(--text-sec);
+}
+.practice-week-days b {
+  font-size: 18px;
+  color: var(--text);
+}
