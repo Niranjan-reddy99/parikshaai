@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect, type CSSProperties } from 'react';
 import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import './landing-polish.css';
+import { OnboardingModal } from '../components/OnboardingModal';
 import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
 import { FeatureSketch } from '../components/landing/LearningIllustrations';
 import {
@@ -400,6 +401,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -514,15 +516,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <h1 className="lp2-h1">
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Your ambition.<br/>Your daily practice.<br/>
-                  <span className="lp2-h1-accent lp-handwritten-underline">Your next chapter.</span>
+                  Big syllabus?<br/>Start small.<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">One question today.</span>
                 </>
               ) : heroConfig.title}
             </h1>
 
             <p className="lp2-hero-p">
               {publicPath === '/' || isLandingSectionPath
-                ? 'Make every study session count. Practice official exam papers, understand your mistakes, and find your next step—all in one thoughtful workspace.'
+                ? 'You don’t have to figure it all out today. Pick a real exam paper, try a few questions, and work out what to revise next. We’ll keep your place.'
                 : heroConfig.description}
             </p>
 
@@ -576,7 +578,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroLearningScene />
+            <HeroLearningScene onTour={() => setTourOpen(true)} />
 
           </motion.div>
         </div>
@@ -1221,6 +1223,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
 
     </div>
+    {tourOpen && <OnboardingModal userName="friend" onComplete={() => setTourOpen(false)}/> }
     </MotionConfig>
   );
 }

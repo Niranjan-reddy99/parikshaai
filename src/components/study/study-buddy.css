@@ -1,0 +1,14 @@
+.study-buddy { width: 100%; height: auto; display: block; color: var(--buddy-ink, var(--text)); --buddy-paper: var(--lp-card-bg, var(--bg-canvas)); --buddy-accent: var(--lp-accent, var(--brand-teal)); }
+.buddy-body, .buddy-wave, .buddy-left-arm, .buddy-cheer, .buddy-eyes { transform-box: fill-box; transform-origin: center; }
+.buddy-wave { transform-origin: bottom left; }
+[data-motion="active"] .study-buddy[data-mood="hello"] .buddy-wave { animation: buddy-wave .9s ease-in-out 2; }
+[data-motion="active"] .study-buddy[data-mood="celebrate"] .buddy-body { animation: buddy-hop .6s ease 2; }
+[data-motion="active"] .study-buddy[data-mood="celebrate"] .buddy-cheer { animation: buddy-cheer .7s ease both; }
+[data-motion="active"] .study-buddy[data-mood="thinking"] .buddy-body { animation: buddy-think .5s ease both; }
+[data-motion="active"] .study-buddy[data-mood="encourage"] .buddy-left-arm { animation: buddy-wave .7s ease 2; }
+[data-motion="paused"] .study-buddy * { animation-play-state: paused !important; }
+@keyframes buddy-wave { 0%,100% { transform: rotate(0); } 35% { transform: rotate(-14deg); } 70% { transform: rotate(8deg); } }
+@keyframes buddy-hop { 0%,100% { transform: translateY(0); } 45% { transform: translateY(-12px) rotate(-3deg); } }
+@keyframes buddy-cheer { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes buddy-think { to { transform: rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { .study-buddy * { animation: none !important; } }
