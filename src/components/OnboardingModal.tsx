@@ -19,6 +19,7 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
   const reduced = useReducedMotion();
   const dialog = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(0);
   const close = useRef<HTMLButtonElement>(null);
   const complete = useRef(onComplete);
   complete.current = onComplete;
@@ -46,7 +47,10 @@ export function OnboardingModal({ userName, onComplete }: OnboardingModalProps) 
     document.addEventListener('keydown', onKeyDown);
     return () => { document.body.style.overflow = overflow; background.forEach((element,index) => { element.inert = inertBefore[index]; }); document.removeEventListener('keydown', onKeyDown); if (previous?.isConnected) previous.focus(); };
   }, []);
-  useEffect(() => { if (step > 0) heading.current?.focus(); }, [step]);
+  useEffect(() => {
+    if (previousStep.current !== step) heading.current?.focus();
+    previousStep.current = step;
+  }, [step]);
 
   return createPortal(<MotionConfig reducedMotion="user"><div className="wt-backdrop">
     <motion.div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="welcome-heading" className="wt-shell" initial={{opacity:0,y:reduced?0:16}} animate={{opacity:1,y:0}} data-motion={!paused && !reduced ? 'active' : 'paused'}>

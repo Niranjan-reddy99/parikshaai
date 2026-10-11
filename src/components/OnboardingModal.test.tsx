@@ -28,6 +28,9 @@ describe('participatory welcome tour', () => {
     const user=userEvent.setup();
     render(<OnboardingModal userName="Aspirant" onComplete={vi.fn()}/>);
     await user.click(screen.getByRole('button',{name:'A tiny warm-up'}));
+    await user.click(screen.getByRole('button',{name:'Back'}));
+    expect(screen.getByRole('heading',{name:'Where are you starting from?'})).toHaveFocus();
+    await user.click(screen.getByRole('button',{name:'A tiny warm-up'}));
     await user.click(screen.getByRole('button',{name:'Article 14'}));
     expect(screen.getByRole('img',{name:'Notebook study companion: encourage'})).toBeInTheDocument();
     expect(screen.getByText(/Article 17 abolishes untouchability/)).toBeInTheDocument();
