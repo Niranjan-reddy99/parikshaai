@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, CircleHelp, Newspaper, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, BookOpen, CheckCircle2, CircleHelp, Newspaper, Target, PencilLine, Lightbulb } from 'lucide-react';
 import type { UserStats } from '../lib/stats';
 import type { View } from '../types';
 import { preparationSummary } from '../lib/preparation';
@@ -23,18 +23,19 @@ export function PreparationPanel({ stats, dailyGoal, commission, startPractice, 
   }, []);
   const plan = preparationSummary(stats, dailyGoal, now);
   const done = plan.remaining === 0;
+  const largestDay = Math.max(1, ...plan.week.map(day => day.count));
   function navigate(view: View) {
     phCapture('preparation_action', { action: view, commission });
     setView(view);
   }
   return (
     <section className="prep-panel" aria-label="Today's preparation">
-      <div className="prep-eyebrow"><Sparkles size={14} aria-hidden="true" /> YOUR DAILY PRACTICE</div>
+      <div className="prep-daily-topline"><div className="prep-eyebrow"><Target size={14} aria-hidden="true" /> TODAY’S STUDY PLAN</div><span className="prep-commission">{commission}</span></div>
       <div className="prep-heading">
-        <div><h2>{done ? 'A good day of preparation.' : plan.answered ? 'Pick up where you left off.' : 'Small sessions. Lasting progress.'}</h2>
-          <p>{done ? 'Your question goal is complete. Review a concept, then take a break.' : `Start with ${plan.sessionSize} ${commission} PYQs. Review what you missed, then build from there.`}</p></div>
-        <div className="prep-ring" style={{ '--progress': `${plan.percent}%` } as CSSProperties}>
-          <span>{done ? <CheckCircle2 size={25} aria-label="Daily goal complete" /> : `${plan.percent}%`}</span>
+        <div><h2>{done ? 'Today’s goal, complete.' : `Your next ${plan.sessionSize} PYQs.`}</h2>
+          <p>{done ? 'Review the reasoning behind your answers, then choose what to revise.' : plan.answered ? `${plan.remaining} questions to reach your daily goal. Keep going with a focused ${commission} session.` : 'One focused session. Understand the answers, then choose your next revision.'}</p></div>
+        <div className="prep-session-badge">
+          {done ? <CheckCircle2 size={30} aria-label="Daily goal complete" /> : <><strong>{plan.sessionSize}</strong><span>next set</span></>}
         </div>
       </div>
       <div className="prep-progress-label"><span>{plan.answered} / {plan.target} questions today</span><span>Across all exams</span></div>
@@ -44,13 +45,18 @@ export function PreparationPanel({ stats, dailyGoal, commission, startPractice, 
         phCapture('preparation_action', { action: 'practice', commission, count: plan.sessionSize });
         startPractice?.(commission, plan.sessionSize);
       }}>{done ? 'Review my progress' : `Practice ${plan.sessionSize} questions`}<ArrowRight size={17} /></button>
+      <ol className="prep-session-route" aria-label="Your practice flow">
+        <li><PencilLine size={16} aria-hidden="true" /><span><small>01</small>Answer</span></li>
+        <li><Lightbulb size={16} aria-hidden="true" /><span><small>02</small>Understand</span></li>
+        <li><BookOpen size={16} aria-hidden="true" /><span><small>03</small>Revise</span></li>
+      </ol>
       <div className="prep-week-heading"><strong>Your last 7 days</strong><span>{plan.activeDays} active {plan.activeDays === 1 ? 'day' : 'days'}</span></div>
       <div className="prep-week" aria-label="Practice activity over the last seven days">
         {plan.week.map(day => <div key={day.key} className="prep-day" data-active={day.count > 0} aria-current={day.key === plan.today ? 'date' : undefined} title={`${day.key}: ${day.count} questions`}>
-          <span>{day.label}</span><strong>{day.count || '—'}</strong><small>{day.key === plan.today ? 'Today' : day.key.slice(8)}</small>
+          <span>{day.label}</span><div className="prep-day-chart" aria-hidden="true"><i style={{ height: day.count ? `${Math.max(6, day.count / largestDay * 26)}px` : '3px' }} /></div><strong>{day.count || '—'}</strong><small>{day.key === plan.today ? 'Today' : day.key.slice(8)}</small>
         </div>)}
       </div>
-      <p className="prep-caption">Consistency grows with practice. A missed day is a chance to start again.</p>
+      <p className="prep-caption">{plan.activeDays ? 'Each bar is your actual question activity. Build on your last session.' : 'Your week starts with the first question.'}</p>
       <div className="prep-revision">
         <div className="prep-eyebrow"><BookOpen size={14} /> YOUR NEXT REVISION</div>
         <h3>{plan.focus ? plan.focus.topic : plan.recentMistakes.length ? 'Revisit a recent mistake' : 'Find your starting point'}</h3>

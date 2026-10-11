@@ -11,6 +11,9 @@
   in their existing positions and preserve their behavior.
 - The user selected a playful study club direction: expressive aspirant avatars,
   notebook stickers, doodles, and interactive reactions.
+- Keep imagery suitable for adult exam aspirants. Distinguish practice with
+  notebook/explanation cues and exams with timers. Avoid childish decoration
+  and invented progress, streaks, or achievements.
 - Do not silently merge the earlier `design/animated-onboarding` work into this
   branch; it is a separate saved feature.
 - Verify changes with the relevant frontend/backend checks. Report local/mocked

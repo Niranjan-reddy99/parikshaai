@@ -1,5 +1,5 @@
-import { BookOpen, Clock, Lock, Play, ShieldCheck } from 'lucide-react';
-import { StudyBuddy } from '../../components/study/StudyBuddy';
+import { BookOpen, Clock, Lock, Play, Timer } from 'lucide-react';
+import { StudyModeIllustration } from '../../components/study/StudyModeIllustration';
 import { C } from '../../lib/tokens';
 
 interface ExamDetailModeCardsProps {
@@ -42,7 +42,7 @@ export function ExamDetailModeCards({
       >
         {yearLocked && <LockedOverlay />}
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: `linear-gradient(90deg, ${C.accentDim}, ${C.accent})` }} />
-        <div className="study-mode-art" aria-hidden="true"><StudyBuddy mood="thinking" variant={2} /></div>
+        <div className="study-mode-art" aria-hidden="true"><StudyModeIllustration mode="practice" /></div>
         <div style={{ width: 48, height: 48, borderRadius: 14, background: C.accentDim, border: `1px solid ${C.accent}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
           <BookOpen style={{ width: 22, height: 22, color: C.accentText }} />
         </div>
@@ -65,9 +65,9 @@ export function ExamDetailModeCards({
       >
         {yearLocked && <LockedOverlay />}
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: `linear-gradient(90deg, ${C.blueDim}, ${C.blue})` }} />
-        <div className="study-mode-art" aria-hidden="true"><StudyBuddy mood="encourage" /></div>
+        <div className="study-mode-art" aria-hidden="true"><StudyModeIllustration mode="exam" /></div>
         <div style={{ width: 48, height: 48, borderRadius: 14, background: C.blueDim, border: `1px solid ${C.blue}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-          <ShieldCheck style={{ width: 22, height: 22, color: C.blue }} />
+          <Timer style={{ width: 22, height: 22, color: C.blue }} />
         </div>
         <div className="study-mode-title" style={{ fontSize: 18, fontFamily: "var(--font-sans)", color: C.text, marginBottom: 6 }}>Exam Mode</div>
         <div style={{ fontSize: 13, color: C.textSec, lineHeight: 1.6, marginBottom: 20, maxWidth: '85%' }}>

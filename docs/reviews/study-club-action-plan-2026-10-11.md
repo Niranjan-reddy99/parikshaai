@@ -7,8 +7,10 @@ does not replace distribution or a reliable learning experience.
 ## 1. Make the first session obvious
 
 Implemented in this visual batch: self-hosted Outfit typography on desktop and
-mobile, notebook-style cards, original study companions on home and exam-mode
-choices, clearer home introductory copy, and reduced-motion-aware interactions.
+mobile, notebook-style cards, a study companion on home, distinct notebook
+and timer illustrations for mode choices, and reduced-motion-aware interactions.
+The daily panel shows the next session size, a practice/review flow and bars
+for actual recent activity; it does not invent streaks or completion.
 Question/session navigator layouts, bottom navigation, subscription checks,
 answering, scoring and saving behavior remain as implemented before this batch.
 
