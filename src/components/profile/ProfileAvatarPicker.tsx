@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { Check, LoaderCircle, UserRound } from "lucide-react";
+import { supabase } from "../../supabase";
+import { avatarPath, profileAvatars } from "../../lib/profileAvatars";
+import type { AppUser } from "../../types";
+import "./profile-avatars.css";
+
+export function ProfileAvatarPicker({ user }: { user: AppUser }) {
+  const current =
+    profileAvatars.find((avatar) => avatarPath(avatar.id) === user.photoURL)
+      ?.id ?? null;
+  const [draft, setDraft] = useState<string | null>(current);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setDraft(current);
+    setMessage("");
+  }, [current, user.uid]);
+  async function save() {
+    setSaving(true);
+    setMessage("");
+    setFailed(false);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: { pariksha_avatar_id: draft },
+      });
+      if (error) throw error;
+      setMessage("Avatar saved to your account.");
+    } catch {
+      setFailed(true);
+      setMessage("Couldn’t save your avatar. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section className="profile-portrait-picker" aria-label="Profile avatar">
+      <div className="profile-portrait-heading">
+        <div>
+          <span>MAKE IT YOURS</span>
+          <h2>Choose your portrait</h2>
+          <p>
+            A little personality for your study space. Keep your account photo
+            or choose an illustrated avatar.
+          </p>
+        </div>
+        <div
+          className="profile-portrait-preview"
+          aria-label="Selected avatar preview"
+        >
+          {draft ? (
+            <img
+              src={avatarPath(draft)!}
+              alt={profileAvatars.find((a) => a.id === draft)?.label}
+            />
+          ) : (
+            <UserRound size={32} />
+          )}
+        </div>
+      </div>
+      <div
+        className="profile-portrait-grid"
+        role="group"
+        aria-label="Choose an avatar"
+      >
+        <button
+          type="button"
+          aria-pressed={draft === null}
+          disabled={saving}
+          onClick={() => {
+            setDraft(null);
+            setMessage("");
+          }}
+        >
+          <span className="profile-portrait-account">
+            <UserRound size={30} />
+          </span>
+          <small>Account photo</small>
+          {draft === null && (
+            <Check className="profile-portrait-check" size={15} />
+          )}
+        </button>
+        {profileAvatars.map((avatar) => (
+          <button
+            type="button"
+            key={avatar.id}
+            aria-pressed={draft === avatar.id}
+            disabled={saving}
+            onClick={() => {
+              setDraft(avatar.id);
+              setMessage("");
+            }}
+          >
+            <img src={avatarPath(avatar.id)!} alt="" />
+            <small>{avatar.label}</small>
+            {draft === avatar.id && (
+              <Check className="profile-portrait-check" size={15} />
+            )}
+          </button>
+        ))}
+      </div>
+      <div className="profile-portrait-footer">
+        <p>Saved to your account. You can change it anytime.</p>
+        <button
+          type="button"
+          disabled={saving || draft === current}
+          onClick={() => void save()}
+        >
+          {saving ? (
+            <LoaderCircle size={16} className="profile-portrait-spinner" />
+          ) : (
+            <Check size={16} />
+          )}
+          {saving ? "Saving…" : "Save avatar"}
+        </button>
+      </div>
+      {message && (
+        <p
+          className="profile-portrait-message"
+          role={failed ? "alert" : "status"}
+        >
+          {message}
+        </p>
+      )}
+    </section>
+  );
+}

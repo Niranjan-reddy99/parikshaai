@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BarChart3, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
 import { type AppUser, type CommissionMap, type View } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/adminApi';
 import { supabase } from '../supabase';
+
+import { ProfileAvatarPicker } from '../components/profile/ProfileAvatarPicker';
 
 const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
@@ -28,6 +30,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const [saving, setSaving] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.photoURL || '');
+  useEffect(() => { setAvatarUrl(user.photoURL || ''); }, [user.photoURL]);
   const [message, setMessage] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -112,7 +115,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         .upload(path, file, { contentType: file.type, upsert: true });
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from('profile-photos').getPublicUrl(data.path);
-      await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+      const { error: profileError } = await supabase.auth.updateUser({ data: { avatar_url: publicUrl, pariksha_avatar_id: null } });
+      if (profileError) throw profileError;
       setAvatarUrl(publicUrl);
       await syncProfile({ photoURL: publicUrl });
       notify('Photo updated');
@@ -196,6 +200,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
           <div data-metric="accuracy"><BarChart3 size={16} /><strong>{accuracy}%</strong><span>Accuracy</span></div>
         </div>
       </section>
+
+      <ProfileAvatarPicker user={user} />
 
       <section className={`profile-plan-card ${isPremium ? 'is-premium' : ''}`}>
         <span className="profile-plan-icon"><Crown size={20} /></span>

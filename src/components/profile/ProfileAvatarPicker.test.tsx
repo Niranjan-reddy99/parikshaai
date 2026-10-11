@@ -1,0 +1,103 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProfileAvatarPicker } from "./ProfileAvatarPicker";
+import { avatarPath, profilePhoto } from "../../lib/profileAvatars";
+import type { AppUser } from "../../types";
+const updateUser = vi.hoisted(() => vi.fn());
+vi.mock("../../supabase", () => ({ supabase: { auth: { updateUser } } }));
+const user: AppUser = {
+  uid: "avatar-test-user",
+  email: "test@example.test",
+  displayName: "Test Learner",
+  photoURL: null,
+  emailVerified: true,
+  isAnonymous: false,
+  getIdToken: async () => "test-token",
+};
+beforeEach(() => {
+  updateUser.mockReset();
+  updateUser.mockResolvedValue({ error: null });
+});
+afterEach(cleanup);
+describe("Profile portraits", () => {
+  it("uses only known bundled portrait IDs and retains the existing account photo as fallback", () => {
+    expect(avatarPath("../unknown")).toBeNull();
+    expect(
+      profilePhoto({
+        pariksha_avatar_id: "turban",
+        avatar_url: "original.jpg",
+      }),
+    ).toBe("/avatars/turban.svg");
+    expect(
+      profilePhoto({ pariksha_avatar_id: "invalid", picture: "original.jpg" }),
+    ).toBe("original.jpg");
+    expect(
+      profilePhoto({ pariksha_avatar_id: null, avatar_url: "uploaded.jpg" }),
+    ).toBe("uploaded.jpg");
+  });
+  it("previews a selection and saves only the portrait preference after an explicit click", async () => {
+    render(<ProfileAvatarPicker user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "Round glasses" }));
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("img", { name: "Round glasses" }).getAttribute("src"),
+    ).toBe("/avatars/round-glasses.svg");
+    fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+    expect(
+      await screen.findByText("Avatar saved to your account."),
+    ).toBeTruthy();
+    expect(updateUser).toHaveBeenCalledWith({
+      data: { pariksha_avatar_id: "round-glasses" },
+    });
+  });
+  it("shows save failures and permits a safe retry without replacing the current avatar", async () => {
+    updateUser.mockResolvedValueOnce({ error: new Error("offline") });
+    render(
+      <ProfileAvatarPicker
+        user={{ ...user, photoURL: "/avatars/teal-blazer.svg" }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Soft waves" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText("Avatar saved to your account."),
+    ).toBeTruthy();
+  });
+  it("restores the account photo without deleting it and follows authenticated profile updates", async () => {
+    const view = render(
+      <ProfileAvatarPicker
+        user={{ ...user, photoURL: "/avatars/turban.svg" }}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Turban" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Account photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
+    await screen.findByText("Avatar saved to your account.");
+    expect(updateUser).toHaveBeenCalledWith({
+      data: { pariksha_avatar_id: null },
+    });
+    view.rerender(
+      <ProfileAvatarPicker
+        user={{ ...user, photoURL: "/avatars/silver-hair.svg" }}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Silver hair" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+});

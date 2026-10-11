@@ -29,6 +29,7 @@ import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
 import { supabase } from '../supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { ProfileAvatarPicker } from '../components/profile/ProfileAvatarPicker';
 
 const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
@@ -517,6 +518,7 @@ export function ProfileView({
           </div>
         </div>
       </div>
+      <ProfileAvatarPicker user={user} />
 
       {/* ── 2. High-Yield Bento Performance Matrix ── */}
       <div className="profile-bento-grid" style={{ marginBottom: 20 }}>

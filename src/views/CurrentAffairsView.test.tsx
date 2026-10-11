@@ -67,6 +67,16 @@ describe("Current affairs briefing", () => {
       await screen.findByText("Curated PIB edition · 11 October 2026"),
     ).toBeTruthy();
     expect(screen.getByText("5 articles")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Practise related PYQs/ }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Try a quick check/ }));
+    expect(
+      screen.getByText(
+        "KONKAN-26 pairs the Indian Navy with which country’s navy?",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
     fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
     expect(screen.getByText("Story 1 of 5")).toBeTruthy();
     expect(screen.getByRole("link", { name: "PIB" }).getAttribute("href")).toBe(
@@ -227,12 +237,8 @@ describe("Current affairs briefing", () => {
     show();
     expect(await screen.findByText("No briefings published yet")).toBeTruthy();
     expect(
-      (
-        screen.getByRole("button", {
-          name: /Practise related PYQs/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+      screen.queryByRole("button", { name: /Practise related PYQs/ }),
+    ).toBeNull();
     expect(screen.queryByText(/4-Day Streak/)).toBeNull();
   });
   it("saves on this device and offers a saved-article filter", async () => {
