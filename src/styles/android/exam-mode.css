@@ -564,3 +564,21 @@
     color: #5eead4 !important;
   }
 }
+
+/* Give the timer its own row on narrow phones, including long exam durations. */
+@media (max-width: 400px) {
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-main {
+    grid-template-columns: 44px minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-submit {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px !important;
+  }
+  html.capacitor-native .app-shell-exam-focus .mock-timer-copy > span { white-space: nowrap; }
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-back {
+    width: 44px !important;
+    height: 44px !important;
+  }
+}

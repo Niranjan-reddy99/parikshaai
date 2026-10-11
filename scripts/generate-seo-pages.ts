@@ -10,14 +10,15 @@
  * see whatever is baked into the file at the URL they fetch. This script
  * bakes each public marketing route's real metadata into its own static
  * `dist/<route>/index.html`, copied from the built SPA shell so the same
- * JS bundle still boots and hydrates normally once a user's browser loads it.
+ * JS bundle still boots and mounts normally once a user's browser loads it.
  *
- * `/` is skipped — dist/index.html already carries the correct default
- * metadata, and every other public route inherits it as their base.
+ * All public routes, including the root, receive readable HTML and shared
+ * structured data. React replaces the static shell when it mounts.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../src/lib/seoRoutes';
+import { publicSchema, publicStaticContent, publicLlmsContent } from '../src/lib/publicContent';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const SITE_URL = 'https://parikshagpt.in';
@@ -27,21 +28,6 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
     throw new Error(`generate-seo-pages: expected tag not found in dist/index.html — pattern: ${pattern}`);
   }
   return html.replace(pattern, replacement);
-}
-
-function buildBreadcrumbSchema(path: PublicLandingPath): string {
-  const items = PUBLIC_PAGE_CONFIG[path].breadcrumbItems;
-  const schema = {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: items.map((item, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      name: item.name,
-      item: item.item,
-    })),
-  };
-  return `<script type="application/ld+json">\n${JSON.stringify(schema, null, 2)}\n</script>`;
 }
 
 function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
@@ -59,10 +45,13 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
   html = replaceTag(html, /<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escape(cfg.ogTitle)}" />`);
   html = replaceTag(html, /<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escape(cfg.ogDescription)}" />`);
 
-  // Inject BreadcrumbList JSON-LD just before </head>
-  const breadcrumbTag = buildBreadcrumbSchema(path);
-  html = html.replace('</head>', `  ${breadcrumbTag}\n  </head>`);
+  html = replaceTag(html, /<!-- public-schema -->/, `<script id="public-schema" type="application/ld+json">${JSON.stringify(publicSchema(path)).replace(/</g, '\\u003c')}</script>`);
+  html = replaceTag(html, /<!-- public-shell:start -->[\s\S]*?<!-- public-shell:end -->/, `<div id="root" translate="no">${publicStaticContent(path)}</div>`);
+  if (process.env.PUBLIC_PREVIEW_BUILD === 'true') {
+    html = replaceTag(html, /<meta name="robots" content=".*?" \/>/, '<meta name="robots" content="noindex, nofollow" />');
+  }
 
+  html = html.replace('</head>', `<style>.seo-static{max-width:1000px;margin:auto;padding:24px;font-family:Manrope,system-ui,sans-serif;color:#111827;background:#fff}.seo-static nav{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.seo-static main h1{font-size:clamp(28px,5vw,46px);line-height:1.2}.seo-static section{margin:32px 0}.seo-static p,.seo-static li{line-height:1.8}.seo-static details{padding:12px 0;border-bottom:1px solid #e5e7eb}.seo-static a{color:#099d91}.seo-static summary{cursor:pointer}.seo-static *{overflow-wrap:break-word}</style></head>`);
   return html;
 }
 
@@ -70,16 +59,20 @@ function main() {
   const indexPath = join(DIST_DIR, 'index.html');
   const baseHtml = readFileSync(indexPath, 'utf-8');
 
-  const routes = (Object.keys(PUBLIC_PAGE_CONFIG) as PublicLandingPath[]).filter((p) => p !== '/');
+  const routes = Object.keys(PUBLIC_PAGE_CONFIG) as PublicLandingPath[];
 
   for (const path of routes) {
     const html = buildRouteHtml(baseHtml, path);
     const dir = join(DIST_DIR, path.slice(1)); // '/upsc-pyq' -> dist/upsc-pyq
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'index.html'), html, 'utf-8');
-    console.log(`  seo: wrote dist${path}/index.html (${PUBLIC_PAGE_CONFIG[path].metaTitle})`);
+    console.log(`  seo: wrote dist${path === '/' ? '' : path}/index.html (${PUBLIC_PAGE_CONFIG[path].metaTitle})`);
   }
 
+  writeFileSync(join(DIST_DIR, 'llms.txt'), publicLlmsContent(), 'utf-8');
+  if (process.env.PUBLIC_PREVIEW_BUILD === 'true') {
+    writeFileSync(join(DIST_DIR, 'robots.txt'), 'User-agent: *\nDisallow: /\n', 'utf-8');
+  }
   console.log(`generate-seo-pages: ${routes.length} static SEO pages written.`);
 }
 

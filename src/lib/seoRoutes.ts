@@ -1,3 +1,5 @@
+import { PREMIUM_OFFER } from './pricing';
+
 /** Single source of truth for public-page SEO metadata.
  * Consumed by LandingPage.tsx (client-side title/description/canonical swap)
  * AND by scripts/generate-seo-pages.ts (build-time static HTML per route,
@@ -63,10 +65,10 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     path: '/pricing',
     title: 'Launch pricing for complete PYQ access across live commissions.',
     metaTitle: 'ParikshaGPT Pricing | Premium PYQ Practice Plans',
-    description: 'First 100 aspirants get 50% off Premium. Start with one free paper per commission, then upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.',
+    description: `${PREMIUM_OFFER.shortLabel} get ${PREMIUM_OFFER.discount} Premium. Start with one free paper per commission, then upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.`,
     ogTitle: 'ParikshaGPT Pricing — Premium PYQ Practice Plans',
-    ogDescription: 'First 100 aspirants get 50% off Premium. One free paper per commission, then unlock every verified paper, exam mode, and attempt history.',
-    eyebrow: 'First 100 aspirants · 50% off',
+    ogDescription: `${PREMIUM_OFFER.shortLabel} get ${PREMIUM_OFFER.discount} Premium. One free paper per commission, then unlock every verified paper, exam mode, and attempt history.`,
+    eyebrow: `${PREMIUM_OFFER.shortLabel} · ${PREMIUM_OFFER.discount}`,
     ctaLabel: 'Unlock premium',
     secondaryHref: '/#commissions',
     secondaryLabel: 'See exams',

@@ -13,6 +13,7 @@ import {
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
+import { PUBLIC_FAQS, PUBLIC_STUDY_NOTES, publicSchema } from '../lib/publicContent';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 
 interface LandingPageProps {
@@ -92,12 +93,7 @@ const STEPS = [
 ];
 
 
-const FAQ_ITEMS = [
-  { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. We add new commissions and papers only after verified question papers are ready — your subscription includes everything live and future.' },
-  { q: 'Are these real official questions or AI-generated?', a: 'Every question is sourced directly from published official exam papers. We never generate or simulate questions. AI is only used for explanations and pattern tagging — the questions themselves are 100% official.' },
-  { q: 'What is "Pattern Intelligence" and why does it matter?', a: 'Each question is tagged with three layers: the question frame (e.g. statement-based, assertion-reason), the examiner\'s trap (e.g. absolute wording, negation), and the cognitive skill you need to solve it. This tells you HOW to approach a question type — not just whether your answer was right or wrong.' },
-  { q: 'Will new papers be added during my subscription?', a: 'Yes. Every new official paper we add is immediately available to all subscribers at no extra charge. There are no per-exam fees ever.' },
-];
+const FAQ_ITEMS = PUBLIC_FAQS;
 
 const PROOF_POINTS = [
   {
@@ -431,6 +427,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   useEffect(() => {
     document.title = pageConfig.metaTitle;
+    let schema = document.querySelector<HTMLScriptElement>('#public-schema');
+    if (!schema) {
+      schema = document.createElement('script');
+      schema.id = 'public-schema';
+      schema.type = 'application/ld+json';
+      document.head.appendChild(schema);
+    }
+    schema.textContent = JSON.stringify(publicSchema(publicPath));
     const setMeta = (selector: string, value: string) => {
       const el = document.querySelector<HTMLMetaElement>(selector);
       if (el) el.content = value;
@@ -467,6 +471,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       <motion.div className="la-scroll-progress" style={{ scaleX: scrollProgress }} aria-hidden="true" />
 
       {/* ── Navbar ── */}
+      <a className="lp-skip-link" href="#landing-main">Skip to content</a>
       <header className="lp2-header">
         <div className="lp2-header-inner">
           <a href="/" className="lp2-brand">
@@ -477,6 +482,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <a href="/#proof" className="lp2-nav-link">Why it works</a>
             <a href="/#features" className="lp2-nav-link">Features</a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
+            <a href="/#study-notes" className="lp2-nav-link">Study notes</a>
             <a href="/#pricing" className="lp2-nav-link">Pricing</a>
           </nav>
           <div className="lp2-header-actions">
@@ -489,10 +495,11 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
         {mobileMenuOpen && <nav id="landing-mobile-menu" className="lp-mobile-menu" aria-label="Mobile navigation">
-          {[['Why it works', 'proof'], ['Features', 'features'], ['Exams', 'commissions'], ['Pricing', 'pricing']].map(([label, id]) => <a key={id} href={`/#${id}`} onClick={() => setMobileMenuOpen(false)}>{label}<ArrowRight size={15}/></a>)}
+          {[['Why it works', 'proof'], ['Features', 'features'], ['Exams', 'commissions'], ['Study notes', 'study-notes'], ['Pricing', 'pricing']].map(([label, id]) => <a key={id} href={`/#${id}`} onClick={() => setMobileMenuOpen(false)}>{label}<ArrowRight size={15}/></a>)}
         </nav>}
       </header>
 
+      <main id="landing-main" tabIndex={-1}>
       {/* ── Hero ── */}
       <section className="lp2-hero">
         <HeroBg />
@@ -1100,6 +1107,12 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      <section className="lp2-section lp-notes-section" id="study-notes">
+        <div className="lp2-section-inner"><div className="lp2-section-head"><div className="lp2-eyebrow">A few pages for your next small win</div><h2 className="lp2-h2">Your revision shelf.</h2><p className="lp2-section-p">Browse subject notes, monthly revision resources and exam analysis in our main notes library.</p></div>
+          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><article className="lp-note-card" key={note.title}><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/><div><small>{note.status}</small><h3>{note.title}</h3><p>{note.detail}</p></div></article>)}</div>
+          <a className="lp2-btn-ghost lp-notes-link" href="https://parikshagpt.in/study-material" target="_blank" rel="noopener noreferrer">Visit the main notes library <ArrowRight size={16}/></a>
+        </div>
+      </section>
       {/* ── FAQ ── */}
       <section className="lp2-section lp2-section-alt" id="faq">
         <div className="lp2-section-inner">
@@ -1155,6 +1168,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       {/* ── Footer ── */}
+      </main>
       <footer className="lp2-footer">
         <div className="lp2-footer-inner">
           <div className="lp2-footer-main">
