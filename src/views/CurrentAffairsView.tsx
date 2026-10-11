@@ -24,6 +24,7 @@ import {
 import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
+import { CurrentAffairsShorts, SubjectArtwork } from "./CurrentAffairsShorts";
 
 interface CurrentAffairsViewProps {
   setView: (view: View) => void;
@@ -45,9 +46,10 @@ interface CurrentAffairsViewProps {
 
 type ReaderTab = "overview" | "prelims" | "mains" | "quiz";
 const savedKey = "pariksha_current_affairs_saved_v1";
-function readSaved(): Set<string> {
+const readKey = "pariksha_current_affairs_read_v1";
+function readSaved(key = savedKey): Set<string> {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(savedKey) || "[]");
+    const saved: unknown = JSON.parse(localStorage.getItem(key) || "[]");
     return new Set(
       Array.isArray(saved)
         ? saved.filter((id): id is string => typeof id === "string")
@@ -153,7 +155,10 @@ export function CurrentAffairsView({
   const [source, setSource] = useState("All");
   const [search, setSearch] = useState("");
   const [savedOnly, setSavedOnly] = useState(false);
-  const [saved, setSaved] = useState(readSaved);
+  const [saved, setSaved] = useState(() => readSaved());
+  const [read, setRead] = useState(() => readSaved(readKey));
+  const [shortId, setShortId] = useState<string | null>(null);
+  const [format, setFormat] = useState<"list" | "shorts">("list");
   const [selectedId, setSelectedId] = useState<string | null>(
     params.get("article"),
   );
@@ -246,6 +251,10 @@ export function CurrentAffairsView({
       ),
     [items, edition, exam, paper, source, savedOnly, saved, search],
   );
+  const filteredIds = filtered.map((item) => item.id).join("|");
+  useEffect(() => {
+    setShortId(null);
+  }, [filteredIds]);
   const article = items.find((item) => item.id === selectedId);
   const linkedIds = [
     ...new Set(filtered.flatMap((item) => item.linked_question_ids || [])),
@@ -296,6 +305,22 @@ export function CurrentAffairsView({
       );
     } catch {
       setNotice("Saved for this visit. Device storage is unavailable.");
+    }
+  }
+  function toggleRead(id: string) {
+    const next = new Set(read);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setRead(next);
+    try {
+      localStorage.setItem(readKey, JSON.stringify([...next]));
+      setNotice(
+        next.has(id) ? "Marked as read on this device." : "Marked as unread.",
+      );
+    } catch {
+      setNotice(
+        "Read status saved for this visit. Device storage is unavailable.",
+      );
     }
   }
   function openArticle(id: string) {
@@ -865,6 +890,34 @@ export function CurrentAffairsView({
                   {filtered.length === 1 ? "article" : "articles"}
                 </span>
               </div>
+              {!!filtered.length && (
+                <div className="ca-format-row">
+                  <div
+                    className="ca-format-switch"
+                    role="group"
+                    aria-label="Reading format"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={format === "list"}
+                      onClick={() => setFormat("list")}
+                    >
+                      <Newspaper size={16} /> Edition list
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={format === "shorts"}
+                      onClick={() => setFormat("shorts")}
+                    >
+                      <BookOpen size={16} /> Read as shorts
+                    </button>
+                  </div>
+                  <span>
+                    {filtered.filter((item) => read.has(item.id)).length} of{" "}
+                    {filtered.length} marked read
+                  </span>
+                </div>
+              )}
               {!filtered.length ? (
                 <div className="ca-state">
                   <BookOpen size={29} />
@@ -893,69 +946,87 @@ export function CurrentAffairsView({
                     </button>
                   )}
                 </div>
+              ) : format === "shorts" ? (
+                <CurrentAffairsShorts
+                  currentId={shortId}
+                  onCurrentId={setShortId}
+                  items={filtered}
+                  saved={saved}
+                  read={read}
+                  onSave={toggleSave}
+                  onRead={toggleRead}
+                  onOpen={openArticle}
+                  dateLabel={(value) => editionLabel(dateKey(value))}
+                  sourceUrl={safeUrl}
+                />
               ) : (
-                <div className="ca-article-grid">
-                  {filtered.map((item, index) => (
-                    <article
-                      className={`ca-card ${index === 0 && !savedOnly && !search ? "ca-card-featured" : ""}`}
-                      key={item.id}
-                    >
-                      <div className="ca-card-top">
-                        <span>
-                          <Newspaper size={13} />
-                          {item.source || "Source unavailable"}
-                        </span>
-                        <button
-                          type="button"
-                          className="ca-save-icon"
-                          aria-label={`${saved.has(item.id) ? "Unsave" : "Save"} ${item.title}`}
-                          aria-pressed={saved.has(item.id)}
-                          onClick={() => toggleSave(item.id)}
-                        >
-                          {saved.has(item.id) ? (
-                            <BookmarkCheck size={18} />
-                          ) : (
-                            <Bookmark size={18} />
+                <div className="ca-edition-list">
+                  {filtered.map((item) => (
+                    <article className="ca-card ca-edition-row" key={item.id}>
+                      <SubjectArtwork subject={item.subject || ""} />
+                      <div className="ca-edition-content">
+                        <div className="ca-card-top">
+                          <span>
+                            <Newspaper size={13} />
+                            {item.source || "Source unavailable"}
+                          </span>
+                          <button
+                            type="button"
+                            className="ca-save-icon"
+                            aria-label={`${saved.has(item.id) ? "Unsave" : "Save"} ${item.title}`}
+                            aria-pressed={saved.has(item.id)}
+                            onClick={() => toggleSave(item.id)}
+                          >
+                            {saved.has(item.id) ? (
+                              <BookmarkCheck size={18} />
+                            ) : (
+                              <Bookmark size={18} />
+                            )}
+                          </button>
+                        </div>
+                        <div className="ca-card-subject">
+                          {item.subject || "Current affairs"}
+                          {item.gs_paper?.length
+                            ? ` · ${item.gs_paper.join(" / ")}`
+                            : ""}
+                          {read.has(item.id) && (
+                            <span className="ca-read-badge">
+                              <CheckCircle2 size={13} /> Read
+                            </span>
                           )}
-                        </button>
-                      </div>
-                      <div className="ca-card-subject">
-                        {item.subject || "Current affairs"}
-                        {item.gs_paper?.length
-                          ? ` · ${item.gs_paper.join(" / ")}`
-                          : ""}
-                      </div>
-                      <h3>
-                        <button
-                          type="button"
-                          id={`ca-open-${item.id}`}
-                          onClick={() => openArticle(item.id)}
-                        >
-                          {item.title}
-                        </button>
-                      </h3>
-                      <p>
-                        {item.summary ||
-                          "Open this briefing to view its published details."}
-                      </p>
-                      <div className="ca-card-bottom">
-                        <span>
-                          {editionLabel(dateKey(item.published_date))}
-                          {!!item.linked_question_ids?.length && (
-                            <small>
-                              <BookOpen size={12} />
-                              {item.linked_question_ids.length} linked PYQs
-                            </small>
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          className="ca-text-action"
-                          onClick={() => openArticle(item.id)}
-                          aria-label={`Read briefing: ${item.title}`}
-                        >
-                          Read briefing <ArrowRight size={15} />
-                        </button>
+                        </div>
+                        <h3>
+                          <button
+                            type="button"
+                            id={`ca-open-${item.id}`}
+                            onClick={() => openArticle(item.id)}
+                          >
+                            {item.title}
+                          </button>
+                        </h3>
+                        <p>
+                          {item.summary ||
+                            "Open this briefing to view its published details."}
+                        </p>
+                        <div className="ca-card-bottom">
+                          <span>
+                            {editionLabel(dateKey(item.published_date))}
+                            {!!item.linked_question_ids?.length && (
+                              <small>
+                                <BookOpen size={12} />
+                                {item.linked_question_ids.length} linked PYQs
+                              </small>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className="ca-text-action"
+                            onClick={() => openArticle(item.id)}
+                            aria-label={`Read briefing: ${item.title}`}
+                          >
+                            Read briefing <ArrowRight size={15} />
+                          </button>
+                        </div>
                       </div>
                     </article>
                   ))}

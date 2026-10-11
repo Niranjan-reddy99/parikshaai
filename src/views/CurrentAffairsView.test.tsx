@@ -48,6 +48,7 @@ function show(props = {}) {
 }
 beforeEach(() => {
   localStorage.removeItem("pariksha_current_affairs_saved_v1");
+  localStorage.removeItem("pariksha_current_affairs_read_v1");
   window.history.replaceState({}, "", "/");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respond()));
 });
@@ -57,6 +58,80 @@ afterEach(() => {
 });
 
 describe("Current affairs briefing", () => {
+  it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Previous story",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    expect(
+      screen.getByRole("heading", { name: "State governance briefing" }),
+    ).toBeTruthy();
+    expect(screen.getByText("0 of 2 marked read")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.keyDown(
+      screen.getByRole("region", { name: "Current affairs shorts" }),
+      { key: "ArrowLeft" },
+    );
+    expect(
+      screen.getByRole("heading", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Edition"), {
+      target: { value: "2026-09-11" },
+    });
+    expect(screen.getByText("Story 1 of 1")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "September briefing" }),
+    ).toBeTruthy();
+  });
+  it("persists explicit read status, restores it in the list, and retains shorts position after the full reader", async () => {
+    const view = show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    expect(
+      JSON.parse(localStorage.getItem("pariksha_current_affairs_read_v1")!),
+    ).toEqual(["news-1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    fireEvent.click(screen.getByRole("button", { name: "Full briefing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    // Returning from the full reader keeps the same story selected.
+    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edition list" }));
+    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
+    view.unmount();
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(screen.getByText("1 of 2 marked read")).toBeTruthy();
+  });
+  it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    const shorts = screen.getByRole("region", {
+      name: "Current affairs shorts",
+    });
+    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
+    fireEvent.touchEnd(shorts, {
+      changedTouches: [{ clientX: 150, clientY: 500 }],
+    });
+    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
+    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
+    fireEvent.touchEnd(shorts, {
+      changedTouches: [{ clientX: 100, clientY: 210 }],
+    });
+    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
+  });
   it("uses full publication dates and combines exam, source and search filters", async () => {
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });
