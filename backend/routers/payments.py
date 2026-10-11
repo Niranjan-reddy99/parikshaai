@@ -69,6 +69,7 @@ def _get_payment_order_context(order_id: str) -> dict:
                 "plan": _normalize_payment_plan(str(row.get("plan") or "")),
                 "amount_paise": int(row.get("amount_paise") or 0),
                 "status": str(row.get("status") or ""),
+                "activation_recorded": row.get("status") == "paid",
             }
     except HTTPException:
         raise
@@ -84,6 +85,8 @@ def _get_payment_order_context(order_id: str) -> dict:
             "plan": plan,
             "amount_paise": int(order.get("amount") or 0),
             "status": str(order.get("status") or ""),
+            # Gateway capture alone does not prove that our subscription was activated.
+            "activation_recorded": False,
         }
     except HTTPException:
         raise
@@ -314,13 +317,22 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
     effective_uid = resolved_uid or uid
     order_context = _get_payment_order_context(body.order_id)
     order_uid = str(order_context.get("firebase_uid") or "")
-    if order_uid and order_uid != effective_uid:
+    if not order_uid or order_uid != effective_uid:
         raise HTTPException(403, "Payment order does not belong to this user.")
     plan = str(order_context["plan"])
     expected_amount = _PLAN_AMOUNT_PAISE[plan]
     order_amount = int(order_context.get("amount_paise") or 0)
-    if order_amount and order_amount != expected_amount:
+    if order_amount != expected_amount:
         raise HTTPException(400, "Payment amount does not match the selected plan.")
+    if order_context.get("activation_recorded"):
+        # A retried signed request must not move an already paid expiry forward
+        # or send another activation email (including after that plan expires).
+        subscription = _get_subscription_cached(effective_uid)
+        return {
+            "status": "success", "plan": plan,
+            "expires_at": subscription.get("plan_expires_at"),
+            "email_sent": False, "already_verified": True,
+        }
     expires_at = _activate_premium_subscription(effective_uid, plan)
 
     try:
@@ -384,6 +396,8 @@ async def razorpay_webhook(request: Request):
             payment_amount = int(payment.get("amount") or 0)
             if (order_amount and order_amount != expected_amount) or payment_amount != expected_amount:
                 raise ValueError("payment.captured amount does not match plan")
+            if order_context.get("activation_recorded"):
+                return {"status": "ok"}
             _activate_premium_subscription(uid, normalized_plan)
 
             try:

@@ -5,7 +5,10 @@ export const FREE_BOOKMARK_LIMIT = 100;
 const key = (uid: string) => `pyq_bookmarks_${uid}`;
 
 export function loadBookmarkMap(uid: string): Record<string, Question> {
-  try { return JSON.parse(localStorage.getItem(key(uid)) || '{}'); } catch { return {}; }
+  try {
+    const value = JSON.parse(localStorage.getItem(key(uid)) || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
 }
 
 function saveBookmarkMap(uid: string, map: Record<string, Question>): void {

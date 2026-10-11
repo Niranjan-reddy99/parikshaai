@@ -33,8 +33,15 @@ const PRODUCTION_HOSTS = ['parikshagpt.in', 'www.parikshagpt.in', 'parikshaai.ve
 // True only for Capacitor native runtime (Android/iOS WebView), not browser dev on localhost.
 const isNativeApp =
   typeof window !== 'undefined' &&
-  (Boolean((window as any).Capacitor) ||
+  ((window as any).Capacitor?.isNativePlatform?.() === true ||
     window.location.protocol === 'capacitor:');
+
+// Staging and its preview channels must never default to the production API.
+const stagingHostnameApiUrl =
+  typeof window !== 'undefined' &&
+  /^parikshagpt-staging(?:--[a-z0-9-]+)?\.(?:web\.app|firebaseapp\.com)$/i.test(window.location.hostname)
+    ? 'https://parikshagpt-backend-staging.onrender.com'
+    : undefined;
 
 const hostnameApiUrl =
   typeof window !== 'undefined' &&
@@ -53,6 +60,7 @@ const isLocalBrowserDev =
 export const API_BASE =
   runtimeApiUrl?.replace(/\/$/, '') ||
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
+  stagingHostnameApiUrl ||
   hostnameApiUrl ||
   (isLocalBrowserDev ? 'http://localhost:8000' : 'https://api.parikshagpt.in');
 

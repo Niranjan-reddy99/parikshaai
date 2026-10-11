@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, staging-redesign]
   push:
-    branches: [main, staging]
+    branches: [main, staging, staging-redesign]
 
 jobs:
   frontend:
@@ -14,17 +14,20 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Type check
         run: npm run lint
 
       - name: Run frontend tests
         run: npm test
+
+      - name: Build admin frontend
+        run: npm run build:admin
 
       - name: Build
         run: npm run build

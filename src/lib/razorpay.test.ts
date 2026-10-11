@@ -51,3 +51,17 @@ describe('loadRazorpayScript', () => {
     await expect(second).resolves.toBeUndefined();
   });
 });
+
+it('can retry checkout after a script download failure', async () => {
+  const { loadRazorpayScript } = await import('./razorpay');
+  const first = loadRazorpayScript();
+  const failedScript = document.head.querySelector('script')!;
+  failedScript.dispatchEvent(new Event('error'));
+  await expect(first).rejects.toThrow('Failed to load');
+  const retry = loadRazorpayScript();
+  const retryScript = document.head.querySelector('script')!;
+  expect(retryScript).not.toBe(failedScript);
+  expect(document.head.querySelectorAll('script')).toHaveLength(1);
+  retryScript.dispatchEvent(new Event('load'));
+  await expect(retry).resolves.toBeUndefined();
+});

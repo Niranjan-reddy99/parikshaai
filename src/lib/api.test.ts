@@ -148,3 +148,28 @@ describe('apiFetch', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://127.0.0.1:8000/questions', expect.anything());
   });
 });
+
+describe('staging API isolation', () => {
+  beforeEach(() => vi.stubEnv('VITE_API_URL', ''));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['parikshagpt-staging.web.app', 'parikshagpt-staging.firebaseapp.com', 'parikshagpt-staging--onboarding-abc123.web.app'])('defaults %s to the staging backend', async (hostname) => {
+    stubLocation({ hostname, protocol: 'https:' } as Location);
+    const { API_BASE } = await import('./api');
+    expect(API_BASE).toBe('https://parikshagpt-backend-staging.onrender.com');
+  });
+
+  it('keeps localhost on the local API when Capacitor is loaded in a web browser', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => false });
+    stubLocation({ hostname: 'localhost', protocol: 'http:' } as Location);
+    const { API_BASE } = await import('./api');
+    expect(API_BASE).toBe('http://localhost:8000');
+  });
+
+  it('keeps the production API fallback for the actual native runtime', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    stubLocation({ hostname: 'localhost', protocol: 'http:' } as Location);
+    const { API_BASE } = await import('./api');
+    expect(API_BASE).toBe('https://api.parikshagpt.in');
+  });
+});

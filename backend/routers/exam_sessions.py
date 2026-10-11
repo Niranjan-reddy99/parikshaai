@@ -24,7 +24,8 @@ class ExamSessionCreate(BaseModel):
     paperId: Optional[str] = None
     shiftLabel: Optional[str] = Field(None, max_length=80)
     duration: int = Field(..., ge=0, le=86400)
-    startTime: int = Field(..., ge=0)
+    # Milliseconds must fit Python/PostgreSQL timestamps (before year 10000).
+    startTime: int = Field(..., ge=0, le=253402300799000)
     answers: dict
     questions: list = Field(..., min_length=1, max_length=300)
     score: int = Field(..., ge=0)

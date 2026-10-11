@@ -13,10 +13,10 @@ function generateReferralCode(uid: string): string {
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const copy = useCallback(() => {
-    navigator.clipboard.writeText(text).then(() => {
+    navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    });
+    }).catch(() => { setCopied(false); });
   }, [text]);
 
   return (
@@ -93,13 +93,13 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
   const [activeTab, setActiveTab] = useState<'overview' | 'milestones'>('overview');
 
   const shareVia = (channel: string) => {
-    const text = `Join me on ParikshaGPT — the best PYQ practice app for UPSC and state exams. Use my code ${code} to get 20% off Pro. ${shareUrl}`;
+    const text = `Join me on ParikshaGPT — the best PYQ practice app for UPSC and state exams. ${shareUrl}`;
     const encodedText = encodeURIComponent(text);
     const encodedUrl = encodeURIComponent(shareUrl);
 
     const urls: Record<string, string> = {
       whatsapp: `https://wa.me/?text=${encodedText}`,
-      telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodeURIComponent(`Use my code ${code} to get 20% off Pro on ParikshaGPT PYQ Practice.`)}`,
+      telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodeURIComponent(`Join me on ParikshaGPT for PYQ practice.`)}`,
       twitter: `https://twitter.com/intent/tweet?text=${encodedText}`,
     };
     if (urls[channel]) window.open(urls[channel], '_blank', 'noopener,noreferrer');
@@ -114,6 +114,10 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', fontFamily: "var(--font-sans)" }}>
+
+      <div role="status" style={{ padding: 16, marginBottom: 20, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-alt)', color: 'var(--text-sec)', fontSize: 13, lineHeight: 1.6 }}>
+        <strong>Referral rewards are not active yet.</strong> Tracking, discounts, reward totals, and milestones below are previews. Sharing a link does not grant premium days or a discount.
+      </div>
 
       {/* ── Hero banner ─────────────────────────────────────────────────────── */}
       <div style={{
@@ -135,10 +139,10 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
           </div>
           <div style={{ flex: 1 }}>
             <h1 style={{ fontSize: 26, fontWeight: 800, color: '#fff', margin: '0 0 6px', letterSpacing: '-0.3px' }}>
-              Study together. Earn together.
+              Study together. Rewards coming soon.
             </h1>
             <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.75)', margin: 0, lineHeight: 1.6, maxWidth: 420 }}>
-              Invite friends to ParikshaGPT. You both win — they get 20% off Pro, you earn free Pro days for every successful referral.
+              Invite friends to ParikshaGPT. Referral rewards are planned; the examples below are not available offers.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
@@ -158,7 +162,7 @@ export function ReferralView({ userId, displayName, email }: ReferralViewProps) 
       {/* ── Tabs ────────────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
         <button style={tabStyle(activeTab === 'overview')} onClick={() => setActiveTab('overview')}>Overview</button>
-        <button style={tabStyle(activeTab === 'milestones')} onClick={() => setActiveTab('milestones')}>Milestones</button>
+        <button style={tabStyle(activeTab === 'milestones')} onClick={() => setActiveTab('milestones')}>Planned milestones</button>
       </div>
 
       {activeTab === 'overview' && (

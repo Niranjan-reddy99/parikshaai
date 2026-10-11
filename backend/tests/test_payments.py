@@ -156,7 +156,7 @@ def test_get_payment_order_context_prefers_db_row(monkeypatch, fake_db):
     ]))
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     ctx = router_mod._get_payment_order_context("order_123")
-    assert ctx == {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900, "status": "paid"}
+    assert ctx == {"firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900, "status": "paid", "activation_recorded": True}
 
 
 def test_get_payment_order_context_falls_back_to_razorpay_when_db_empty(monkeypatch, fake_db):
@@ -500,3 +500,60 @@ def test_webhook_unknown_event_is_a_noop(app, client, monkeypatch):
     resp = client.post("/payment/webhook", content=raw, headers={"x-razorpay-signature": sig})
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
+
+def test_verify_payment_rejects_order_without_server_recorded_owner(app, client, monkeypatch):
+    _authed(app, uid="requester-uid")
+    monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
+    monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
+        "firebase_uid": "", "plan": "yearly", "amount_paise": 59900, "status": "created",
+    })
+    activation = []
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda *args: activation.append(args))
+    response = client.post("/payment/verify", json={
+        "order_id": "o1", "payment_id": "p1",
+        "signature": _razorpay_signature("test-secret", "o1", "p1"), "plan": "yearly",
+    })
+    assert response.status_code == 403
+    assert activation == []
+
+
+@pytest.mark.parametrize("premium", [True, False])
+def test_verified_payment_replay_does_not_extend_or_reactivate_subscription(app, client, monkeypatch, premium):
+    _authed(app, uid="uid-1")
+    monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
+    monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
+        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900,
+        "status": "paid", "activation_recorded": True,
+    })
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {
+        "is_premium": premium, "plan_expires_at": "2026-01-01T00:00:00Z",
+    })
+    calls = []
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda *args: calls.append(args))
+    response = client.post("/payment/verify", json={
+        "order_id": "o1", "payment_id": "p1",
+        "signature": _razorpay_signature("test-secret", "o1", "p1"), "plan": "yearly",
+    })
+    assert response.status_code == 200
+    assert response.json()["already_verified"] is True
+    assert response.json()["expires_at"] == "2026-01-01T00:00:00Z"
+    assert calls == []
+
+
+def test_captured_webhook_replay_does_not_activate_paid_order_again(app, client, monkeypatch):
+    monkeypatch.setattr(router_mod, "_RAZORPAY_WEBHOOK_SECRET", "whsec")
+    monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
+        "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900,
+        "activation_recorded": True,
+    })
+    calls = []
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda *args: calls.append(args))
+    raw = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {
+        "id": "p1", "order_id": "o1", "amount": 59900,
+    }}}}).encode()
+    response = client.post("/payment/webhook", content=raw, headers={
+        "x-razorpay-signature": _webhook_signature("whsec", raw),
+    })
+    assert response.status_code == 200
+    assert calls == []

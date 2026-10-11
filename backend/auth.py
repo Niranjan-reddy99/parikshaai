@@ -67,7 +67,7 @@ def _verify_firebase_token_cached(token: str) -> dict:
     now = time.time()
     with _token_cache_lock:
         cached = _token_cache.get(token)
-        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
+        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL and now < cached[1].get("exp", 0):
             return cached[1]
     claims = verify_firebase_token(token)  # network call to Google
     with _token_cache_lock:
@@ -82,6 +82,7 @@ def _verify_firebase_token_cached(token: str) -> dict:
 
 
 # Supabase JWT cache — same TTL pattern as Firebase cache above.
+# The first tuple value is an expiry deadline, capped by the JWT expiry.
 _sb_token_cache: dict[str, tuple[float, dict]] = {}
 _sb_token_cache_lock = threading.Lock()
 
@@ -110,7 +111,7 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
     now = time.time()
     with _sb_token_cache_lock:
         cached = _sb_token_cache.get(token)
-        if cached and (now - cached[0]) < _TOKEN_CACHE_TTL:
+        if cached and now < cached[0]:
             return cached[1]
     try:
         jwks = _get_sb_jwks_client()
@@ -119,7 +120,7 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
             token,
             signing_key.key,
             algorithms=["ES256", "RS256", "HS256"],
-            options={"verify_exp": True, "verify_aud": False},
+            options={"verify_exp": True, "verify_aud": False, "require": ["exp", "sub"]},
         )
         uid = payload.get("sub")
         if not uid:
@@ -137,10 +138,9 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
             "auth_provider": "supabase",
         }
         with _sb_token_cache_lock:
-            _sb_token_cache[token] = (now, result)
+            _sb_token_cache[token] = (min(now + _TOKEN_CACHE_TTL, float(payload["exp"])), result)
             if len(_sb_token_cache) > 10000:
-                cutoff = now - _TOKEN_CACHE_TTL
-                stale = [k for k, v in _sb_token_cache.items() if v[0] < cutoff]
+                stale = [k for k, v in _sb_token_cache.items() if v[0] <= now]
                 for k in stale:
                     del _sb_token_cache[k]
         return result

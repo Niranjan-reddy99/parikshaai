@@ -516,12 +516,14 @@ def test_reveal_answers_rejects_too_many_ids(app, client):
 def test_reveal_answers_filters_out_non_public_rows(app, client, monkeypatch, fake_db):
     _authed(app)
     rows = [
-        {"id": "q1", "correct_answer": "a", "correct_answers": [], "answer_status": "verified", "needs_review": False},
-        {"id": "q2", "correct_answer": "b", "correct_answers": [], "answer_status": "verified", "needs_review": False},
+        {"id": "q1", "paper_id": "free-paper", "correct_answer": "a", "correct_answers": [], "answer_status": "verified", "needs_review": False},
+        {"id": "q2", "paper_id": "free-paper", "correct_answer": "b", "correct_answers": [], "answer_status": "verified", "needs_review": False},
     ]
     fake_db.queue(ExecuteResult(data=rows))
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     monkeypatch.setattr(router_mod, "_row_is_public", lambda row, cols: row["id"] == "q1")
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": False})
+    monkeypatch.setattr(router_mod, "_get_free_paper_ids", lambda: {"free-paper"})
     resp = client.post("/reveal-answers", json={"question_ids": ["q1", "q2"]})
     assert resp.status_code == 200
     body = resp.json()
@@ -963,3 +965,21 @@ def test_get_stats_returns_500_on_db_error(client, monkeypatch, fake_db):
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     resp = client.get("/stats")
     assert resp.status_code == 500
+
+
+def test_reveal_answers_excludes_premium_papers_for_free_users(app, client, monkeypatch, fake_db):
+    _authed(app)
+    rows = [
+        {"id": "free", "paper_id": "free-paper", "correct_answer": "A"},
+        {"id": "paid", "paper_id": "premium-paper", "correct_answer": "B"},
+    ]
+    fake_db.queue(ExecuteResult(data=rows))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_row_is_public", lambda row, cols: True)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": False})
+    monkeypatch.setattr(router_mod, "_get_free_paper_ids", lambda: {"free-paper"})
+    response = client.post("/reveal-answers", json={"question_ids": ["free", "paid"]})
+    assert response.status_code == 200
+    assert response.json()["answers"] == {"free": {
+        "correct_answer": "A", "correct_answers": [], "answer_status": "", "needs_review": False,
+    }}

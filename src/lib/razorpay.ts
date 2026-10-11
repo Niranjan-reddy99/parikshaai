@@ -37,7 +37,12 @@ export function loadRazorpayScript(): Promise<void> {
     const s = document.createElement('script');
     s.src = 'https://checkout.razorpay.com/v1/checkout.js';
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Failed to load Razorpay checkout script'));
+    s.onerror = () => {
+      // A transient network failure must allow the next checkout to retry.
+      s.remove();
+      _scriptLoading = null;
+      reject(new Error('Failed to load Razorpay checkout script'));
+    };
     document.head.appendChild(s);
   });
   return _scriptLoading;

@@ -1,7 +1,7 @@
 """
 Shared pytest fixtures for the backend test suite.
 
-Sets CI placeholder credentials before any backend module is imported.
+Overrides inherited service credentials with inert CI placeholders before any backend module is imported.
 config.py hard-fails at import time if SUPABASE_URL / SUPABASE_SERVICE_KEY /
 FIREBASE_PROJECT_ID are missing, and auth.py hard-fails if ADMIN_API_KEY is
 missing. The values below are inert placeholders (same ones used for the
@@ -20,20 +20,26 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-os.environ.setdefault("SUPABASE_URL", "https://ci-placeholder.supabase.co")
-os.environ.setdefault(
+def _set_test_env(name: str, value: str) -> None:
+    # Tests must never inherit real staging/production service credentials.
+    # Per-test monkeypatch overrides remain available after this bootstrap.
+    os.environ[name] = value
+
+
+_set_test_env("SUPABASE_URL", "https://ci-placeholder.supabase.co")
+_set_test_env(
     "SUPABASE_SERVICE_KEY",
     "eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9."
     "eyJyb2xlIjogInNlcnZpY2Vfcm9sZSIsICJpc3MiOiAic3VwYWJhc2UtY2ktcGxhY2Vob2xkZXIifQ."
     "placeholder-signature",
 )
-os.environ.setdefault("FIREBASE_PROJECT_ID", "ci-placeholder-project")
-os.environ.setdefault("ADMIN_API_KEY", "ci-placeholder-admin-key")
-os.environ.setdefault("ADMIN_EMAILS", "admin@example.com")
-os.environ.setdefault("GOOGLE_CLOUD_PROJECT", "ci-placeholder-gcp-project")
-os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "us-central1")
+_set_test_env("FIREBASE_PROJECT_ID", "ci-placeholder-project")
+_set_test_env("ADMIN_API_KEY", "ci-placeholder-admin-key")
+_set_test_env("ADMIN_EMAILS", "admin@example.com")
+_set_test_env("GOOGLE_CLOUD_PROJECT", "ci-placeholder-gcp-project")
+_set_test_env("GOOGLE_CLOUD_LOCATION", "us-central1")
 # Keep /admin/* routes registered so the wiring test + admin-router tests can hit them.
-os.environ.setdefault("APP_ROLE", "both")
+_set_test_env("APP_ROLE", "both")
 
 
 class ExecuteResult:

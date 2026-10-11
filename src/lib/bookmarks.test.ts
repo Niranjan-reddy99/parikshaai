@@ -97,3 +97,10 @@ describe('loadBookmarkMap', () => {
     expect(loadBookmarkMap(UID)).toEqual({});
   });
 });
+
+it.each(['null', '[]', '"invalid"', '42'])('recovers from malformed persisted bookmark data %s', (raw) => {
+  localStorage.setItem(`pyq_bookmarks_${UID}`, raw);
+  expect(loadBookmarkMap(UID)).toEqual({});
+  expect(toggleBookmark(UID, makeQuestion('q1')).added).toBe(true);
+  expect(loadBookmarkMap(UID).q1.id).toBe('q1');
+});
