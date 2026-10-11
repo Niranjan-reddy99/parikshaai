@@ -50,7 +50,7 @@ describe("Profile portraits", () => {
         .getByRole("img", { name: "Round glasses" })
         .querySelector("image")
         ?.getAttribute("href"),
-    ).toBe("/avatars/human-portraits-v2.webp");
+    ).toBe("/avatars/cartoon-portraits-v3.webp");
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
     expect(
       await screen.findByText("Avatar saved to your account."),
