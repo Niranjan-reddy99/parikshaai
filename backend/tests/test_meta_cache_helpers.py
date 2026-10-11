@@ -4,7 +4,82 @@ import pytest
 import meta_cache
 
 
+class _CountQuery:
+    def __init__(self, count=None, error=None):
+        self.count = count
+        self.error = error
+        self.filters = []
+
+    def select(self, *_args, **_kwargs):
+        return self
+
+    def eq(self, *args):
+        self.filters.append(("eq", args))
+        return self
+
+    def or_(self, *args):
+        self.filters.append(("or", args))
+        return self
+
+    def is_(self, *args):
+        self.filters.append(("is", args))
+        return self
+
+    def limit(self, *_args):
+        return self
+
+    def execute(self):
+        if self.error:
+            raise self.error
+        return type("CountResult", (), {"count": self.count})()
+
+
+class _CountSupabase:
+    def __init__(self, query):
+        self.query = query
+
+    def table(self, name):
+        assert name == "questions"
+        return self.query
+
+
 # ── _explanation_contradicts_answer ──────────────────────────────────────────
+
+
+def test_count_public_topic_questions_uses_exact_count_without_fetching_rows(monkeypatch):
+    query = _CountQuery(count=47)
+    monkeypatch.setattr(meta_cache, "supabase", _CountSupabase(query))
+    monkeypatch.setattr(meta_cache, "_apply_public_question_filter", lambda q, _cols: q)
+
+    count = meta_cache._count_public_topic_questions(
+        subject="Polity",
+        topic="Preamble",
+        supported_cols={"public_visibility"},
+        subject_col="canonical_subject",
+        topic_col="canonical_topic_family",
+        publishable_paper_ids=None,
+    )
+
+    assert count == 47
+    assert ("eq", ("canonical_subject", "Polity")) in query.filters
+    assert ("eq", ("canonical_topic_family", "Preamble")) in query.filters
+
+
+def test_count_public_topic_questions_falls_back_when_count_is_unavailable(monkeypatch):
+    query = _CountQuery(error=RuntimeError("count unavailable"))
+    monkeypatch.setattr(meta_cache, "supabase", _CountSupabase(query))
+    monkeypatch.setattr(meta_cache, "_apply_public_question_filter", lambda q, _cols: q)
+
+    count = meta_cache._count_public_topic_questions(
+        subject="Polity",
+        topic="Preamble",
+        supported_cols=set(),
+        subject_col="subject",
+        topic_col="topic",
+        publishable_paper_ids=None,
+    )
+
+    assert count is None
 
 def test_explanation_contradicts_answer_when_text_names_a_different_option():
     assert meta_cache._explanation_contradicts_answer(
