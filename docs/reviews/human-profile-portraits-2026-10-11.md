@@ -5,11 +5,12 @@ naturalistic portraits created for this app. Faces have individually rendered
 eyes, hair, expressions, skin tones and clothing. They are not photographs of
 real users. The picker identifies them as fictional portraits.
 
-The original PNG contact sheet is stored once at
-`public/avatars/human-portraits-v2.png` (1774 × 887, approximately 2.4 MiB).
+The generated contact sheet is packaged once as lossless WebP at
+`public/avatars/human-portraits-v2.webp` (1774 × 887).
 `ProfilePortrait` uses inline SVG viewports to display the appropriate quarter
-and half of the sheet. No image pixels were cropped or edited after generation;
-the browser clips each viewport. The sheet is shared across the eight choices.
+and half of the sheet. No image pixels were cropped or edited after generation; lossless encoding
+preserves every pixel (ImageMagick comparison: zero different pixels);
+the browser clips each viewport. The sheet is shared across the eight choices and included in offline precaching.
 The original generated file remains under `/workspace/generated_images`.
 
 The same rendering component is used by the picker, desktop/mobile profiles,

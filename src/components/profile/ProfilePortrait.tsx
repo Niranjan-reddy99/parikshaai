@@ -30,7 +30,7 @@ export function ProfilePortrait({
       aria-hidden={alt ? undefined : true}
     >
       <image
-        href="/avatars/human-portraits-v2.png"
+        href="/avatars/human-portraits-v2.webp"
         width="400"
         height="200"
         x={-(index % 4) * 100}
