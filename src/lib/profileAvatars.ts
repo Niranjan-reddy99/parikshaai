@@ -1,5 +1,5 @@
 export const profileAvatars = [
-  { id: "teal-blazer", label: "Teal blazer" },
+  { id: "teal-blazer", label: "Teal shirt" },
   { id: "soft-waves", label: "Soft waves" },
   { id: "round-glasses", label: "Round glasses" },
   { id: "side-part", label: "Side part" },

@@ -1,3 +1,4 @@
+import { ProfilePortrait } from "./ProfilePortrait";
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle, UserRound } from "lucide-react";
 import { supabase } from "../../supabase";
@@ -50,7 +51,7 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
           aria-label="Selected avatar preview"
         >
           {draft ? (
-            <img
+            <ProfilePortrait
               src={avatarPath(draft)!}
               alt={profileAvatars.find((a) => a.id === draft)?.label}
             />
@@ -92,7 +93,7 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
               setMessage("");
             }}
           >
-            <img src={avatarPath(avatar.id)!} alt="" />
+            <ProfilePortrait src={avatarPath(avatar.id)!} alt="" />
             <small>{avatar.label}</small>
             {draft === avatar.id && (
               <Check className="profile-portrait-check" size={15} />
@@ -101,7 +102,7 @@ export function ProfileAvatarPicker({ user }: { user: AppUser }) {
         ))}
       </div>
       <div className="profile-portrait-footer">
-        <p>Saved to your account. You can change it anytime.</p>
+          <p>Fictional portraits. Save your choice to your account.</p>
         <button
           type="button"
           disabled={saving || draft === current}

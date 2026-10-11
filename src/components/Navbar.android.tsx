@@ -1,3 +1,4 @@
+import { ProfilePortrait } from './profile/ProfilePortrait';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Home,
@@ -67,7 +68,7 @@ function UserAvatar({
 }) {
   if (photoURL) {
     return (
-      <img
+      <ProfilePortrait
         src={photoURL}
         alt={displayName || 'User'}
         style={{

@@ -1,3 +1,4 @@
+import { ProfilePortrait } from '../components/profile/ProfilePortrait';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BarChart3, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail, Pencil, ShieldCheck, Target, Trophy, UserRound } from 'lucide-react';
 import { type AppUser, type CommissionMap, type View } from '../types';
@@ -161,7 +162,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
               disabled={photoUploading}
               aria-label="Upload profile photo"
             >
-              {avatarUrl ? <img src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
+              {avatarUrl ? <ProfilePortrait src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
               <span className="profile-avatar-hint"><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
             </button>
             <span className="profile-avatar-level-badge">{level}</span>

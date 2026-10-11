@@ -1,3 +1,4 @@
+import { ProfilePortrait } from '../components/profile/ProfilePortrait';
 import React, { useMemo, useState } from 'react';
 import {
   Award,
@@ -317,7 +318,7 @@ export function ProfileView({
                 }}
               >
                 {user.photoURL ? (
-                  <img src={user.photoURL} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <ProfilePortrait src={user.photoURL} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
                   avatarInitials
                 )}

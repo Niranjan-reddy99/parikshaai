@@ -46,8 +46,11 @@ describe("Profile portraits", () => {
     fireEvent.click(screen.getByRole("button", { name: "Round glasses" }));
     expect(updateUser).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("img", { name: "Round glasses" }).getAttribute("src"),
-    ).toBe("/avatars/round-glasses.svg");
+      screen
+        .getByRole("img", { name: "Round glasses" })
+        .querySelector("image")
+        ?.getAttribute("href"),
+    ).toBe("/avatars/human-portraits-v2.png");
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
     expect(
       await screen.findByText("Avatar saved to your account."),
