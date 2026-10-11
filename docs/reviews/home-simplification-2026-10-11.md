@@ -32,3 +32,17 @@ No backend, scoring, subscription, attempt persistence, navigation placement,
 brand colors or fonts changed. Existing unused PreparationPanel files remain to
 avoid unrelated deletion. Rollback: revert this source commit on staging-redesign
 and let its preview workflow republish. No migrations or data repair are needed.
+
+## Theme container follow-up
+
+A user screenshot exposed dark cards/text on a white desktop canvas. The desktop
+`.app-content-scroll` background was hard-coded white. It now uses `--bg-canvas`,
+so it follows the same HTML theme as its content without changing the palette.
+The practice hero intentionally retains its navy/teal treatment in light mode.
+
+Follow-up Chromium checks include the real app-shell/frame/content-scroll/inner
+container hierarchy (with mock navigation and data), rather than mounting Home
+alone. At all five widths and both themes, computed canvas colors match theme
+variables after the theme transition; existing Home interactions still pass.
+Light/dark desktop and mobile screenshots were inspected; TypeScript and the
+student production build passed. No auth or user-data changes.
