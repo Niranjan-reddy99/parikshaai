@@ -840,8 +840,8 @@ async def get_practice_questions(
 
         # Applies regardless of whether `commission` was passed — the commission-name
         # matching below only narrows further when it IS passed.
-        # Target IDs for Current Affairs PYQ practice are freely accessible to encourage daily problem solving.
-        allowed_paper_ids = None if (is_premium_user or target_ids) else _get_free_paper_ids()
+        # Linked question IDs select content; they never grant paid access.
+        allowed_paper_ids = None if is_premium_user else _get_free_paper_ids()
         free_practice_key: tuple[str, int] | None = None
 
         if commission and not is_premium_user and not target_ids:

@@ -871,6 +871,27 @@ def test_get_practice_questions_filters_by_subject(app, client, monkeypatch, fak
     assert body["questions"][0]["subject"] == "Polity"
 
 
+@pytest.mark.parametrize("premium", [False, True])
+def test_linked_practice_ids_preserve_paper_entitlements(app, client, monkeypatch, fake_db, premium):
+    _authed(app, uid="linked-user")
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": premium})
+    monkeypatch.setattr(router_mod, "_get_free_paper_ids", lambda: {"free-paper"})
+    monkeypatch.setattr(router_mod, "_public_include_all_questions", lambda: True)
+    monkeypatch.setattr(router_mod, "_row_matches_selected_papers", lambda row, ids: True)
+    monkeypatch.setattr(router_mod, "_sanitize_public_question_row", lambda row: dict(row))
+    free_id = "00000000-0000-4000-8000-000000000001"
+    paid_id = "00000000-0000-4000-8000-000000000002"
+    fake_db.queue(ExecuteResult(data=[
+        {"id": free_id, "paper_id": "free-paper", "subject": "Polity", "topic": "Rights"},
+        {"id": paid_id, "paper_id": "paid-paper", "subject": "Polity", "topic": "Rights"},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    response = client.get("/practice", params={"count": 10, "question_ids": f"{free_id},{paid_id}"})
+    assert response.status_code == 200
+    returned_ids = {question["id"] for question in response.json()["questions"]}
+    assert returned_ids == ({free_id, paid_id} if premium else {free_id})
+
+
 def test_get_practice_questions_db_error_returns_500(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
     monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})

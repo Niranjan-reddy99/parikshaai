@@ -47,6 +47,9 @@ function show(props = {}) {
   return render(<CurrentAffairsView setView={vi.fn()} {...props} />);
 }
 beforeEach(() => {
+  // Published-feed fixtures are independent of the deployment's preview flag.
+  // Curated-edition cases explicitly enable the flag below.
+  vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "false");
   localStorage.removeItem("pariksha_current_affairs_saved_v1");
   localStorage.removeItem("pariksha_current_affairs_read_v1");
   window.history.replaceState({}, "", "/");

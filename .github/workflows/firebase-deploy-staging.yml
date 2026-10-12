@@ -4,27 +4,89 @@ on:
   push:
     branches:
       - staging
+    paths-ignore:
+      - docs/previews/staging.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firebase-staging
+  cancel-in-progress: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      PUBLIC_PREVIEW_BUILD: "true"
+      VITE_CURRENT_AFFAIRS_CURATED_PREVIEW: "true"
+      VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
+      VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Require isolated staging settings
+        env:
+          PRODUCTION_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          for (const name of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_API_URL', 'FIREBASE_TOKEN']) {
+            if (!process.env[name]) throw new Error(`Missing staging setting: ${name}`);
+          }
+          if (new URL(process.env.VITE_API_URL).origin !== 'https://parikshagpt-backend-staging.onrender.com') {
+            throw new Error('Staging must use the staging backend.');
+          }
+          if (!new URL(process.env.VITE_SUPABASE_URL).hostname.endsWith('.supabase.co')) {
+            throw new Error('Staging requires a Supabase project URL.');
+          }
+          if (process.env.PRODUCTION_SUPABASE_URL && new URL(process.env.VITE_SUPABASE_URL).origin === new URL(process.env.PRODUCTION_SUPABASE_URL).origin) {
+            throw new Error('Staging must not use the production Supabase project.');
+          }
+          JS
+
+      - name: Check frontend before publication
+        run: |
+          npm run lint
+          npm test
 
       - name: Build
         run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
-          VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}
 
       - name: Deploy to Firebase Hosting (staging)
-        run: npx firebase-tools deploy --only hosting:staging --token ${{ secrets.FIREBASE_TOKEN }} --project gen-lang-client-0575996387
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: npx --yes firebase-tools@14.22.0 deploy --only hosting:staging --project gen-lang-client-0575996387 --non-interactive --json > staging-result.json
+
+      - name: Record successful staging publication
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const result = JSON.parse(fs.readFileSync('staging-result.json', 'utf8'));
+          if (result.status !== 'success') throw new Error('Firebase did not confirm staging publication.');
+          const metadata = {url: 'https://parikshagpt-staging.web.app', commit: process.env.GITHUB_SHA, deployedAt: new Date().toISOString(), backend: 'staging', backendReleaseVerified: false};
+          fs.mkdirSync('docs/previews', {recursive: true});
+          fs.writeFileSync('docs/previews/staging.json', JSON.stringify(metadata, null, 2) + '\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Staging frontend: ${metadata.url}\n\nSource: ${metadata.commit}\n\nBackend release must be verified separately.\n`);
+          JS
+          cp docs/previews/staging.json /tmp/staging-publication.json
+          git fetch origin staging
+          if [ "$(git rev-parse origin/staging)" != "$GITHUB_SHA" ]; then exit 0; fi
+          git checkout -B staging origin/staging
+          mkdir -p docs/previews
+          cp /tmp/staging-publication.json docs/previews/staging.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/previews/staging.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'docs(staging): record frontend publication [skip ci]'
+          git push origin HEAD:staging

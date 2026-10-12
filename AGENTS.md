@@ -5,6 +5,9 @@
 - `main` is live production; `staging` is the existing testing deployment.
   Do not merge into, push to, or deploy either branch unless the user explicitly
   changes this scope. Do not switch working branches without a user request.
+- On 2026-10-12 the user authorized incremental integration of staging-redesign
+  into staging, stabilization and a staging push. This authorization excludes
+  production. Ongoing redesign work remains on staging-redesign unless requested.
 - Preserve existing brand colors. On 2026-10-11 the user explicitly authorized
   changing app fonts and redesigning cards throughout the app in a playful,
   professional style. Keep bottom navigation and question/session navigators
