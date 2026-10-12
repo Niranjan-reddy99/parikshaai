@@ -252,6 +252,17 @@
     box-shadow: 0 14px 28px -18px rgba(37, 99, 235, 0.65) !important;
   }
 
+  /* Review stays visible even on an answered or currently open question. */
+  html.capacitor-native .app-shell-exam-focus .mock-palette-button[data-marked='true'] {
+    background: rgba(168, 85, 247, 0.14) !important;
+    border-color: rgba(168, 85, 247, 0.4) !important;
+    color: #a855f7 !important;
+  }
+
+  html.capacitor-native .app-shell-exam-focus .mock-palette-button[data-marked='true'][data-current='true'] {
+    border-color: #2563eb !important;
+  }
+
   html.capacitor-native .app-shell-exam-focus .mock-question-card {
     margin: 0 !important;
     padding: 15px 15px calc(82px + max(env(safe-area-inset-bottom, 0px), 0px)) !important;
@@ -533,6 +544,16 @@
     color: #fff !important;
   }
 
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-button[data-marked='true'] {
+    background: rgba(168, 85, 247, 0.14) !important;
+    border-color: rgba(168, 85, 247, 0.4) !important;
+    color: #a855f7 !important;
+  }
+
+  html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-palette-button[data-marked='true'][data-current='true'] {
+    border-color: #2563eb !important;
+  }
+
   html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-question-card {
     background: #1e293b !important;
     border-color: rgba(148, 163, 184, 0.12) !important;
@@ -562,5 +583,23 @@
   html[data-theme="dark"].capacitor-native .app-shell-exam-focus .mock-bottom-action > span {
     background: rgba(20, 184, 166, 0.15) !important;
     color: #5eead4 !important;
+  }
+}
+
+/* Give the timer its own row on narrow phones, including long exam durations. */
+@media (max-width: 400px) {
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-main {
+    grid-template-columns: 44px minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-submit {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px !important;
+  }
+  html.capacitor-native .app-shell-exam-focus .mock-timer-copy > span { white-space: nowrap; }
+  html.capacitor-native .app-shell-exam-focus .mock-topbar-back {
+    width: 44px !important;
+    height: 44px !important;
   }
 }

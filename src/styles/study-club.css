@@ -1,0 +1,98 @@
+/* Friendly, self-hosted typography. Existing colors and navigation layouts
+   belong to the app's original theme; this stylesheet changes surfaces only. */
+@font-face { font-family: Outfit; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/outfit-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: Outfit; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/outfit-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: Outfit; font-style: normal; font-weight: 600; font-display: swap; src: url('/fonts/outfit-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: Outfit; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/outfit-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: Outfit; font-style: normal; font-weight: 800; font-display: swap; src: url('/fonts/outfit-latin-800-normal.woff2') format('woff2'); }
+
+.app-shell h1, .app-shell h2, .app-shell h3 { font-family: var(--font-sans); letter-spacing: -.025em; text-wrap: balance; }
+.lp2-shell.lp-polished :is(h1, h2, h3, p, a, button) { font-family: var(--font-sans); }
+.app-shell :is(.progress-redesign-card, .progress-overview-card, .progress-next-card, .progress-clean-card, .profile-bento-card, .profile-identity-card, .profile-clean-card, .premium-plan-card, .premium-purchase-card) {
+  border-radius: 22px !important;
+  border-width: 1.5px;
+  box-shadow: 0 4px 0 var(--border), 0 12px 24px -20px rgba(15,23,42,.3);
+}
+.app-shell :is(.home-commission-card, .home-subject-card, .home-profile-card, .home-signals-card, .commission-exam-card, .commission-paper-card, .prep-panel) {
+  border-radius: 22px !important;
+  border-width: 1.5px !important;
+  box-shadow: 0 4px 0 var(--border), 0 12px 24px -20px rgba(15, 23, 42, .3) !important;
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+.app-shell :is(.home-subject-card, .home-commission-card, .commission-exam-card, .commission-paper-card):focus-visible,
+.app-shell :is(.study-mode-card, .home-start-button):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+.app-shell .home-focus-card { border-radius: 26px !important; }
+.study-home-sidekick { display: flex; align-items: center; gap: 12px; }
+.study-home-companion {
+  width: 140px; flex: 0 0 140px; pointer-events: none;
+  --buddy-ink: #10243e; --buddy-wash: rgba(94, 234, 212, .12);
+  --buddy-paper: #ffffff;
+}
+.app-shell .home-start-content { gap: 8px; align-items: center; }
+.app-shell .home-start-content > div:first-child { min-width: 0; flex: 1; }
+.app-shell .home-start-content .study-home-companion { width: 100px; flex-basis: 100px; }
+.app-shell .home-start-content h2 { line-height: 1.25; }
+.app-shell .home-start-topline button { color: rgba(255,255,255,.82); }
+.app-shell .home-start-content p { color: rgba(255,255,255,.78); }
+.app-shell .home-start-card { border-radius: 24px; }
+.app-shell .prep-panel { position: relative; overflow: hidden; }
+.app-shell .prep-panel::after {
+  content: ''; pointer-events: none; position: absolute; top: 0; left: 22px;
+  width: 32px; height: 5px; border-radius: 0 0 4px 4px; background: var(--brand-teal);
+}
+.app-shell .study-mode-card {
+  border: 1.5px solid var(--border); box-shadow: 0 4px 0 var(--border);
+}
+.study-mode-art { position: absolute; width: 115px; right: 18px; top: 22px; pointer-events: none; }
+.study-mode-illustration { display:block; width:100%; height:auto; color:var(--text); }
+.study-mode-illustration-exam { color:var(--blue); }
+.study-mode-art:has(.study-mode-illustration-exam) { width:110px; }
+.app-shell .study-mode-title { font-size: 22px !important; font-weight: 700; max-width: calc(100% - 100px); }
+.app-shell .study-mode-title + div { max-width: calc(100% - 90px) !important; font-size: 14px !important; }
+.app-shell .exam-clean-modes > button { border-width: 1.5px; box-shadow: 0 4px 0 var(--border); }
+.app-shell .exam-clean-modes .exam-mode-icon { border-radius: 16px 16px 16px 5px; }
+.app-shell .exam-clean-modes .study-mode-cue svg { width: 50px; height: 50px; color: var(--text); }
+.app-shell .exam-clean-modes .study-mode-cue .study-mode-illustration-exam { color: var(--blue); }
+.wt-shell, .wt-shell :is(h1, h2, h3, button, input, p) { font-family: var(--font-sans); }
+
+/* A quieter paper surface while answering: no moving decorative art, no
+   changes to palette statuses, navigator placement, or sticky controls. */
+html .app-shell :is(.practice-question-card, .mock-question-card) {
+  border-radius: 22px !important; border-width: 1.5px;
+  box-shadow: 0 4px 0 var(--border), 0 12px 28px -24px rgba(15,23,42,.25);
+}
+html .app-shell :is(.practice-option-button, .mock-option-button) {
+  border-radius: 14px !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+html .app-shell :is(.practice-option-copy, .mock-option-copy) { font-weight: 400 !important; }
+html .app-shell :is(.practice-question-body, .mock-question-text) { line-height: 1.7; }
+html .app-shell :is(.practice-option-button, .mock-option-button):focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 3px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app-shell :is(.home-subject-card, .home-commission-card, .commission-exam-card, .commission-paper-card, .study-mode-card):hover {
+    transform: translateY(-3px) !important;
+    box-shadow: 0 7px 0 var(--border), 0 18px 30px -24px rgba(15,23,42,.3) !important;
+  }
+  .home-focus-card:hover .buddy-wave, .home-start-card:hover .buddy-wave {
+    animation: buddy-wave 700ms ease-in-out 1;
+  }
+  .study-mode-card:hover .study-timer-hands { animation: study-timer-nod 550ms ease 1; transform-origin:60px 65px; }
+}
+@keyframes study-timer-nod { 50% { transform:rotate(12deg); } }
+@media (max-width: 1199px) {
+  .study-home-sidekick { flex-direction: column; gap: 4px; }
+  .study-home-sidekick .study-home-companion { width: 95px; flex-basis: auto; }
+}
+@media (max-width: 360px) {
+  .app-shell .home-start-content .study-home-companion { width: 70px; flex-basis: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell :is(.home-commission-card, .home-subject-card, .home-profile-card, .home-signals-card, .commission-exam-card, .commission-paper-card, .prep-panel, .study-mode-card, .practice-option-button, .mock-option-button) { transition: none !important; transform: none !important; }
+  .study-home-companion *, .study-mode-art *, .study-mode-cue * { animation: none !important; }
+}

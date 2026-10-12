@@ -1,10 +1,11 @@
 import { useRef, useState, useEffect, type CSSProperties } from 'react';
 import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import './landing-polish.css';
+import { OnboardingModal } from '../components/OnboardingModal';
 import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
 import { FeatureSketch } from '../components/landing/LearningIllustrations';
 import {
-  ArrowRight, BarChart3, BookOpenCheck, Brain, CheckCircle2,
+  ArrowRight, BarChart3, BookOpenCheck, CheckCircle2,
   Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
   Award, Shield, GraduationCap, Target, FileCheck2, History,
   Twitter, Instagram, Youtube, Menu, X, PencilLine, Leaf,
@@ -12,6 +13,7 @@ import {
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
+import { PUBLIC_FAQS, PUBLIC_STUDY_NOTES, publicSchema } from '../lib/publicContent';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 
 interface LandingPageProps {
@@ -79,9 +81,9 @@ const COMMISSIONS = [
 ];
 
 const FEATURES = [
-  { icon: <ShieldCheck size={22} />, color: '#3b82f6', title: 'Official Exam Papers Only', desc: 'Every question is sourced directly from published official exam papers. Covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB, and more as we add verified papers. Zero filler — ever.' },
-  { icon: <Brain size={22} />, color: '#8b5cf6', title: 'Pattern Intelligence & AI', desc: 'Every question has detailed AI explanations and is tagged with its question frame, trap type, and cognitive skill needed to solve it.' },
-  { icon: <BarChart3 size={22} />, color: '#14b8a6', title: 'Performance & Trend Tracking', desc: 'Track your weakness by topic and subtopic automatically. Simulates real past papers under timed mock test conditions.' },
+  { label: 'The real thing', color: '#3b82f6', title: 'Real papers. Real practice.', desc: 'Published official PYQs from UPSC, APPSC, TSPSC and police exams. Start with the questions your examiners actually asked.' },
+  { label: 'Your aha moment', color: '#8b5cf6', title: 'Find the why behind an answer.', desc: 'AI explanations and Pattern Intelligence help you spot the question’s frame, examiner trap and solving skill.' },
+  { label: 'A little momentum', color: '#14b8a6', title: 'Know your next small win.', desc: 'Review topic-wise performance after practice and timed mocks. Find the weak spots to revisit in your next session.' },
 ];
 
 const STEPS = [
@@ -91,12 +93,7 @@ const STEPS = [
 ];
 
 
-const FAQ_ITEMS = [
-  { q: 'Is this only for UPSC aspirants?', a: 'Not at all. ParikshaGPT covers UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. We add new commissions and papers only after verified question papers are ready — your subscription includes everything live and future.' },
-  { q: 'Are these real official questions or AI-generated?', a: 'Every question is sourced directly from published official exam papers. We never generate or simulate questions. AI is only used for explanations and pattern tagging — the questions themselves are 100% official.' },
-  { q: 'What is "Pattern Intelligence" and why does it matter?', a: 'Each question is tagged with three layers: the question frame (e.g. statement-based, assertion-reason), the examiner\'s trap (e.g. absolute wording, negation), and the cognitive skill you need to solve it. This tells you HOW to approach a question type — not just whether your answer was right or wrong.' },
-  { q: 'Will new papers be added during my subscription?', a: 'Yes. Every new official paper we add is immediately available to all subscribers at no extra charge. There are no per-exam fees ever.' },
-];
+const FAQ_ITEMS = PUBLIC_FAQS;
 
 const PROOF_POINTS = [
   {
@@ -400,6 +397,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   const heroConfig = isLandingSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -429,6 +427,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   useEffect(() => {
     document.title = pageConfig.metaTitle;
+    let schema = document.querySelector<HTMLScriptElement>('#public-schema');
+    if (!schema) {
+      schema = document.createElement('script');
+      schema.id = 'public-schema';
+      schema.type = 'application/ld+json';
+      document.head.appendChild(schema);
+    }
+    schema.textContent = JSON.stringify(publicSchema(publicPath));
     const setMeta = (selector: string, value: string) => {
       const el = document.querySelector<HTMLMetaElement>(selector);
       if (el) el.content = value;
@@ -465,6 +471,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       <motion.div className="la-scroll-progress" style={{ scaleX: scrollProgress }} aria-hidden="true" />
 
       {/* ── Navbar ── */}
+      <a className="lp-skip-link" href="#landing-main">Skip to content</a>
       <header className="lp2-header">
         <div className="lp2-header-inner">
           <a href="/" className="lp2-brand">
@@ -475,6 +482,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <a href="/#proof" className="lp2-nav-link">Why it works</a>
             <a href="/#features" className="lp2-nav-link">Features</a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
+            <a href="/#study-notes" className="lp2-nav-link">Study notes</a>
             <a href="/#pricing" className="lp2-nav-link">Pricing</a>
           </nav>
           <div className="lp2-header-actions">
@@ -487,10 +495,11 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </div>
         </div>
         {mobileMenuOpen && <nav id="landing-mobile-menu" className="lp-mobile-menu" aria-label="Mobile navigation">
-          {[['Why it works', 'proof'], ['Features', 'features'], ['Exams', 'commissions'], ['Pricing', 'pricing']].map(([label, id]) => <a key={id} href={`/#${id}`} onClick={() => setMobileMenuOpen(false)}>{label}<ArrowRight size={15}/></a>)}
+          {[['Why it works', 'proof'], ['Features', 'features'], ['Exams', 'commissions'], ['Study notes', 'study-notes'], ['Pricing', 'pricing']].map(([label, id]) => <a key={id} href={`/#${id}`} onClick={() => setMobileMenuOpen(false)}>{label}<ArrowRight size={15}/></a>)}
         </nav>}
       </header>
 
+      <main id="landing-main" tabIndex={-1}>
       {/* ── Hero ── */}
       <section className="lp2-hero">
         <HeroBg />
@@ -507,22 +516,22 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <div className="lp2-eyebrow">
               <span className="lp2-eyebrow-dot" />
               {publicPath === '/' || isLandingSectionPath
-                ? 'A calmer way to prepare'
+                ? 'Your daily practice club'
                 : heroConfig.eyebrow}
             </div>
 
-            <h1 className="lp2-h1">
+            <h1 className={publicPath === '/' || isLandingSectionPath ? 'lp2-h1 lp-club-heading' : 'lp2-h1'}>
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  Your ambition.<br/>Your daily practice.<br/>
-                  <span className="lp2-h1-accent lp-handwritten-underline">Your next chapter.</span>
+                  A little practice.<br/>A lot more<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">confidence.</span>
                 </>
               ) : heroConfig.title}
             </h1>
 
-            <p className="lp2-hero-p">
+            <p className={publicPath === '/' || isLandingSectionPath ? 'lp2-hero-p lp-club-intro' : 'lp2-hero-p'}>
               {publicPath === '/' || isLandingSectionPath
-                ? 'Make every study session count. Practice official exam papers, understand your mistakes, and find your next step—all in one thoughtful workspace.'
+                ? 'Real exam questions. Clear explanations. A little momentum for tomorrow. Pick a paper and find your rhythm.'
                 : heroConfig.description}
             </p>
 
@@ -576,7 +585,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             transition={{ duration: 0.8, delay: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
           >
             <div className="lp2-hero-glow" />
-            <HeroLearningScene />
+            <HeroLearningScene onTour={() => setTourOpen(true)} />
 
           </motion.div>
         </div>
@@ -824,8 +833,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">What you get</div>
-            <h2 className="lp2-h2">Built for serious government exam aspirants</h2>
-            <p className="lp2-section-p">Not a generic quiz app. Every feature is designed around how official examiners actually test — across every commission we cover.</p>
+            <h2 className="lp2-h2">Good practice. Clearer next steps.</h2>
+            <p className="lp2-section-p">Real papers to start with, explanations that make things click, and a clearer idea of what to practise next.</p>
           </div>
           <div className="lp2-features-grid">
             {FEATURES.map((f, i) => (
@@ -838,13 +847,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 transition={{ duration: 0.45, delay: (i % 3) * 0.08 }}
                 whileHover={{ y: -5, transition: { duration: 0.2 } }}
               >
-                <FeatureSketch kind={i} />
-                <div className="lp2-feature-icon-wrap" style={{ background: f.color + '15', borderColor: f.color + '30' }}>
-                  <div style={{ color: f.color }}>{f.icon}</div>
-                </div>
+                <div className="lp-feature-kicker"><span style={{ background: f.color }} aria-hidden="true" />{f.label}<small>0{i + 1}</small></div>
+                <div className="lp-feature-scene"><FeatureSketch kind={i} /></div>
                 <h3 className="lp2-feature-title">{f.title}</h3>
                 <p className="lp2-feature-desc">{f.desc}</p>
-                <div className="lp2-feature-accent-line" style={{ background: f.color }} />
               </motion.div>
             ))}
           </div>
@@ -1098,6 +1104,12 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
+      <section className="lp2-section lp-notes-section" id="study-notes">
+        <div className="lp2-section-inner"><div className="lp2-section-head"><div className="lp2-eyebrow">A few pages for your next small win</div><h2 className="lp2-h2">Your revision shelf.</h2><p className="lp2-section-p">Browse subject notes, monthly revision resources and exam analysis in our main notes library.</p></div>
+          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><article className="lp-note-card" key={note.title}><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/><div><small>{note.status}</small><h3>{note.title}</h3><p>{note.detail}</p></div></article>)}</div>
+          <a className="lp2-btn-ghost lp-notes-link" href="https://parikshagpt.in/study-material" target="_blank" rel="noopener noreferrer">Visit the main notes library <ArrowRight size={16}/></a>
+        </div>
+      </section>
       {/* ── FAQ ── */}
       <section className="lp2-section lp2-section-alt" id="faq">
         <div className="lp2-section-inner">
@@ -1153,6 +1165,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       {/* ── Footer ── */}
+      </main>
       <footer className="lp2-footer">
         <div className="lp2-footer-inner">
           <div className="lp2-footer-main">
@@ -1221,6 +1234,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
 
     </div>
+    {tourOpen && <OnboardingModal userName="friend" onComplete={() => setTourOpen(false)}/> }
     </MotionConfig>
   );
 }

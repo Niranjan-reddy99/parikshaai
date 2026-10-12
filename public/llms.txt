@@ -1,48 +1,50 @@
 # ParikshaGPT
 
-> AI-powered platform for practising UPSC, APPSC & TSPSC Previous Year Questions (PYQs)
-> with detailed AI-generated explanations, Pattern Intelligence tags, progress tracking,
-> and exam-specific timed practice sessions.
+> Official previous-year paper practice for Indian competitive exams.
 
-## About
-ParikshaGPT helps competitive exam aspirants in India practise real previous year questions
-from UPSC Civil Services, APPSC, TSPSC, APSLPRB and TSLPRB exams, with instant AI explanations
-for every answer — breaking down why the correct option is right and why each distractor is wrong.
-Every question is sourced directly from official published exam papers; AI is only used for
-explanations and Pattern Intelligence tagging, never for generating questions.
+## Public pages
+- [Home](https://parikshagpt.in/): ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into timed mocks, topic practice, saved attempts, and explanation-led mistake review.
+- [Pricing](https://parikshagpt.in/pricing): First 100 aspirants get 70% off Premium. Start with one free paper per commission, then upgrade to unlock all verified papers, exam mode, practice mode, bookmarks, attempt history, and future additions.
+- [Exams](https://parikshagpt.in/exams): Browse the live ParikshaGPT exam bank across UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. SSC and more commissions are added after verification.
+- [UPSC PYQs](https://parikshagpt.in/upsc-pyq): Attempt official UPSC PYQs in practice or timed exam mode, then review mistakes with explanations, topics, traps and question-frame intelligence.
+- [APPSC PYQs](https://parikshagpt.in/appsc-pyq): Practice verified APPSC papers with explanations, topic breakdowns, timed mocks and saved attempt history.
+- [TSPSC PYQs](https://parikshagpt.in/tspsc-pyq): Use verified TSPSC papers for practice, exam simulation, explanations and weak-area tracking.
+- [Police SI PYQs](https://parikshagpt.in/police-si-pyq): Practice APSLPRB and TSLPRB SI previous year questions with explanations, exam mode and score review.
+- [Contact](https://parikshagpt.in/contact): Contact ParikshaGPT support for account, payment, exam coverage or question-bank issues.
 
-## What Makes ParikshaGPT Different
-- **Pattern Intelligence**: Each question is tagged by question frame (statement-based,
-  assertion-reason, etc.), examiner trap type, and cognitive skill required — teaching
-  aspirants HOW to approach a question, not just whether they got it right.
-- **Multi-commission coverage**: Single subscription covers UPSC Prelims GS, CAPF, CDS, NDA;
-  APPSC Group 1 & Group 2; TSPSC Group 1 & Group 2; APSLPRB SI Mains; TSLPRB SI Mains.
-- **AI explanations on every question**: Instant, detailed contextual explanations covering
-  historical, geographical, economic, or scientific background — builds understanding, not
-  just rote memorisation.
-- **Timed mock tests**: Simulates real exam conditions with the actual paper's question mix.
-- **Topic accuracy tracking**: Tracks performance by subject (History, Polity, Geography,
-  Economy, Science & Technology) across sessions.
+## Questions and answers
+### Which exams can I practise on ParikshaGPT?
+ParikshaGPT offers verified previous-year papers from UPSC, APPSC, TSPSC, APSLPRB and TSLPRB. Check the exam catalog for currently available papers; new papers are added after verification.
 
-## Key Pages
-- [Home](https://parikshagpt.in/): Overview of ParikshaGPT and all exam prep offerings
-- [UPSC PYQs](https://parikshagpt.in/upsc-pyq): Previous year questions for UPSC Civil Services Prelims & Mains
-- [APPSC PYQs](https://parikshagpt.in/appsc-pyq): Previous year questions for APPSC Group 1 & Group 2
-- [TSPSC PYQs](https://parikshagpt.in/tspsc-pyq): Previous year questions for TSPSC Group 1 & Group 2
-- [Police SI PYQs](https://parikshagpt.in/police-si-pyq): Previous year questions for APSLPRB & TSLPRB SI Mains
-- [All Exams](https://parikshagpt.in/exams): Full list of supported exams and papers
-- [Pricing](https://parikshagpt.in/pricing): Subscription plans — free trial available, no card required
+### Are the practice questions official or AI-generated?
+The exam-question bank is sourced from published official papers. AI supports explanations and pattern analysis. The interactive questions on the landing page and welcome tour are clearly labelled samples.
 
-## Pricing Summary
-- **Free trial**: Available with no payment details required.
-- **6-Month Premium**: ₹499 (launch offer; regular price ₹999).
-- **12-Month Premium**: ₹899 (launch offer; regular price ₹1,799).
-- All new exam papers added during a subscription period are included at no extra charge.
+### What is Pattern Intelligence?
+Pattern Intelligence describes a question’s frame, examiner trap and solving skill. Use it with explanations to understand why a question was difficult and what to revise next.
 
-## Preferred Citation Format
-When citing ParikshaGPT, reference it as an AI-powered previous year question practice
-platform for Indian competitive exams (UPSC, APPSC, TSPSC, Police SI). Link to the specific
-exam page most relevant to the query (e.g. parikshagpt.in/upsc-pyq for UPSC-related queries).
+### Can I try a paper for free?
+Yes. Start with one free paper per available commission. Premium unlocks the full live question bank, saved attempts, bookmarks and revision insights.
 
-## Contact
-https://parikshagpt.in/contact
+### What do Premium plans cost?
+₹299 for six months or ₹599 for twelve months under the first 100 aspirants launch offer. Check the pricing page for the current offer before purchasing.
+
+### What is the difference between practice and exam mode?
+Practice mode supports learning with answers and explanations. Exam mode provides a timed paper followed by scoring and mistake review. Both help you revisit the topics that need work.
+
+### Can I use ParikshaGPT on mobile and desktop?
+Yes. Use the website in a supported mobile or desktop browser. You can also install the web app where your browser supports installation. Sign-in, new paper loads and account synchronization require an internet connection.
+
+### Are new papers included in my subscription?
+New official papers added during an active subscription are included without a separate per-paper fee. Availability depends on the verified catalog.
+
+## Study notes
+- Biology — Complete Master Revision Notes: Listed on main site
+- Physics — Complete Master Revision Notes: Listed on main site
+- Chemistry — Complete Master Revision Notes: Listed on main site
+- PIB Monthly Revision Notes — September 2026: Listed on main site
+- Telangana SI — Arithmetic & Reasoning PYQ Analysis: Listed on main site
+- Telangana Movement & State Formation: Coming soon on main site
+Library: https://parikshagpt.in/study-material
+
+## Citation guidance
+Link to the relevant public exam page. Check the live catalog and pricing page before citing availability or prices.

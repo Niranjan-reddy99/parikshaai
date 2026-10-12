@@ -27,7 +27,7 @@
   --brand-ink:    #10243e;
   --brand-teal:   #0f9f8c;
   --brand-gold:   #d48a17;
-  --font-sans:    'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans:    'Outfit', 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono:    'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;
@@ -15795,3 +15795,46 @@ html[data-theme="dark"] .pat-sk-comm-badge-btn:hover {
 }
 
 
+
+/* Keep a critical timer readable without a flashing animation. */
+@media (prefers-reduced-motion: reduce) {
+  .mock-exam-shell [style*="pulse"] { animation: none !important; }
+}
+
+/* Subject summaries become labelled cards rather than squeezed table columns. */
+@media (max-width: 600px) {
+  .results-shell .results-breakdown-row,
+  .results-shell .results-breakdown-topic {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    min-width: 0 !important;
+    gap: 12px 4px !important;
+    padding: 14px 12px !important;
+  }
+  .results-shell .results-breakdown-head { display: none !important; }
+  .results-shell .results-breakdown-row > div:first-child,
+  .results-shell .results-breakdown-topic > div:first-child {
+    grid-column: 1 / -1;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .results-shell .results-breakdown-row > div:first-child span,
+  .results-shell .results-breakdown-topic > div:first-child span { overflow-wrap: anywhere; }
+  .results-shell [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 6px;
+    color: var(--text-tert);
+    font: 9px var(--font-body, sans-serif);
+  }
+}
+@media (max-width: 400px) {
+  .mock-topbar-main { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; }
+  .mock-topbar-submit { grid-column: 1 / -1; width: 100%; min-height: 44px; }
+  .mock-timer-card { justify-content: flex-end; }
+  .mock-timer-copy > span { white-space: nowrap; }
+  .mock-topbar-back { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .results-shell .results-breakdown-row > div:first-child > span:first-of-type,
+  .results-shell .results-breakdown-topic > div:first-child > span:first-of-type { flex: 1; min-width: 0; }
+}

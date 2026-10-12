@@ -1,0 +1,32 @@
+.study-buddy { width: 100%; height: auto; display: block; color: var(--buddy-ink, var(--text)); --buddy-paper: var(--lp-card-bg, var(--bg-canvas)); --buddy-accent: var(--lp-accent, var(--brand-teal)); }
+.buddy-body, .buddy-wave, .buddy-left-arm, .buddy-cheer, .buddy-eyes { transform-box: fill-box; transform-origin: center; }
+.buddy-wave { transform-origin: bottom left; }
+[data-motion="active"] .study-buddy[data-mood="hello"] .buddy-wave { animation: buddy-wave .9s ease-in-out 2; }
+[data-motion="active"] .study-buddy[data-mood="celebrate"] .buddy-body { animation: buddy-hop .6s ease 2; }
+[data-motion="active"] .study-buddy[data-mood="celebrate"] .buddy-cheer { animation: buddy-cheer .7s ease both; }
+[data-motion="active"] .study-buddy[data-mood="thinking"] .buddy-body { animation: buddy-think .5s ease both; }
+[data-motion="active"] .study-buddy[data-mood="encourage"] .buddy-left-arm { animation: buddy-wave .7s ease 2; }
+[data-motion="paused"] .study-buddy * { animation-play-state: paused !important; }
+@keyframes buddy-wave { 0%,100% { transform: rotate(0); } 35% { transform: rotate(-14deg); } 70% { transform: rotate(8deg); } }
+@keyframes buddy-hop { 0%,100% { transform: translateY(0); } 45% { transform: translateY(-12px) rotate(-3deg); } }
+@keyframes buddy-cheer { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes buddy-think { to { transform: rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { .study-buddy * { animation: none !important; } }
+.study-buddy { --buddy-wash: var(--la-wash, var(--green-soft)); }
+[data-motion="active"] .buddy-eyes { animation: club-blink 6s linear infinite; }
+@keyframes club-blink { 0%,43%,47%,100% { transform: scaleY(1); } 45% { transform: scaleY(.12); } }
+.club-picker { display: flex; gap: 10px; justify-content: center; }
+.club-picker button { position: relative; width: 68px; padding: 3px 3px 7px; border: 1.5px solid var(--lp-border, var(--border)); border-radius: 12px; background: var(--lp-card-bg, var(--bg-canvas)); color: var(--lp-text-2, var(--text-sec)); cursor: pointer; font: inherit; transition: transform .2s; }
+.club-picker button > span { display: block; height: 52px; }
+.club-picker button svg { width: 60px; height: 52px; }
+.club-picker button small { display: block; font-size: 9px; }
+.club-picker button[aria-pressed="true"] { border-color: var(--lp-accent, var(--brand-teal)); box-shadow: 3px 3px 0 var(--lp-accent, var(--brand-teal)); transform: rotate(-5deg) translateY(-3px); }
+.club-picker button:hover { transform: rotate(5deg) translateY(-5px); }
+.club-picker .study-buddy * { animation: none !important; }
+.club-sticker { display: flex; align-items: center; gap: 5px; width: max-content; padding: 8px 15px 8px 8px; border: 2px solid currentColor; border-radius: 9px; background: var(--lp-card-bg, var(--bg-canvas)); color: var(--lp-accent, var(--brand-teal)); transform: rotate(8deg); box-shadow: 3px 3px 0 currentColor; }
+.club-sticker svg { width: 40px; height: 40px; }
+.club-sticker > span { display: block; font-size: 12px; font-weight: 800; }
+.club-sticker small { display: block; font-size: 9px; font-weight: 500; margin-top: 4px; }
+[data-motion="active"] .club-sticker-earned { animation: club-stamp .45s ease both; }
+@keyframes club-stamp { from { opacity: 0; transform: scale(1.3) rotate(-12deg); } to { opacity: 1; transform: scale(1) rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .study-buddy *, .club-sticker { animation: none !important; } .club-picker button { transition: none; } }

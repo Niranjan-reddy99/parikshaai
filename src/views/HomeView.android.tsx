@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
+import { StudyBuddy } from '../components/study/StudyBuddy';
 import { PreparationPanel } from '../components/PreparationPanel';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
@@ -266,6 +267,7 @@ export function HomeView({
               ? `Daily target: ${todayCount}/${dailyGoal} completed · Continue with verified PYQs.`
               : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
           </div>
+          <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
         </div>
 
         <button type="button" className="home-start-button" onClick={startMainAction}>

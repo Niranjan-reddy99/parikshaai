@@ -72,6 +72,7 @@ export function ResultsBreakdown({
             <button
               className="results-breakdown-grid results-breakdown-row"
               onClick={() => onToggleSubject(subject.subject)}
+              aria-expanded={isExpanded}
               style={{
                 width: '100%',
                 display: 'grid',
@@ -95,11 +96,11 @@ export function ResultsBreakdown({
                   <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 4, background: C.warnDim, color: C.warn, fontWeight: 700 }}>needs tagging</span>
                 )}
               </div>
-              <div style={numCell(subject.total, C.text)}>{subject.total}</div>
-              <div style={numCell(subject.correct, '#00af9b')}>{subject.correct}</div>
-              <div style={numCell(subject.wrong, subject.wrong > 0 ? C.danger : C.textTert)}>{subject.wrong}</div>
-              <div style={numCell(subject.skipped, C.textTert)}>{subject.skipped}</div>
-              <div style={{ textAlign: 'center' }}>
+              <div data-label="Total" style={numCell(subject.total, C.text)}>{subject.total}</div>
+              <div data-label="Correct" style={numCell(subject.correct, '#00af9b')}>{subject.correct}</div>
+              <div data-label="Wrong" style={numCell(subject.wrong, subject.wrong > 0 ? C.danger : C.textTert)}>{subject.wrong}</div>
+              <div data-label="Skipped" style={numCell(subject.skipped, C.textTert)}>{subject.skipped}</div>
+              <div data-label="Accuracy" style={{ textAlign: 'center' }}>
                 <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 800, background: accBg(subject.correct, subject.total), color: accColor(subject.correct, subject.total) }}>
                   {pct(subject.correct, subject.total)}%
                 </span>
@@ -124,11 +125,11 @@ export function ResultsBreakdown({
                   <div style={{ width: 4, height: 4, borderRadius: '50%', background: color, opacity: 0.5, flexShrink: 0 }} />
                   <span style={{ fontSize: 12, color: C.textSec, fontWeight: 500 }}>{topic.topic}</span>
                 </div>
-                <div style={numCell(topic.total, C.textSec)}>{topic.total}</div>
-                <div style={numCell(topic.correct, '#00af9b')}>{topic.correct}</div>
-                <div style={numCell(topic.wrong, topic.wrong > 0 ? C.danger : C.textTert)}>{topic.wrong}</div>
-                <div style={numCell(topic.skipped, C.textTert)}>{topic.skipped}</div>
-                <div style={{ textAlign: 'center' }}>
+                <div data-label="Total" style={numCell(topic.total, C.textSec)}>{topic.total}</div>
+                <div data-label="Correct" style={numCell(topic.correct, '#00af9b')}>{topic.correct}</div>
+                <div data-label="Wrong" style={numCell(topic.wrong, topic.wrong > 0 ? C.danger : C.textTert)}>{topic.wrong}</div>
+                <div data-label="Skipped" style={numCell(topic.skipped, C.textTert)}>{topic.skipped}</div>
+                <div data-label="Accuracy" style={{ textAlign: 'center' }}>
                   <span style={{ padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, background: accBg(topic.correct, topic.total), color: accColor(topic.correct, topic.total) }}>
                     {pct(topic.correct, topic.total)}%
                   </span>

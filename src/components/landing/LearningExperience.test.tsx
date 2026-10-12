@@ -23,6 +23,23 @@ describe('illustrated preparation journey', () => {
     await waitFor(() => expect(screen.getByText('A clearer plan for tomorrow.')).toBeInTheDocument());
   });
 
+  it('reacts to answers and revision actions instead of showing a decorative loop', async () => {
+    const user = userEvent.setup();
+    const tour = vi.fn();
+    render(<HeroLearningScene onTour={tour}/>);
+    await user.click(screen.getByRole('button',{name:'Comeback avatar'}));
+    expect(screen.getByRole('button',{name:'Comeback avatar'})).toHaveAttribute('aria-pressed','true');
+    await user.click(screen.getByRole('button', { name: /Article 19/ }));
+    expect(screen.getByRole('img', { name: 'Study club companion: encourage' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Article 14/ }));
+    expect(screen.getByRole('img', { name: 'Study club companion: celebrate' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Improve' }));
+    await user.click(screen.getByRole('button', { name: /Revisit Articles/ }));
+    expect(screen.getByText('A small win. That counts.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try the welcome tour' }));
+    expect(tour).toHaveBeenCalledOnce();
+  });
+
   it('lets the visitor pause and resume illustration motion', async () => {
     const user = userEvent.setup();
     render(<HeroLearningScene />);

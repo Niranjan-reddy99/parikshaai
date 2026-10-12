@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200" role="img" aria-labelledby="title desc">
+  <title id="title">Telangana SI Arithmetic and Reasoning PYQ Analysis</title>
+  <desc id="desc">ParikshaGPT study material cover for a previous-year analysis of Telangana SI Arithmetic and Reasoning papers.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#062b2e"/>
+      <stop offset="0.55" stop-color="#075e54"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f0fdfa" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#ccfbf1" stop-opacity=".06"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1200" fill="url(#bg)"/>
+  <circle cx="780" cy="120" r="245" fill="#2dd4bf" opacity=".12"/>
+  <circle cx="70" cy="1070" r="260" fill="#fbbf24" opacity=".09"/>
+  <path d="M0 825 C210 710 350 925 570 802 S800 735 900 800 V1200 H0Z" fill="#021f22" opacity=".34"/>
+  <rect x="64" y="68" width="772" height="1064" rx="34" fill="url(#panel)" stroke="#99f6e4" stroke-opacity=".3"/>
+  <text x="112" y="154" fill="#99f6e4" font-family="Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="3">PARIKSHAGPT  /  PYQ INTELLIGENCE</text>
+  <line x1="112" y1="196" x2="788" y2="196" stroke="#99f6e4" stroke-opacity=".45" stroke-width="2"/>
+  <text x="112" y="324" fill="#ffffff" font-family="Arial, sans-serif" font-size="56" font-weight="700">TELANGANA POLICE</text>
+  <text x="112" y="402" fill="#5eead4" font-family="Arial, sans-serif" font-size="68" font-weight="800">ARITHMETIC &amp;</text>
+  <text x="112" y="480" fill="#ffffff" font-family="Arial, sans-serif" font-size="68" font-weight="800">REASONING PYQs</text>
+  <text x="112" y="548" fill="#d1fae5" font-family="Arial, sans-serif" font-size="34" font-weight="600">2016 • 2018 • 2022 • 2023  /  6 PAPERS</text>
+  <g transform="translate(112 638)">
+    <rect width="676" height="246" rx="22" fill="#042f2e" fill-opacity=".56" stroke="#5eead4" stroke-opacity=".42"/>
+    <text x="38" y="63" fill="#fef3c7" font-family="Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="2">INSIDE THIS GUIDE</text>
+    <text x="38" y="119" fill="#ffffff" font-family="Arial, sans-serif" font-size="31" font-weight="700">Focus Topics  •  Exam Patterns</text>
+    <text x="38" y="168" fill="#d1fae5" font-family="Arial, sans-serif" font-size="29">Attempt Strategy  •  Question Bank</text>
+    <text x="38" y="214" fill="#99f6e4" font-family="Arial, sans-serif" font-size="24">897 Questions  •  30 Topics  •  81 Patterns</text>
+  </g>
+  <g transform="translate(112 960)">
+    <rect width="152" height="74" rx="16" fill="#fbbf24"/>
+    <text x="76" y="47" fill="#092f2e" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="800">50 PAGES</text>
+    <text x="292" y="47" fill="#ffffff" font-family="Arial, sans-serif" font-size="31" font-weight="700">Study smart. Revise with proof.</text>
+  </g>
+  <text x="112" y="1083" fill="#99f6e4" font-family="Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="1">STATE PSC &amp; POLICE EXAM PREPARATION</text>
+</svg>

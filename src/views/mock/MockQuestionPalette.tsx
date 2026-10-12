@@ -1,5 +1,6 @@
 import { C } from '../../lib/tokens';
 import { Spinner } from '../../components/ui/Spinner';
+import { Check } from 'lucide-react';
 
 interface MockQuestionPaletteProps {
   loadedCount: number;
@@ -87,6 +88,8 @@ export function MockQuestionPalette({
                 data-current={isCurrent ? 'true' : 'false'}
                 data-answered={isAnswered ? 'true' : 'false'}
                 data-marked={isMarked ? 'true' : 'false'}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={`Question ${index + 1}, ${isAnswered ? 'answered' : 'unanswered'}${isMarked ? ', marked for review' : ''}`}
                 onClick={() => onGoTo(index)}
                 style={{
                   position: 'relative',
@@ -97,18 +100,19 @@ export function MockQuestionPalette({
                   cursor: 'pointer',
                   border: isCurrent ? `2px solid ${C.blue}` : '1px solid transparent',
                   transition: 'all 0.1s',
-                  background: isCurrent ? C.blueDim : isMarked ? REVIEW_BG : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
-                  color: isCurrent ? C.blue : isMarked ? REVIEW_COLOR : isAnswered ? '#34D399' : C.textTert,
+                  background: isMarked ? REVIEW_BG : isCurrent ? C.blueDim : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
+                  color: isMarked ? REVIEW_COLOR : isCurrent ? C.blue : isAnswered ? '#34D399' : C.textTert,
                   fontFamily: 'var(--font-mono)',
                 }}
               >
                 {index + 1}
                 {isMarked && isAnswered && (
-                  <span
+                  <Check
                     aria-hidden="true"
+                    size={11}
+                    strokeWidth={3}
                     style={{
-                      position: 'absolute', top: 2, right: 2, width: 6, height: 6,
-                      borderRadius: '50%', background: '#34D399',
+                      position: 'absolute', top: 2, right: 2, color: '#34D399',
                     }}
                   />
                 )}

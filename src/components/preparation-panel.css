@@ -2,6 +2,18 @@
 .prep-eyebrow { display:flex; align-items:center; gap:7px; color:var(--text-sec,#526570); font-size:10px; font-weight:800; letter-spacing:.1em; }
 .prep-heading { display:flex; align-items:center; gap:18px; margin-top:14px; }
 .prep-heading>div:first-child { flex:1; min-width:0; }
+.prep-daily-topline { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.prep-commission { padding:4px 7px; border:1px solid var(--border); border-radius:7px; color:var(--brand-teal); font-size:10px; font-weight:700; }
+.prep-session-badge { flex:0 0 60px; height:68px; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px solid var(--border); border-radius:14px 14px 14px 4px; background:var(--bg-alt); color:var(--brand-teal); }
+.prep-session-badge strong { font-size:30px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
+.prep-session-badge span { font-size:10px; color:var(--text-sec); margin-top:5px; }
+.prep-session-route { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:12px 0; margin:-12px 0 20px; border-bottom:1px solid var(--border); }
+.prep-session-route li { display:flex; align-items:center; gap:6px; color:var(--text-sec); font-size:10px; font-weight:600; }
+.prep-session-route li>svg { flex-shrink:0; color:var(--brand-teal); }
+.prep-session-route small { display:block; font-size:9px; color:var(--text-tert); margin-bottom:2px; }
+.prep-day-chart { height:28px; display:flex; align-items:flex-end; justify-content:center; }
+.prep-day-chart i { display:block; width:12px; max-width:70%; border-radius:4px 4px 2px 2px; background:var(--border); }
+.prep-day[data-active=true] .prep-day-chart i { background:var(--brand-teal); }
 .prep-panel h2 { margin:0; font-size:22px; line-height:1.2; letter-spacing:-.6px; }
 .prep-panel p { font-size:13px; line-height:1.65; color:var(--text-sec,#526570); }
 .prep-ring { width:64px; height:64px; flex-shrink:0; border-radius:50%; display:grid; place-items:center; background:conic-gradient(#0d9488 var(--progress), #94a3b830 0); }

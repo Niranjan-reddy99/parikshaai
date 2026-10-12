@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, CheckCircle2, Lightbulb, Pause, Play, Sparkles, Target } from 'lucide-react';
-import { AspirantAvatar, StudyScene } from './LearningIllustrations';
+import { AspirantAvatar } from './LearningIllustrations';
+import { StudyBuddy, ClubPicker, ClubSticker, type BuddyMood } from '../study/StudyBuddy';
+import './study-desk.css';
 import './learning-experience.css';
 
 const CHAPTERS = [
@@ -17,35 +19,44 @@ export function LearnerAvatars() {
   </div>;
 }
 
-export function HeroLearningScene() {
+export function HeroLearningScene({ onTour }: { onTour?: () => void }) {
   const [chapter, setChapter] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [answer, setAnswer] = useState<number | null>(null);
+  const [revised, setRevised] = useState(false);
+  const [hello, setHello] = useState(0);
+  const [avatar, setAvatar] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
-  const visible = useInView(ref, { margin: '0px' });
-  const reducedMotion = useReducedMotion();
+  const visible = useInView(ref);
+  const reduced = useReducedMotion();
   const current = CHAPTERS[chapter];
-  const Icon = current.icon;
-  return <div ref={ref} className="la-hero-experience" data-motion={visible && !paused && !reducedMotion ? 'active' : 'paused'}>
-    <div className="la-scene-topnote"><span className="la-note-star">✦</span> Your ambition has a study partner.</div>
-    <div className="la-hero-art">
-      <StudyScene chapter={chapter} />
-      <div className="la-floating-pill la-pill-paper"><BookOpenCheck size={15}/><span>Real papers. Real progress.</span></div>
-      <div className="la-floating-pill la-pill-idea"><Lightbulb size={15}/><span>Learn the why.</span></div>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={chapter} className="la-chapter-card" initial={{ opacity: 0, y: 15, rotate: -2 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: .28 }}>
-          <span className="la-chapter-icon"><Icon size={20}/></span>
-          <div><small>{current.cardLabel}</small><strong>{current.cardTitle}</strong><span>{current.cardDetail}</span></div>
-          <CheckCircle2 size={17} className="la-card-check"/>
-        </motion.div>
-      </AnimatePresence>
+  const mood: BuddyMood = chapter === 2 ? revised ? 'celebrate' : 'hello' : chapter === 1 ? 'thinking' : answer === 0 ? 'celebrate' : answer !== null ? 'encourage' : 'hello';
+  const message = chapter === 2 ? revised ? 'A plan you can actually finish. I like it.' : 'We don’t need to finish the whole syllabus today.' : chapter === 1 ? 'The trick? Give each Article a little memory hook.' : answer === 0 ? 'You knew that one! Let’s keep going.' : answer !== null ? 'These two are easy to mix up. Let’s untangle them.' : 'Hey, future officer. Got a minute?';
+  return <div ref={ref} className="la-hero-experience sd-desk" data-motion={visible && !paused && !reduced ? 'active' : 'paused'}>
+    <div className="sd-desk-note"><span>the study club is in session</span><svg viewBox="0 0 85 28" aria-hidden="true"><path d="M2 5q34-7 72 16m-10-13 11 14-19 0" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
+    <div className="sd-buddy-row">
+      <button type="button" className="sd-buddy-button" aria-label="Say hello to your study companion" onClick={() => setHello(n => n + 1)}><StudyBuddy key={`${mood}-${hello}-${avatar}`} mood={mood} variant={avatar}/></button>
+      <div className="sd-speech" aria-live="polite"><span>YOUR STUDY CREW</span><p>{hello > 0 && answer === null && chapter === 0 ? 'Hi back! I’ll hold the page. You try the question.' : message}</p></div>
     </div>
-    <div className="la-scene-controls">
-      <div className="la-chapter-buttons" role="group" aria-label="Explore your preparation journey">
-        {CHAPTERS.map(({label}, index) => <button type="button" key={label} aria-label={label} aria-pressed={chapter === index} onClick={() => setChapter(index)}><span>0{index + 1}</span>{label}{chapter === index && <motion.i layoutId="hero-chapter-indicator" transition={{duration:.25}}/>}</button>)}
-      </div>
-      <button type="button" className="la-motion-toggle" onClick={() => setPaused(!paused)} aria-label={paused ? 'Play illustration animations' : 'Pause illustration animations'} aria-pressed={paused} disabled={!!reducedMotion}>{paused || reducedMotion ? <Play size={14}/> : <Pause size={14}/>}</button>
+    <div className="sd-club-tools"><ClubPicker value={avatar} onChange={setAvatar}/><ClubSticker earned={answer===0 || revised}/></div>
+    <div className="sd-notebook">
+      <div className="sd-notebook-meta"><span>THE ONE-QUESTION CHALLENGE</span><span>you’re up!</span></div>
+      {chapter === 0 ? <>
+        <h3>Equality before the law.<br/>Which Article was that again?</h3>
+        <div className="sd-answers" role="group" aria-label="Study corner answers">{['Article 14', 'Article 19', 'Article 21'].map((text,index) => <button type="button" key={text} aria-pressed={answer === index} onClick={() => setAnswer(index)} className={answer !== null && index === 0 ? 'sd-answer-correct' : ''}><span>{String.fromCharCode(65+index)}</span>{text}{answer !== null && index === 0 && <CheckCircle2 size={16}/>}</button>)}</div>
+        <p className="sd-answer-note" aria-live="polite">{answer === null ? 'No timer. No marks. Just give it a go.' : '14 = equality. 19 = freedoms. 21 = life and liberty.'}</p>
+      </> : chapter === 1 ? <>
+        <h3>{current.cardTitle}</h3>
+        <div className="sd-memory"><span>14</span><div><strong>Equality</strong><p>Before the law. For everyone.</p></div><svg viewBox="0 0 60 35" aria-hidden="true"><path d="M4 22q25-23 50-5m-9-9 10 10-15 4" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
+        <p className="sd-answer-note">Make a connection, then try the question again.</p>
+      </> : <>
+        <h3>{current.cardTitle}</h3><p className="sd-answer-note">One thing. Not everything.</p>
+        <button type="button" className="sd-todo" aria-pressed={revised} onClick={() => setRevised(!revised)}><span>{revised && <CheckCircle2 size={18}/>}</span><div><strong>Revisit Articles 14, 19 & 21</strong><small>{revised ? 'A small win. That counts.' : 'Your sample revision plan · tap to tick'}</small></div></button>
+      </>}
+      <div className="sd-page-corner" aria-hidden="true"/>
     </div>
-    <p className="la-scene-caption" aria-live="polite">{current.note}</p>
+    <div className="la-scene-controls"><div className="la-chapter-buttons" role="group" aria-label="Explore your preparation journey">{CHAPTERS.map(({label},index)=><button key={label} type="button" aria-label={label} aria-pressed={chapter===index} onClick={()=>setChapter(index)}><span>0{index+1}</span>{label}{chapter===index && <motion.i layoutId="hero-chapter-indicator"/>}</button>)}</div><button type="button" className="la-motion-toggle" disabled={!!reduced} aria-label={paused ? 'Play illustration animations' : 'Pause illustration animations'} aria-pressed={paused} onClick={()=>setPaused(!paused)}>{paused || reduced ? <Play size={14}/> : <Pause size={14}/>}</button></div>
+    {onTour && <button type="button" className="sd-tour-link" onClick={onTour}>Try the welcome tour <ArrowRight size={15}/></button>}
   </div>;
 }
 

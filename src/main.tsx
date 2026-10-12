@@ -2,8 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
+import { MotionConfig } from 'motion/react';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
+import './styles/study-club.css';
 import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
@@ -187,7 +189,7 @@ if (isLocalDevHost && 'serviceWorker' in navigator) {
 void androidCssReady.catch(() => { /* fall through to render regardless */ }).then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <MotionConfig reducedMotion="user"><App /></MotionConfig>
     </StrictMode>,
   );
 
