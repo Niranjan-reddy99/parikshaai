@@ -687,7 +687,10 @@ export function StudyMaterialView({
   onShowToast,
 }: StudyMaterialViewProps) {
   const { getApiToken } = useAuth();
-  const [activeIdx, setActiveIdx] = useState<number>(0);
+  const [activeIdx, setActiveIdx] = useState<number>(() => {
+    const requested = new URLSearchParams(window.location.search).get('material');
+    return Math.max(0, STUDY_MATERIALS.findIndex(item => item.id === requested));
+  });
   const touchStartXRef = useRef<number | null>(null);
   const [previewItem, setPreviewItem] = useState<MaterialItem | null>(null);
   const previewDialog = useRef<HTMLDialogElement>(null);

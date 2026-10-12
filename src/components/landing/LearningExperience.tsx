@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, CheckCircle2, Lightbulb, Pause, Play, Sparkles, Target } from 'lucide-react';
 import { AspirantAvatar } from './LearningIllustrations';
-import { StudyBuddy, ClubPicker, ClubSticker, type BuddyMood } from '../study/StudyBuddy';
+import { StudyBuddy, type BuddyMood } from '../study/StudyBuddy';
 import './study-desk.css';
 import './learning-experience.css';
 
@@ -25,26 +25,23 @@ export function HeroLearningScene({ onTour }: { onTour?: () => void }) {
   const [answer, setAnswer] = useState<number | null>(null);
   const [revised, setRevised] = useState(false);
   const [hello, setHello] = useState(0);
-  const [avatar, setAvatar] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref);
   const reduced = useReducedMotion();
   const current = CHAPTERS[chapter];
   const mood: BuddyMood = chapter === 2 ? revised ? 'celebrate' : 'hello' : chapter === 1 ? 'thinking' : answer === 0 ? 'celebrate' : answer !== null ? 'encourage' : 'hello';
-  const message = chapter === 2 ? revised ? 'A plan you can actually finish. I like it.' : 'We don’t need to finish the whole syllabus today.' : chapter === 1 ? 'The trick? Give each Article a little memory hook.' : answer === 0 ? 'You knew that one! Let’s keep going.' : answer !== null ? 'These two are easy to mix up. Let’s untangle them.' : 'Hey, future officer. Got a minute?';
+  const message = chapter === 2 ? revised ? 'A plan you can actually finish. I like it.' : 'We don’t need to finish the whole syllabus today.' : chapter === 1 ? 'The trick? Give each Article a little memory hook.' : answer === 0 ? 'You knew that one! Let’s keep going.' : answer !== null ? 'These two are easy to mix up. Let’s untangle them.' : 'Start with one question. Build from there.';
   return <div ref={ref} className="la-hero-experience sd-desk" data-motion={visible && !paused && !reduced ? 'active' : 'paused'}>
-    <div className="sd-desk-note"><span>the study club is in session</span><svg viewBox="0 0 85 28" aria-hidden="true"><path d="M2 5q34-7 72 16m-10-13 11 14-19 0" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
     <div className="sd-buddy-row">
-      <button type="button" className="sd-buddy-button" aria-label="Say hello to your study companion" onClick={() => setHello(n => n + 1)}><StudyBuddy key={`${mood}-${hello}-${avatar}`} mood={mood} variant={avatar}/></button>
-      <div className="sd-speech" aria-live="polite"><span>YOUR STUDY CREW</span><p>{hello > 0 && answer === null && chapter === 0 ? 'Hi back! I’ll hold the page. You try the question.' : message}</p></div>
+      <button type="button" className="sd-buddy-button" aria-label="Say hello to your study companion" onClick={() => setHello(n => n + 1)}><StudyBuddy key={`${mood}-${hello}`} mood={mood} variant={1}/></button>
+      <div className="sd-speech" aria-live="polite"><span>A STUDY COMPANION, EVERY STEP</span><p>{hello > 0 && answer === null && chapter === 0 ? 'Hi back! I’ll hold the page. You try the question.' : message}</p></div>
     </div>
-    <div className="sd-club-tools"><ClubPicker value={avatar} onChange={setAvatar}/><ClubSticker earned={answer===0 || revised}/></div>
     <div className="sd-notebook">
-      <div className="sd-notebook-meta"><span>THE ONE-QUESTION CHALLENGE</span><span>you’re up!</span></div>
+      <div className="sd-notebook-meta"><span>INTERACTIVE SAMPLE</span><span>No sign-in needed</span></div>
       {chapter === 0 ? <>
-        <h3>Equality before the law.<br/>Which Article was that again?</h3>
+        <h3>Which Article guarantees<br/>equality before the law?</h3>
         <div className="sd-answers" role="group" aria-label="Study corner answers">{['Article 14', 'Article 19', 'Article 21'].map((text,index) => <button type="button" key={text} aria-pressed={answer === index} onClick={() => setAnswer(index)} className={answer !== null && index === 0 ? 'sd-answer-correct' : ''}><span>{String.fromCharCode(65+index)}</span>{text}{answer !== null && index === 0 && <CheckCircle2 size={16}/>}</button>)}</div>
-        <p className="sd-answer-note" aria-live="polite">{answer === null ? 'No timer. No marks. Just give it a go.' : '14 = equality. 19 = freedoms. 21 = life and liberty.'}</p>
+        <p className="sd-answer-note" aria-live="polite">{answer === null ? 'Choose an answer to see the explanation.' : '14 = equality. 19 = freedoms. 21 = life and liberty.'}</p>
       </> : chapter === 1 ? <>
         <h3>{current.cardTitle}</h3>
         <div className="sd-memory"><span>14</span><div><strong>Equality</strong><p>Before the law. For everyone.</p></div><svg viewBox="0 0 60 35" aria-hidden="true"><path d="M4 22q25-23 50-5m-9-9 10 10-15 4" fill="none" stroke="currentColor" strokeWidth="2"/></svg></div>
@@ -86,9 +83,9 @@ export function LearningJourney({ onLogin }: { onLogin: () => void }) {
   const [chapter,setChapter] = useState(0);
   const ref=useRef<HTMLElement>(null);
   const visible=useInView(ref,{once:true,margin:'-60px'});
-  return <section ref={ref} className="lp2-section la-journey-section" id="product">
+  return <section ref={ref} className="lp2-section la-journey-section" id="how">
     <div className="lp2-section-inner">
-      <div className="lp2-section-head"><div className="lp2-eyebrow">THE SMALL-STEP ADVANTAGE</div><h2 className="lp2-h2">A better study session.<br/><span className="lp2-h1-accent">From start to next step.</span></h2><p className="lp2-section-p">Click through the journey. See how practice turns into progress.</p></div>
+      <div className="lp2-section-head"><div className="lp2-eyebrow">FROM PAPER TO REVISION</div><h2 className="lp2-h2">One session.<br/><span className="lp2-h1-accent">Three useful steps.</span></h2><p className="lp2-section-p">Click through the journey. See how practice turns into progress.</p></div>
       <div className="la-journey-layout">
         <div className="la-journey-steps">
           {CHAPTERS.map((item,index)=><motion.button key={item.label} type="button" className="la-journey-step" aria-pressed={chapter===index} onClick={()=>setChapter(index)} initial={{opacity:0,x:-20}} animate={visible?{opacity:1,x:0}:{}} transition={{duration:.4,delay:index*.12}}>

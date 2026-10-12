@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -97,4 +98,15 @@ it("uses the current environment token and explains an unavailable backend downl
     expect.stringMatching(/\/study-material\/biology-master-notes\/download$/),
     { headers: { Authorization: "Bearer fixture-staging-token" } },
   );
+});
+
+it('opens the requested handbook from a revision-shelf link', () => {
+  window.history.replaceState(null, '', '/study-material?material=physics-master-notes');
+  render(<StudyMaterialView {...props} user={null} />);
+  expect(screen.getByRole('heading', { level:2, name:'Physics — Complete Master Revision Notes' })).toBeInTheDocument();
+});
+it('falls back to the first handbook for an unknown material link', () => {
+  window.history.replaceState(null, '', '/study-material?material=unknown');
+  render(<StudyMaterialView {...props} user={null} />);
+  expect(screen.getByRole('heading', { level:2, name:'Biology — Complete Master Revision Notes' })).toBeInTheDocument();
 });

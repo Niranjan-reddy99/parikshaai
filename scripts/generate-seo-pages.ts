@@ -13,7 +13,8 @@
  * JS bundle still boots and mounts normally once a user's browser loads it.
  *
  * All public routes, including the root, receive readable HTML and shared
- * structured data. React replaces the static shell when it mounts.
+ * structured data. Browsers show the branded boot shell until React mounts;
+ * readable HTML stays available without JavaScript or after startup failure.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,7 +47,38 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
   html = replaceTag(html, /<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escape(cfg.ogDescription)}" />`);
 
   html = replaceTag(html, /<!-- public-schema -->/, `<script id="public-schema" type="application/ld+json">${JSON.stringify(publicSchema(path)).replace(/</g, '\\u003c')}</script>`);
-  html = replaceTag(html, /<!-- public-shell:start -->[\s\S]*?<!-- public-shell:end -->/, `<div id="root" translate="no">${publicStaticContent(path)}</div>`);
+  const bootShell = baseHtml.match(/<div id="root" translate="no">([\s\S]*?)<\/div>\s*<!-- public-shell:end -->/)?.[1];
+  if (!bootShell) throw new Error('generate-seo-pages: initial loading shell not found');
+  html = replaceTag(html, /<!-- public-shell:start -->[\s\S]*?<!-- public-shell:end -->/, `<div id="root" class="public-startup-root" translate="no">${bootShell}${publicStaticContent(path)}</div>`);
+  // Set the startup marker synchronously in <head>, before the first paint.
+  // If JavaScript is disabled this never runs, so readable HTML remains visible.
+  const startupScript = `<script id="public-startup-script">(function(){
+    var html=document.documentElement;
+    html.classList.add('public-booting');
+    try { var theme=localStorage.getItem('app-theme')||localStorage.getItem('lp-theme'); if(theme==='light'||theme==='dark')html.setAttribute('data-theme',theme); } catch(error) {}
+    var observer;
+    function finish(){ html.classList.remove('public-booting'); clearTimeout(timeout); if(observer)observer.disconnect(); }
+    var timeout=setTimeout(finish,12000);
+    function watch(){
+      var root=document.getElementById('root');
+      if(!root||!root.querySelector('.seo-static')){finish();return;}
+      observer=new MutationObserver(function(){if(!root.querySelector('.seo-static'))finish();});
+      observer.observe(root,{childList:true});
+    }
+    document.addEventListener('DOMContentLoaded',watch,{once:true});
+  })();</script>`;
+  const startupStyles = `<style id="public-startup-styles">
+    #root.public-startup-root .initial-loader-wrapper{display:none}
+    #root.public-startup-root .initial-loader-card{max-width:100%;box-sizing:border-box}
+    html.public-booting #root.public-startup-root .initial-loader-wrapper{display:grid}
+    html.public-booting #root.public-startup-root .seo-static{display:none}
+    html[data-theme="dark"] #root.public-startup-root .initial-loader-wrapper{background:#020617;color:#f8fafc}
+    html[data-theme="dark"] #root.public-startup-root .initial-loader-card{background:#0f172a;border-color:rgba(255,255,255,.12)}
+    html[data-theme="dark"] #root.public-startup-root .initial-text{color:#f8fafc}
+    html[data-theme="dark"] #root.public-startup-root .initial-subtext{color:#94a3b8}
+    @media(prefers-reduced-motion:reduce){#root.public-startup-root .initial-loader-mark span{animation:none}}
+  </style>`;
+  html = html.replace('</head>', startupStyles + startupScript + '</head>');
   if (process.env.PUBLIC_PREVIEW_BUILD === 'true') {
     html = replaceTag(html, /<meta name="robots" content=".*?" \/>/, '<meta name="robots" content="noindex, nofollow" />');
   }

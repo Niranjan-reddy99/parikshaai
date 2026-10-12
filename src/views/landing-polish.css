@@ -248,3 +248,9 @@
 @media (prefers-reduced-motion: reduce) {
   .lp-polished .lp2-feature-card, .lp-feature-scene .la-feature-sketch { transition: none !important; transform: none !important; }
 }
+
+/* Keep the public hero readable and composed across desktop and mobile. */
+.lp-polished .lp2-hero-inner { gap:56px; align-items:center; }
+.lp-polished .lp2-hero-p.lp-club-intro { max-width:455px; color:var(--lp-text-2); }
+@media(max-width:1000px) { .lp-polished .lp2-hero-inner { gap:28px; } }
+@media(max-width:800px) { .lp-polished .lp2-hero-inner { gap:28px; } }
