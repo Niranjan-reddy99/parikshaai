@@ -84,7 +84,7 @@ describe("responsive progress page", () => {
       screen.getByRole("progressbar", { name: "Polity accuracy" }),
     ).toHaveAttribute("aria-valuenow", "40");
     expect(screen.getByText("Revisit Preamble")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Explore Polity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Explore Polity" }));
     expect(p.onOpenFeed).toHaveBeenCalledWith("Polity");
     expect(p.startPractice).not.toHaveBeenCalled();
   });
@@ -122,12 +122,57 @@ describe("responsive progress page", () => {
   it("provides functional navigation when the optional library callback is absent", () => {
     const p = { ...props(), onOpenFeed: undefined };
     render(<MobileDashboard {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: /Explore Polity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Explore Polity" }));
     expect(p.setView).toHaveBeenCalledWith("feed");
   });
   it("does not show a zero accuracy when subject results are unavailable", () => {
     render(<DashboardView {...props({ ...empty, totalAnswered: 12 })} />);
     expect(screen.getByText("No subject results yet")).toBeVisible();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
+  });
+  it("sorts subject cards by measured accuracy and opens an individual subject", () => {
+    const p = props({
+      ...stats,
+      bySubject: {
+        Polity: { correct: 4, total: 10 },
+        History: { correct: 1, total: 5 },
+        Geography: { correct: 8, total: 10 },
+      },
+    });
+    p.availableSubjects = ["Polity", "History", "Geography"];
+    render(<DashboardView {...p} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort subjects" }), {
+      target: { value: "accuracy" },
+    });
+    expect(screen.getAllByRole("progressbar")[0]).toHaveAttribute(
+      "aria-label",
+      "History accuracy",
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Explore History questions",
+      }),
+    );
+    expect(p.onOpenFeed).toHaveBeenCalledWith("History");
+  });
+  it("keeps the summary and recent accuracy tied to their distinct actual samples", () => {
+    render(
+      <DashboardView
+        {...props({
+          ...stats,
+          recentAttempts: Array.from({ length: 5 }, (_, i) => ({
+            ...stats.recentAttempts[0],
+            correct: i < 3,
+          })),
+        })}
+      />,
+    );
+    expect(screen.getByText("4 correct / 10 answered")).toBeVisible();
+    const disclosure = screen
+      .getByText("More practice insights")
+      .closest("details")!;
+    disclosure.open = true;
+    expect(within(disclosure).getByText("60%")).toBeVisible();
+    expect(screen.getByText("40%", { exact: true })).toBeVisible();
   });
 });

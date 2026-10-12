@@ -3,20 +3,20 @@ import {
   ArrowDownRight,
   ArrowRight,
   BarChart3,
-  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock3,
   Flame,
   Layers3,
-  Target,
   X,
 } from "lucide-react";
 import { type CommissionMap, type View } from "../types/index";
 import { type UserStats } from "../lib/stats";
 import { progressData, paceLabel } from "./progress/progressData";
 import { ProgressArtwork } from "./progress/ProgressArtwork";
+import { AccuracyRing } from "./progress/AccuracyRing";
+import { SubjectArtwork } from "./CurrentAffairsArtwork";
 import "./progress-page.css";
 
 interface DashboardViewProps {
@@ -36,17 +36,9 @@ interface DashboardViewProps {
 }
 
 function SubjectMark({ subject }: { subject: string }) {
-  const s = subject.toLowerCase();
-  const tone = /history|culture/.test(s)
-    ? "gold"
-    : /polity|govern|logical|reason/.test(s)
-      ? "purple"
-      : /geogra|scien/.test(s)
-        ? "blue"
-        : "teal";
   return (
-    <span className={`pg-subject-mark pg-tone-${tone}`} aria-hidden="true">
-      {subject.trim().slice(0, 2).toUpperCase()}
+    <span className="pg-subject-mark">
+      <SubjectArtwork subject={subject} />
     </span>
   );
 }
@@ -60,6 +52,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const data = useMemo(() => progressData(stats), [stats]);
   const [allSubjects, setAllSubjects] = useState(false);
+  const [subjectOrder, setSubjectOrder] = useState("volume");
   const [historyFilter, setHistoryFilter] = useState<"all" | "mistakes">("all");
   const [allHistory, setAllHistory] = useState(false);
   const hasData = data.totalAnswered > 0;
@@ -69,8 +62,14 @@ export function DashboardView({
   const history = data.recent.filter(
     (row) => historyFilter === "all" || !row.correct,
   );
-  const visibleHistory = allHistory ? history : history.slice(0, 5);
-  const subjects = allSubjects ? data.subjects : data.subjects.slice(0, 5);
+  const visibleHistory = allHistory ? history : history.slice(0, 3);
+  const orderedSubjects =
+    subjectOrder === "accuracy"
+      ? [...data.subjects].sort(
+          (a, b) => a.accuracy - b.accuracy || b.total - a.total,
+        )
+      : data.subjects;
+  const subjects = allSubjects ? orderedSubjects : orderedSubjects.slice(0, 6);
   const eligibleFocus =
     data.focus &&
     availableSubjects.find(
@@ -135,67 +134,91 @@ export function DashboardView({
           >
             <div className="pg-overview-top">
               <div className="pg-overview-copy">
-                <span className="pg-eyebrow">YOUR PRACTICE SNAPSHOT</span>
-                <h2 id="pg-overview-title">
-                  {firstName}, every session counts.
-                </h2>
-                <p>Small steps add up. Here’s what your answers show so far.</p>
-              </div>
-              <ProgressArtwork />
-            </div>
-            <div className="pg-metrics">
-              <div className="pg-accuracy">
-                <span className="pg-metric-icon">
-                  <Target size={19} />
+                <span className="pg-eyebrow">
+                  <span className="pg-live-dot" /> YOUR PRACTICE STORY
                 </span>
-                <span className="pg-metric-label">Overall accuracy</span>
-                <strong>
-                  {data.overallAccuracy === null
-                    ? "—"
-                    : `${data.overallAccuracy}%`}
-                </strong>
-                <small>
+                <h2 id="pg-overview-title">
+                  Your effort.
+                  <br />
+                  <span>Made visible.</span>
+                </h2>
+                <p>
+                  {firstName}, take a moment to see how far your practice has
+                  come — and choose your next step.
+                </p>
+                <div className="pg-metrics">
+                  <div>
+                    <span className="pg-metric-icon">
+                      <CheckCircle2 size={18} />
+                    </span>
+                    <strong>
+                      {data.totalAnswered.toLocaleString("en-IN")}
+                    </strong>
+                    <span className="pg-metric-label">Questions answered</span>
+                  </div>
+                  <div>
+                    <span className="pg-metric-icon">
+                      <Layers3 size={18} />
+                    </span>
+                    <strong>{data.subjects.length}</strong>
+                    <span className="pg-metric-label">Subjects practised</span>
+                  </div>
+                  <div>
+                    <span className="pg-metric-icon pg-tone-gold">
+                      <Flame size={18} />
+                    </span>
+                    <strong>
+                      {data.streak}
+                      <span> {data.streak === 1 ? "day" : "days"}</span>
+                    </strong>
+                    <span className="pg-metric-label">Current streak</span>
+                  </div>
+                </div>
+              </div>
+              <div className="pg-accuracy-panel">
+                <div className="pg-accuracy-sticker">
+                  <CheckCircle2 size={14} /> Your recorded answers
+                </div>
+                <AccuracyRing value={data.overallAccuracy} />
+                <p>
                   {data.overallAccuracy === null
                     ? "No subject results yet"
-                    : data.taggedAnswered !== data.totalAnswered
-                      ? `From ${data.taggedAnswered.toLocaleString("en-IN")} subject-tagged answers`
-                      : "Correct answers / answered questions"}
-                </small>
-              </div>
-              <div>
-                <span className="pg-metric-icon">
-                  <CheckCircle2 size={19} />
-                </span>
-                <span className="pg-metric-label">Questions answered</span>
-                <strong>{data.totalAnswered.toLocaleString("en-IN")}</strong>
-                <small>Your recorded practice</small>
-              </div>
-              <div>
-                <span className="pg-metric-icon">
-                  <Layers3 size={19} />
-                </span>
-                <span className="pg-metric-label">Subjects practised</span>
-                <strong>{data.subjects.length}</strong>
-                <small>With at least one answer</small>
-              </div>
-              <div>
-                <span className="pg-metric-icon pg-tone-gold">
-                  <Flame size={19} />
-                </span>
-                <span className="pg-metric-label">Current streak</span>
-                <strong>
-                  {data.streak}
-                  <span> {data.streak === 1 ? "day" : "days"}</span>
-                </strong>
-                <small>
-                  {data.streak
-                    ? "Keep your routine going"
-                    : "Your next session is a fresh start"}
-                </small>
+                    : `${data.subjects.reduce((sum, row) => sum + row.correct, 0).toLocaleString("en-IN")} correct / ${data.taggedAnswered.toLocaleString("en-IN")} answered`}
+                </p>
+                {data.taggedAnswered !== data.totalAnswered &&
+                  data.overallAccuracy !== null && (
+                    <small>Accuracy uses subject-tagged answers.</small>
+                  )}
               </div>
             </div>
           </section>
 
+          {data.focus && (
+            <div className="pg-focus pg-card">
+              <span className="pg-focus-icon" aria-hidden="true">
+                <ArrowDownRight size={20} />
+              </span>
+              <div>
+                <strong>
+                  Revisit {data.focus.topic || data.focus.subject}
+                </strong>
+                <p>
+                  {data.focus.accuracy}% from {data.focus.total} answers
+                  {data.focus.total < 5 ? " · early sample" : ""}. Try a focused
+                  revision session.
+                </p>
+                <button
+                  className="pg-text-button"
+                  onClick={() => openLibrary(data.focus!.subject)}
+                >
+                  {eligibleFocus
+                    ? `Explore ${eligibleFocus}`
+                    : "Browse subjects"}{" "}
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
           <div className="pg-main-grid">
             <section
               className="pg-card pg-subjects"
@@ -205,46 +228,33 @@ export function DashboardView({
                 <div>
                   <span className="pg-eyebrow">FIND YOUR FOCUS</span>
                   <h2 id="pg-subject-title">Subject performance</h2>
-                  <p>Accuracy and sample size, side by side.</p>
+                  <p>A clearer picture of each subject.</p>
                 </div>
-                <BookOpen size={21} aria-hidden="true" />
+                <label className="pg-subject-sort">
+                  <span className="sr-only">Sort subjects</span>
+                  <select
+                    aria-label="Sort subjects"
+                    value={subjectOrder}
+                    onChange={(event) => setSubjectOrder(event.target.value)}
+                  >
+                    <option value="volume">Most practised</option>
+                    <option value="accuracy">Lowest accuracy</option>
+                  </select>
+                </label>
               </div>
-              {data.focus && (
-                <div className="pg-focus">
-                  <span className="pg-focus-icon" aria-hidden="true">
-                    <ArrowDownRight size={20} />
-                  </span>
-                  <div>
-                    <strong>
-                      Revisit {data.focus.topic || data.focus.subject}
-                    </strong>
-                    <p>
-                      {data.focus.accuracy}% from {data.focus.total} answers
-                      {data.focus.total < 5 ? " · early sample" : ""}. Try a
-                      focused revision session.
-                    </p>
-                    <button
-                      className="pg-text-button"
-                      onClick={() => openLibrary(data.focus!.subject)}
-                    >
-                      {eligibleFocus
-                        ? `Explore ${eligibleFocus}`
-                        : "Browse subjects"}{" "}
-                      <ArrowRight size={15} />
-                    </button>
-                  </div>
-                </div>
-              )}
               {subjects.length ? (
                 <div className="pg-subject-list">
                   {subjects.map((row) => (
                     <div className="pg-subject-row" key={row.subject}>
-                      <SubjectMark subject={row.subject} />
+                      <div className="pg-subject-top">
+                        <SubjectMark subject={row.subject} />
+                        <strong>
+                          {row.accuracy}
+                          <span>%</span>
+                        </strong>
+                      </div>
                       <div className="pg-subject-copy">
-                        <div>
-                          <h3>{row.subject}</h3>
-                          <strong>{row.accuracy}%</strong>
-                        </div>
+                        <h3>{row.subject}</h3>
                         <p>
                           {row.correct} / {row.total} correct
                           {row.total < 5 ? " · early sample" : ""}
@@ -264,6 +274,13 @@ export function DashboardView({
                           />
                         </div>
                       </div>
+                      <button
+                        className="pg-subject-action"
+                        aria-label={`Explore ${row.subject} questions`}
+                        onClick={() => openLibrary(row.subject)}
+                      >
+                        Explore <ArrowRight size={15} />
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -273,7 +290,7 @@ export function DashboardView({
                   tags.
                 </p>
               )}
-              {data.subjects.length > 5 && (
+              {data.subjects.length > 6 && (
                 <button
                   className="pg-text-button pg-show-more"
                   aria-expanded={allSubjects}
@@ -296,11 +313,19 @@ export function DashboardView({
                   <span className="pg-eyebrow">BUILD YOUR RHYTHM</span>
                   <h2 id="pg-week-title">Your last 7 days</h2>
                   <p>
-                    {activeDays} active {activeDays === 1 ? "day" : "days"} ·{" "}
-                    {weekTotal.toLocaleString("en-IN")} questions answered
+                    {activeDays} active {activeDays === 1 ? "day" : "days"}.
+                    Every session matters.
                   </p>
                 </div>
                 <BarChart3 size={21} aria-hidden="true" />
+              </div>
+              <div className="pg-week-total">
+                <strong>{weekTotal.toLocaleString("en-IN")}</strong>
+                <span>
+                  questions answered
+                  <br />
+                  in the last 7 days
+                </span>
               </div>
               <div
                 className="pg-week-chart"
@@ -343,6 +368,24 @@ export function DashboardView({
                   More practice insights <ChevronDown size={16} />
                 </summary>
                 <div>
+                  {data.recent.length >= 5 && (
+                    <div className="pg-recent-insight">
+                      <span>Recent answer accuracy</span>
+                      <strong>
+                        {Math.round(
+                          (data.recent.filter((row) => row.correct).length /
+                            data.recent.length) *
+                            100,
+                        )}
+                        %
+                      </strong>
+                      <p>
+                        Correct answers across your latest {data.recent.length}{" "}
+                        recorded questions. This sample may differ from your
+                        overall accuracy.
+                      </p>
+                    </div>
+                  )}
                   <span className="pg-detail-label">
                     <Clock3 size={16} /> Average answer time{" "}
                     <strong>{paceLabel(data.averagePace)}</strong>
@@ -478,7 +521,7 @@ export function DashboardView({
                 </p>
               </div>
             )}
-            {history.length > 5 && (
+            {history.length > 3 && (
               <button
                 className="pg-text-button pg-show-more"
                 aria-expanded={allHistory}

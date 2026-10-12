@@ -15,25 +15,33 @@ export function ProgressPageSkeleton() {
           />
         </div>
       </div>
-      <div className="pg-card">
-        <SkeletonPulse
-          w="min(360px, 65vw)"
-          h="28px"
-          r="8px"
-          style={{ marginBottom: 30 }}
-        />
-        <div className="pg-metrics">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i}>
-              <SkeletonPulse w="80%" h="14px" r="5px" />
-              <SkeletonPulse
-                w="55px"
-                h="32px"
-                r="8px"
-                style={{ marginTop: 12 }}
-              />
+      <div className="pg-card pg-overview">
+        <div className="pg-overview-top">
+          <div>
+            <SkeletonPulse w="75%" h="80px" r="10px" />
+            <SkeletonPulse w="90%" h="14px" r="5px" style={{ marginTop: 18 }} />
+            <div className="pg-metrics">
+              {[0, 1, 2].map((i) => (
+                <div key={i}>
+                  <SkeletonPulse w="55px" h="28px" r="7px" />
+                  <SkeletonPulse
+                    w="85%"
+                    h="12px"
+                    r="4px"
+                    style={{ marginTop: 10 }}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
+          </div>
+          <div className="pg-accuracy-panel">
+            <SkeletonPulse
+              w="120px"
+              h="120px"
+              r="50%"
+              style={{ margin: "10px auto" }}
+            />
+          </div>
         </div>
       </div>
       <div className="pg-main-grid">
