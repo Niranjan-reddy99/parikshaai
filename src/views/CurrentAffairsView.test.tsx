@@ -63,6 +63,28 @@ afterEach(() => {
 });
 
 describe("Current affairs briefing", () => {
+  it("saves just the article ID from the reader and exposes it through the visible Saved control", async () => {
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Monetary policy briefing" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save article" }));
+    expect(
+      JSON.parse(localStorage.getItem("pariksha_current_affairs_saved_v1")!),
+    ).toEqual(["news-1"]);
+    expect(
+      screen.getByRole("button", { name: "Saved", pressed: true }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Saved/ }));
+    expect(
+      screen.getByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "State governance briefing" }),
+    ).toBeNull();
+  });
+
   it("restores attempted MCQs for the same user without sharing another user's activity", async () => {
     const key = "pariksha_current_affairs_attempted_v1_qa-one";
     localStorage.removeItem(key);
@@ -85,21 +107,15 @@ describe("Current affairs briefing", () => {
     fireEvent.click(screen.getByRole("button", { name: "B. Second" }));
     fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["news-1"]);
-    expect(
-      screen.getByRole("button", { name: "11 October 2026 · MCQs attempted" }),
-    ).toBeTruthy();
+    expect(screen.getByText("1 source-based MCQ · 1 attempted")).toBeTruthy();
     first.unmount();
     const restored = show({ userId: "qa-one" });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(
-      screen.getByRole("button", { name: "11 October 2026 · MCQs attempted" }),
-    ).toBeTruthy();
+    expect(screen.getByText("1 source-based MCQ · 1 attempted")).toBeTruthy();
     restored.unmount();
     show({ userId: "qa-two" });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(
-      screen.getByRole("button", { name: "11 October 2026 · Not started" }),
-    ).toBeTruthy();
+    expect(screen.getByText("1 source-based MCQ · 0 attempted")).toBeTruthy();
     localStorage.removeItem(key);
   });
 
@@ -227,7 +243,9 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("heading", { name: "State governance briefing" }),
     ).toBeTruthy();
-    expect(screen.getByText("0 of 2 marked read")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "11 October 2026 · Not started" }),
+    ).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
         .disabled,
@@ -265,7 +283,9 @@ describe("Current affairs briefing", () => {
     view.unmount();
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(screen.getByText("1 of 2 marked read")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "11 October 2026 · In progress" }),
+    ).toBeTruthy();
   });
   it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
     show();

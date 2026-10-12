@@ -27,6 +27,28 @@ const story = (id: string, date = "2026-10-11"): CurrentAffairsItem => ({
 });
 afterEach(cleanup);
 describe("edition practice and progress", () => {
+  it("uses a reading summary rather than an inactive calendar for a single loaded edition", () => {
+    render(
+      <CurrentAffairsProgress
+        items={[story("one")]}
+        selectedDate="2026-10-11"
+        read={new Set(["one"])}
+        attempted={new Set()}
+        onDate={vi.fn()}
+        onPractice={vi.fn()}
+        quizCount={1}
+        attemptedCount={0}
+      />,
+    );
+    expect(screen.getByText("1 of 1 articles marked read")).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: "Articles marked read" }),
+    ).toHaveAttribute("value", "1");
+    expect(
+      screen.queryByRole("button", { name: "Previous available month" }),
+    ).toBeNull();
+  });
+
   it("requires an answer, records each submission once, and reports the actual session score", () => {
     const onAttempt = vi.fn();
     render(

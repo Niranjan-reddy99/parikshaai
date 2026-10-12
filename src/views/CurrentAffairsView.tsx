@@ -459,27 +459,6 @@ export function CurrentAffairsView({
           Practice
         </button>
       </div>
-      {!!curatedCount && !loading && !error && (
-        <details
-          className="ca-curated-edition"
-          aria-label="About the curated edition"
-        >
-          <summary>
-            <Newspaper size={18} aria-hidden="true" />
-            <div>
-              <strong>Curated PIB edition · 11 October 2026</strong>
-              <span className="ca-source-note-label">
-                Dated preview · source notes
-              </span>
-            </div>
-          </summary>
-          <p>
-            {curatedCount} sourced briefings added for this redesign preview.
-            Summaries, exam connections and quick checks are prepared by
-            ParikshaGPT. This dated edition does not update automatically.
-          </p>
-        </details>
-      )}
       {feedNotice && (
         <div className="ca-feed-warning" role="status">
           <span>{feedNotice}</span>
@@ -533,6 +512,19 @@ export function CurrentAffairsView({
             <div className="ca-reader-toolbar">
               <button type="button" className="ca-back" onClick={closeArticle}>
                 <ArrowLeft size={16} /> Back to briefings
+              </button>
+              <button
+                type="button"
+                className="ca-reader-save"
+                aria-pressed={saved.has(article.id)}
+                onClick={() => toggleSave(article.id)}
+              >
+                {saved.has(article.id) ? (
+                  <BookmarkCheck size={17} />
+                ) : (
+                  <Bookmark size={17} />
+                )}
+                {saved.has(article.id) ? "Saved" : "Save article"}
               </button>
             </div>
             <div
@@ -792,44 +784,59 @@ export function CurrentAffairsView({
               <div className="ca-newsdesk-main">
                 <div className="ca-date-toolbar">
                   <div className="ca-date-heading">
-                    <button
-                      aria-label="Previous edition"
-                      disabled={
-                        editionIndex < 0 || editionIndex >= dates.length - 1
-                      }
-                      onClick={() => setEdition(dates[editionIndex + 1])}
-                    >
-                      <ChevronLeft size={20} />
-                    </button>
-                    <h2>
-                      {savedOnly
-                        ? "Saved articles"
-                        : edition
-                          ? editionLabel(edition)
-                          : dates.length === 1
-                            ? editionLabel(dates[0])
-                            : "Latest news"}
-                    </h2>
-                    <button
-                      aria-label="Next edition"
-                      disabled={editionIndex <= 0}
-                      onClick={() => setEdition(dates[editionIndex - 1])}
-                    >
-                      <ChevronRight size={20} />
-                    </button>
+                    {dates.length > 1 && (
+                      <button
+                        aria-label="Previous edition"
+                        disabled={
+                          editionIndex < 0 || editionIndex >= dates.length - 1
+                        }
+                        onClick={() => setEdition(dates[editionIndex + 1])}
+                      >
+                        <ChevronLeft size={20} />
+                      </button>
+                    )}
+                    {dates.length > 1 ? (
+                      <select
+                        aria-label="Edition"
+                        value={edition}
+                        onChange={(event) => setEdition(event.target.value)}
+                      >
+                        <option value="">All loaded editions</option>
+                        {dates.map((date) => (
+                          <option key={date} value={date}>
+                            {editionLabel(date)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="ca-edition-label">
+                        {dates.length
+                          ? editionLabel(dates[0])
+                          : "Latest edition"}
+                      </span>
+                    )}
+
+                    {dates.length > 1 && (
+                      <button
+                        aria-label="Next edition"
+                        disabled={editionIndex <= 0}
+                        onClick={() => setEdition(dates[editionIndex - 1])}
+                      >
+                        <ChevronRight size={20} />
+                      </button>
+                    )}
+                    {sources.length === 1 && (
+                      <span className="ca-source-byline">{sources[0]}</span>
+                    )}
                   </div>
-                  <select
-                    aria-label="Edition"
-                    value={edition}
-                    onChange={(event) => setEdition(event.target.value)}
+                  <button
+                    type="button"
+                    className="ca-saved-filter"
+                    aria-pressed={savedOnly}
+                    onClick={() => setSavedOnly((value) => !value)}
                   >
-                    <option value="">All loaded editions</option>
-                    {dates.map((date) => (
-                      <option key={date} value={date}>
-                        {editionLabel(date)}
-                      </option>
-                    ))}
-                  </select>
+                    <Bookmark size={16} /> Saved <span>{saved.size}</span>
+                  </button>
                 </div>
                 <details className="ca-news-tools">
                   <summary>
@@ -850,17 +857,6 @@ export function CurrentAffairsView({
                           onChange={(event) => setSearch(event.target.value)}
                         />
                       </label>
-                      <button
-                        type="button"
-                        className="ca-saved-filter"
-                        aria-pressed={savedOnly}
-                        onClick={() => setSavedOnly((value) => !value)}
-                      >
-                        <Bookmark size={16} /> Saved
-                        <span>
-                          {items.filter((item) => saved.has(item.id)).length}
-                        </span>
-                      </button>
                     </div>
                     <div className="ca-filters">
                       <SlidersHorizontal size={16} aria-hidden="true" />
@@ -914,22 +910,24 @@ export function CurrentAffairsView({
                     </div>
                   </section>
                 </details>
-                <div
-                  className="ca-source-tabs"
-                  role="group"
-                  aria-label="News sources"
-                >
-                  {["All", ...sources].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={source === value}
-                      onClick={() => setSource(value)}
-                    >
-                      {value === "All" ? "All sources" : value}
-                    </button>
-                  ))}
-                </div>
+                {sources.length > 1 && (
+                  <div
+                    className="ca-source-tabs"
+                    role="group"
+                    aria-label="News sources"
+                  >
+                    {["All", ...sources].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={source === value}
+                        onClick={() => setSource(value)}
+                      >
+                        {value === "All" ? "All sources" : value}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {deskTab === "practice" ? (
                   <CurrentAffairsPractice
                     key={quizArticles.map((i) => i.id).join("|")}
@@ -944,10 +942,6 @@ export function CurrentAffairsView({
                         <div>
                           <h2 className="ca-sr-only">Edition articles</h2>
                         </div>
-                        <span aria-live="polite">
-                          {filtered.length}{" "}
-                          {filtered.length === 1 ? "article" : "articles"}
-                        </span>
                       </div>
                       {!!filtered.length && (
                         <div className="ca-format-row">
@@ -958,17 +952,19 @@ export function CurrentAffairsView({
                           >
                             <button
                               type="button"
+                              aria-label="Edition list"
                               aria-pressed={format === "list"}
                               onClick={() => setFormat("list")}
                             >
-                              <Newspaper size={16} /> Edition list
+                              <Newspaper size={16} /> List
                             </button>
                             <button
                               type="button"
+                              aria-label="Read as shorts"
                               aria-pressed={format === "shorts"}
                               onClick={() => setFormat("shorts")}
                             >
-                              <BookOpen size={16} /> Read as shorts
+                              <BookOpen size={16} /> Shorts
                             </button>
                           </div>
                           {linkedIds.length > 0 && (
@@ -985,15 +981,21 @@ export function CurrentAffairsView({
                               Practise related PYQs <ArrowRight size={16} />
                             </button>
                           )}
-                          <span>
-                            {
-                              filtered.filter((item) => read.has(item.id))
-                                .length
-                            }{" "}
-                            of {filtered.length} marked read
+                          <span className="ca-loaded-count" aria-live="polite">
+                            {filtered.length}{" "}
+                            {filtered.length === 1 ? "article" : "articles"}
                           </span>
                         </div>
                       )}
+                      {savedOnly &&
+                        saved.size >
+                          items.filter((item) => saved.has(item.id)).length && (
+                          <p className="ca-saved-scope-note">
+                            Some saved articles are outside the loaded editions.
+                            Bookmarks stay on this device; the loaded articles
+                            are shown here.
+                          </p>
+                        )}
                       {!filtered.length ? (
                         <div className="ca-state">
                           <BookOpen size={29} />
@@ -1177,6 +1179,27 @@ export function CurrentAffairsView({
           </>
         )}
       </div>
+      {!!curatedCount && !loading && !error && (
+        <details
+          className="ca-curated-edition"
+          aria-label="About the curated edition"
+        >
+          <summary>
+            <Newspaper size={18} aria-hidden="true" />
+            <div>
+              <strong>Curated PIB edition · 11 October 2026</strong>
+              <span className="ca-source-note-label">
+                Dated preview · source notes
+              </span>
+            </div>
+          </summary>
+          <p>
+            {curatedCount} sourced briefings added for this redesign preview.
+            Summaries, exam connections and quick checks are prepared by
+            ParikshaGPT. This dated edition does not update automatically.
+          </p>
+        </details>
+      )}
     </div>
   );
 }

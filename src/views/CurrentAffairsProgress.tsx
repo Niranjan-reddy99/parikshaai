@@ -60,93 +60,111 @@ export function CurrentAffairsProgress({
           <ArrowRight size={16} />
         </button>
       </section>
-      <section className="ca-daily-progress">
-        <h2>Daily progress</h2>
-        <div className="ca-calendar">
-          <div className="ca-calendar-heading">
-            <button
-              aria-label="Previous available month"
-              disabled={monthIndex <= 0}
-              onClick={() => setMonth(months[monthIndex - 1])}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <h3>
-              {new Date(year, m - 1, 1).toLocaleDateString("en-IN", {
-                month: "long",
-                year: "numeric",
+      {dates.length <= 1 ? (
+        <section className="ca-reading-progress">
+          <h2>Reading progress</h2>
+          <p>
+            {items.filter((item) => read.has(item.id)).length} of {items.length}{" "}
+            articles marked read
+          </p>
+          <progress
+            value={items.filter((item) => read.has(item.id)).length}
+            max={Math.max(1, items.length)}
+            aria-label="Articles marked read"
+          />
+          <p className="ca-device-note">
+            Reading marks and bookmarks stay on this device.
+          </p>
+        </section>
+      ) : (
+        <section className="ca-daily-progress">
+          <h2>Daily progress</h2>
+          <div className="ca-calendar">
+            <div className="ca-calendar-heading">
+              <button
+                aria-label="Previous available month"
+                disabled={monthIndex <= 0}
+                onClick={() => setMonth(months[monthIndex - 1])}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <h3>
+                {new Date(year, m - 1, 1).toLocaleDateString("en-IN", {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </h3>
+              <button
+                aria-label="Next available month"
+                disabled={monthIndex < 0 || monthIndex >= months.length - 1}
+                onClick={() => setMonth(months[monthIndex + 1])}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+            <div className="ca-calendar-week" aria-hidden="true">
+              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <div className="ca-calendar-days">
+              {Array.from({ length: firstDay }, (_, i) => (
+                <span key={`blank-${i}`} />
+              ))}
+              {Array.from({ length: dayCount }, (_, i) => {
+                const day = i + 1,
+                  date = `${month}-${String(day).padStart(2, "0")}`;
+                const stories = items.filter(
+                  (item) => item.published_date.slice(0, 10) === date,
+                );
+                const quizzes = stories.filter(hasCurrentAffairsQuiz);
+                const complete =
+                  quizzes.length > 0 &&
+                  quizzes.every((item) => attempted.has(item.id));
+                const started = stories.some(
+                  (item) => read.has(item.id) || attempted.has(item.id),
+                );
+                const status = complete
+                  ? "MCQs attempted"
+                  : started
+                    ? "In progress"
+                    : "Not started";
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    disabled={!stories.length}
+                    aria-pressed={date === selectedDate}
+                    aria-label={`${new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })} · ${stories.length ? status : "No loaded edition"}`}
+                    data-status={
+                      complete ? "complete" : started ? "started" : "new"
+                    }
+                    data-today={date === today}
+                    onClick={() => onDate(date)}
+                  >
+                    {day}
+                    {complete && <Check size={10} aria-hidden="true" />}
+                  </button>
+                );
               })}
-            </h3>
-            <button
-              aria-label="Next available month"
-              disabled={monthIndex < 0 || monthIndex >= months.length - 1}
-              onClick={() => setMonth(months[monthIndex + 1])}
-            >
-              <ChevronRight size={18} />
-            </button>
+            </div>
+            <div className="ca-calendar-legend">
+              <span>
+                <i data-status="complete" /> MCQs attempted
+              </span>
+              <span>
+                <i data-status="started" /> In progress
+              </span>
+              <span>
+                <i data-status="new" /> Not started
+              </span>
+            </div>
           </div>
-          <div className="ca-calendar-week" aria-hidden="true">
-            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-              <span key={d}>{d}</span>
-            ))}
-          </div>
-          <div className="ca-calendar-days">
-            {Array.from({ length: firstDay }, (_, i) => (
-              <span key={`blank-${i}`} />
-            ))}
-            {Array.from({ length: dayCount }, (_, i) => {
-              const day = i + 1,
-                date = `${month}-${String(day).padStart(2, "0")}`;
-              const stories = items.filter(
-                (item) => item.published_date.slice(0, 10) === date,
-              );
-              const quizzes = stories.filter(hasCurrentAffairsQuiz);
-              const complete =
-                quizzes.length > 0 &&
-                quizzes.every((item) => attempted.has(item.id));
-              const started = stories.some(
-                (item) => read.has(item.id) || attempted.has(item.id),
-              );
-              const status = complete
-                ? "MCQs attempted"
-                : started
-                  ? "In progress"
-                  : "Not started";
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  disabled={!stories.length}
-                  aria-pressed={date === selectedDate}
-                  aria-label={`${new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })} · ${stories.length ? status : "No loaded edition"}`}
-                  data-status={
-                    complete ? "complete" : started ? "started" : "new"
-                  }
-                  data-today={date === today}
-                  onClick={() => onDate(date)}
-                >
-                  {day}
-                  {complete && <Check size={10} aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-          <div className="ca-calendar-legend">
-            <span>
-              <i data-status="complete" /> MCQs attempted
-            </span>
-            <span>
-              <i data-status="started" /> In progress
-            </span>
-            <span>
-              <i data-status="new" /> Not started
-            </span>
-          </div>
-        </div>
-        <p className="ca-device-note">
-          Loaded editions only. Progress stays on this device.
-        </p>
-      </section>
+          <p className="ca-device-note">
+            Loaded editions only. Progress stays on this device.
+          </p>
+        </section>
+      )}
     </aside>
   );
 }
