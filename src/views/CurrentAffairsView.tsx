@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
+  ChevronLeft,
   ExternalLink,
   FileText,
   Globe2,
@@ -25,7 +26,14 @@ import "./current-affairs.css";
 import "./current-affairs-editorial.css";
 import { CurrentAffairsShorts, SubjectArtwork } from "./CurrentAffairsShorts";
 
+import {
+  CurrentAffairsPractice,
+  hasCurrentAffairsQuiz,
+} from "./CurrentAffairsPractice";
+import { CurrentAffairsProgress } from "./CurrentAffairsProgress";
+
 interface CurrentAffairsViewProps {
+  userId?: string;
   setView: (view: View) => void;
   startPractice?: (
     exam: string,
@@ -91,12 +99,17 @@ function Points({ items }: { items?: string[] | null }) {
 }
 
 export function CurrentAffairsView({
+  userId,
   setView,
   startPractice,
   startPYQPractice,
 }: CurrentAffairsViewProps) {
   const params = new URLSearchParams(window.location.search);
   const requestedDate = dateKey(params.get("caDate") || "");
+  const attemptKey = `pariksha_current_affairs_attempted_v1_${userId || "guest"}`;
+  const [attempted, setAttempted] = useState(() => readSaved(attemptKey));
+  useEffect(() => setAttempted(readSaved(attemptKey)), [attemptKey]);
+  const [deskTab, setDeskTab] = useState<"news" | "practice">("news");
   const [items, setItems] = useState<CurrentAffairsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -223,11 +236,14 @@ export function CurrentAffairsView({
   }, [retry, requestedDate]);
 
   const dates = useMemo(
-    () => [
-      ...new Set(
-        items.map((item) => dateKey(item.published_date)).filter(Boolean),
-      ),
-    ],
+    () =>
+      [
+        ...new Set(
+          items.map((item) => dateKey(item.published_date)).filter(Boolean),
+        ),
+      ]
+        .sort()
+        .reverse(),
     [items],
   );
   const sources = useMemo(
@@ -267,17 +283,8 @@ export function CurrentAffairsView({
   const linkedIds = [
     ...new Set(filtered.flatMap((item) => item.linked_question_ids || [])),
   ];
-  const quizArticles = filtered.filter((item) => {
-    const quiz = item.micro_quiz;
-    return (
-      quiz?.question &&
-      Array.isArray(quiz.options) &&
-      quiz.options.length >= 2 &&
-      Number.isInteger(quiz.correctIndex) &&
-      quiz.correctIndex >= 0 &&
-      quiz.correctIndex < quiz.options.length
-    );
-  });
+  const quizArticles = filtered.filter(hasCurrentAffairsQuiz);
+  const editionIndex = dates.indexOf(edition || dates[0]);
   const relatedArticles = article
     ? items
         .filter(
@@ -295,13 +302,7 @@ export function CurrentAffairsView({
     !!search ||
     savedOnly;
   const quiz = article?.micro_quiz;
-  const validQuiz =
-    !!quiz?.question &&
-    Array.isArray(quiz.options) &&
-    quiz.options.length >= 2 &&
-    Number.isInteger(quiz.correctIndex) &&
-    quiz.correctIndex >= 0 &&
-    quiz.correctIndex < quiz.options.length;
+  const validQuiz = !!article && hasCurrentAffairsQuiz(article);
   const hasPrelims = !!(
     article?.prelims_angle ||
     article?.prelims_pointers?.length ||
@@ -322,6 +323,17 @@ export function CurrentAffairsView({
     setNotice("");
     if (selectedId) heading.current?.focus();
   }, [selectedId, article?.id]);
+  function recordAttempt(id: string) {
+    const next = new Set(attempted).add(id);
+    setAttempted(next);
+    try {
+      localStorage.setItem(attemptKey, JSON.stringify([...next]));
+    } catch {
+      setNotice(
+        "Practice recorded for this visit. Device storage is unavailable.",
+      );
+    }
+  }
   function toggleSave(id: string) {
     const next = new Set(saved);
     if (next.has(id)) next.delete(id);
@@ -353,6 +365,7 @@ export function CurrentAffairsView({
     }
   }
   function openArticle(id: string, readerTab: ReaderTab = "overview") {
+    setDeskTab("news");
     initialReaderTab.current = readerTab;
     openedBy.current = id;
     setSelectedId(id);
@@ -403,15 +416,49 @@ export function CurrentAffairsView({
 
   return (
     <div className="ca-page ca-editorial">
-      <header className="ca-masthead">
-        <div>
-          <div className="ca-kicker">
-            <Newspaper size={15} /> THE EXAM BRIEFING
-          </div>
-          <h1>Current affairs</h1>
-          <p>Short, sourced briefings with exam context and quick checks.</p>
-        </div>
-      </header>
+      <h1 className="ca-sr-only">Current affairs</h1>
+      <div
+        className="ca-desk-tabs"
+        role="tablist"
+        aria-label="Current affairs workspace"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const next = deskTab === "news" ? "practice" : "news";
+          setDeskTab(next);
+          setSelectedId(null);
+          document
+            .getElementById(next === "news" ? "ca-news-tab" : "ca-practice-tab")
+            ?.focus();
+        }}
+      >
+        <button
+          id="ca-news-tab"
+          role="tab"
+          aria-selected={deskTab === "news"}
+          tabIndex={deskTab === "news" ? 0 : -1}
+          aria-controls="ca-newsdesk-panel"
+          onClick={() => {
+            setDeskTab("news");
+            setSelectedId(null);
+          }}
+        >
+          Daily News Analysis
+        </button>
+        <button
+          id="ca-practice-tab"
+          role="tab"
+          aria-selected={deskTab === "practice"}
+          tabIndex={deskTab === "practice" ? 0 : -1}
+          aria-controls="ca-newsdesk-panel"
+          onClick={() => {
+            setDeskTab("practice");
+            setSelectedId(null);
+          }}
+        >
+          Practice
+        </button>
+      </div>
       {!!curatedCount && !loading && !error && (
         <details
           className="ca-curated-edition"
@@ -457,585 +504,679 @@ export function CurrentAffairsView({
           </button>
         </div>
       )}
-      {loading ? (
-        <div className="ca-state" role="status">
-          <LoaderCircle className="ca-loading" size={28} />
-          <h2>Preparing your briefing</h2>
-          <p>Loading published articles and their exam connections.</p>
-        </div>
-      ) : error ? (
-        <div className="ca-state" role="alert">
-          <Newspaper size={30} />
-          <h2>The briefing is unavailable</h2>
-          <p>{error}</p>
-          <button
-            type="button"
-            className="ca-primary"
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            <RefreshCw size={16} /> Try again
-          </button>
-        </div>
-      ) : article ? (
-        <>
-          <div className="ca-reader-toolbar">
-            <button type="button" className="ca-back" onClick={closeArticle}>
-              <ArrowLeft size={16} /> Back to briefings
+      <div
+        id="ca-newsdesk-panel"
+        role="tabpanel"
+        aria-labelledby={deskTab === "news" ? "ca-news-tab" : "ca-practice-tab"}
+      >
+        {loading ? (
+          <div className="ca-state" role="status">
+            <LoaderCircle className="ca-loading" size={28} />
+            <h2>Preparing your briefing</h2>
+            <p>Loading published articles and their exam connections.</p>
+          </div>
+        ) : error ? (
+          <div className="ca-state" role="alert">
+            <Newspaper size={30} />
+            <h2>The briefing is unavailable</h2>
+            <p>{error}</p>
+            <button
+              type="button"
+              className="ca-primary"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              <RefreshCw size={16} /> Try again
             </button>
           </div>
-          <div
-            className={`ca-layout ca-reader-layout${relatedArticles.length ? "" : " ca-single-column"}`}
-          >
-            <article className="ca-reader">
-              <div className="ca-article-meta">
-                <span>{article.source || "Source unavailable"}</span>
-                <span>{editionLabel(dateKey(article.published_date))}</span>
-              </div>
-              <h2 ref={heading} tabIndex={-1} className="ca-reader-title">
-                {article.title}
-              </h2>
-              <div className="ca-tags">
-                {[
-                  article.subject,
-                  ...(article.gs_paper || []),
-                  ...(article.exam_relevance || []),
-                ]
-                  .filter(Boolean)
-                  .map((tag, index) => (
-                    <span key={`${tag}-${index}`}>{tag}</span>
-                  ))}
-              </div>
-              {safeUrl(article.source_url) && (
-                <a
-                  className="ca-source"
-                  href={safeUrl(article.source_url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Read the original source <ExternalLink size={13} />
-                </a>
-              )}
-              <nav className="ca-reader-tabs" aria-label="Article sections">
-                {readerTabs.map((item) => (
-                  <button
-                    type="button"
-                    key={item.key}
-                    aria-pressed={tab === item.key}
-                    onClick={() => setTab(item.key)}
+        ) : article ? (
+          <>
+            <div className="ca-reader-toolbar">
+              <button type="button" className="ca-back" onClick={closeArticle}>
+                <ArrowLeft size={16} /> Back to briefings
+              </button>
+            </div>
+            <div
+              className={`ca-layout ca-reader-layout${relatedArticles.length ? "" : " ca-single-column"}`}
+            >
+              <article className="ca-reader">
+                <div className="ca-article-meta">
+                  <span>{article.source || "Source unavailable"}</span>
+                  <span>{editionLabel(dateKey(article.published_date))}</span>
+                </div>
+                <h2 ref={heading} tabIndex={-1} className="ca-reader-title">
+                  {article.title}
+                </h2>
+                <div className="ca-tags">
+                  {[
+                    article.subject,
+                    ...(article.gs_paper || []),
+                    ...(article.exam_relevance || []),
+                  ]
+                    .filter(Boolean)
+                    .map((tag, index) => (
+                      <span key={`${tag}-${index}`}>{tag}</span>
+                    ))}
+                </div>
+                {safeUrl(article.source_url) && (
+                  <a
+                    className="ca-source"
+                    href={safeUrl(article.source_url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    {item.label}
-                  </button>
-                ))}
-              </nav>
-              <div className="ca-reader-content" key={`${article.id}-${tab}`}>
-                {tab === "overview" && (
-                  <>
-                    <p className="ca-lead">
-                      {article.summary ||
-                        "A summary has not been published for this article."}
-                    </p>
-                    {article.why_in_news &&
-                      article.why_in_news !== article.summary && (
+                    Read the original source <ExternalLink size={13} />
+                  </a>
+                )}
+                <nav className="ca-reader-tabs" aria-label="Article sections">
+                  {readerTabs.map((item) => (
+                    <button
+                      type="button"
+                      key={item.key}
+                      aria-pressed={tab === item.key}
+                      onClick={() => setTab(item.key)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </nav>
+                <div className="ca-reader-content" key={`${article.id}-${tab}`}>
+                  {tab === "overview" && (
+                    <>
+                      <p className="ca-lead">
+                        {article.summary ||
+                          "A summary has not been published for this article."}
+                      </p>
+                      {article.why_in_news &&
+                        article.why_in_news !== article.summary && (
+                          <section>
+                            <h3>
+                              <Globe2 size={19} /> Why it matters now
+                            </h3>
+                            <p>{article.why_in_news}</p>
+                          </section>
+                        )}
+                      {!!article.highlights?.length && (
                         <section>
                           <h3>
-                            <Globe2 size={19} /> Why it matters now
+                            <FileText size={19} /> Key developments
                           </h3>
-                          <p>{article.why_in_news}</p>
+                          <Points items={article.highlights} />
                         </section>
                       )}
-                    {!!article.highlights?.length && (
-                      <section>
-                        <h3>
-                          <FileText size={19} /> Key developments
-                        </h3>
-                        <Points items={article.highlights} />
-                      </section>
-                    )}
-                    <div className="ca-reading-next">
-                      <BookOpen size={22} />
-                      <div>
-                        <strong>Take the next step</strong>
-                        <p>
-                          {hasPrelims
-                            ? "Connect this development to the concepts that appear in exam questions."
-                            : "Save this briefing to revisit it later."}
-                        </p>
-                      </div>
-                      {hasPrelims && (
-                        <button
-                          type="button"
-                          className="ca-text-action"
-                          onClick={() => setTab("prelims")}
-                        >
-                          Prelims lens <ArrowRight size={15} />
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-                {tab === "prelims" && (
-                  <>
-                    {article.prelims_angle && (
-                      <section>
-                        <h3>
-                          <Target size={19} /> The exam connection
-                        </h3>
-                        <p>{article.prelims_angle}</p>
-                      </section>
-                    )}
-                    {!!article.prelims_pointers?.length && (
-                      <section>
-                        <h3>Facts to retain</h3>
-                        <Points items={article.prelims_pointers} />
-                      </section>
-                    )}
-                    {article.trap_warning && (
-                      <aside className="ca-concept">
-                        <Lightbulb size={21} />
+                      <div className="ca-reading-next">
+                        <BookOpen size={22} />
                         <div>
-                          <h3>Watch the distinction</h3>
-                          <p>{article.trap_warning}</p>
+                          <strong>Take the next step</strong>
+                          <p>
+                            {hasPrelims
+                              ? "Connect this development to the concepts that appear in exam questions."
+                              : "Save this briefing to revisit it later."}
+                          </p>
                         </div>
-                      </aside>
-                    )}
-                    {article.static_gk_link && (
-                      <section>
-                        <h3>Connect to static concepts</h3>
-                        <p>{article.static_gk_link}</p>
-                      </section>
-                    )}
-                    {!!article.linked_question_ids?.length && (
-                      <section>
-                        <h3>Put the connection into practice</h3>
-                        <p>
-                          {article.linked_question_ids.length} linked PYQs are
-                          available for this briefing.
-                        </p>
+                        {hasPrelims && (
+                          <button
+                            type="button"
+                            className="ca-text-action"
+                            onClick={() => setTab("prelims")}
+                          >
+                            Prelims lens <ArrowRight size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  {tab === "prelims" && (
+                    <>
+                      {article.prelims_angle && (
+                        <section>
+                          <h3>
+                            <Target size={19} /> The exam connection
+                          </h3>
+                          <p>{article.prelims_angle}</p>
+                        </section>
+                      )}
+                      {!!article.prelims_pointers?.length && (
+                        <section>
+                          <h3>Facts to retain</h3>
+                          <Points items={article.prelims_pointers} />
+                        </section>
+                      )}
+                      {article.trap_warning && (
+                        <aside className="ca-concept">
+                          <Lightbulb size={21} />
+                          <div>
+                            <h3>Watch the distinction</h3>
+                            <p>{article.trap_warning}</p>
+                          </div>
+                        </aside>
+                      )}
+                      {article.static_gk_link && (
+                        <section>
+                          <h3>Connect to static concepts</h3>
+                          <p>{article.static_gk_link}</p>
+                        </section>
+                      )}
+                      {!!article.linked_question_ids?.length && (
+                        <section>
+                          <h3>Put the connection into practice</h3>
+                          <p>
+                            {article.linked_question_ids.length} linked PYQs are
+                            available for this briefing.
+                          </p>
+                          <button
+                            type="button"
+                            className="ca-primary"
+                            onClick={() =>
+                              practice(
+                                article.linked_question_ids,
+                                `PYQs · ${article.title}`,
+                                article,
+                              )
+                            }
+                          >
+                            Practise linked PYQs <ArrowRight size={16} />
+                          </button>
+                        </section>
+                      )}
+                    </>
+                  )}
+                  {tab === "mains" && (
+                    <>
+                      {article.syllabus_mapping && (
+                        <section>
+                          <h3>Syllabus connection</h3>
+                          <p>{article.syllabus_mapping}</p>
+                        </section>
+                      )}
+                      {article.mains_question && (
+                        <section className="ca-concept">
+                          <div>
+                            <h3>Consider the question</h3>
+                            <p>{article.mains_question}</p>
+                          </div>
+                        </section>
+                      )}
+                      {!!article.mains_dimensions?.length && (
+                        <section>
+                          <h3>Dimensions for your answer</h3>
+                          <Points items={article.mains_dimensions} />
+                        </section>
+                      )}
+                    </>
+                  )}
+                  {tab === "quiz" && validQuiz && quiz && (
+                    <section className="ca-quiz">
+                      <div className="ca-kicker">
+                        QUICK CHECK · ARTICLE QUIZ
+                      </div>
+                      <h3>{quiz.question}</h3>
+                      <p>
+                        Check your understanding. This does not affect your exam
+                        score.
+                      </p>
+                      <div className="ca-quiz-options">
+                        {quiz.options.map((option, index) => (
+                          <button
+                            type="button"
+                            key={index}
+                            disabled={quizSubmitted}
+                            aria-label={`${String.fromCharCode(65 + index)}. ${option}`}
+                            aria-pressed={quizChoice === index}
+                            data-result={
+                              quizSubmitted
+                                ? index === quiz.correctIndex
+                                  ? "correct"
+                                  : index === quizChoice
+                                    ? "incorrect"
+                                    : undefined
+                                : undefined
+                            }
+                            onClick={() => setQuizChoice(index)}
+                          >
+                            <span>{String.fromCharCode(65 + index)}</span>
+                            {option}
+                            {quizSubmitted && index === quiz.correctIndex && (
+                              <CheckCircle2 size={18} />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                      {!quizSubmitted ? (
                         <button
                           type="button"
                           className="ca-primary"
-                          onClick={() =>
-                            practice(
-                              article.linked_question_ids,
-                              `PYQs · ${article.title}`,
-                              article,
-                            )
-                          }
+                          disabled={quizChoice === null}
+                          onClick={() => {
+                            setQuizSubmitted(true);
+                            if (article) recordAttempt(article.id);
+                          }}
                         >
-                          Practise linked PYQs <ArrowRight size={16} />
+                          Check answer <ArrowRight size={16} />
                         </button>
-                      </section>
-                    )}
-                  </>
-                )}
-                {tab === "mains" && (
-                  <>
-                    {article.syllabus_mapping && (
-                      <section>
-                        <h3>Syllabus connection</h3>
-                        <p>{article.syllabus_mapping}</p>
-                      </section>
-                    )}
-                    {article.mains_question && (
-                      <section className="ca-concept">
-                        <div>
-                          <h3>Consider the question</h3>
-                          <p>{article.mains_question}</p>
+                      ) : (
+                        <div className="ca-quiz-feedback" role="status">
+                          <strong>
+                            {quizChoice === quiz.correctIndex
+                              ? "Correct answer."
+                              : `The correct answer is ${String.fromCharCode(65 + quiz.correctIndex)}.`}
+                          </strong>
+                          {quiz.explanation && <p>{quiz.explanation}</p>}
                         </div>
-                      </section>
-                    )}
-                    {!!article.mains_dimensions?.length && (
-                      <section>
-                        <h3>Dimensions for your answer</h3>
-                        <Points items={article.mains_dimensions} />
-                      </section>
-                    )}
-                  </>
-                )}
-                {tab === "quiz" && validQuiz && quiz && (
-                  <section className="ca-quiz">
-                    <div className="ca-kicker">QUICK CHECK · ARTICLE QUIZ</div>
-                    <h3>{quiz.question}</h3>
-                    <p>
-                      Check your understanding. This does not affect your exam
-                      score.
-                    </p>
-                    <div className="ca-quiz-options">
-                      {quiz.options.map((option, index) => (
-                        <button
-                          type="button"
-                          key={index}
-                          disabled={quizSubmitted}
-                          aria-label={`${String.fromCharCode(65 + index)}. ${option}`}
-                          aria-pressed={quizChoice === index}
-                          data-result={
-                            quizSubmitted
-                              ? index === quiz.correctIndex
-                                ? "correct"
-                                : index === quizChoice
-                                  ? "incorrect"
-                                  : undefined
-                              : undefined
-                          }
-                          onClick={() => setQuizChoice(index)}
-                        >
-                          <span>{String.fromCharCode(65 + index)}</span>
-                          {option}
-                          {quizSubmitted && index === quiz.correctIndex && (
-                            <CheckCircle2 size={18} />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                    {!quizSubmitted ? (
+                      )}
+                    </section>
+                  )}
+                </div>
+              </article>
+              {relatedArticles.length > 0 && (
+                <aside className="ca-sidebar" aria-label="Related briefings">
+                  <div className="ca-related">
+                    <h3>Related briefings</h3>
+                    {relatedArticles.map((item) => (
                       <button
                         type="button"
-                        className="ca-primary"
-                        disabled={quizChoice === null}
-                        onClick={() => setQuizSubmitted(true)}
+                        key={item.id}
+                        onClick={() => openArticle(item.id)}
                       >
-                        Check answer <ArrowRight size={16} />
+                        {item.title}
+                        <ChevronRight size={16} />
                       </button>
-                    ) : (
-                      <div className="ca-quiz-feedback" role="status">
-                        <strong>
-                          {quizChoice === quiz.correctIndex
-                            ? "Correct answer."
-                            : `The correct answer is ${String.fromCharCode(65 + quiz.correctIndex)}.`}
-                        </strong>
-                        {quiz.explanation && <p>{quiz.explanation}</p>}
-                      </div>
-                    )}
-                  </section>
-                )}
-              </div>
-            </article>
-            {relatedArticles.length > 0 && (
-              <aside className="ca-sidebar" aria-label="Related briefings">
-                <div className="ca-related">
-                  <h3>Related briefings</h3>
-                  {relatedArticles.map((item) => (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => openArticle(item.id)}
-                    >
-                      {item.title}
-                      <ChevronRight size={16} />
-                    </button>
-                  ))}
-                </div>
-              </aside>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <section
-            className="ca-filter-panel"
-            aria-label="Filter current affairs"
-          >
-            <div className="ca-filter-top">
-              <label className="ca-search">
-                <Search size={18} />
-                <input
-                  type="search"
-                  placeholder="Search headlines or topics"
-                  aria-label="Search current affairs"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="ca-saved-filter"
-                aria-pressed={savedOnly}
-                onClick={() => setSavedOnly((value) => !value)}
-              >
-                <Bookmark size={16} /> Saved
-                <span>{items.filter((item) => saved.has(item.id)).length}</span>
-              </button>
-            </div>
-            <div className="ca-filters">
-              <SlidersHorizontal size={16} aria-hidden="true" />
-              <label>
-                Edition
-                <select
-                  aria-label="Edition"
-                  value={edition}
-                  onChange={(event) => setEdition(event.target.value)}
-                >
-                  <option value="">All loaded editions</option>
-                  {dates.map((date) => (
-                    <option key={date} value={date}>
-                      {editionLabel(date)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <details className="ca-more-filters">
-                <summary>
-                  More filters
-                  {[exam, paper, source].filter((value) => value !== "All")
-                    .length > 0
-                    ? ` · ${[exam, paper, source].filter((value) => value !== "All").length} active`
-                    : ""}
-                </summary>
-                <div className="ca-extra-filters">
-                  <label>
-                    Exam
-                    <select
-                      aria-label="Exam"
-                      value={exam}
-                      onChange={(event) => setExam(event.target.value)}
-                    >
-                      <option value="All">All exams</option>
-                      {exams.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Paper
-                    <select
-                      aria-label="Paper"
-                      value={paper}
-                      onChange={(event) => setPaper(event.target.value)}
-                    >
-                      <option value="All">All papers</option>
-                      {papers.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </details>
-              {hasFilters && (
-                <button
-                  type="button"
-                  className="ca-clear"
-                  onClick={clearFilters}
-                >
-                  <X size={13} /> Clear filters
-                </button>
+                    ))}
+                  </div>
+                </aside>
               )}
             </div>
-          </section>
-          <div
-            className="ca-source-tabs"
-            role="group"
-            aria-label="News sources"
-          >
-            {["All", ...sources].map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={source === value}
-                onClick={() => setSource(value)}
-              >
-                {value === "All" ? "All sources" : value}
-              </button>
-            ))}
-          </div>
-          <div className="ca-layout ca-single-column">
-            <main className="ca-feed">
-              <div className="ca-section-title">
-                <div>
-                  <h2>
-                    {savedOnly
-                      ? "Saved briefings"
-                      : edition
-                        ? "Edition briefings"
-                        : "Latest loaded briefings"}
-                  </h2>
-                </div>
-                <span aria-live="polite">
-                  {filtered.length}{" "}
-                  {filtered.length === 1 ? "article" : "articles"}
-                </span>
-              </div>
-              {!!filtered.length && (
-                <div className="ca-format-row">
-                  <div
-                    className="ca-format-switch"
-                    role="group"
-                    aria-label="Reading format"
-                  >
+          </>
+        ) : (
+          <>
+            <div className="ca-newsdesk-grid">
+              <div className="ca-newsdesk-main">
+                <div className="ca-date-toolbar">
+                  <div className="ca-date-heading">
                     <button
-                      type="button"
-                      aria-pressed={format === "list"}
-                      onClick={() => setFormat("list")}
+                      aria-label="Previous edition"
+                      disabled={
+                        editionIndex < 0 || editionIndex >= dates.length - 1
+                      }
+                      onClick={() => setEdition(dates[editionIndex + 1])}
                     >
-                      <Newspaper size={16} /> Edition list
+                      <ChevronLeft size={20} />
                     </button>
+                    <h2>
+                      {savedOnly
+                        ? "Saved articles"
+                        : edition
+                          ? editionLabel(edition)
+                          : dates.length === 1
+                            ? editionLabel(dates[0])
+                            : "Latest news"}
+                    </h2>
                     <button
-                      type="button"
-                      aria-pressed={format === "shorts"}
-                      onClick={() => setFormat("shorts")}
+                      aria-label="Next edition"
+                      disabled={editionIndex <= 0}
+                      onClick={() => setEdition(dates[editionIndex - 1])}
                     >
-                      <BookOpen size={16} /> Read as shorts
+                      <ChevronRight size={20} />
                     </button>
                   </div>
-                  {linkedIds.length > 0 && (
-                    <button
-                      type="button"
-                      className="ca-text-action"
-                      onClick={() =>
-                        practice(
-                          linkedIds,
-                          `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
-                        )
-                      }
-                    >
-                      Practise related PYQs <ArrowRight size={16} />
-                    </button>
-                  )}
-                  <span>
-                    {filtered.filter((item) => read.has(item.id)).length} of{" "}
-                    {filtered.length} marked read
-                  </span>
+                  <select
+                    aria-label="Edition"
+                    value={edition}
+                    onChange={(event) => setEdition(event.target.value)}
+                  >
+                    <option value="">All loaded editions</option>
+                    {dates.map((date) => (
+                      <option key={date} value={date}>
+                        {editionLabel(date)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
-              {!filtered.length ? (
-                <div className="ca-state">
-                  <BookOpen size={29} />
-                  <h3>
-                    {!items.length
-                      ? "No briefings published yet"
-                      : savedOnly
-                        ? "No saved articles match"
-                        : "No articles match these filters"}
-                  </h3>
-                  <p>
-                    {!items.length
-                      ? "Published articles will appear here when they are available."
-                      : "Try another edition or adjust your filters."}
-                  </p>
-                  {items.length > 0 && (
-                    <button
-                      type="button"
-                      className="ca-primary"
-                      onClick={() => {
-                        clearFilters();
-                        setEdition("");
-                      }}
-                    >
-                      Show loaded briefings <ArrowRight size={16} />
-                    </button>
-                  )}
-                </div>
-              ) : format === "shorts" ? (
-                <CurrentAffairsShorts
-                  currentId={shortId}
-                  onCurrentId={setShortId}
-                  items={filtered}
-                  saved={saved}
-                  read={read}
-                  onSave={toggleSave}
-                  onRead={toggleRead}
-                  onOpen={openArticle}
-                  dateLabel={(value) => editionLabel(dateKey(value))}
-                  sourceUrl={safeUrl}
-                />
-              ) : (
-                <div className="ca-edition-list">
-                  {filtered.map((item) => (
-                    <article className="ca-card ca-edition-row" key={item.id}>
-                      <SubjectArtwork subject={item.subject || ""} />
-                      <div className="ca-edition-content">
-                        <div className="ca-card-top">
-                          <span>
-                            <Newspaper size={13} />
-                            {item.source || "Source unavailable"}
-                          </span>
-                          <button
-                            type="button"
-                            className="ca-save-icon"
-                            aria-label={`${saved.has(item.id) ? "Unsave" : "Save"} ${item.title}`}
-                            aria-pressed={saved.has(item.id)}
-                            onClick={() => toggleSave(item.id)}
-                          >
-                            {saved.has(item.id) ? (
-                              <BookmarkCheck size={18} />
-                            ) : (
-                              <Bookmark size={18} />
-                            )}
-                          </button>
-                        </div>
-                        <div className="ca-card-subject">
-                          {item.subject || "Current affairs"}
-                          {item.gs_paper?.length
-                            ? ` · ${item.gs_paper.join(" / ")}`
+                <details className="ca-news-tools">
+                  <summary>
+                    <Search size={16} /> Search & filters
+                  </summary>
+                  <section
+                    className="ca-filter-panel"
+                    aria-label="Filter current affairs"
+                  >
+                    <div className="ca-filter-top">
+                      <label className="ca-search">
+                        <Search size={18} />
+                        <input
+                          type="search"
+                          placeholder="Search headlines or topics"
+                          aria-label="Search current affairs"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="ca-saved-filter"
+                        aria-pressed={savedOnly}
+                        onClick={() => setSavedOnly((value) => !value)}
+                      >
+                        <Bookmark size={16} /> Saved
+                        <span>
+                          {items.filter((item) => saved.has(item.id)).length}
+                        </span>
+                      </button>
+                    </div>
+                    <div className="ca-filters">
+                      <SlidersHorizontal size={16} aria-hidden="true" />
+
+                      <details className="ca-more-filters">
+                        <summary>
+                          More filters
+                          {[exam, paper].filter((value) => value !== "All")
+                            .length > 0
+                            ? ` · ${[exam, paper].filter((value) => value !== "All").length} active`
                             : ""}
-                          {read.has(item.id) && (
-                            <span className="ca-read-badge">
-                              <CheckCircle2 size={13} /> Read
-                            </span>
-                          )}
+                        </summary>
+                        <div className="ca-extra-filters">
+                          <label>
+                            Exam
+                            <select
+                              aria-label="Exam"
+                              value={exam}
+                              onChange={(event) => setExam(event.target.value)}
+                            >
+                              <option value="All">All exams</option>
+                              {exams.map((value) => (
+                                <option key={value}>{value}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Paper
+                            <select
+                              aria-label="Paper"
+                              value={paper}
+                              onChange={(event) => setPaper(event.target.value)}
+                            >
+                              <option value="All">All papers</option>
+                              {papers.map((value) => (
+                                <option key={value}>{value}</option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
-                        <h3>
-                          <button
-                            type="button"
-                            id={`ca-open-${item.id}`}
-                            onClick={() => openArticle(item.id)}
+                      </details>
+                      {hasFilters && (
+                        <button
+                          type="button"
+                          className="ca-clear"
+                          onClick={clearFilters}
+                        >
+                          <X size={13} /> Clear filters
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                </details>
+                <div
+                  className="ca-source-tabs"
+                  role="group"
+                  aria-label="News sources"
+                >
+                  {["All", ...sources].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={source === value}
+                      onClick={() => setSource(value)}
+                    >
+                      {value === "All" ? "All sources" : value}
+                    </button>
+                  ))}
+                </div>
+                {deskTab === "practice" ? (
+                  <CurrentAffairsPractice
+                    key={quizArticles.map((i) => i.id).join("|")}
+                    items={quizArticles}
+                    onAttempt={recordAttempt}
+                    onOpen={openArticle}
+                  />
+                ) : (
+                  <div className="ca-layout ca-single-column">
+                    <main className="ca-feed">
+                      <div className="ca-section-title">
+                        <div>
+                          <h2 className="ca-sr-only">Edition articles</h2>
+                        </div>
+                        <span aria-live="polite">
+                          {filtered.length}{" "}
+                          {filtered.length === 1 ? "article" : "articles"}
+                        </span>
+                      </div>
+                      {!!filtered.length && (
+                        <div className="ca-format-row">
+                          <div
+                            className="ca-format-switch"
+                            role="group"
+                            aria-label="Reading format"
                           >
-                            {item.title}
-                          </button>
-                        </h3>
-                        <p>
-                          {item.summary ||
-                            "Open this briefing to view its published details."}
-                        </p>
-                        <div className="ca-card-bottom">
-                          <span>
-                            {editionLabel(dateKey(item.published_date))}
-                            {!!item.linked_question_ids?.length && (
-                              <small>
-                                <BookOpen size={12} />
-                                {item.linked_question_ids.length} linked PYQs
-                              </small>
-                            )}
-                          </span>
-                          <div className="ca-story-actions">
-                            {quizArticles.some(
-                              (quizItem) => quizItem.id === item.id,
-                            ) && (
-                              <button
-                                type="button"
-                                className="ca-text-action"
-                                aria-label={`Quick check: ${item.title}`}
-                                onClick={() => openArticle(item.id, "quiz")}
-                              >
-                                <CheckCircle2 size={15} /> Quick check
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              aria-pressed={format === "list"}
+                              onClick={() => setFormat("list")}
+                            >
+                              <Newspaper size={16} /> Edition list
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={format === "shorts"}
+                              onClick={() => setFormat("shorts")}
+                            >
+                              <BookOpen size={16} /> Read as shorts
+                            </button>
+                          </div>
+                          {linkedIds.length > 0 && (
                             <button
                               type="button"
                               className="ca-text-action"
-                              onClick={() => openArticle(item.id)}
-                              aria-label={`Read briefing: ${item.title}`}
+                              onClick={() =>
+                                practice(
+                                  linkedIds,
+                                  `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
+                                )
+                              }
                             >
-                              Read briefing <ArrowRight size={15} />
+                              Practise related PYQs <ArrowRight size={16} />
                             </button>
-                          </div>
+                          )}
+                          <span>
+                            {
+                              filtered.filter((item) => read.has(item.id))
+                                .length
+                            }{" "}
+                            of {filtered.length} marked read
+                          </span>
                         </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-              {!!items.length && (
-                <p className="ca-feed-note">
-                  Showing the latest {items.length} loaded{" "}
-                  {items.length === 1 ? "briefing" : "briefings"}
-                  {requestedDate ? ` for ${editionLabel(requestedDate)}` : ""}.
-                  Saved articles stay on this device.
-                </p>
-              )}
-            </main>
-          </div>
-        </>
-      )}
+                      )}
+                      {!filtered.length ? (
+                        <div className="ca-state">
+                          <BookOpen size={29} />
+                          <h3>
+                            {!items.length
+                              ? "No briefings published yet"
+                              : savedOnly
+                                ? "No saved articles match"
+                                : "No articles match these filters"}
+                          </h3>
+                          <p>
+                            {!items.length
+                              ? "Published articles will appear here when they are available."
+                              : "Try another edition or adjust your filters."}
+                          </p>
+                          {items.length > 0 && (
+                            <button
+                              type="button"
+                              className="ca-primary"
+                              onClick={() => {
+                                clearFilters();
+                                setEdition("");
+                              }}
+                            >
+                              Show loaded briefings <ArrowRight size={16} />
+                            </button>
+                          )}
+                        </div>
+                      ) : format === "shorts" ? (
+                        <CurrentAffairsShorts
+                          currentId={shortId}
+                          onCurrentId={setShortId}
+                          items={filtered}
+                          saved={saved}
+                          read={read}
+                          onSave={toggleSave}
+                          onRead={toggleRead}
+                          onOpen={openArticle}
+                          dateLabel={(value) => editionLabel(dateKey(value))}
+                          sourceUrl={safeUrl}
+                        />
+                      ) : (
+                        <div className="ca-edition-list">
+                          {filtered.map((item) => (
+                            <article
+                              className="ca-card ca-edition-row"
+                              key={item.id}
+                              data-subject={item.subject || ""}
+                            >
+                              <SubjectArtwork subject={item.subject || ""} />
+                              <div className="ca-edition-content">
+                                <div className="ca-card-top">
+                                  <span>
+                                    <Newspaper size={13} />
+                                    {item.source || "Source unavailable"}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="ca-save-icon"
+                                    aria-label={`${saved.has(item.id) ? "Unsave" : "Save"} ${item.title}`}
+                                    aria-pressed={saved.has(item.id)}
+                                    onClick={() => toggleSave(item.id)}
+                                  >
+                                    {saved.has(item.id) ? (
+                                      <BookmarkCheck size={18} />
+                                    ) : (
+                                      <Bookmark size={18} />
+                                    )}
+                                  </button>
+                                </div>
+                                <div className="ca-news-badges">
+                                  {item.gs_paper?.length ? (
+                                    item.gs_paper.map((value) => (
+                                      <span key={value}>
+                                        {value}
+                                        {item.subject
+                                          ? ` · ${item.subject}`
+                                          : ""}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span>
+                                      {item.subject || "Current affairs"}
+                                    </span>
+                                  )}
+                                  {!!item.prelims_angle && (
+                                    <span className="ca-badge-prelims">
+                                      Prelims
+                                    </span>
+                                  )}
+                                  {read.has(item.id) && (
+                                    <span className="ca-read-badge">
+                                      <CheckCircle2 size={13} /> Read
+                                    </span>
+                                  )}
+                                </div>
+                                <h3>
+                                  <button
+                                    type="button"
+                                    id={`ca-open-${item.id}`}
+                                    onClick={() => openArticle(item.id)}
+                                  >
+                                    {item.title}
+                                  </button>
+                                </h3>
+                                <p>
+                                  {item.summary ||
+                                    "Open this briefing to view its published details."}
+                                </p>
+                                <div className="ca-card-bottom">
+                                  <span>
+                                    {editionLabel(dateKey(item.published_date))}
+                                    {!!item.linked_question_ids?.length && (
+                                      <small>
+                                        <BookOpen size={12} />
+                                        {item.linked_question_ids.length} linked
+                                        PYQs
+                                      </small>
+                                    )}
+                                  </span>
+                                  <div className="ca-story-actions">
+                                    {quizArticles.some(
+                                      (quizItem) => quizItem.id === item.id,
+                                    ) && (
+                                      <button
+                                        type="button"
+                                        className="ca-text-action"
+                                        aria-label={`Quick check: ${item.title}`}
+                                        onClick={() =>
+                                          openArticle(item.id, "quiz")
+                                        }
+                                      >
+                                        <CheckCircle2 size={15} /> 1 MCQ
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="ca-text-action"
+                                      onClick={() => openArticle(item.id)}
+                                      aria-label={`Read briefing: ${item.title}`}
+                                    >
+                                      <span className="ca-sr-only">
+                                        Read briefing
+                                      </span>
+                                      <ChevronRight size={20} />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                      {!!items.length && (
+                        <p className="ca-feed-note">
+                          Showing the latest {items.length} loaded{" "}
+                          {items.length === 1 ? "briefing" : "briefings"}
+                          {requestedDate
+                            ? ` for ${editionLabel(requestedDate)}`
+                            : ""}
+                          . Saved articles stay on this device.
+                        </p>
+                      )}
+                    </main>
+                  </div>
+                )}
+              </div>
+              <CurrentAffairsProgress
+                items={items}
+                selectedDate={edition}
+                read={read}
+                attempted={attempted}
+                quizCount={quizArticles.length}
+                attemptedCount={
+                  quizArticles.filter((item) => attempted.has(item.id)).length
+                }
+                onDate={setEdition}
+                onPractice={() => setDeskTab("practice")}
+              />
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

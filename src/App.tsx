@@ -3102,6 +3102,7 @@ function AppContent() {
                       fallback={<ViewLoadingFallback label="Loading current affairs..." />}
                     >
                       <CurrentAffairsView
+                        userId={user?.uid}
                         setView={setView}
                         startPractice={startPractice}
                         startPYQPractice={startCurrentAffairsPractice}

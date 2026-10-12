@@ -63,6 +63,46 @@ afterEach(() => {
 });
 
 describe("Current affairs briefing", () => {
+  it("restores attempted MCQs for the same user without sharing another user's activity", async () => {
+    const key = "pariksha_current_affairs_attempted_v1_qa-one";
+    localStorage.removeItem(key);
+    localStorage.removeItem("pariksha_current_affairs_attempted_v1_qa-two");
+    vi.mocked(fetch).mockResolvedValue(
+      respond([
+        item({
+          micro_quiz: {
+            question: "Which answer?",
+            options: ["First", "Second"],
+            correctIndex: 1,
+            explanation: "Verified explanation.",
+          },
+        }),
+      ]) as Response,
+    );
+    const first = show({ userId: "qa-one" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Practice now" }));
+    fireEvent.click(screen.getByRole("button", { name: "B. Second" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["news-1"]);
+    expect(
+      screen.getByRole("button", { name: "11 October 2026 · MCQs attempted" }),
+    ).toBeTruthy();
+    first.unmount();
+    const restored = show({ userId: "qa-one" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.getByRole("button", { name: "11 October 2026 · MCQs attempted" }),
+    ).toBeTruthy();
+    restored.unmount();
+    show({ userId: "qa-two" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.getByRole("button", { name: "11 October 2026 · Not started" }),
+    ).toBeTruthy();
+    localStorage.removeItem(key);
+  });
+
   it("shows the attributed preview edition on an empty API feed only when enabled", async () => {
     vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
     vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
