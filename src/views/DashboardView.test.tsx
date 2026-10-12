@@ -90,6 +90,7 @@ describe("responsive progress page", () => {
   });
   it("filters recent answers for revision and restores all answers", () => {
     render(<DashboardView {...props()} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Recent answers/ }));
     fireEvent.click(screen.getByRole("button", { name: /To revisit 1/ }));
     expect(
       screen.queryByText("A recent correct question"),
@@ -106,7 +107,10 @@ describe("responsive progress page", () => {
     expect(disclosure).not.toHaveAttribute("open");
     fireEvent.click(within(disclosure).getByText("More practice insights"));
     disclosure.open = true;
-    expect(within(disclosure).getByText("—")).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "Practice summary" }),
+    ).toHaveTextContent("Average answer time—");
+    fireEvent.click(screen.getByRole("tab", { name: "Recent answers" }));
     expect(
       screen.getByText(
         "Recent answers will appear after your next practice session.",
@@ -168,11 +172,27 @@ describe("responsive progress page", () => {
       />,
     );
     expect(screen.getByText("4 correct / 10 answered")).toBeVisible();
-    const disclosure = screen
-      .getByText("More practice insights")
-      .closest("details")!;
-    disclosure.open = true;
-    expect(within(disclosure).getByText("60%")).toBeVisible();
-    expect(screen.getByText("40%", { exact: true })).toBeVisible();
+    expect(
+      screen.getByText("60%", { selector: ".pg-trend-readout strong" }),
+    ).toBeVisible();
+    expect(
+      within(
+        screen.getByRole("region", { name: "Practice summary" }),
+      ).getByText("40%"),
+    ).toBeVisible();
+  });
+  it("supports keyboard switching between the overview and recent answers", () => {
+    render(<DashboardView {...props()} />);
+    const overview = screen.getByRole("tab", { name: "Overview" });
+    fireEvent.keyDown(overview, { key: "ArrowRight" });
+    const answers = screen.getByRole("tab", { name: /Recent answers/ });
+    expect(answers).toHaveAttribute("aria-selected", "true");
+    expect(answers).toHaveFocus();
+    expect(screen.getByText("A recent correct question")).toBeVisible();
+    fireEvent.keyDown(answers, { key: "Home" });
+    expect(overview).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.queryByText("A recent correct question"),
+    ).not.toBeInTheDocument();
   });
 });
