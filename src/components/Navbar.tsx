@@ -5,6 +5,7 @@ import {
   Sparkles,
   Search,
   Bookmark,
+  BookOpen,
   Activity,
   BarChart3,
   Trophy,
@@ -283,6 +284,14 @@ export function Navbar({
       label: 'Bookmarks',
       isActive: isBookmarksActive,
       onClick: () => setView('bookmarks'),
+    },
+    {
+      id: 'study-material',
+      icon: <BookOpen style={{ width: 17, height: 17 }} />,
+      label: 'Study Material',
+      isActive: view === 'study-material',
+      badge: { text: 'FREE', color: 'var(--green)', bg: 'var(--green-soft)' },
+      onClick: () => setView('study-material'),
     },
     {
       id: 'pattern',
