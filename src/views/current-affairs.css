@@ -530,6 +530,18 @@
   align-items: start;
   gap: 26px;
 }
+.ca-layout.ca-single-column {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ca-story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.ca-story-actions .ca-text-action {
+  min-height: 44px;
+}
 .ca-feed,
 .ca-reader {
   min-width: 0;

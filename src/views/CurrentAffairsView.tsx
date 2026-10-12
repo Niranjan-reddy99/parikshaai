@@ -292,6 +292,16 @@ export function CurrentAffairsView({
       quiz.correctIndex < quiz.options.length
     );
   });
+  const relatedArticles = article
+    ? items
+        .filter(
+          (item) =>
+            item.id !== article.id &&
+            !!item.subject &&
+            item.subject === article.subject,
+        )
+        .slice(0, 3)
+    : [];
   const hasFilters =
     exam !== "All" ||
     paper !== "All" ||
@@ -534,7 +544,9 @@ export function CurrentAffairsView({
               </button>
             </div>
           </div>
-          <div className="ca-layout ca-reader-layout">
+          <div
+            className={`ca-layout ca-reader-layout${relatedArticles.length ? "" : " ca-single-column"}`}
+          >
             <article className="ca-reader">
               <div className="ca-article-meta">
                 <span>{article.source || "Source unavailable"}</span>
@@ -759,64 +771,23 @@ export function CurrentAffairsView({
                 )}
               </div>
             </article>
-            <aside className="ca-sidebar">
-              <div className="ca-guide">
-                <div className="ca-kicker">READ WITH PURPOSE</div>
-                <h3>News → concept → practice.</h3>
-                <ol>
-                  <li>
-                    <span>01</span>
-                    <div>
-                      <strong>Understand the development</strong>
-                      <p>Start with the briefing and its original source.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span>02</span>
-                    <div>
-                      <strong>Make the exam connection</strong>
-                      <p>Look for the syllabus and static concepts.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span>03</span>
-                    <div>
-                      <strong>Test your understanding</strong>
-                      <p>Use the article quiz or linked PYQs when available.</p>
-                    </div>
-                  </li>
-                </ol>
-              </div>
-              {items
-                .filter(
-                  (item) =>
-                    item.id !== article.id &&
-                    item.subject &&
-                    item.subject === article.subject,
-                )
-                .slice(0, 3).length > 0 && (
+            {relatedArticles.length > 0 && (
+              <aside className="ca-sidebar" aria-label="Related briefings">
                 <div className="ca-related">
-                  <h3>Keep the context</h3>
-                  {items
-                    .filter(
-                      (item) =>
-                        item.id !== article.id &&
-                        item.subject === article.subject,
-                    )
-                    .slice(0, 3)
-                    .map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => openArticle(item.id)}
-                      >
-                        {item.title}
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
+                  <h3>Related briefings</h3>
+                  {relatedArticles.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => openArticle(item.id)}
+                    >
+                      {item.title}
+                      <ChevronRight size={16} />
+                    </button>
+                  ))}
                 </div>
-              )}
-            </aside>
+              </aside>
+            )}
           </div>
         </>
       ) : (
@@ -913,7 +884,7 @@ export function CurrentAffairsView({
               )}
             </div>
           </section>
-          <div className="ca-layout">
+          <div className="ca-layout ca-single-column">
             <main className="ca-feed">
               <div className="ca-section-title">
                 <div>
@@ -959,6 +930,20 @@ export function CurrentAffairsView({
                       <BookOpen size={16} /> Read as shorts
                     </button>
                   </div>
+                  {linkedIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="ca-text-action"
+                      onClick={() =>
+                        practice(
+                          linkedIds,
+                          `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
+                        )
+                      }
+                    >
+                      Practise related PYQs <ArrowRight size={16} />
+                    </button>
+                  )}
                   <span>
                     {filtered.filter((item) => read.has(item.id)).length} of{" "}
                     {filtered.length} marked read
@@ -1065,14 +1050,28 @@ export function CurrentAffairsView({
                               </small>
                             )}
                           </span>
-                          <button
-                            type="button"
-                            className="ca-text-action"
-                            onClick={() => openArticle(item.id)}
-                            aria-label={`Read briefing: ${item.title}`}
-                          >
-                            Read briefing <ArrowRight size={15} />
-                          </button>
+                          <div className="ca-story-actions">
+                            {quizArticles.some(
+                              (quizItem) => quizItem.id === item.id,
+                            ) && (
+                              <button
+                                type="button"
+                                className="ca-text-action"
+                                aria-label={`Quick check: ${item.title}`}
+                                onClick={() => openArticle(item.id, "quiz")}
+                              >
+                                <CheckCircle2 size={15} /> Quick check
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="ca-text-action"
+                              onClick={() => openArticle(item.id)}
+                              aria-label={`Read briefing: ${item.title}`}
+                            >
+                              Read briefing <ArrowRight size={15} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </article>
@@ -1088,100 +1087,6 @@ export function CurrentAffairsView({
                 </p>
               )}
             </main>
-            <aside className="ca-sidebar">
-              {linkedIds.length > 0 ? (
-                <div className="ca-practice-card">
-                  <div className="ca-practice-icon">
-                    <Target size={23} />
-                  </div>
-                  <div className="ca-kicker">CONNECT NEWS TO QUESTIONS</div>
-                  <h3>
-                    Read it.
-                    <br />
-                    Then put it to work.
-                  </h3>
-                  <p>
-                    {linkedIds.length
-                      ? `${linkedIds.length} unique linked PYQs in the articles shown. Start with up to five.`
-                      : "Open a briefing to explore its exam context. Linked PYQs appear when available."}
-                  </p>
-                  <button
-                    type="button"
-                    className="ca-primary"
-                    disabled={!linkedIds.length}
-                    onClick={() =>
-                      practice(
-                        linkedIds,
-                        `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
-                      )
-                    }
-                  >
-                    Practise related PYQs <ArrowRight size={16} />
-                  </button>
-                  <small>Uses your existing question-access rules.</small>
-                </div>
-              ) : quizArticles.length > 0 ? (
-                <div className="ca-practice-card">
-                  <div className="ca-practice-icon">
-                    <CheckCircle2 size={23} />
-                  </div>
-                  <div className="ca-kicker">PUT THE NEWS TO WORK</div>
-                  <h3>
-                    A quick check.
-                    <br />A clearer memory.
-                  </h3>
-                  <p>
-                    {quizArticles.length}{" "}
-                    {quizArticles.length === 1
-                      ? "briefing has"
-                      : "briefings have"}{" "}
-                    a source-based question. Test what you remember, then read
-                    the explanation.
-                  </p>
-                  <button
-                    type="button"
-                    className="ca-primary"
-                    onClick={() => openArticle(quizArticles[0].id, "quiz")}
-                  >
-                    Try a quick check <ArrowRight size={16} />
-                  </button>
-                  <small>
-                    For revision. This does not change your exam score.
-                  </small>
-                </div>
-              ) : null}
-              <div className="ca-guide">
-                <div className="ca-kicker">A BETTER READING ROUTINE</div>
-                <h3>
-                  Keep the signal.
-                  <br />
-                  Skip the noise.
-                </h3>
-                <ol>
-                  <li>
-                    <span>01</span>
-                    <div>
-                      <strong>Pick one development</strong>
-                      <p>Focus on the subject relevant to your exam.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span>02</span>
-                    <div>
-                      <strong>Connect the concept</strong>
-                      <p>Read the prelims or mains lens where published.</p>
-                    </div>
-                  </li>
-                  <li>
-                    <span>03</span>
-                    <div>
-                      <strong>Recall before revising</strong>
-                      <p>Try the quiz or practise the linked questions.</p>
-                    </div>
-                  </li>
-                </ol>
-              </div>
-            </aside>
           </div>
         </>
       )}

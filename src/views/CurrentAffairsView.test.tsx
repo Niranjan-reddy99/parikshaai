@@ -73,7 +73,9 @@ describe("Current affairs briefing", () => {
     expect(
       screen.queryByRole("button", { name: /Practise related PYQs/ }),
     ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Try a quick check/ }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Quick check:/ })[0],
+    );
     expect(
       screen.getByText(
         "KONKAN-26 pairs the Indian Navy with which country’s navy?",
