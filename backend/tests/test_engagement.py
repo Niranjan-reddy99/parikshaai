@@ -66,6 +66,7 @@ def _reset_module_caches(monkeypatch):
     monkeypatch.setattr(router_mod, "_leaderboard_cache", {})
     monkeypatch.setattr(router_mod, "_user_stats_cache", {})
     monkeypatch.setattr(router_mod, "_user_name_cache", {})
+    monkeypatch.setattr(router_mod, "_user_photo_cache", {})
 
 
 # ══════════════════════════════════════════════════════════
@@ -768,3 +769,35 @@ def test_duplicate_attempt_uses_resolved_identity_for_supabase_users(app, client
     assert response.status_code == 200
     assert response.json()["attemptId"] == "existing-attempt"
     db.eq.assert_any_call("firebase_uid", "legacy-fb")
+
+
+def test_leaderboard_includes_only_public_photo_field(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-top")
+    row = {"firebase_uid": "uid-top", "rank": 1, "score": 100,
+           "attempted_count": 10, "correct_count": 8}
+    fake_db.queue(ExecuteResult(data=[row]), ExecuteResult(data=1),
+                  ExecuteResult(data=[{"firebase_uid": "uid-top", "display_name": "Top User",
+                                       "photo_url": "/avatars/headscarf.svg"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    response = client.get("/leaderboard")
+    assert response.status_code == 200
+    entry = response.json()["entries"][0]
+    assert entry["photo_url"] == "/avatars/headscarf.svg"
+    assert response.json()["my_entry"]["photo_url"] == entry["photo_url"]
+    assert "email" not in entry
+
+
+def test_name_only_sync_preserves_photo_and_avatar_sync_invalidates_name_cache(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1", email="person@example.com")
+    fake_db.queue(ExecuteResult(data=[{"display_name": "Old Name", "photo_url": "/avatars/turban.svg"}]),
+                  ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    response = client.post("/me/profile-sync", json={"display_name": "New Name"})
+    assert response.status_code == 202
+    assert router_mod._user_photo_cache["uid-1"] == "/avatars/turban.svg"
+    router_mod._user_name_cache["uid-1"] = (time.time(), "Old Name")
+    fake_db.queue(ExecuteResult(data=[{"display_name": "New Name"}]), ExecuteResult(data=[]))
+    response = client.post("/me/profile-sync", json={"photo_url": "/avatars/headscarf.svg"})
+    assert response.status_code == 202
+    assert router_mod._user_photo_cache["uid-1"] == "/avatars/headscarf.svg"
+    assert "uid-1" not in router_mod._user_name_cache

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
+import { profilePhoto } from '../lib/profileAvatars';
 import { API_BASE } from '../lib/api';
 import { phIdentify, phReset, phCapture } from '../lib/posthog';
 import type { Session } from '@supabase/supabase-js';
@@ -102,7 +103,7 @@ function _adaptSupabaseUser(session: Session): AppUser {
     uid: u.id,
     email: u.email ?? null,
     displayName: cachedName ?? u.email?.split('@')[0] ?? meta.full_name ?? meta.name ?? null,
-    photoURL: meta.avatar_url ?? meta.picture ?? null,
+    photoURL: profilePhoto(meta),
     emailVerified: !!u.email_confirmed_at,
     isAnonymous: false,
     getIdToken: async (_forceRefresh?: boolean) => {

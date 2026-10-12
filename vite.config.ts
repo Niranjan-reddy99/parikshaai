@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => {
               manifest: false,
               includeAssets: ['icon.svg', 'apple-touch-icon.png', 'manifest.json'],
               workbox: {
-                globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+                globPatterns: ['**/*.{js,css,ico,png,webp,svg,woff2}'],
                 // vite-plugin-pwa defaults this to 'index.html' internally, which
                 // silently re-adds Workbox's own precache-bound NavigationRoute
                 // ahead of the runtimeCaching rule below — the exact stale-shell

@@ -1,0 +1,19 @@
+.profile-portrait-art { overflow: hidden; transform-origin: 50% 80%; }
+.profile-portrait-eyelids { opacity: 0; pointer-events: none; }
+.profile-portrait-preview .profile-portrait-eyelids { animation: portrait-blink 6s infinite; }
+.profile-portrait-grid button:focus-visible .profile-portrait-art { animation: portrait-greeting .7s ease both; }
+@media (hover: hover) {
+  .profile-portrait-grid button:not(:disabled):hover .profile-portrait-art { animation: portrait-greeting .7s ease both; }
+}
+@keyframes portrait-blink {
+  0%, 96%, 100% { opacity: 0; }
+  97%, 98% { opacity: 1; }
+}
+@keyframes portrait-greeting {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(-4deg) translateY(-2px); }
+  70% { transform: rotate(3deg) translateY(-1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-portrait-art, .profile-portrait-eyelids { animation: none !important; }
+}

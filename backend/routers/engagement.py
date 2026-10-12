@@ -147,6 +147,7 @@ def _fallback_leaderboard_name(uid: str) -> str:
 
 
 _user_name_cache: dict[str, tuple[float, str]] = {}
+_user_photo_cache: dict[str, str | None] = {}
 _USER_NAME_CACHE_TTL = 3600  # 1 hour
 _user_name_cache_lock = threading.Lock()
 # Serializes the "fetch missing names from user_profiles/Firebase" step so concurrent
@@ -197,9 +198,12 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
         # 2. Query user_profiles table in DB
         db_names: dict[str, str] = {}
         try:
-            res = supabase.table("user_profiles").select("firebase_uid, display_name").in_("firebase_uid", still_missing).execute()
+            res = supabase.table("user_profiles").select("firebase_uid, display_name, photo_url").in_("firebase_uid", still_missing).execute()
             for row in (res.data or []):
                 uid = row.get("firebase_uid")
+                photo = row.get("photo_url")
+                with _user_name_cache_lock:
+                    _user_photo_cache[uid] = photo if isinstance(photo, str) else None
                 name = str(row.get("display_name") or "").strip()
                 if name and name.lower() != "aspirant":
                     db_names[uid] = name
@@ -368,6 +372,9 @@ def get_leaderboard(
     if current_name:
         names_by_uid[leaderboard_uid] = current_name
 
+    with _user_name_cache_lock:
+        photos_by_uid = {uid: _user_photo_cache.get(uid) for uid in visible_user_ids}
+
     # Helper function to format entries
     def _fmt(agg):
         uid = str(agg.get("firebase_uid") or "").strip()
@@ -377,6 +384,7 @@ def get_leaderboard(
         return {
             "uid": uid,
             "name": names_by_uid.get(uid, _fallback_leaderboard_name(uid)),
+            "photo_url": photos_by_uid.get(uid),
             "is_me": uid == leaderboard_uid,
             "score": int(agg.get("score") or 0),
             "correct_count": corr,
@@ -444,7 +452,8 @@ async def sync_user_profile(
 
     email = user.get("email")
     explicit_display_name = (body.get("display_name") or body.get("displayName") or "").strip()
-    photo_url = body.get("photo_url") or body.get("photoURL") or user.get("picture") or user.get("photo_url")
+    photo_supplied = "photo_url" in body or "photoURL" in body
+    photo_url = body.get("photo_url", body.get("photoURL")) if photo_supplied else user.get("picture") or user.get("photo_url")
 
     is_supabase_user = user.get("auth_provider") == "supabase"
     _, firebase_uid_resolved = _resolve_uid_pair(user)
@@ -456,13 +465,17 @@ async def sync_user_profile(
         # the JWT each time) — if a profile row already exists, keep its display_name
         # untouched instead of clobbering a custom name back to the Google/provider one.
         display_name = explicit_display_name
-        if not display_name:
+        resolved_photo = photo_url
+        if not display_name or not photo_supplied:
             try:
-                existing = supabase.table("user_profiles").select("display_name").eq(
+                existing = supabase.table("user_profiles").select("display_name, photo_url").eq(
                     "firebase_uid", profile_firebase_uid
                 ).limit(1).execute()
                 if existing.data:
-                    display_name = (existing.data[0].get("display_name") or "").strip()
+                    if not display_name:
+                        display_name = (existing.data[0].get("display_name") or "").strip()
+                    if not photo_supplied:
+                        resolved_photo = existing.data[0].get("photo_url") or photo_url
             except Exception as e:
                 print(f"[ERROR] profile-sync existing-name lookup failed for {uid}: {e}")
         if not display_name:
@@ -478,11 +491,14 @@ async def sync_user_profile(
                 "firebase_uid": profile_firebase_uid,
                 "display_name": display_name,
                 "email": email,
-                "photo_url": photo_url,
+                "photo_url": resolved_photo,
                 "auth_provider": "supabase" if is_supabase_user else "firebase",
                 "last_seen_at": datetime.now(timezone.utc).isoformat(),
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }, on_conflict="firebase_uid").execute()
+            with _user_name_cache_lock:
+                _user_name_cache.pop(profile_firebase_uid, None)
+                _user_photo_cache[profile_firebase_uid] = resolved_photo
         except Exception as e:
             print(f"[ERROR] Background profile-sync failed for {uid}: {e}")
 

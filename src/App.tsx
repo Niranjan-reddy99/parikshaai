@@ -1,3 +1,4 @@
+import { ProfilePortrait } from './components/profile/ProfilePortrait';
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
@@ -2811,7 +2812,7 @@ function AppContent() {
                   }}
                 >
                   {user.photoURL
-                    ? <img src={user.photoURL} style={{ width: "100%", height: "100%", borderRadius: "50%" }} alt="" />
+                    ? <ProfilePortrait src={user.photoURL} style={{ width: "100%", height: "100%", borderRadius: "50%" }} alt="" />
                     : avatarInitials}
                 </div>
               </div>

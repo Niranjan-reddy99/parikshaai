@@ -17,10 +17,13 @@ import {
 } from 'lucide-react';
 import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
+import { ProfilePortrait } from '../components/profile/ProfilePortrait';
+import { avatarPath, profileAvatars } from '../lib/profileAvatars';
+import './leaderboard-avatars.css';
 
 interface LeaderboardViewProps {
   stats: UserStats;
-  user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'>;
+  user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken' | 'photoURL'>;
 }
 
 const AVATAR_PALETTES = [
@@ -50,6 +53,7 @@ const TIME_FILTER_TABS: Array<{ value: TimeFilter; label: string; icon: string }
 ];
 
 interface LeaderboardApiEntry {
+  photo_url?: string | null;
   rank: number;
   name: string;
   score: number;
@@ -67,6 +71,15 @@ interface LeaderboardResponse {
   entries: LeaderboardApiEntry[];
   my_rank: number;
   my_entry: LeaderboardApiEntry | null;
+}
+
+function LeaderboardAvatar({ src, initials, name }: { src?: string | null; initials: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  const safeSource = src && (profileAvatars.some(avatar => avatarPath(avatar.id) === src) || /^https:\/\//i.test(src)) ? src : null;
+  return safeSource && !failed
+    ? <ProfilePortrait src={safeSource} alt={`${name} avatar`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={() => setFailed(true)} />
+    : <span aria-label={`${name} initials`}>{initials}</span>;
 }
 
 function formatUpdatedAt(value: string | null | undefined) {
@@ -163,6 +176,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   const fallbackEntries = useMemo(() => {
     return [{
       name: myName,
+      photo_url: user.photoURL,
       initials: myInitials,
       score: stats.xp || 120,
       accuracy: overallAcc,
@@ -176,6 +190,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
   }, [
     myInitials,
     myName,
+    user.photoURL,
     overallAcc,
     stats.streak,
     stats.totalAnswered,
@@ -187,11 +202,12 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
 
     return leaderboard.entries.map((entry, index) => ({
       ...entry,
+      photo_url: entry.is_me ? user.photoURL : entry.photo_url,
       initials: getInitials(entry.is_me ? myName : entry.name),
       is_me: entry.is_me,
       color: AVATAR_PALETTES[index % AVATAR_PALETTES.length],
     }));
-  }, [fallbackEntries, leaderboard, myName]);
+  }, [fallbackEntries, leaderboard, myName, user.photoURL]);
 
   const myEntry = useMemo(() => {
     const found = allEntries.find(e => e.is_me);
@@ -199,13 +215,14 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
     if (leaderboard?.my_entry) {
       return {
         ...leaderboard.my_entry,
+        photo_url: user.photoURL,
         initials: myInitials,
         is_me: true,
         color: AVATAR_PALETTES[0],
       };
     }
     return fallbackEntries[0];
-  }, [allEntries, fallbackEntries, leaderboard, myInitials]);
+  }, [allEntries, fallbackEntries, leaderboard, myInitials, user.photoURL]);
 
   const myRank = leaderboard?.my_rank || myEntry.rank || 1;
   const totalAspirants = leaderboard?.total_aspirants || allEntries.length || 1;
@@ -350,7 +367,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
         </div>
 
         <div className="pro-lb-spotlight-user">
-          <div className="pro-lb-spotlight-avatar">{myInitials}</div>
+          <div className="pro-lb-spotlight-avatar"><LeaderboardAvatar src={user.photoURL} initials={myInitials} name={myName} /></div>
           <div className="pro-lb-spotlight-info">
             <div className="pro-lb-spotlight-badge-row">
               {myRank === 1 ? (
@@ -446,7 +463,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                     : top3.second.color,
                 }}
               >
-                {top3.second.initials}
+                <LeaderboardAvatar src={top3.second.photo_url} initials={top3.second.initials} name={top3.second.is_me ? myName : top3.second.name} />
               </div>
               <div className="pro-lb-podium-name">
                 {top3.second.is_me ? 'You' : top3.second.name}
@@ -476,7 +493,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                     : top3.first.color,
                 }}
               >
-                {top3.first.initials}
+                <LeaderboardAvatar src={top3.first.photo_url} initials={top3.first.initials} name={top3.first.is_me ? myName : top3.first.name} />
               </div>
               <div className="pro-lb-podium-name">
                 {top3.first.is_me ? 'You' : top3.first.name}
@@ -505,7 +522,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                     : top3.third.color,
                 }}
               >
-                {top3.third.initials}
+                <LeaderboardAvatar src={top3.third.photo_url} initials={top3.third.initials} name={top3.third.is_me ? myName : top3.third.name} />
               </div>
               <div className="pro-lb-podium-name">
                 {top3.third.is_me ? 'You' : top3.third.name}
@@ -607,7 +624,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                         border: isMe ? '2px solid #2563eb' : 'none',
                       }}
                     >
-                      {e.initials}
+                      <LeaderboardAvatar src={e.photo_url} initials={e.initials} name={isMe ? myName : e.name} />
                     </div>
                     <div className="pro-lb-aspirant-meta">
                       <div className="pro-lb-aspirant-name">

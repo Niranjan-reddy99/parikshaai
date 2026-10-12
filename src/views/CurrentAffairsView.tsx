@@ -167,6 +167,7 @@ export function CurrentAffairsView({
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [notice, setNotice] = useState("");
+  const initialReaderTab = useRef<ReaderTab>("overview");
   const heading = useRef<HTMLHeadingElement>(null);
   const openedBy = useRef<string | null>(null);
 
@@ -280,6 +281,17 @@ export function CurrentAffairsView({
   const linkedIds = [
     ...new Set(filtered.flatMap((item) => item.linked_question_ids || [])),
   ];
+  const quizArticles = filtered.filter((item) => {
+    const quiz = item.micro_quiz;
+    return (
+      quiz?.question &&
+      Array.isArray(quiz.options) &&
+      quiz.options.length >= 2 &&
+      Number.isInteger(quiz.correctIndex) &&
+      quiz.correctIndex >= 0 &&
+      quiz.correctIndex < quiz.options.length
+    );
+  });
   const hasFilters =
     exam !== "All" ||
     paper !== "All" ||
@@ -308,7 +320,7 @@ export function CurrentAffairsView({
   );
 
   useEffect(() => {
-    setTab("overview");
+    setTab(initialReaderTab.current);
     setQuizChoice(null);
     setQuizSubmitted(false);
     setNotice("");
@@ -344,7 +356,8 @@ export function CurrentAffairsView({
       );
     }
   }
-  function openArticle(id: string) {
+  function openArticle(id: string, readerTab: ReaderTab = "overview") {
+    initialReaderTab.current = readerTab;
     openedBy.current = id;
     setSelectedId(id);
   }
@@ -1076,36 +1089,67 @@ export function CurrentAffairsView({
               )}
             </main>
             <aside className="ca-sidebar">
-              <div className="ca-practice-card">
-                <div className="ca-practice-icon">
-                  <Target size={23} />
+              {linkedIds.length > 0 ? (
+                <div className="ca-practice-card">
+                  <div className="ca-practice-icon">
+                    <Target size={23} />
+                  </div>
+                  <div className="ca-kicker">CONNECT NEWS TO QUESTIONS</div>
+                  <h3>
+                    Read it.
+                    <br />
+                    Then put it to work.
+                  </h3>
+                  <p>
+                    {linkedIds.length
+                      ? `${linkedIds.length} unique linked PYQs in the articles shown. Start with up to five.`
+                      : "Open a briefing to explore its exam context. Linked PYQs appear when available."}
+                  </p>
+                  <button
+                    type="button"
+                    className="ca-primary"
+                    disabled={!linkedIds.length}
+                    onClick={() =>
+                      practice(
+                        linkedIds,
+                        `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
+                      )
+                    }
+                  >
+                    Practise related PYQs <ArrowRight size={16} />
+                  </button>
+                  <small>Uses your existing question-access rules.</small>
                 </div>
-                <div className="ca-kicker">CONNECT NEWS TO QUESTIONS</div>
-                <h3>
-                  Read it.
-                  <br />
-                  Then put it to work.
-                </h3>
-                <p>
-                  {linkedIds.length
-                    ? `${linkedIds.length} unique linked PYQs in the articles shown. Start with up to five.`
-                    : "Open a briefing to explore its exam context. Linked PYQs appear when available."}
-                </p>
-                <button
-                  type="button"
-                  className="ca-primary"
-                  disabled={!linkedIds.length}
-                  onClick={() =>
-                    practice(
-                      linkedIds,
-                      `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
-                    )
-                  }
-                >
-                  Practise related PYQs <ArrowRight size={16} />
-                </button>
-                <small>Uses your existing question-access rules.</small>
-              </div>
+              ) : quizArticles.length > 0 ? (
+                <div className="ca-practice-card">
+                  <div className="ca-practice-icon">
+                    <CheckCircle2 size={23} />
+                  </div>
+                  <div className="ca-kicker">PUT THE NEWS TO WORK</div>
+                  <h3>
+                    A quick check.
+                    <br />A clearer memory.
+                  </h3>
+                  <p>
+                    {quizArticles.length}{" "}
+                    {quizArticles.length === 1
+                      ? "briefing has"
+                      : "briefings have"}{" "}
+                    a source-based question. Test what you remember, then read
+                    the explanation.
+                  </p>
+                  <button
+                    type="button"
+                    className="ca-primary"
+                    onClick={() => openArticle(quizArticles[0].id, "quiz")}
+                  >
+                    Try a quick check <ArrowRight size={16} />
+                  </button>
+                  <small>
+                    For revision. This does not change your exam score.
+                  </small>
+                </div>
+              ) : null}
               <div className="ca-guide">
                 <div className="ca-kicker">A BETTER READING ROUTINE</div>
                 <h3>
