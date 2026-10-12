@@ -11,6 +11,7 @@ import {
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
+import { HomePrepSignals } from '../components/HomePrepSignals';
 import { HomeRevisionCard } from '../components/HomeRevisionCard';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
@@ -394,7 +395,7 @@ export function HomeView({
   }).toUpperCase();
 
   return (
-    <div style={{ position: 'relative', minHeight: '100%', paddingBottom: 40 }}>
+    <div className="home-prep-responsive" style={{ position: 'relative', minHeight: '100%', paddingBottom: 40 }}>
       {showGoals && (
         <GoalsModal
           dailyGoal={dailyGoal}
@@ -918,7 +919,7 @@ export function HomeView({
             </div>
           </div>
         </div>
-
+        <HomePrepSignals stats={stats} commission={targetCommission} commissionLabel={`${targetCommission} (${COMMISSION_META[targetCommission]?.label || targetCommission})`} dailyGoal={dailyGoal} onEditGoals={() => setShowGoals(true)} />
       </div>
     </div>
   );

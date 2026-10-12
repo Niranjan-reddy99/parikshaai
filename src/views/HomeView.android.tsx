@@ -3,6 +3,7 @@ import { Check, ChevronRight, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
+import { HomePrepSignals } from '../components/HomePrepSignals';
 import { HomeRevisionCard } from '../components/HomeRevisionCard';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
@@ -298,6 +299,7 @@ export function HomeView({
         <div className="home-clean-section-head"><div><h2>Browse exams & papers</h2><p>Choose an official paper from the catalog.</p></div></div>
         <button type="button" className="home-paper-row" onClick={openQuestionBankHome}><span><strong>Explore all papers</strong><small>Browse by commission, exam and year</small></span><ChevronRight size={18} /></button>
       </section>
+      <HomePrepSignals stats={stats} commission={activeCommission} commissionLabel={activeCommission} dailyGoal={dailyGoal} onEditGoals={() => setShowSettings(true)} />
     </main>
   );
 }
