@@ -1,0 +1,157 @@
+[
+  {
+    "source": "PIB",
+    "published_date": "2026-10-11",
+    "exam_relevance": ["UPSC", "APPSC", "TSPSC"],
+    "linked_question_ids": [],
+    "linked_questions": [],
+    "id": "pib-2321915",
+    "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
+    "title": "KONKAN-26: INS Trishul reaches Plymouth for India–UK naval exercise",
+    "subject": "Defence",
+    "topic": "Bilateral naval exercises",
+    "gs_paper": ["GS 2", "GS 3"],
+    "summary": "INS Trishul has arrived at Plymouth in the United Kingdom for KONKAN-26, the India–UK bilateral maritime exercise. PIB reports that the exercise runs from 8–15 October 2026, with harbour and sea phases. Sea drills include air defence, anti-submarine exercises and cross-deck flying operations. The immediate revision link is naval partnerships: remember the partner country, location and participating Indian ship.",
+    "why_in_news": "The Defence Ministry reported the deployment on 11 October. The exercise focuses on interoperability between the Indian Navy and the Royal Navy.",
+    "prelims_angle": "Revision connections selected by ParikshaGPT from the linked PIB report.",
+    "prelims_pointers": [
+      "KONKAN-26 is a bilateral maritime exercise between India and the United Kingdom.",
+      "INS Trishul is the Indian ship named in this release; the location is Plymouth, UK.",
+      "The release gives 8–15 October 2026 as the exercise period, with harbour and sea phases."
+    ],
+    "trap_warning": "Do not confuse KONKAN’s UK partner with INDRA’s Russian partner. The publication date is not the exercise start date.",
+    "micro_quiz": {
+      "question": "KONKAN-26 pairs the Indian Navy with which country’s navy?",
+      "options": ["United Kingdom", "Russia", "France", "Japan"],
+      "correctIndex": 0,
+      "explanation": "KONKAN-26 is a bilateral maritime exercise between India and the United Kingdom. See the linked PIB release for the original report."
+    }
+  },
+  {
+    "source": "PIB",
+    "published_date": "2026-10-11",
+    "exam_relevance": ["UPSC", "APPSC", "TSPSC"],
+    "linked_question_ids": [],
+    "linked_questions": [],
+    "id": "pib-2321926",
+    "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321926",
+    "title": "INDRA-2026: INS Sahyadri arrives in Russia ahead of bilateral drills",
+    "subject": "Defence",
+    "topic": "India–Russia maritime cooperation",
+    "gs_paper": ["GS 2", "GS 3"],
+    "summary": "INS Sahyadri arrived at Vladivostok, Russia, on 10 October 2026 to participate in INDRA-2026. The bilateral naval exercise is scheduled for 13–18 October and includes harbour engagements followed by coordinated operations at sea. PIB connects the deployment to maritime cooperation and interoperability. For revision, distinguish the ship’s arrival from the future exercise dates and pair INDRA with Russia.",
+    "why_in_news": "PIB published the Defence Ministry’s update on 11 October, ahead of the scheduled naval exercise.",
+    "prelims_angle": "Revision connections selected by ParikshaGPT from the linked PIB report.",
+    "prelims_pointers": [
+      "INDRA-2026 in this release is a bilateral naval exercise between India and Russia.",
+      "INS Sahyadri arrived at Vladivostok on 10 October 2026.",
+      "The exercise is scheduled for 13–18 October 2026; the release links the deployment to the MAHASAGAR vision."
+    ],
+    "trap_warning": "Arrival on 10 October does not mean the exercise began that day. Do not substitute KONKAN’s UK partner for Russia.",
+    "micro_quiz": {
+      "question": "Which country hosts the INDRA-2026 naval exercise described in this briefing?",
+      "options": ["United Kingdom", "Russia", "Australia", "Singapore"],
+      "correctIndex": 1,
+      "explanation": "INDRA-2026 in this release is a bilateral naval exercise between India and Russia. See the linked PIB release for the original report."
+    }
+  },
+  {
+    "source": "PIB",
+    "published_date": "2026-10-11",
+    "exam_relevance": ["UPSC", "APPSC", "TSPSC"],
+    "linked_question_ids": [],
+    "linked_questions": [],
+    "id": "pib-2321892",
+    "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321892",
+    "title": "Pulses self-reliance mission: targets, procurement and the 2030–31 horizon",
+    "subject": "Indian Economy",
+    "topic": "Agriculture and food security",
+    "gs_paper": ["GS 3"],
+    "summary": "A PIB backgrounder marks one year since the Mission for Aatmanirbharta in Pulses was launched on 11 October 2025. It describes a ₹11,440-crore allocation for 2025–26 to 2030–31, with a production target of nearly 350 lakh tonnes by 2030–31. The mission prioritises tur, urad and masoor, better seeds, processing and procurement support. Targets should be distinguished from achieved production.",
+    "why_in_news": "The 11 October backgrounder reviews the mission’s first anniversary and its approach to reducing import dependence.",
+    "prelims_angle": "Revision connections selected by ParikshaGPT from the linked PIB report.",
+    "prelims_pointers": [
+      "The priority pulses named in the mission are tur, urad and masoor.",
+      "PIB states an allocation of ₹11,440 crore for 2025–26 to 2030–31.",
+      "Nearly 350 lakh tonnes is the 2030–31 production target; NCCF and NAFED are named in procurement support."
+    ],
+    "trap_warning": "A target for 2030–31 is not an achieved output. The mission launch was in 2025, while this backgrounder was published in 2026.",
+    "micro_quiz": {
+      "question": "Which group of pulses receives explicit priority in this mission?",
+      "options": [
+        "Tur, urad and masoor",
+        "Wheat, rice and maize",
+        "Cotton, jute and flax",
+        "Tea, coffee and rubber"
+      ],
+      "correctIndex": 0,
+      "explanation": "The priority pulses named in the mission are tur, urad and masoor. See the linked PIB release for the original report."
+    }
+  },
+  {
+    "source": "PIB",
+    "published_date": "2026-10-11",
+    "exam_relevance": ["UPSC", "APPSC", "TSPSC"],
+    "linked_question_ids": [],
+    "linked_questions": [],
+    "id": "pib-2321924",
+    "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321924",
+    "title": "ICMR plans high-altitude health research centre at Keylong",
+    "subject": "Science & Technology",
+    "topic": "Public health and Himalayan regions",
+    "gs_paper": ["GS 2", "GS 3"],
+    "summary": "The Health Ministry announced that the foundation stone for ICMR-CHAMP at Keylong, Himachal Pradesh, is scheduled to be laid on 12 October 2026. The planned centre will study high-altitude medicine and public health in Himalayan regions. Its proposed work includes acclimatisation, climate-sensitive diseases, disaster medicine and remote healthcare. This is an announcement of a planned ceremony, not confirmation that the centre is already operational.",
+    "why_in_news": "The Ministry issued the announcement on 11 October, one day before the scheduled foundation-stone ceremony.",
+    "prelims_angle": "Revision connections selected by ParikshaGPT from the linked PIB report.",
+    "prelims_pointers": [
+      "The planned ICMR centre is at Keylong in Lahaul & Spiti, Himachal Pradesh.",
+      "The foundation-stone ceremony is scheduled for 12 October 2026.",
+      "Proposed research includes high-altitude physiology, public health, disaster medicine and remote healthcare delivery."
+    ],
+    "trap_warning": "A planned foundation-stone ceremony is different from an inaugurated, fully operational research centre.",
+    "micro_quiz": {
+      "question": "Where is the planned ICMR high-altitude medicine centre located?",
+      "options": [
+        "Keylong, Himachal Pradesh",
+        "Plymouth, United Kingdom",
+        "Vladivostok, Russia",
+        "Pune, Maharashtra"
+      ],
+      "correctIndex": 0,
+      "explanation": "The planned ICMR centre is at Keylong in Lahaul & Spiti, Himachal Pradesh. See the linked PIB release for the original report."
+    }
+  },
+  {
+    "source": "PIB",
+    "published_date": "2026-10-11",
+    "exam_relevance": ["UPSC", "APPSC", "TSPSC"],
+    "linked_question_ids": [],
+    "linked_questions": [],
+    "id": "pib-2321986",
+    "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321986",
+    "title": "IITM Pune workshop connects Earth-science research, AI and policy",
+    "subject": "Science & Technology",
+    "topic": "Earth sciences and research capacity",
+    "gs_paper": ["GS 3"],
+    "summary": "IITM Pune hosted an APARC early-career researcher workshop on 11 October 2026 as a curtain-raiser for ESTIC. PIB reports sessions on AI and machine learning in Earth sciences, scientific careers, and the Earth System Model Evaluation Tool. Around 120 national and international participants attended. The exam connection is research capacity and the use of emerging tools in Earth-system science, rather than a newly announced climate forecast.",
+    "why_in_news": "The Ministry of Earth Sciences reported the workshop on the same day it was held.",
+    "prelims_angle": "Revision connections selected by ParikshaGPT from the linked PIB report.",
+    "prelims_pointers": [
+      "The workshop was hosted by the Indian Institute of Tropical Meteorology in Pune.",
+      "The release describes AI and machine learning in Earth sciences and training on ESMValTool.",
+      "ESTIC stands for Emerging Science, Technology and Innovation Conclave; the workshop served as a curtain-raiser."
+    ],
+    "trap_warning": "IITM here means Indian Institute of Tropical Meteorology, not an Indian Institute of Technology. This release does not announce a new weather forecast.",
+    "micro_quiz": {
+      "question": "Which institution hosted the APARC early-career workshop in this release?",
+      "options": [
+        "Indian Institute of Tropical Meteorology, Pune",
+        "Indian Institute of Technology Madras",
+        "Indian Council of Medical Research",
+        "National Agricultural Cooperative Marketing Federation"
+      ],
+      "correctIndex": 0,
+      "explanation": "The workshop was hosted by the Indian Institute of Tropical Meteorology in Pune. See the linked PIB release for the original report."
+    }
+  }
+]

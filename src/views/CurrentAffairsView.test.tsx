@@ -1,0 +1,307 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentAffairsItem } from "../types";
+import { CurrentAffairsView } from "./CurrentAffairsView";
+
+const item = (changes: Partial<CurrentAffairsItem>): CurrentAffairsItem => ({
+  id: "news-1",
+  title: "Monetary policy briefing",
+  summary: "Published economy summary.",
+  source: "PIB",
+  published_date: "2026-10-11",
+  subject: "Economy",
+  topic: "Monetary policy",
+  gs_paper: ["GS 3"],
+  exam_relevance: ["UPSC"],
+  linked_question_ids: ["q-1", "q-2"],
+  linked_questions: [],
+  ...changes,
+});
+const feed = [
+  item({}),
+  item({
+    id: "news-2",
+    title: "State governance briefing",
+    source: "The Indian Express",
+    subject: "Polity",
+    gs_paper: ["GS 2"],
+    exam_relevance: ["APPSC"],
+    linked_question_ids: [],
+  }),
+  item({
+    id: "old-news",
+    title: "September briefing",
+    published_date: "2026-09-11",
+  }),
+];
+function respond(items: CurrentAffairsItem[] = feed) {
+  return { ok: true, json: async () => ({ items }) };
+}
+function show(props = {}) {
+  return render(<CurrentAffairsView setView={vi.fn()} {...props} />);
+}
+beforeEach(() => {
+  localStorage.removeItem("pariksha_current_affairs_saved_v1");
+  localStorage.removeItem("pariksha_current_affairs_read_v1");
+  window.history.replaceState({}, "", "/");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respond()));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("Current affairs briefing", () => {
+  it("shows the attributed preview edition on an empty API feed only when enabled", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
+    show();
+    expect(
+      await screen.findByText("Curated PIB edition · 11 October 2026"),
+    ).toBeTruthy();
+    expect(screen.getByText("5 articles")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    expect(screen.getByText("Story 1 of 5")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "PIB" }).getAttribute("href")).toBe(
+      "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
+    );
+  });
+  it("keeps published records instead of duplicating a curated source and respects shared dates", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      respond([
+        item({
+          source_url:
+            "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
+        }),
+      ]) as Response,
+    );
+    const view = show();
+    await screen.findByText("5 articles");
+    expect(
+      screen.queryByRole("button", { name: /KONKAN-26: INS Trishul/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    view.unmount();
+    window.history.replaceState({}, "", "/?caDate=2026-09-11");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
+    show();
+    expect(await screen.findByText("No briefings published yet")).toBeTruthy();
+    expect(
+      screen.queryByText("Curated PIB edition · 11 October 2026"),
+    ).toBeNull();
+  });
+  it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Previous story",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    expect(
+      screen.getByRole("heading", { name: "State governance briefing" }),
+    ).toBeTruthy();
+    expect(screen.getByText("0 of 2 marked read")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.keyDown(
+      screen.getByRole("region", { name: "Current affairs shorts" }),
+      { key: "ArrowLeft" },
+    );
+    expect(
+      screen.getByRole("heading", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Edition"), {
+      target: { value: "2026-09-11" },
+    });
+    expect(screen.getByText("Story 1 of 1")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "September briefing" }),
+    ).toBeTruthy();
+  });
+  it("persists explicit read status, restores it in the list, and retains shorts position after the full reader", async () => {
+    const view = show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    expect(
+      JSON.parse(localStorage.getItem("pariksha_current_affairs_read_v1")!),
+    ).toEqual(["news-1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
+    fireEvent.click(screen.getByRole("button", { name: "Full briefing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    // Returning from the full reader keeps the same story selected.
+    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edition list" }));
+    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
+    view.unmount();
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(screen.getByText("1 of 2 marked read")).toBeTruthy();
+  });
+  it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
+    const shorts = screen.getByRole("region", {
+      name: "Current affairs shorts",
+    });
+    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
+    fireEvent.touchEnd(shorts, {
+      changedTouches: [{ clientX: 150, clientY: 500 }],
+    });
+    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
+    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
+    fireEvent.touchEnd(shorts, {
+      changedTouches: [{ clientX: 100, clientY: 210 }],
+    });
+    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
+  });
+  it("uses full publication dates and combines exam, source and search filters", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.queryByRole("button", { name: "September briefing" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Edition"), {
+      target: { value: "2026-09-11" },
+    });
+    expect(
+      screen.getByRole("button", { name: "September briefing" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Edition"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Exam"), {
+      target: { value: "APPSC" },
+    });
+    expect(
+      screen.getByRole("button", { name: "State governance briefing" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Source"), {
+      target: { value: "PIB" },
+    });
+    expect(screen.getByText("No articles match these filters")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Monetary policy briefing" },
+    });
+    expect(
+      screen.queryByRole("button", { name: "State governance briefing" }),
+    ).toBeNull();
+  });
+  it("shows an actionable error and retries without substituting sample news", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    show();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(
+      await screen.findByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+  });
+  it("handles an empty published feed and does not offer invented questions", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
+    show();
+    expect(await screen.findByText("No briefings published yet")).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /Practise related PYQs/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(screen.queryByText(/4-Day Streak/)).toBeNull();
+  });
+  it("saves on this device and offers a saved-article filter", async () => {
+    show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save Monetary policy briefing" }),
+    );
+    expect(
+      JSON.parse(localStorage.getItem("pariksha_current_affairs_saved_v1")!),
+    ).toEqual(["news-1"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Saved/ }));
+    expect(
+      screen.queryByRole("button", { name: "State governance briefing" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unsave Monetary policy briefing" }),
+    );
+    expect(screen.getByText("No saved articles match")).toBeTruthy();
+  });
+  it("checks only a supplied quiz and resets it when another article opens", async () => {
+    const quiz = {
+      question: "Which institution publishes this report?",
+      options: ["RBI", "SEBI"],
+      correctIndex: 0,
+      explanation: "The supplied explanation.",
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(
+      respond([item({ micro_quiz: quiz }), feed[1]]) as Response,
+    );
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Monetary policy briefing" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Quick check" }));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Check answer",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "A. RBI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+    expect(screen.getByText("Correct answer.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "State governance briefing" }),
+    );
+    expect(screen.queryByRole("button", { name: "Quick check" })).toBeNull();
+    expect(screen.queryByText("Correct answer.")).toBeNull();
+  });
+  it("passes only the linked IDs in the filtered edition to practice", async () => {
+    const startPYQPractice = vi.fn();
+    show({ startPYQPractice });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.change(screen.getByLabelText("Exam"), {
+      target: { value: "UPSC" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Practise related PYQs/ }),
+    );
+    expect(startPYQPractice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        questionIds: ["q-1", "q-2"],
+        commission: "UPSC",
+        count: 2,
+      }),
+    );
+    await waitFor(() => expect(startPYQPractice).toHaveBeenCalledTimes(1));
+  });
+});
