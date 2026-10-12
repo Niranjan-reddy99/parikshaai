@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -99,7 +100,8 @@ describe("Current affairs briefing", () => {
       ]) as Response,
     );
     const view = show();
-    await screen.findByText("5 articles");
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(screen.getByText("5 articles")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /KONKAN-26: INS Trishul/ }),
     ).toBeNull();
@@ -114,6 +116,60 @@ describe("Current affairs briefing", () => {
     expect(
       screen.queryByText("Curated PIB edition · 11 October 2026"),
     ).toBeNull();
+  });
+  it("keeps the attributed edition readable on a server failure and retries the published feed", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+    } as Response);
+    show();
+    expect(
+      await screen.findByText(
+        "The published feed is unavailable. Showing the dated curated edition.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("5 articles")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Quick check:/ })[0],
+    );
+    expect(
+      screen.getByText(
+        "KONKAN-26 pairs the Indian Navy with which country’s navy?",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.queryByText(
+        "The published feed is unavailable. Showing the dated curated edition.",
+      ),
+    ).toBeNull();
+  });
+  it("shows the dated edition before a slow API response completes", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    let finish!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    show();
+    await screen.findByText("5 articles");
+    expect(screen.queryByText("Preparing your briefing")).toBeNull();
+    await act(async () => finish(respond([]) as Response));
+    expect(screen.getByText("5 articles")).toBeTruthy();
+  });
+  it("does not substitute the curated edition for a different requested date on failure", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    window.history.replaceState({}, "", "/?caDate=2026-09-11");
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    show();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("5 articles")).toBeNull();
   });
   it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
     show();

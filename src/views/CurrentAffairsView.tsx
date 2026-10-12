@@ -120,6 +120,7 @@ export function CurrentAffairsView({
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [notice, setNotice] = useState("");
+  const [feedNotice, setFeedNotice] = useState("");
   const initialReaderTab = useRef<ReaderTab>("overview");
   const heading = useRef<HTMLHeadingElement>(null);
   const openedBy = useRef<string | null>(null);
@@ -130,8 +131,31 @@ export function CurrentAffairsView({
     let cancelled = false;
     setLoading(true);
     setError("");
+    setFeedNotice("");
     setCuratedCount(0);
     void (async () => {
+      let previewArticles: CurrentAffairsItem[] = [];
+      if (import.meta.env.VITE_CURRENT_AFFAIRS_CURATED_PREVIEW === "true") {
+        try {
+          const { default: snapshot } = await import(
+            "./data/pib-edition-2026-10-11.json"
+          );
+          previewArticles = snapshot.filter(
+            (item) =>
+              !requestedDate || dateKey(item.published_date) === requestedDate,
+          );
+          if (!cancelled && previewArticles.length) {
+            setItems(previewArticles);
+            setCuratedCount(previewArticles.length);
+            setEdition(
+              requestedDate || dateKey(previewArticles[0].published_date),
+            );
+            setLoading(false);
+          }
+        } catch {
+          // A missing preview asset must not stop the normal published-feed request.
+        }
+      }
       try {
         const response = await fetch(
           `${API_BASE}/current-affairs?limit=40${requestedDate ? `&date=${requestedDate}` : ""}`,
@@ -146,13 +170,9 @@ export function CurrentAffairsView({
             typeof item.id === "string" &&
             typeof item.title === "string",
         );
-        // Enabled only by the isolated redesign workflow. This is an attributed
-        // editorial snapshot, not an invented API response or automatic feed.
-        if (import.meta.env.VITE_CURRENT_AFFAIRS_CURATED_PREVIEW === "true") {
-          const { default: snapshot } = await import(
-            "./data/pib-edition-2026-10-11.json"
-          );
-          const added = snapshot.filter(
+        // This explicitly enabled, dated snapshot is separate from the live feed.
+        if (previewArticles.length) {
+          const added = previewArticles.filter(
             (item) =>
               (!requestedDate ||
                 dateKey(item.published_date) === requestedDate) &&
@@ -170,13 +190,27 @@ export function CurrentAffairsView({
         );
         if (!cancelled) {
           setItems(articles);
+          setSelectedId((current) => {
+            const preview = previewArticles.find((item) => item.id === current);
+            const published =
+              preview?.source_url &&
+              articles.find((item) => item.source_url === preview.source_url);
+            return published ? published.id : current;
+          });
           setEdition(
             requestedDate || dateKey(articles[0]?.published_date || ""),
           );
         }
       } catch {
-        if (!cancelled)
-          setError("We couldn’t load the briefing. Please try again.");
+        if (!cancelled) {
+          if (previewArticles.length) {
+            setFeedNotice(
+              "The published feed is unavailable. Showing the dated curated edition.",
+            );
+          } else {
+            setError("We couldn’t load the briefing. Please try again.");
+          }
+        }
       } finally {
         window.clearTimeout(timeout);
         if (!cancelled) setLoading(false);
@@ -399,6 +433,18 @@ export function CurrentAffairsView({
             ParikshaGPT. This dated edition does not update automatically.
           </p>
         </details>
+      )}
+      {feedNotice && (
+        <div className="ca-feed-warning" role="status">
+          <span>{feedNotice}</span>
+          <button
+            type="button"
+            className="ca-text-action"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            <RefreshCw size={15} /> Try again
+          </button>
+        </div>
       )}
       {notice && (
         <div className="ca-notice" role="status">
