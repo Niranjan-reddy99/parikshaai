@@ -63,6 +63,23 @@ afterEach(() => {
 });
 
 describe("Current affairs briefing", () => {
+  it("shows a visible heading and news illustrations without the removed practice/progress rail", async () => {
+    const { container } = show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.getByRole("heading", { name: "Current Affairs", level: 1 }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Practice now" })).toBeNull();
+    expect(
+      container.querySelector(
+        ".ca-newsdesk-aside,.ca-calendar,.ca-edition-practice-callout",
+      ),
+    ).toBeNull();
+    expect(
+      container.querySelector('.ca-subject-art[data-category="economy"] svg'),
+    ).not.toBeNull();
+  });
+
   it("saves just the article ID from the reader and exposes it through the visible Saved control", async () => {
     show();
     fireEvent.click(
@@ -103,7 +120,7 @@ describe("Current affairs briefing", () => {
     );
     const first = show({ userId: "qa-one" });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    fireEvent.click(screen.getByRole("button", { name: "Practice now" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
     fireEvent.click(screen.getByRole("button", { name: "B. Second" }));
     fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["news-1"]);
@@ -111,10 +128,12 @@ describe("Current affairs briefing", () => {
     first.unmount();
     const restored = show({ userId: "qa-one" });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
     expect(screen.getByText("1 source-based MCQ · 1 attempted")).toBeTruthy();
     restored.unmount();
     show({ userId: "qa-two" });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
     expect(screen.getByText("1 source-based MCQ · 0 attempted")).toBeTruthy();
     localStorage.removeItem(key);
   });
@@ -243,9 +262,7 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("heading", { name: "State governance briefing" }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "11 October 2026 · Not started" }),
-    ).toBeTruthy();
+    expect(localStorage.getItem("pariksha_current_affairs_read_v1")).toBeNull();
     expect(
       (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
         .disabled,
@@ -283,9 +300,7 @@ describe("Current affairs briefing", () => {
     view.unmount();
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(
-      screen.getByRole("button", { name: "11 October 2026 · In progress" }),
-    ).toBeTruthy();
+    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
   });
   it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
     show();

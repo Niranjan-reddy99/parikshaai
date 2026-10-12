@@ -1,43 +1,16 @@
+import { SubjectArtwork } from "./CurrentAffairsArtwork";
+export { SubjectArtwork } from "./CurrentAffairsArtwork";
+
 import { useRef } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  Atom,
   Bookmark,
   BookmarkCheck,
   CheckCircle2,
   ExternalLink,
-  Globe2,
-  Landmark,
-  Leaf,
-  Newspaper,
-  Shield,
-  TrendingUp,
 } from "lucide-react";
 import type { CurrentAffairsItem } from "../types";
-
-export function SubjectArtwork({ subject }: { subject: string }) {
-  const value = subject.toLowerCase();
-  const Icon = /econom/.test(value)
-    ? TrendingUp
-    : /environment|ecolog/.test(value)
-      ? Leaf
-      : /polity|governance|law/.test(value)
-        ? Landmark
-        : /science|tech/.test(value)
-          ? Atom
-          : /defen/.test(value)
-            ? Shield
-            : /international|geography/.test(value)
-              ? Globe2
-              : Newspaper;
-  return (
-    <span className="ca-subject-art" aria-hidden="true">
-      <Icon size={30} strokeWidth={1.5} />
-      <span className="ca-art-orbit" />
-    </span>
-  );
-}
 
 interface Props {
   items: CurrentAffairsItem[];

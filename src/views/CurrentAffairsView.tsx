@@ -24,13 +24,16 @@ import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
 import "./current-affairs-editorial.css";
-import { CurrentAffairsShorts, SubjectArtwork } from "./CurrentAffairsShorts";
+import { CurrentAffairsShorts } from "./CurrentAffairsShorts";
+import {
+  SubjectArtwork,
+  currentAffairsCategory,
+} from "./CurrentAffairsArtwork";
 
 import {
   CurrentAffairsPractice,
   hasCurrentAffairsQuiz,
 } from "./CurrentAffairsPractice";
-import { CurrentAffairsProgress } from "./CurrentAffairsProgress";
 
 interface CurrentAffairsViewProps {
   userId?: string;
@@ -416,7 +419,15 @@ export function CurrentAffairsView({
 
   return (
     <div className="ca-page ca-editorial">
-      <h1 className="ca-sr-only">Current affairs</h1>
+      <header className="ca-page-heading">
+        <div className="ca-heading-mark" aria-hidden="true">
+          <Newspaper size={25} />
+        </div>
+        <div>
+          <h1>Current Affairs</h1>
+          <p>Understand the news. Connect it to your syllabus.</p>
+        </div>
+      </header>
       <div
         className="ca-desk-tabs"
         role="tablist"
@@ -929,12 +940,23 @@ export function CurrentAffairsView({
                   </div>
                 )}
                 {deskTab === "practice" ? (
-                  <CurrentAffairsPractice
-                    key={quizArticles.map((i) => i.id).join("|")}
-                    items={quizArticles}
-                    onAttempt={recordAttempt}
-                    onOpen={openArticle}
-                  />
+                  <div className="ca-practice-content">
+                    <p className="ca-practice-meta">
+                      {quizArticles.length} source-based{" "}
+                      {quizArticles.length === 1 ? "MCQ" : "MCQs"} ·{" "}
+                      {
+                        quizArticles.filter((item) => attempted.has(item.id))
+                          .length
+                      }{" "}
+                      attempted
+                    </p>
+                    <CurrentAffairsPractice
+                      key={quizArticles.map((i) => i.id).join("|")}
+                      items={quizArticles}
+                      onAttempt={recordAttempt}
+                      onOpen={openArticle}
+                    />
+                  </div>
                 ) : (
                   <div className="ca-layout ca-single-column">
                     <main className="ca-feed">
@@ -1043,7 +1065,9 @@ export function CurrentAffairsView({
                             <article
                               className="ca-card ca-edition-row"
                               key={item.id}
-                              data-subject={item.subject || ""}
+                              data-category={currentAffairsCategory(
+                                item.subject || "",
+                              )}
                             >
                               <SubjectArtwork subject={item.subject || ""} />
                               <div className="ca-edition-content">
@@ -1067,18 +1091,12 @@ export function CurrentAffairsView({
                                   </button>
                                 </div>
                                 <div className="ca-news-badges">
-                                  {item.gs_paper?.length ? (
-                                    item.gs_paper.map((value) => (
-                                      <span key={value}>
-                                        {value}
-                                        {item.subject
-                                          ? ` · ${item.subject}`
-                                          : ""}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span>
-                                      {item.subject || "Current affairs"}
+                                  <span className="ca-badge-subject">
+                                    {item.subject || "Current affairs"}
+                                  </span>
+                                  {!!item.gs_paper?.length && (
+                                    <span className="ca-badge-gs">
+                                      {item.gs_paper.join(" / ")}
                                     </span>
                                   )}
                                   {!!item.prelims_angle && (
@@ -1163,18 +1181,6 @@ export function CurrentAffairsView({
                   </div>
                 )}
               </div>
-              <CurrentAffairsProgress
-                items={items}
-                selectedDate={edition}
-                read={read}
-                attempted={attempted}
-                quizCount={quizArticles.length}
-                attemptedCount={
-                  quizArticles.filter((item) => attempted.has(item.id)).length
-                }
-                onDate={setEdition}
-                onPractice={() => setDeskTab("practice")}
-              />
             </div>
           </>
         )}
