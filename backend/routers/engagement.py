@@ -578,14 +578,14 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
         if inserted:
             attempt_id = str(inserted[0].get("id") or "")
         persisted = True
-    except BaseException as e:
+    except Exception as e:
         error_msg = str(e)
         if attempt.client_attempt_id and ("23505" in error_msg or "duplicate key" in error_msg.lower() or "conflict" in error_msg.lower()):
             print(f"[IDEMPOTENCY] Duplicate attempt detected for user={uid}, client_attempt_id={attempt.client_attempt_id}")
             try:
                 exist_res = supabase.table("user_attempts")\
                     .select("id")\
-                    .eq("firebase_uid", uid)\
+                    .eq("firebase_uid", firebase_uid_resolved or uid)\
                     .eq("client_attempt_id", attempt.client_attempt_id)\
                     .execute()
                 if exist_res.data:

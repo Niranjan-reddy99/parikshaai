@@ -749,3 +749,22 @@ def test_list_bookmarks_returns_question_details_with_notes(app, client, monkeyp
     body = resp.json()
     assert body["bookmarks"][0]["bookmark_note"] == "revisit this"
     assert body["bookmarks"][0]["question_text"] == "Q?"
+
+
+def test_duplicate_attempt_uses_resolved_identity_for_supabase_users(app, client, monkeypatch):
+    from unittest.mock import MagicMock
+    _authed(app, uid="supabase-uid", auth_provider="supabase")
+    db = MagicMock()
+    for method in ("table", "select", "eq", "insert"):
+        getattr(db, method).return_value = db
+    db.execute.side_effect = [
+        ExecuteResult(data=[{"correct_answer": "A", "correct_answers": None}]),
+        RuntimeError("23505 duplicate key"),
+        ExecuteResult(data=[{"id": "existing-attempt"}]),
+    ]
+    monkeypatch.setattr(router_mod, "supabase", db)
+    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: ("supabase-uid", "legacy-fb"))
+    response = client.post("/attempt", json={**ATTEMPT_BODY, "client_attempt_id": "retry-id"})
+    assert response.status_code == 200
+    assert response.json()["attemptId"] == "existing-attempt"
+    db.eq.assert_any_call("firebase_uid", "legacy-fb")

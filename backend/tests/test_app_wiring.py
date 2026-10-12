@@ -59,3 +59,27 @@ def test_health_aliases_livez():
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
+
+
+def test_thread_pool_startup_handler_registered_once():
+    handlers = [handler for handler in main.app.router.on_startup if handler.__name__ == "_startup_raise_thread_limit"]
+    assert len(handlers) == 1
+
+
+def test_invalid_thread_pool_override_does_not_break_startup(monkeypatch):
+    import asyncio
+    for value in ("invalid", "0", "-1"):
+        monkeypatch.setenv("SYNC_THREAD_POOL_SIZE", value)
+        asyncio.run(main._startup_raise_thread_limit())
+
+
+def test_every_registered_admin_endpoint_requires_admin_verification():
+    import auth
+    from fastapi.routing import APIRoute
+
+    def guarded(dependant):
+        return dependant.call is auth.verify_admin or any(guarded(item) for item in dependant.dependencies)
+
+    routes = [route for route in main.app.routes if isinstance(route, APIRoute) and route.path.startswith('/admin/')]
+    assert routes
+    assert [route.path for route in routes if not guarded(route.dependant)] == []

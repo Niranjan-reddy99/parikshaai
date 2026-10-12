@@ -18,7 +18,7 @@ Browser (React 19 + TypeScript + Vite + Tailwind)
                          │
                          ├── Supabase PostgreSQL  ← questions, papers, jobs
                          ├── Vertex AI            ← extraction, tagging, explanations
-                         └── Firebase Auth        ← user identity, JWT verification
+                         └── Supabase Auth / Firebase Auth ← current + legacy JWT verification
 ```
 
 Previously deployed on Railway (backend) and Vercel (frontend) — both fully migrated
@@ -69,7 +69,7 @@ away from; no leftover config for either remains in this repo.
 ## Local Development
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22.12+
 - Python 3.11+
 - A `.env.local` (frontend) and `backend/.env` (see `.env.example` files)
 

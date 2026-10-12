@@ -264,3 +264,9 @@ def test_get_exam_session_returns_503_when_db_raises(app, client, monkeypatch, f
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     resp = client.get("/exam-sessions/s1")
     assert resp.status_code == 503
+
+
+def test_save_rejects_timestamp_outside_supported_datetime_range(app, client):
+    _authed(app)
+    response = client.post("/exam-sessions", json={**VALID_BODY, "startTime": 10**20})
+    assert response.status_code == 422

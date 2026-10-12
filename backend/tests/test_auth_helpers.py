@@ -154,3 +154,50 @@ def test_verify_admin_rejects_no_credentials():
             authorization=None,
         ))
     assert exc_info.value.status_code == 403
+
+# Verification caches may reduce network calls, but must not outlive a JWT.
+def test_firebase_cache_reverifies_at_token_expiry(monkeypatch):
+    now = [1000.0]
+    calls = []
+    monkeypatch.setattr(auth.time, "time", lambda: now[0])
+    monkeypatch.setattr(auth, "_token_cache", {})
+
+    def verify(token):
+        calls.append(token)
+        if now[0] >= 1010:
+            raise ValueError("Token expired")
+        return {"uid": "user", "exp": 1010}
+
+    monkeypatch.setattr(auth, "verify_firebase_token", verify)
+    assert auth._verify_firebase_token_cached("token")["uid"] == "user"
+    now[0] = 1005
+    assert auth._verify_firebase_token_cached("token")["uid"] == "user"
+    assert len(calls) == 1
+    now[0] = 1010
+    with pytest.raises(ValueError, match="expired"):
+        auth._verify_firebase_token_cached("token")
+    assert len(calls) == 2
+
+
+def test_supabase_cache_stops_authenticating_at_token_expiry(monkeypatch):
+    now = [1000.0]
+    calls = []
+    monkeypatch.setattr(auth.time, "time", lambda: now[0])
+    monkeypatch.setattr(auth, "_sb_token_cache", {})
+    monkeypatch.setattr(auth, "_get_sb_jwks_client", lambda: types.SimpleNamespace(
+        get_signing_key_from_jwt=lambda token: types.SimpleNamespace(key="test-key")))
+
+    def decode(token, key, **kwargs):
+        calls.append(token)
+        if now[0] >= 1010:
+            raise auth.jwt.ExpiredSignatureError("expired")
+        return {"sub": "user", "exp": 1010, "email": "user@example.com"}
+
+    monkeypatch.setattr(auth.jwt, "decode", decode)
+    assert auth._verify_supabase_token_cached("token")["uid"] == "user"
+    now[0] = 1005
+    assert auth._verify_supabase_token_cached("token")["uid"] == "user"
+    assert len(calls) == 1
+    now[0] = 1010
+    assert auth._verify_supabase_token_cached("token") is None
+    assert len(calls) == 2
