@@ -13,7 +13,16 @@ instructions. Keep the useful source-based quiz, remove the duplicated guidance.
   and respects the existing backend access rules.
 - Feed content uses the available width. The reader's related-story sidebar is
   present only when there are actual stories in the same subject.
-- Save, read status, search/filters, source links, sharing and shorts are preserved.
+- Save, read status, search/filters, source links and shorts are preserved.
+
+Follow-up: removed the reader's Save / Share / Print section button group at the
+user's request. Story-list and shorts bookmarks remain. Saving serializes only
+an array of article IDs to browser localStorage (pariksha_current_affairs_saved_v1),
+not text, images or PDFs. It is browser-local, not account-scoped or cross-device,
+and clearing site data removes it. The Saved filter searches the loaded feed,
+not a complete archive; bookmarking is not an offline article download. Reader
+toolbar removal was checked at 390/1440px with quiz/back navigation intact;
+type checking, the 11 current-affairs tests and the student build passed.
 
 Validation: type checking, 11 current-affairs tests and student build passed.
 Mocked browser checks at 320/390/768/1024/1440px cover both feed themes, direct

@@ -7,7 +7,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
-  Download,
   ExternalLink,
   FileText,
   Globe2,
@@ -16,7 +15,6 @@ import {
   Newspaper,
   RefreshCw,
   Search,
-  Share2,
   SlidersHorizontal,
   Target,
   X,
@@ -408,24 +406,6 @@ export function CurrentAffairsView({
       );
     else setView("browse");
   }
-  async function shareArticle() {
-    if (!article) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("article", article.id);
-    const date = dateKey(article.published_date);
-    if (date) url.searchParams.set("caDate", date);
-    try {
-      if (navigator.share)
-        await navigator.share({ title: article.title, url: url.href });
-      else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url.href);
-        setNotice("Article link copied.");
-      } else setNotice("Sharing is unavailable in this browser.");
-    } catch (cause) {
-      if (!(cause instanceof DOMException && cause.name === "AbortError"))
-        setNotice("Couldn’t share this article. Please try again.");
-    }
-  }
   const readerTabs: { key: ReaderTab; label: string }[] = [
     { key: "overview", label: "The briefing" },
     ...(hasPrelims ? [{ key: "prelims" as const, label: "Prelims lens" }] : []),
@@ -512,37 +492,6 @@ export function CurrentAffairsView({
             <button type="button" className="ca-back" onClick={closeArticle}>
               <ArrowLeft size={16} /> Back to briefings
             </button>
-            <div>
-              <button
-                type="button"
-                className="ca-tool"
-                aria-pressed={saved.has(article.id)}
-                onClick={() => toggleSave(article.id)}
-              >
-                {saved.has(article.id) ? (
-                  <BookmarkCheck size={17} />
-                ) : (
-                  <Bookmark size={17} />
-                )}
-                <span>{saved.has(article.id) ? "Saved" : "Save"}</span>
-              </button>
-              <button
-                type="button"
-                className="ca-tool"
-                onClick={() => void shareArticle()}
-              >
-                <Share2 size={17} />
-                <span>Share</span>
-              </button>
-              <button
-                type="button"
-                className="ca-tool ca-print"
-                onClick={() => window.print()}
-              >
-                <Download size={17} />
-                <span>Print section</span>
-              </button>
-            </div>
           </div>
           <div
             className={`ca-layout ca-reader-layout${relatedArticles.length ? "" : " ca-single-column"}`}
