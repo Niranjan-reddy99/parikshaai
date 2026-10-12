@@ -1,0 +1,212 @@
+.home-prep-signals {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+  color: var(--text);
+}
+.home-prep-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--bg);
+  box-shadow: 0 12px 28px -24px rgba(15, 23, 42, 0.22);
+  min-width: 0;
+}
+.home-prep-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  justify-content: space-between;
+}
+.home-prep-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--blue);
+  letter-spacing: 0.06em;
+}
+.home-prep-heading h2 {
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.3;
+  margin: 9px 0 0;
+}
+.home-prep-personalized {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--brand-teal) 22%, transparent);
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--brand-teal);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.home-prep-personalized i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.home-prep-card > p {
+  color: var(--text-sec);
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 16px 0;
+}
+.home-prep-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.home-prep-pills span {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-alt);
+}
+.home-prep-pills span:first-child {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.home-prep-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 15px;
+}
+.home-prep-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg-alt);
+}
+.home-prep-rows dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 44%;
+  font-size: 11px;
+  color: var(--text-sec);
+}
+.home-prep-rows svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.home-prep-rows > div:nth-child(2) svg {
+  color: var(--warn);
+}
+.home-prep-rows > div:nth-child(3) svg {
+  color: var(--green);
+}
+.home-prep-rows > div:nth-child(4) svg {
+  color: var(--red);
+}
+.home-prep-rows dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.home-prep-card > button {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-sec);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.home-prep-card > button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.home-signals-summary > h2 {
+  letter-spacing: .06em;
+  color: var(--text-tert);
+  margin: 0;
+}
+.home-signals-summary .home-signals-week-label {
+  margin: 17px 0 10px;
+  font-size: 11px;
+}
+.home-signals-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+}
+.home-signals-week > div {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  color: var(--text-tert);
+  font-size: 10px;
+}
+.home-signals-day {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  background: var(--bg-alt);
+}
+.home-signals-day[data-active="true"] {
+  background: var(--blue);
+  color: white;
+}
+.home-signals-day[data-today="true"] {
+  border-color: var(--blue);
+}
+.home-signals-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 17px 0 0;
+}
+.home-signals-metrics > div {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg-alt);
+}
+.home-signals-metrics dt {
+  color: var(--text-tert);
+  font-size: 10px;
+}
+.home-signals-metrics dd {
+  margin: 7px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--blue);
+}
+.home-signals-metrics small {
+  font-size: 11px;
+  color: var(--text-sec);
+  font-weight: 500;
+}
+.home-prep-responsive {
+  container-type: inline-size;
+  container-name: home-prep;
+}
+@container home-prep (min-width:900px) {
+  .home-layout {
+    grid-template-columns: minmax(0, 1fr) 280px !important;
+  }
+}
+@container home-prep (min-width:600px) and (max-width:899px) {
+  .home-prep-signals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

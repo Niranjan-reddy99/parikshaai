@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { Check, ChevronRight, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
-import { PreparationPanel } from '../components/PreparationPanel';
+import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
@@ -113,7 +113,7 @@ function GoalSheet({
 export function HomeView({
   catalogSummary,
   commissionMap,
-  openExam,
+  openExam: _openExam,
   startPractice,
   startCommissionPractice,
   setView,
@@ -150,12 +150,7 @@ export function HomeView({
   const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
-  const totals = Object.values(stats.bySubject || {}).reduce(
-    (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
-    { correct: 0, total: 0 },
-  );
-  const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
-  const hasStarted = totals.total > 0;
+  const hasStarted = Object.values(stats.bySubject || {}).some(item => item.total > 0);
   const verifiedQuestionBankLabel = catalogSummary?.total_questions
     ? `${catalogSummary.total_questions.toLocaleString('en-IN')} verified PYQs`
     : 'verified PYQs';
@@ -264,7 +259,7 @@ export function HomeView({
             <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
             <h2>{todayCount >= dailyGoal ? 'Daily question goal complete' : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{hasStarted
-              ? `Daily target: ${todayCount}/${dailyGoal} completed · Continue with verified PYQs.`
+              ? 'Continue with verified PYQs and review the reasoning behind your answers.'
               : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
           </div>
           <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
@@ -275,30 +270,9 @@ export function HomeView({
           {todayCount >= dailyGoal ? 'Review my progress' : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>
+        <p className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
       </section>
 
-      {hasStarted && (
-        <section className="home-progress-strip" aria-label="Your progress">
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span><Target size={18} /> Today</span>
-            <strong>{todayCount}/{dailyGoal}</strong>
-          </button>
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span>Accuracy</span>
-            <strong>{accuracy}%</strong>
-          </button>
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span>Streak</span>
-            <strong>{stats.streak || 0} days</strong>
-          </button>
-          <button type="button" className="home-progress-link" onClick={() => setView('dashboard')} aria-label="Open progress">
-            <ChevronRight size={19} />
-          </button>
-        </section>
-      )}
-
-      <PreparationPanel stats={stats} dailyGoal={dailyGoal} commission={activeCommission}
-        startPractice={startCommissionPractice} setView={setView} openSubject={openFeedWithSubject} />
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">
@@ -319,31 +293,11 @@ export function HomeView({
         </div>
       </section>
 
-      <section className="home-clean-section home-paper-section">
-        <div className="home-clean-section-head">
-          <div>
-            <h2>Free paper · {activeCommission}</h2>
-            <p>One free paper included with your account.</p>
-          </div>
-          <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
-        </div>
-        <button
-          type="button"
-          className="home-paper-row"
-          onClick={() => freePaper
-            ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
-            : openQuestionBankHome()}
-        >
-          <span className="home-paper-row-icon" style={{ background: 'rgba(20,184,166,0.12)' }}>
-            <FileText size={20} style={{ color: '#14b8a6' }} />
-          </span>
-          <span>
-            <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
-            <small>{freePaper ? `${freePaper.count} questions · Free` : 'View available papers'}</small>
-          </span>
-          <ChevronRight size={18} />
-        </button>
+      <section className="home-clean-section">
+        <div className="home-clean-section-head"><div><h2>Browse exams & papers</h2><p>Choose an official paper from the catalog.</p></div></div>
+        <button type="button" className="home-paper-row" onClick={openQuestionBankHome}><span><strong>Explore all papers</strong><small>Browse by commission, exam and year</small></span><ChevronRight size={18} /></button>
       </section>
+      <HomePrepSignals stats={stats} commission={activeCommission} commissionLabel={activeCommission} dailyGoal={dailyGoal} onEditGoals={() => setShowSettings(true)} />
     </main>
   );
 }

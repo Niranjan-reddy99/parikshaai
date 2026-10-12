@@ -47,6 +47,7 @@ describe("Profile portraits", () => {
   });
   it("previews a selection and saves only the portrait preference after an explicit click", async () => {
     render(<ProfileAvatarPicker user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
     fireEvent.click(screen.getByRole("button", { name: "Round glasses" }));
     expect(updateUser).not.toHaveBeenCalled();
     expect(
@@ -72,6 +73,7 @@ describe("Profile portraits", () => {
         user={{ ...user, photoURL: "/avatars/teal-blazer.svg" }}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
     fireEvent.click(screen.getByRole("button", { name: "Soft waves" }));
     fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -89,6 +91,7 @@ describe("Profile portraits", () => {
         user={{ ...user, photoURL: "/avatars/turban.svg" }}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
     expect(
       screen
         .getByRole("button", { name: "Turban" })
@@ -118,6 +121,7 @@ describe("Profile portraits", () => {
 it("syncs the chosen portrait for leaderboard readers and lets a failed sync retry without rewriting auth metadata", async () => {
   vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response);
   render(<ProfileAvatarPicker user={user} />);
+  fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
   fireEvent.click(screen.getByRole("button", { name: "Turban" }));
   fireEvent.click(screen.getByRole("button", { name: "Save avatar" }));
   await screen.findByRole("button", { name: "Retry leaderboard update" });
@@ -136,5 +140,27 @@ it("syncs the chosen portrait for leaderboard readers and lets a failed sync ret
   expect(updateUser).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("status")).toHaveTextContent(
     "Leaderboard update queued",
+  );
+});
+
+it("keeps avatar choices hidden until requested and discards an unsaved selection on close", () => {
+  render(<ProfileAvatarPicker user={user} />);
+  expect(
+    screen.queryByRole("group", { name: "Choose an avatar" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
+  expect(
+    screen.getByRole("dialog", { name: "Choose your avatar" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Turban" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close avatar picker" }));
+  expect(
+    screen.queryByRole("group", { name: "Choose an avatar" }),
+  ).not.toBeInTheDocument();
+  expect(updateUser).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Change avatar" }));
+  expect(screen.getByRole("button", { name: "Account photo" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
 });

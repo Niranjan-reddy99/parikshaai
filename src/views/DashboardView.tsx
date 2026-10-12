@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { type CommissionMap, type View } from '../types/index';
 import { type RecentAttempt, type UserStats } from '../lib/stats';
+import { PracticeWeek } from '../components/PracticeWeek';
 
 interface DashboardViewProps {
   user: { displayName: string | null; uid: string };
@@ -635,6 +636,7 @@ export function DashboardView({
                 title="Latest practice trail"
                 subtitle={`${activeDays} active day${activeDays === 1 ? '' : 's'} recorded locally.`}
               />
+              <PracticeWeek activity={stats.dailyActivity} />
               {recentActivity.length ? (
                 <div className="progress-activity-list">
                   {recentActivity.map((item, index) => (
