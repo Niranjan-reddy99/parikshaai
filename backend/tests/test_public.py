@@ -983,3 +983,34 @@ def test_reveal_answers_excludes_premium_papers_for_free_users(app, client, monk
     assert response.json()["answers"] == {"free": {
         "correct_answer": "A", "correct_answers": [], "answer_status": "", "needs_review": False,
     }}
+
+@pytest.mark.parametrize("material_id", list(router_mod._STUDY_MATERIAL_FILES))
+def test_study_material_download_matches_bundled_pdf(app, client, material_id):
+    from pathlib import Path
+    _authed(app)
+    response = client.get(f"/study-material/{material_id}/download")
+    entry = router_mod._STUDY_MATERIAL_FILES[material_id]
+    bundled = Path(router_mod.__file__).resolve().parents[1] / entry["rel_path"]
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert entry["filename"] in response.headers["content-disposition"]
+    assert response.content.startswith(b"%PDF-")
+    assert response.content == bundled.read_bytes()
+
+
+def test_study_material_download_requires_login(client):
+    assert client.get("/study-material/biology-master-notes/download").status_code == 401
+
+
+def test_unknown_study_material_is_not_a_file_path(app, client):
+    _authed(app)
+    assert client.get("/study-material/not-a-handbook/download").status_code == 404
+    assert client.get("/study-material/telangana-movement-notes/download").status_code == 404
+
+
+def test_missing_study_material_file_reports_unavailability(app, client, monkeypatch):
+    _authed(app)
+    monkeypatch.setattr(router_mod.os.path, "isfile", lambda path: False)
+    response = client.get("/study-material/biology-master-notes/download")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Material file not available on server"

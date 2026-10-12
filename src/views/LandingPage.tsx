@@ -1105,9 +1105,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       <section className="lp2-section lp-notes-section" id="study-notes">
-        <div className="lp2-section-inner"><div className="lp2-section-head"><div className="lp2-eyebrow">A few pages for your next small win</div><h2 className="lp2-h2">Your revision shelf.</h2><p className="lp2-section-p">Browse subject notes, monthly revision resources and exam analysis in our main notes library.</p></div>
+        <div className="lp2-section-inner"><div className="lp2-section-head"><div className="lp2-eyebrow">A few pages for your next small win</div><h2 className="lp2-h2">Your revision shelf.</h2><p className="lp2-section-p">Browse subject notes, monthly revision resources and exam analysis in your notes library.</p></div>
           <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><article className="lp-note-card" key={note.title}><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/><div><small>{note.status}</small><h3>{note.title}</h3><p>{note.detail}</p></div></article>)}</div>
-          <a className="lp2-btn-ghost lp-notes-link" href="https://parikshagpt.in/study-material" target="_blank" rel="noopener noreferrer">Visit the main notes library <ArrowRight size={16}/></a>
+          <a className="lp2-btn-ghost lp-notes-link" href="/study-material">Browse study materials <ArrowRight size={16}/></a>
         </div>
       </section>
       {/* ── FAQ ── */}

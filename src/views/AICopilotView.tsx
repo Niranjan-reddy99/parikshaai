@@ -15,16 +15,12 @@ import {
   Mic,
   MicOff,
   Zap,
-  History,
   AlertTriangle,
-  FileText,
   BookOpen,
   HelpCircle,
-  Sparkles,
   RotateCw,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
-import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 import { MathText } from "../lib/MathText";
 
@@ -172,38 +168,6 @@ export const COMMISSION_SCOPES: CommissionScope[] = [
   },
 ];
 
-const AI_COPILOT_TOUR_STEPS: TourStep[] = [
-  {
-    targetId: "tour-commission-selector",
-    badge: "Step 1 of 4: Target Commission",
-    title: "Civil Services Exam Scope",
-    description: "Switch between UPSC CSE, TSPSC, and APPSC to ground your inquiry in state-specific materials and questions without cross-exam contamination.",
-    icon: Sparkles,
-  },
-  {
-    targetId: "tour-mode-selector",
-    badge: "Step 2 of 4: Mode Toggle",
-    title: "Explainer Mode vs Question Mode",
-    description: "Choose Explainer Mode for ready-made revision notes, matrices & examiner traps, or switch to Question Mode to practice real exam MCQs & PYQs.",
-    icon: BookOpen,
-    hint: "Click Question Mode if you only want questions without long notes!",
-  },
-  {
-    targetId: "tour-input-console",
-    badge: "Step 3 of 4: Topic Query",
-    title: "Ask Any Civil Services Topic",
-    description: "Inquire about any syllabus concept, dynasty, constitutional article, or economic metric (e.g. 'Gupta Empire', 'Article 21', 'FRBM Act'). Press Enter to analyze.",
-    icon: FileText,
-  },
-  {
-    targetId: "tour-mic-btn",
-    badge: "Step 4 of 4: Voice Input",
-    title: "Hands-Free Voice Query",
-    description: "Tap the mic icon to speak questions aloud naturally in English or Hindi. Tap 'Listen' on any generated answer for an audio briefing.",
-    icon: Mic,
-  },
-];
-
 // ── Types ───────────────────────────────────────────────────────────────────
 
 interface ChatMessage {
@@ -270,31 +234,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
     } catch {}
     return "ALL";
   });
-  const [showTour, setShowTour] = useState(false);
-
-  // Auto-pop interactive feature tour ONLY on absolute first visit
-  useEffect(() => {
-    try {
-      const seen =
-        localStorage.getItem("pariksha_ai_tour_seen") ||
-        localStorage.getItem("pariksha_ai_feature_tour_seen");
-      if (!seen) {
-        const timer = setTimeout(() => setShowTour(true), 500);
-        return () => clearTimeout(timer);
-      }
-    } catch {
-      /* ignore storage errors */
-    }
-  }, []);
-
-  const dismissTour = () => {
-    try {
-      localStorage.setItem("pariksha_ai_tour_seen", "true");
-      localStorage.setItem("pariksha_ai_feature_tour_seen", "true");
-    } catch {}
-    setShowTour(false);
-  };
-
   // Voice Mode states
   const [voiceModeActive, setVoiceModeActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -762,7 +701,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
 
   return (
     <div className={`pat-sk-page ${messages.length === 0 ? "is-empty-state" : "has-active-chat"}`}>
-      {/* Top Bar with Back, Queries Pill & History Controls */}
+      {/* Chat navigation */}
       <header className="pat-sk-topbar">
         <div className="pat-sk-topbar-left">
           <button
@@ -775,15 +714,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             <ArrowLeft size={17} />
             <span className="pat-sk-back-label">Back</span>
           </button>
-        </div>
-
-        <div className="pat-sk-topbar-center">
-          {/* Purple Queries / Pro Badge Pill */}
-          <div className="pat-sk-queries-pill">
-            <Zap size={13} className="pat-sk-zap-icon" />
-            <span className="pat-sk-pill-text-full">Unlimited Queries</span>
-            <span className="pat-sk-pill-text-short">Unlimited</span>
-          </div>
         </div>
 
         <div className="pat-sk-topbar-right">
@@ -799,31 +729,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (messages.length > 0) {
-                navigator.clipboard.writeText(window.location.href);
-                alert("Session URL copied to clipboard!");
-              }
-            }}
-            className="pat-sk-topbar-action-btn pat-sk-history-btn"
-            title="Session History"
-          >
-            <History size={14} />
-            <span className="pat-sk-topbar-btn-text">History</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowTour(true)}
-            className="pat-sk-topbar-action-btn pat-sk-guide-btn"
-            title="Interactive Feature Guide"
-            aria-label="Interactive Feature Guide"
-          >
-            <HelpCircle size={14} />
-            <span className="pat-sk-topbar-btn-text">Guide</span>
-          </button>
         </div>
       </header>
 
@@ -1024,13 +929,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         {renderSuperKalamComposer()}
       </footer>
 
-      {/* Interactive Feature Walkthrough Popover anchored directly above features */}
-      <FeatureTourPopover
-        isOpen={showTour}
-        onClose={dismissTour}
-        onComplete={dismissTour}
-        steps={AI_COPILOT_TOUR_STEPS}
-      />
     </div>
   );
 }
