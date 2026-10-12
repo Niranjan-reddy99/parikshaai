@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PREMIUM_PLANS } from './pricing';
+import { getLandingPricingFeatures, PREMIUM_PLANS } from './pricing';
 
 describe('PREMIUM_PLANS', () => {
   it('paise amount matches the displayed rupee price for every plan', () => {
@@ -19,4 +19,9 @@ describe('PREMIUM_PLANS', () => {
       expect(plan.paise, key).toBeGreaterThan(0);
     }
   });
+});
+
+it('does not invent a question count before the catalog loads', () => {
+  expect(getLandingPricingFeatures(0)[0]).toBe('Questions from verified official papers');
+  expect(getLandingPricingFeatures(1200)[0]).toContain('1,200+');
 });

@@ -1,0 +1,149 @@
+/* Shared composition for the complete public page, using the existing palette. */
+.lp-refreshed .lp2-section-inner { max-width:1160px; }
+.lp-refreshed .lp2-section { padding:78px 0; }
+.lp-refreshed .lp2-section-head { max-width:700px; margin:0 0 36px; text-align:left; }
+.lp-refreshed .lp2-section-head :is(.lp2-h2,.lp2-section-p) { text-align:left; }
+.lp-refreshed .lp2-h2 { font-weight:600; letter-spacing:-.035em; font-size:clamp(29px,3.2vw,42px); line-height:1.22; }
+.lp-refreshed .lp2-section-p { font-size:15px; line-height:1.75; color:var(--lp-text-2); }
+.lp-refreshed .lp2-eyebrow { letter-spacing:.08em; font-size:10px; }
+.lp-refreshed .lp2-hero { padding-top:125px; padding-bottom:48px; }
+.lp-refreshed .lp2-hero-text { align-self:center; }
+.lp-refreshed .lp2-hero-actions > * { min-height:48px; }
+.lp-refreshed .lp2-trust-row { margin-top:22px; }
+.lp-refreshed .la-learner-row { margin-top:22px; }
+.lp-refreshed .lp2-hero-glow { opacity:.5; }
+.lp-refreshed .lp-exam-ribbon { max-width:1160px; margin:0 auto; padding:24px 0; border-top:1px solid var(--lp-border); border-bottom:1px solid var(--lp-border); }
+.lp-refreshed .lp-exam-ribbon > span { font-size:12px; line-height:1.6; }
+.lp-refreshed .lp-exam-ribbon > div { gap:22px; }
+.lp-refreshed .lp-exam-ribbon > div > span { font-size:12px; }
+/* A single interactive walkthrough replaces repeated benefit/step sections. */
+.lp-refreshed .la-journey-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.08fr); gap:46px; }
+.lp-refreshed .la-journey-step { border:1px solid var(--lp-border); background:var(--lp-card-bg); border-radius:16px; padding:21px; gap:16px; }
+.lp-refreshed .la-journey-step[aria-pressed='true'] { border-color:var(--lp-accent); background:var(--la-wash); box-shadow:none; }
+.lp-refreshed .la-journey-step strong { font-weight:600; font-size:17px; }
+.lp-refreshed .la-journey-step p { font-size:13px; color:var(--lp-text-2); }
+.lp-refreshed .la-step-number { width:34px; height:34px; border-radius:10px; background:var(--lp-bg-alt); }
+.lp-refreshed .la-journey-preview { border:1px solid var(--lp-border); border-radius:22px; box-shadow:0 18px 48px -34px rgba(15,159,140,.3); }
+.lp-refreshed .la-journey-canvas { padding:0; background:none; border:0; }
+.lp-refreshed .la-preview-chrome { padding:17px 22px; }
+.lp-refreshed :is(.la-paper-preview,.la-review-preview,.la-revision-preview) { padding:28px; }
+.lp-refreshed .la-journey-cta { margin-top:26px; }
+/* Distinct notebook and timer cues match the actual application's two modes. */
+.lp-mode-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
+.lp-mode-card { position:relative; min-width:0; padding:28px; border:1px solid var(--lp-border); border-radius:24px; background:var(--lp-card-bg); }
+.lp-mode-card::before { content:''; position:absolute; top:0; left:28px; width:40px; height:3px; border-radius:0 0 3px 3px; background:var(--lp-accent); }
+.lp-mode-card[data-mode='exam']::before { background:var(--blue); }
+.lp-mode-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:112px; }
+.lp-mode-label { display:flex; align-items:center; gap:8px; font-size:10px; font-weight:600; letter-spacing:.06em; color:var(--lp-accent); }
+.lp-mode-card[data-mode='exam'] .lp-mode-label { color:var(--blue); }
+.lp-mode-heading .study-mode-illustration { width:118px; height:118px; flex:0 0 118px; }
+.lp-mode-card h3 { font-size:23px; font-weight:600; letter-spacing:-.025em; margin:15px 0 13px; color:var(--lp-text-1); }
+.lp-mode-card > p { font-size:14px; line-height:1.8; color:var(--lp-text-2); max-width:420px; }
+.lp-mode-card ul { margin:23px 0 0; padding:20px 0 0; border-top:1px solid var(--lp-border); list-style:none; display:grid; gap:12px; }
+.lp-mode-card li { display:flex; gap:9px; align-items:flex-start; font-size:12px; line-height:1.6; color:var(--lp-text-2); }
+.lp-mode-card li svg { flex-shrink:0; color:var(--lp-accent); margin-top:2px; }
+.lp-toolkit-extras { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; margin-top:27px; }
+.lp-toolkit-extras article { display:flex; align-items:flex-start; gap:14px; padding:18px 4px; }
+.lp-toolkit-extras article > span { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; background:var(--la-wash); border:1px solid var(--lp-border); border-radius:13px; color:var(--lp-accent); }
+.lp-toolkit-extras h3 { font-size:16px; font-weight:600; margin:0 0 9px; color:var(--lp-text-1); }
+.lp-toolkit-extras p { font-size:13px; line-height:1.75; color:var(--lp-text-2); margin:0; }
+/* Clear product examples, with no invented attribution or user progress. */
+.lp-refreshed .lp2-pattern-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:55px; align-items:center; }
+.lp-refreshed .lp2-pattern-demo { padding:25px; border:1px solid var(--lp-border); border-radius:22px; background:var(--lp-card-bg); box-shadow:0 16px 42px -34px rgba(15,159,140,.3); transform:none; }
+.lp-refreshed .lp2-pd-exam { font-size:10px; font-weight:600; color:var(--lp-text-3); }
+.lp-refreshed .lp2-pd-q { font-size:15px; font-weight:600; line-height:1.7; }
+.lp-refreshed .lp2-pd-statements { font-size:13px; line-height:1.9; }
+.lp-refreshed .lp2-pd-opts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.lp-refreshed .lp2-pd-opt { border-radius:10px; padding:11px; font-size:12px; }
+.lp-refreshed .lp2-pd-hint { border-radius:12px; padding:15px; font-size:12px; line-height:1.8; }
+.lp-refreshed .lp2-pattern-tag-row { padding:13px 0; }
+.lp-refreshed .lp2-pattern-tag-desc { font-size:12px; line-height:1.6; }
+/* Load the third-party walkthrough only after the visitor presses play. */
+.lp-refreshed .lp2-demo-layout { gap:55px; }
+.lp-refreshed .lp2-demo-video-shell { border:1px solid var(--lp-border); border-radius:22px; box-shadow:none; overflow:hidden; }
+.lp-refreshed .lp2-demo-video-frame { aspect-ratio:16 / 10; }
+.lp-video-preview { display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; height:100%; min-height:280px; padding:24px; border:0; background:radial-gradient(ellipse at center,var(--la-wash),transparent 75%),var(--lp-card-bg); color:var(--lp-text-1); font:inherit; cursor:pointer; }
+.lp-video-brand { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--lp-accent); }
+.lp-video-play { display:grid; place-items:center; width:62px; height:62px; margin:25px 0 20px; border:1px solid var(--lp-border); background:var(--la-wash); color:var(--lp-accent); border-radius:50%; }
+.lp-video-preview strong { font-size:19px; font-weight:600; line-height:1.4; }
+.lp-video-preview > span:last-of-type { font-size:11px; color:var(--lp-text-2); margin-top:9px; }
+.lp-video-steps { display:flex; gap:20px; margin-top:28px; font-size:10px; color:var(--lp-text-3); }
+.lp-refreshed .lp2-demo-points { gap:13px; }
+/* Exam coverage and revision shelves are easy to scan, with real destinations. */
+.lp-catalog-summary { display:flex; flex-wrap:wrap; align-items:center; gap:14px 25px; margin:0 0 27px; font-size:13px; color:var(--lp-text-2); }
+.lp-catalog-summary span { display:inline-flex; align-items:center; gap:8px; }
+.lp-catalog-summary svg { color:var(--lp-accent); }
+.lp-refreshed .lp2-commission-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.lp-refreshed .lp2-commission-card { padding:24px; border-radius:20px; box-shadow:none; overflow:hidden; }
+.lp-refreshed .lp2-commission-abbr { font-size:24px; }
+.lp-refreshed .lp2-commission-full { font-size:12px; line-height:1.7; min-height:40px; }
+.lp-refreshed .lp2-comm-exam-tag { font-size:10px; line-height:1.5; padding:6px 8px; }
+.lp-notes-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:32px; margin-bottom:32px; }
+.lp-notes-heading > div { max-width:660px; }
+.lp-notes-heading > a { display:flex; align-items:center; justify-content:center; gap:9px; min-height:46px; white-space:nowrap; text-decoration:none; }
+.lp-refreshed .lp-notes-grid { gap:20px; }
+.lp-refreshed .lp-note-card { display:flex; flex-direction:column; gap:0; padding:0; overflow:hidden; border-radius:20px; color:inherit; text-decoration:none; transition:transform .18s,border-color .18s; }
+.lp-note-cover { display:grid; place-items:center; height:172px; width:100%; padding:15px; background:var(--lp-bg-alt); border-bottom:1px solid var(--lp-border); }
+.lp-refreshed .lp-note-cover img { width:100px; height:138px; object-fit:contain; filter:drop-shadow(0 8px 9px rgba(15,23,42,.12)); border-radius:5px; }
+.lp-note-copy { padding:22px; }
+.lp-refreshed .lp-note-copy h3 { font-size:19px; font-weight:600; line-height:1.4; margin:10px 0; }
+.lp-refreshed .lp-note-copy p { font-size:12px; line-height:1.8; color:var(--lp-text-2); }
+.lp-note-copy > span { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--lp-accent); margin-top:20px; }
+/* Keep checkout pricing and FAQ content; clarify their visual hierarchy. */
+.lp-refreshed .lp2-pricing-offer-bar { border-radius:14px; background:var(--la-wash); padding:16px 20px; margin-bottom:30px; }
+.lp-refreshed .lp2-pricing-card { border-radius:24px; padding:30px; box-shadow:none; }
+.lp-refreshed .lp2-pricing-card-featured { border-width:1.5px; }
+.lp-refreshed .lp2-plan-best-badge { font-size:10px; padding:9px 17px; }
+.lp-refreshed .lp2-plan-amount { font-size:48px; font-weight:600; }
+.lp-refreshed .lp2-plan-feature { font-size:12px; line-height:1.7; }
+.lp-refreshed .lp2-plan-cta { min-height:46px; border-radius:12px; }
+.lp-refreshed .lp2-plan-compare { border-radius:18px; margin-top:26px; }
+.lp-faq-layout { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); gap:55px; }
+.lp-faq-intro > a { display:inline-flex; align-items:center; gap:8px; min-height:44px; margin-top:22px; color:var(--lp-accent); font-size:13px; text-decoration:none; }
+.lp-refreshed .lp2-cta-section { padding:68px 24px; border-top:1px solid var(--lp-border); border-bottom:1px solid var(--lp-border); }
+.lp-refreshed .lp2-cta-arc,.lp-refreshed .lp2-cta-glow-orb { display:none; }
+.lp-refreshed .lp2-cta-icon { width:58px; height:58px; margin-bottom:24px; border-radius:16px; }
+.lp-refreshed .lp2-cta-h2 { font-weight:600; font-size:clamp(32px,3.8vw,47px); line-height:1.25; letter-spacing:-.035em; }
+.lp-refreshed .lp2-cta-p { font-size:15px; line-height:1.8; color:var(--lp-text-2); }
+.lp-refreshed .lp2-footer { padding-top:42px; }
+.lp-refreshed .lp2-footer-tagline { font-size:12px; line-height:1.8; }
+.lp-refreshed :is(a,button):focus-visible { outline:3px solid var(--lp-accent); outline-offset:4px; }
+@media(hover:hover) { .lp-refreshed .lp-note-card:hover { transform:translateY(-4px); border-color:var(--lp-accent); } .lp-video-preview:hover .lp-video-play { background:var(--lp-accent); color:var(--lp-bg); } }
+@media(max-width:1100px) { .lp-refreshed .lp-exam-ribbon { margin-inline:32px; } .lp-mode-heading { min-height:95px; } .lp-mode-heading .study-mode-illustration { width:95px; height:95px; flex-basis:95px; } .lp-mode-card { padding:23px; } .lp-mode-label { font-size:9px; } }
+@media(max-width:800px) {
+  .lp-refreshed .lp2-section { padding:55px 0; }
+  .lp-refreshed .lp2-hero { padding-top:110px; }
+  .lp-refreshed .lp-exam-ribbon { margin-inline:24px; flex-direction:column; gap:15px; padding:22px 0; }
+  .lp-refreshed .lp-exam-ribbon > div { flex-wrap:wrap; justify-content:center; gap:12px 22px; }
+  .lp-refreshed .la-journey-layout,.lp-refreshed .lp2-pattern-grid,.lp-refreshed .lp2-demo-layout,.lp-faq-layout { grid-template-columns:minmax(0,1fr); gap:28px; }
+  .lp-refreshed .lp2-commission-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .lp-refreshed .lp-notes-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .lp-refreshed .la-journey-cta { justify-self:start; }
+  .lp-notes-heading { align-items:flex-start; flex-direction:column; gap:18px; }
+  .lp-faq-intro > a { margin-top:12px; }
+}
+@media(max-width:600px) {
+  .lp-mode-grid,.lp-toolkit-extras { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .lp-mode-card { padding:23px; }
+  .lp-mode-heading { min-height:88px; }
+  .lp-mode-heading .study-mode-illustration { width:98px; height:98px; flex-basis:98px; }
+  .lp-mode-label { font-size:10px; }
+  .lp-mode-card h3 { font-size:22px; }
+  .lp-toolkit-extras { gap:6px; margin-top:17px; }
+  .lp-refreshed .lp2-commission-grid { grid-template-columns:minmax(0,1fr); }
+  .lp-refreshed .lp2-pricing-card { padding:26px; }
+  .lp-refreshed .lp2-pricing-offer-bar { gap:10px; padding:16px; }
+  .lp-refreshed .lp2-pricing-offer-bar p { line-height:1.7; }
+  .lp-refreshed .lp2-plan-compare { grid-template-columns:minmax(0,1fr); }
+  .lp-refreshed .lp-note-cover { height:140px; padding:12px; }
+  .lp-refreshed .lp-note-cover img { width:80px; height:116px; }
+  .lp-note-copy { padding:16px; }
+  .lp-refreshed .lp-note-copy h3 { font-size:16px; }
+  .lp-refreshed .lp-note-copy p { font-size:11px; line-height:1.7; }
+  .lp-refreshed .lp2-section-head { margin-bottom:28px; }
+  .lp-video-preview { min-height:255px; padding:22px; }
+}
+@media(max-width:360px) { .lp-refreshed .lp-notes-grid { grid-template-columns:minmax(0,1fr); } .lp-refreshed .lp-note-card { flex-direction:row; } .lp-refreshed .lp-note-cover { width:95px; height:auto; flex:0 0 95px; border-bottom:0; } .lp-refreshed .lp-note-copy h3 { font-size:16px; } .lp-refreshed .lp-note-copy p { font-size:11px; } }
+@media(prefers-reduced-motion:reduce) { .lp-refreshed * { transition:none !important; animation:none !important; } .lp-refreshed .lp-note-card { transform:none !important; } }
+.lp-refreshed .lp2-demo-video-frame:has(.lp-video-preview) { aspect-ratio:auto; }
+.lp-video-preview { height:auto; }

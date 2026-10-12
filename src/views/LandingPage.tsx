@@ -1,14 +1,15 @@
 import { useRef, useState, useEffect, type CSSProperties } from 'react';
-import { motion, useInView, AnimatePresence, MotionConfig, useReducedMotion, useScroll, useSpring } from 'motion/react';
+import { motion, useInView, AnimatePresence, MotionConfig, useScroll, useSpring } from 'motion/react';
 import './landing-polish.css';
+import './landing-refresh.css';
+import { LandingToolkit } from '../components/landing/LandingToolkit';
 import { OnboardingModal } from '../components/OnboardingModal';
 import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
-import { FeatureSketch } from '../components/landing/LearningIllustrations';
 import {
-  ArrowRight, BarChart3, BookOpenCheck, CheckCircle2,
-  Clock, Moon, ShieldCheck, Sparkles, Sun, TrendingUp, XCircle, Zap,
-  Award, Shield, GraduationCap, Target, FileCheck2, History,
-  Twitter, Instagram, Youtube, Menu, X, PencilLine, Leaf,
+  ArrowRight, BookOpenCheck, CheckCircle2,
+  Play, Moon, ShieldCheck, Sparkles, Sun, Zap,
+  Award, Shield, GraduationCap, FileCheck2,
+  Twitter, Instagram, Youtube, Menu, X, Leaf,
 } from 'lucide-react';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
@@ -80,105 +81,14 @@ const COMMISSIONS = [
   },
 ];
 
-const FEATURES = [
-  { label: 'The real thing', color: '#3b82f6', title: 'Real papers. Real practice.', desc: 'Published official PYQs from UPSC, APPSC, TSPSC and police exams. Start with the questions your examiners actually asked.' },
-  { label: 'Your aha moment', color: '#8b5cf6', title: 'Find the why behind an answer.', desc: 'AI explanations and Pattern Intelligence help you spot the question’s frame, examiner trap and solving skill.' },
-  { label: 'A little momentum', color: '#14b8a6', title: 'Know your next small win.', desc: 'Review topic-wise performance after practice and timed mocks. Find the weak spots to revisit in your next session.' },
-];
-
-const STEPS = [
-  { num: '01', icon: '🎯', title: 'Pick your exam', desc: 'Choose from UPSC, APPSC, TSPSC, APSLPRB, TSLPRB and more. New verified papers are added regularly — your bank grows automatically.' },
-  { num: '02', icon: '📚', title: 'Practice real PYQs', desc: 'Work through actual past questions organised by subject and topic. Each shows the exact year and paper it appeared in.' },
-  { num: '03', icon: '📊', title: 'Fix weak areas', desc: 'Your dashboard shows which patterns you struggle with and which topics need attention — updated after every session.' },
-];
-
-
 const FAQ_ITEMS = PUBLIC_FAQS;
 
-const PROOF_POINTS = [
-  {
-    icon: <FileCheck2 size={18} />,
-    label: 'Official-question bank',
-    title: 'No made-up practice questions',
-    desc: 'Every practice session starts from real papers, not generic MCQs created to fill a dashboard.',
-  },
-  {
-    icon: <Clock size={18} />,
-    label: 'Exam-mode workflow',
-    title: 'Attempt like the real paper',
-    desc: 'Timed attempts, saved sessions, score breakdowns, and mistake review after submission.',
-  },
-  {
-    icon: <Target size={18} />,
-    label: 'Weak-area clarity',
-    title: 'Know what to fix next',
-    desc: 'Subject and topic performance turns a mock into a revision plan instead of just a score.',
-  },
-  {
-    icon: <History size={18} />,
-    label: 'Attempt history',
-    title: 'Revisit past mistakes',
-    desc: 'Completed sessions stay available so you can analyse wrong answers before the next mock.',
-  },
-];
-
-const TESTIMONIALS = [
-  {
-    name: 'Meera T.',
-    tag: 'APPSC Group I · 2nd attempt',
-    avatar: 'M',
-    color: '#10b981',
-    stars: 5,
-    text: 'The useful part is not just the explanation — it shows the exact paper and topic, so I can target weak areas instead of doing random practice. My History accuracy went from 38% to 67% in 3 weeks.',
-  },
-  {
-    name: 'Arjun R.',
-    tag: 'UPSC Prelims · 2025 aspirant',
-    avatar: 'A',
-    color: '#3b82f6',
-    stars: 5,
-    text: 'Exam mode made PYQs feel like the actual test. After submitting I could see exactly where I lost marks. The Pattern Intelligence tags helped me stop falling for the same traps repeatedly.',
-  },
-  {
-    name: 'Kiran P.',
-    tag: 'TSPSC Group II · cleared prelims',
-    avatar: 'K',
-    color: '#8b5cf6',
-    stars: 5,
-    text: 'I wanted one place for official papers across commissions without paying separately for each. The free paper let me try it properly first — then premium was an easy decision.',
-  },
-];
-
-const OUTCOME_CARDS = [
-  {
-    icon: <BookOpenCheck size={18} />,
-    title: 'Practise from verified papers',
-    desc: 'No generated filler. Every session starts from real exam questions with year, paper, subject and topic context.',
-  },
-  {
-    icon: <Clock size={18} />,
-    title: 'Simulate the actual attempt',
-    desc: 'Use exam mode when you need pressure, timing, saved responses and a clean score review after submission.',
-  },
-  {
-    icon: <TrendingUp size={18} />,
-    title: 'Know exactly what to revise',
-    desc: 'Mistakes become a revision map across subjects, topics, traps and previous attempts.',
-  },
-];
-
 // ── Hero trust badge ──────────────────────────────────────────────────────────────────
-
-function formatQuestionCount(value: number) {
-  if (value >= 1000) return `${Math.floor(value / 100) * 100}+`;
-  if (value >= 100) return `${Math.floor(value / 10) * 10}+`;
-  return `${value}+`;
-}
 
 function getCatalogStats(catalogSummary: CatalogSummary | null) {
   const commissionMap = catalogSummary?.commission_map ?? {};
   const summaryCommissions = catalogSummary?.commissions ?? [];
-  const commissionCount = summaryCommissions.length || Object.keys(commissionMap).length || 5;
+  const commissionCount = summaryCommissions.length || Object.keys(commissionMap).length;
   const years = new Set<number>();
 
   if (summaryCommissions.length) {
@@ -196,9 +106,9 @@ function getCatalogStats(catalogSummary: CatalogSummary | null) {
   }
 
   return {
-    totalQuestions: catalogSummary?.total_questions ?? 8940,
+    totalQuestions: catalogSummary?.total_questions ?? 0,
     commissionCount,
-    yearCount: years.size || 15,
+    yearCount: years.size,
     commissionMap,
     summaryCommissions,
   };
@@ -226,89 +136,6 @@ function HeroBg() {
         </defs>
         <rect width="100%" height="100%" fill="url(#lp2-dot)" />
       </svg>
-    </div>
-  );
-}
-
-// ── Animated count-up ───────────────────────────────────────────────────────
-
-function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true });
-  const [count, setCount] = useState(0);
-  const reducedMotion = useReducedMotion();
-  useEffect(() => {
-    if (!inView) return;
-    if (reducedMotion) { setCount(to); return; }
-    let frameId = 0;
-    const duration = 1600;
-    const start = performance.now();
-    const frame = (now: number) => {
-      const elapsed = now - start;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setCount(Math.floor(eased * to));
-      if (progress < 1) frameId = requestAnimationFrame(frame);
-      else setCount(to);
-    };
-    frameId = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(frameId);
-  }, [inView, to, reducedMotion]);
-  return <span ref={ref}>{count.toLocaleString()}{suffix}</span>;
-}
-
-function StudyDoodles() {
-  return <svg className="lp-study-doodles" viewBox="0 0 600 540" fill="none" aria-hidden="true">
-    <g stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path className="lp-doodle-arrow" d="M36 122C-4 77 40 29 109 47M93 33l17 14-20 9" />
-      <g transform="translate(465 23) rotate(14)"><path d="M0 10Q20 0 40 10v49Q20 49 0 59ZM40 10Q60 0 80 10v49Q60 49 40 59Z"/><path d="M10 20l19-2M10 30l19-2M51 18l19 3M51 29l19 3"/></g>
-      <path d="M550 419l5 14 15 2-12 9 3 15-12-9-13 7 5-14-10-11 15 1Z" />
-      <path d="M43 443q-30 22-4 38t38-22q-8-20-28-10M67 485q30 16 64-2" />
-      <path d="M568 138v20m-10-10h20M103 12v12m-6-6h12" />
-    </g>
-  </svg>;
-}
-
-function HeroProductVisual({ onLogin }: { onLogin: () => void }) {
-  const [selected, setSelected] = useState<number | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const options = ['Article 14', 'Article 19', 'Article 21', 'Article 32'];
-  return (
-    <div className="lp-preview-scene">
-      <StudyDoodles />
-      <div className="lp-preview-note"><PencilLine size={15} /> A little practice. A lot of clarity.</div>
-      <div className="lp-practice-window">
-        <div className="lp-practice-topbar"><span className="lp-window-dots"><i/><i/><i/></span><span>Your daily practice</span><span className="lp-demo-label">Interactive sample</span></div>
-        <div className="lp-practice-content">
-          <div className="lp-practice-meta"><span><BookOpenCheck size={14}/> Indian Polity</span><span>Sample question</span></div>
-          <div className="lp-practice-progress"><span/></div>
-          <h3>Which Article guarantees equality before the law?</h3>
-          <p className="lp-practice-hint">Try a question. See how the review works.</p>
-          <div className="lp-practice-options" role="group" aria-label="Answer choices">
-            {options.map((option, index) => <button type="button" key={option}
-              aria-pressed={selected === index} disabled={revealed}
-              className={[selected === index ? 'is-selected' : '', revealed && index === 0 ? 'is-correct' : '', revealed && selected === index && index !== 0 ? 'is-incorrect' : ''].join(' ')}
-              onClick={() => setSelected(index)}>
-              <span className="lp-option-letter">{String.fromCharCode(65 + index)}</span>{option}
-              {revealed && index === 0 && <CheckCircle2 size={18}/>}
-              {revealed && selected === index && index !== 0 && <XCircle size={18}/>}
-            </button>)}
-          </div>
-          <div aria-live="polite" className="lp-answer-feedback">
-            {revealed && <motion.div initial={{opacity: 0, y: 6}} animate={{opacity: 1, y: 0}} className="lp-explanation">
-              <strong>{selected === 0 ? 'Exactly right. Nicely done!' : 'A small mistake. A useful lesson.'}</strong>
-              <p>Article 14 guarantees equality before the law and equal protection of the laws. Remember: 14 = equality, 19 = freedoms.</p>
-            </motion.div>}
-          </div>
-          <div className="lp-practice-bottom"><span><ShieldCheck size={14}/> Learn the why, not just the answer</span>
-            <button type="button" className="lp-demo-action" disabled={selected === null} onClick={() => {
-              if (revealed) {setSelected(null); setRevealed(false);} else setRevealed(true);
-            }}>{revealed ? 'Try again' : 'Check answer'}<ArrowRight size={15}/></button>
-          </div>
-        </div>
-      </div>
-      <div className="lp-floating-insight"><span className="lp-insight-icon"><TrendingUp size={19}/></span><div><strong>Every attempt moves you forward.</strong><span>Practice → understand → improve</span></div></div>
-      <button type="button" className="lp-preview-link" onClick={onLogin}>Explore real previous-year papers <ArrowRight size={14}/></button>
     </div>
   );
 }
@@ -398,6 +225,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [demoPlaying, setDemoPlaying] = useState(false);
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -411,8 +239,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
   }, [mobileMenuOpen]);
   const { scrollYProgress } = useScroll();
   const scrollProgress = useSpring(scrollYProgress, { stiffness: 100, damping: 30 });
-  const stepsRef = useRef<HTMLDivElement>(null);
-  const stepsInView = useInView(stepsRef, { once: true, margin: '-60px' });
   const pricingRef = useRef<HTMLDivElement>(null);
   const pricingInView = useInView(pricingRef, { once: true, margin: '-60px' });
 
@@ -467,7 +293,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="lp2-shell lp-polished" data-theme={theme}>
+    <div className="lp2-shell lp-polished lp-refreshed" data-theme={theme}>
       <motion.div className="la-scroll-progress" style={{ scaleX: scrollProgress }} aria-hidden="true" />
 
       {/* ── Navbar ── */}
@@ -523,15 +349,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
             <h1 className={publicPath === '/' || isLandingSectionPath ? 'lp2-h1 lp-club-heading' : 'lp2-h1'}>
               {publicPath === '/' || isLandingSectionPath ? (
                 <>
-                  A little practice.<br/>A lot more<br/>
-                  <span className="lp2-h1-accent lp-handwritten-underline">confidence.</span>
+                  Real exam papers.<br/>Know what to<br/>
+                  <span className="lp2-h1-accent lp-handwritten-underline">revise next.</span>
                 </>
               ) : heroConfig.title}
             </h1>
 
             <p className={publicPath === '/' || isLandingSectionPath ? 'lp2-hero-p lp-club-intro' : 'lp2-hero-p'}>
               {publicPath === '/' || isLandingSectionPath
-                ? 'Real exam questions. Clear explanations. A little momentum for tomorrow. Pick a paper and find your rhythm.'
+                ? 'Practice official UPSC, state PSC and police exam papers. Understand your mistakes, then give your next study session a clear direction.'
                 : heroConfig.description}
             </p>
 
@@ -558,23 +384,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
             <LearnerAvatars />
 
-            {/* Mini stat row under trust badges */}
-            <div className="lp2-hero-stats-mini">
-              <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">{formatQuestionCount(totalQuestions)}</span>
-                <span className="lp2-hero-stat-mini-label">Official PYQs</span>
-              </div>
-              <div className="lp2-hero-stat-sep" />
-              <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">{commissionCount}+</span>
-                <span className="lp2-hero-stat-mini-label">Commissions</span>
-              </div>
-              <div className="lp2-hero-stat-sep" />
-              <div className="lp2-hero-stat-mini">
-                <span className="lp2-hero-stat-mini-num">{yearCount}+</span>
-                <span className="lp2-hero-stat-mini-label">Years of papers</span>
-              </div>
-            </div>
           </motion.div>
 
           {/* Right: interactive demo */}
@@ -615,68 +424,72 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
       <div className="lp-exam-ribbon"><span>Built for your next big chapter</span><div>{['UPSC', 'APPSC', 'TSPSC', 'APSLPRB', 'TSLPRB'].map(name => <span key={name}><GraduationCap size={17}/>{name}</span>)}</div><span className="lp-ribbon-note"><Leaf size={16}/> Less noise. More progress.</span></div>
 
-      <section className="lp2-announcement-band">
-        <div className="lp2-announcement-inner">
-          <div>
-            <span className="lp2-announcement-label">{PREMIUM_OFFER.discount}</span>
-            <strong>{PREMIUM_OFFER.label}</strong>
-            <span>6 months at {PREMIUM_PLANS.half_yearly.price} and 12 months at {PREMIUM_PLANS.yearly.price} while early seats are available.</span>
-          </div>
-          <button type="button" onClick={onUpgrade}>
-            See premium plans <ArrowRight size={14} />
-          </button>
-        </div>
-      </section>
+      <LearningJourney onLogin={onLogin} />
+      <LandingToolkit />
 
-      <section className="lp2-outcome-section">
+      {/* ── Pattern Intelligence ── */}
+      <section className="lp2-section lp-pattern-section" id="proof">
         <div className="lp2-section-inner">
-          <div className="lp2-stats-card-row">
-            {[
-              { to: Math.floor(totalQuestions / 100) * 100, suffix: '+', label: 'Official PYQs' },
-              { to: commissionCount, suffix: '+',  label: 'Live commissions' },
-              { to: yearCount, suffix: '+', label: 'Years of papers' },
-              { to: 22, suffix: '',  label: 'Pattern types tagged' },
-            ].map((s, i) => (
-              <div key={i} className="lp2-stat-card">
-                <div className="lp2-stat-num"><CountUp to={s.to} suffix={s.suffix} /></div>
-                <div className="lp2-stat-label">{s.label}</div>
-              </div>
-            ))}
-          </div>
-          <div className="lp2-outcome-panel">
-            <div className="lp2-outcome-copy">
-              <div className="lp2-eyebrow">What ParikshaGPT does</div>
-              <h2 className="lp2-h2 lp2-h2-left">A little more focused. Every single day.</h2>
+          <div className="lp2-pattern-grid">
+            <div className="lp2-pattern-text">
+              <div className="lp2-eyebrow">PATTERN INTELLIGENCE</div>
+              <h2 className="lp2-h2 lp2-h2-left">Don’t just learn the answer.<br/>Learn to spot the trap.</h2>
               <p className="lp2-section-p lp2-section-p-left">
-                Aspirants do not need more random questions. They need a focused loop that starts with official papers,
-                shows why marks were lost, and tells them what to fix before the next attempt.
+                Look for how a question is framed, which concept is easy to confuse, and which solving skill helps.
+                Pattern tags and explanations, where available, make the reasoning easier to revisit.
               </p>
+              <div className="lp2-pattern-tag-explain">
+                {[
+                  { label: 'Pattern tag', ex: 'statement-based', color: '#14b8a6', desc: 'How the question is framed' },
+                  { label: 'Trap tag',    ex: 'concept-confusion',         color: '#f59e0b', desc: "The examiner's trick to watch for" },
+                  { label: 'Skill tag',   ex: 'elimination',      color: '#3b82f6', desc: 'The cognitive skill required' },
+                ].map((t, i) => (
+                  <div key={i} className="lp2-pattern-tag-row">
+                    <span className="lp2-pattern-badge" style={{ background: t.color + '20', color: t.color }}>{t.ex}</span>
+                    <div>
+                      <div className="lp2-pattern-tag-label">{t.label}</div>
+                      <div className="lp2-pattern-tag-desc">{t.desc}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="lp2-outcome-cards">
-              {OUTCOME_CARDS.map((card, index) => (
-                <motion.div
-                  key={card.title}
-                  className="lp2-outcome-card"
-                  initial={{ opacity: 0, y: 18 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '-40px' }}
-                  transition={{ duration: 0.42, delay: index * 0.07 }}
-                >
-                  <div>{card.icon}</div>
-                  <strong>{card.title}</strong>
-                  <p>{card.desc}</p>
-                </motion.div>
-              ))}
-            </div>
+
+            <motion.div
+              className="lp2-pattern-demo"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.6 }}
+            >
+              <div className="lp2-pd-meta"><span className="lp2-pd-exam">Illustrative sample · Economy</span></div>
+              <p className="lp2-pd-q">With reference to exchange-rate indices, consider the following statements:</p>
+              <p className="lp2-pd-statements">
+                1. NEER adjusts exchange rates for relative price levels.<br />
+                2. REER adjusts the nominal exchange-rate index for relative price levels.
+              </p>
+              <p className="lp2-pd-stem">Which of the statements given above is/are correct?</p>
+              <div className="lp2-pd-opts">
+                {['1 only', '2 only', 'Both 1 and 2', 'Neither 1 nor 2'].map((o, i) => (
+                  <div key={i} className={`lp2-pd-opt${i === 1 ? ' lp2-pd-opt-correct' : ''}`}>
+                    <span>{['A','B','C','D'][i]}</span> {o}
+                    {i === 1 && <CheckCircle2 size={12} />}
+                  </div>
+                ))}
+              </div>
+              <div className="lp2-pd-tags">
+                <span className="lp2-pd-tag lp2-pd-tag-teal">statement-based</span>
+                <span className="lp2-pd-tag lp2-pd-tag-amber">concept-confusion</span>
+                <span className="lp2-pd-tag lp2-pd-tag-blue">elimination</span>
+              </div>
+              <div className="lp2-pd-hint">
+                <Zap size={12} color="#14b8a6" style={{ flexShrink: 0 }} />
+                Nominal and real are easy to mix up: relative prices enter REER, not NEER. Compare the two concepts before choosing an answer.
+              </div>
+            </motion.div>
           </div>
         </div>
       </section>
-
-      {/* ── Floating topic cloud ── */}
-
-
-      {/* ── Marquee labels ── */}
-
 
       {/* ── Product demo video ── */}
       <section className="lp2-section lp2-demo-section" id="demo">
@@ -712,147 +525,23 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
                 <span className="lp2-demo-video-status">Product demo</span>
               </div>
               <div className="lp2-demo-video-frame">
+                {demoPlaying ? (
                 <iframe
-                  src="https://www.youtube.com/embed/6ze4l16_3hA?rel=0"
+                  src="https://www.youtube.com/embed/6ze4l16_3hA?rel=0&autoplay=1"
                   title="ParikshaGPT product walkthrough"
                   loading="lazy"
                   referrerPolicy="strict-origin-when-cross-origin"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
                 />
+                ) : <button type="button" className="lp-video-preview" onClick={() => setDemoPlaying(true)} aria-label="Play ParikshaGPT product walkthrough">
+                  <span className="lp-video-brand"><BookOpenCheck size={22}/> ParikshaGPT</span>
+                  <span className="lp-video-play"><Play size={26} fill="currentColor"/></span>
+                  <strong>See your preparation workspace.</strong><span>Watch the product walkthrough</span>
+                  <div className="lp-video-steps"><span>01 Paper</span><span>02 Practice</span><span>03 Review</span></div>
+                </button>}
               </div>
             </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Product proof ── */}
-      <section className="lp2-section" id="proof">
-        <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow">Why aspirants use it</div>
-            <h2 className="lp2-h2">A mock test should tell you what to do next.</h2>
-            <p className="lp2-section-p">ParikshaGPT is built around the full attempt loop: choose a real paper, submit, review mistakes, and return to weak topics.</p>
-          </div>
-          <div className="lp2-proof-grid">
-            {PROOF_POINTS.map((point, i) => (
-              <motion.div
-                key={point.title}
-                className="lp2-proof-card"
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.4, delay: i * 0.06 }}
-              >
-                <div className="lp2-proof-icon">{point.icon}</div>
-                <div className="lp2-proof-label">{point.label}</div>
-                <h3>{point.title}</h3>
-                <p>{point.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <LearningJourney onLogin={onLogin} />
-
-      <section className="lp2-section la-try-section" id="practice-demo">
-        <div className="lp2-section-inner la-try-layout">
-          <div className="la-try-copy"><div className="lp2-eyebrow">A SMALL PREVIEW</div><h2 className="lp2-h2 lp2-h2-left">Try a question.<br/>Take away an insight.</h2><p className="lp2-section-p lp2-section-p-left">Pick an answer and see the reasoning. This sample is a taste of the practice-and-review experience.</p><LearnerAvatars /><a className="lp2-btn-ghost" href="#features">Explore the toolkit <ArrowRight size={15}/></a></div>
-          <HeroProductVisual onLogin={onLogin} />
-        </div>
-      </section>
-
-      {/* ── Pattern Intelligence ── */}
-      <section className="lp2-section">
-        <div className="lp2-section-inner">
-          <div className="lp2-pattern-grid">
-            <div className="lp2-pattern-text">
-              <div className="lp2-eyebrow">Unique to ParikshaGPT</div>
-              <h2 className="lp2-h2 lp2-h2-left">Pattern Intelligence — know HOW to solve it</h2>
-              <p className="lp2-section-p lp2-section-p-left">
-                Every question is classified with three layers of intelligence. Not just "statement-based"
-                — but what trap the examiner set, what cognitive skill you need, and a specific solve hint.
-                No other platform does this.
-              </p>
-              <div className="lp2-pattern-tag-explain">
-                {[
-                  { label: 'Pattern tag', ex: 'statement-based', color: '#14b8a6', desc: 'How the question is framed' },
-                  { label: 'Trap tag',    ex: 'negation',         color: '#f59e0b', desc: "The examiner's trick to watch for" },
-                  { label: 'Skill tag',   ex: 'elimination',      color: '#3b82f6', desc: 'The cognitive skill required' },
-                ].map((t, i) => (
-                  <div key={i} className="lp2-pattern-tag-row">
-                    <span className="lp2-pattern-badge" style={{ background: t.color + '20', color: t.color }}>{t.ex}</span>
-                    <div>
-                      <div className="lp2-pattern-tag-label">{t.label}</div>
-                      <div className="lp2-pattern-tag-desc">{t.desc}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <motion.div
-              className="lp2-pattern-demo"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.6 }}
-            >
-              <div className="lp2-pd-meta"><span className="lp2-pd-exam">UPSC Prelims 2022 · Economy · Q.7</span></div>
-              <p className="lp2-pd-q">With reference to the Indian economy, consider the following statements:</p>
-              <p className="lp2-pd-statements">
-                1. An increase in Nominal Effective Exchange Rate always indicates currency appreciation.<br />
-                2. A decrease in Real Effective Exchange Rate indicates that the country's exports are becoming more expensive.
-              </p>
-              <p className="lp2-pd-stem">Which of the statements given above is/are correct?</p>
-              <div className="lp2-pd-opts">
-                {['1 only', '2 only', 'Both 1 and 2', 'Neither 1 nor 2'].map((o, i) => (
-                  <div key={i} className={`lp2-pd-opt${i === 3 ? ' lp2-pd-opt-correct' : ''}`}>
-                    <span>{['A','B','C','D'][i]}</span> {o}
-                    {i === 3 && <CheckCircle2 size={12} />}
-                  </div>
-                ))}
-              </div>
-              <div className="lp2-pd-tags">
-                <span className="lp2-pd-tag lp2-pd-tag-teal">statement-based</span>
-                <span className="lp2-pd-tag lp2-pd-tag-amber">absolute-wording</span>
-                <span className="lp2-pd-tag lp2-pd-tag-blue">elimination</span>
-              </div>
-              <div className="lp2-pd-hint">
-                <Zap size={12} color="#14b8a6" style={{ flexShrink: 0 }} />
-                "Always" is the trap — NEER is nominal and can appreciate or depreciate. Evaluate each statement independently, then the "always" in S1 makes it false.
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Features ── */}
-      <section className="lp2-section lp2-section-alt" id="features">
-        <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow">What you get</div>
-            <h2 className="lp2-h2">Good practice. Clearer next steps.</h2>
-            <p className="lp2-section-p">Real papers to start with, explanations that make things click, and a clearer idea of what to practise next.</p>
-          </div>
-          <div className="lp2-features-grid">
-            {FEATURES.map((f, i) => (
-              <motion.div
-                key={i}
-                className="lp2-feature-card"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.45, delay: (i % 3) * 0.08 }}
-                whileHover={{ y: -5, transition: { duration: 0.2 } }}
-              >
-                <div className="lp-feature-kicker"><span style={{ background: f.color }} aria-hidden="true" />{f.label}<small>0{i + 1}</small></div>
-                <div className="lp-feature-scene"><FeatureSketch kind={i} /></div>
-                <h3 className="lp2-feature-title">{f.title}</h3>
-                <p className="lp2-feature-desc">{f.desc}</p>
-              </motion.div>
-            ))}
           </div>
         </div>
       </section>
@@ -862,9 +551,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
             <div className="lp2-eyebrow">Coverage</div>
-            <h2 className="lp2-h2">One subscription. Every commission. Keeps growing.</h2>
-            <p className="lp2-section-p">No per-exam fees. No subject restrictions. Access every paper we have, and every new exam added in the future.</p>
+            <h2 className="lp2-h2">Pick the exam you’re working towards.</h2>
+            <p className="lp2-section-p">Official previous-year papers across national, state PSC and police exams. Check the catalog for currently available papers.</p>
           </div>
+          {totalQuestions > 0 && <div className="lp-catalog-summary"><span><FileCheck2 size={16}/>{totalQuestions.toLocaleString('en-IN')} official PYQs</span><span>{commissionCount} commissions</span>{yearCount > 0 && <span>{yearCount}+ years of papers</span>}</div>}
           <div className="lp2-commission-grid">
             {COMMISSIONS.map((c, i) => {
               const summaryCount = summaryByCommission.get(c.key);
@@ -938,95 +628,12 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
-      {/* ── How it works ── */}
-      <section className="lp2-section lp2-section-alt" id="how">
-        <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow">How it works</div>
-            <h2 className="lp2-h2">Pick your exam. Start practising. See results.</h2>
-          </div>
-          <div className="lp2-steps-grid" ref={stepsRef}>
-            {STEPS.map((s, i) => (
-              <motion.div
-                key={i}
-                className="lp2-step"
-                initial={{ opacity: 0, y: 24 }}
-                animate={stepsInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.5, delay: i * 0.15 }}
-              >
-                {/* Connector line */}
-                {i < STEPS.length - 1 && (
-                  <div className="lp2-step-connector">
-                    <svg width="100%" height="2" viewBox="0 0 100 2" preserveAspectRatio="none">
-                      <line x1="0" y1="1" x2="100" y2="1" stroke="var(--lp-step-line)" strokeWidth="1.5" strokeDasharray="4 3" />
-                    </svg>
-                    <ArrowRight size={14} className="lp2-step-arrow" />
-                  </div>
-                )}
-                <div className="lp2-step-icon-wrap">
-                  <span className="lp2-step-emoji">{s.icon}</span>
-                </div>
-                <div className="lp2-step-num">{s.num}</div>
-                <h3 className="lp2-step-title">{s.title}</h3>
-                <p className="lp2-step-desc">{s.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Testimonials ── */}
-      <section className="lp2-section">
-        <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow">What aspirants notice</div>
-            <h2 className="lp2-h2">Less dashboard noise. More exam clarity.</h2>
-            <p className="lp2-section-p">The product is designed for revision decisions, not vanity analytics.</p>
-          </div>
-          <div className="lp2-testimonials-grid">
-            {TESTIMONIALS.map((t, i) => (
-              <motion.div
-                key={t.name}
-                className="lp2-testimonial-card"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.45, delay: i * 0.08 }}
-                whileHover={{ y: -4, transition: { duration: 0.2 } }}
-              >
-                {/* Stars */}
-                <div className="lp2-testimonial-stars">
-                  {'★'.repeat(t.stars)}
-                </div>
-                <div className="lp2-testimonial-mark">“</div>
-                <p>{t.text}</p>
-                <div className="lp2-testimonial-person">
-                  <div
-                    className="lp2-testimonial-avatar"
-                    style={{ background: t.color + '22', color: t.color, borderColor: t.color + '44' }}
-                  >
-                    {t.avatar}
-                  </div>
-                  <span>
-                    <strong>{t.name}</strong>
-                    <small>{t.tag}</small>
-                  </span>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Aspirant score cards ── */}
-
-
       {/* ── Pricing ── */}
       <section className="lp2-section" id="pricing" ref={pricingRef}>
         <div className="lp2-section-inner">
           <div className="lp2-section-head">
-            <div className="lp2-eyebrow">Launch Offer</div>
-            <h2 className="lp2-h2">First 100 aspirants get {PREMIUM_OFFER.discount} Premium.</h2>
+            <div className="lp2-eyebrow">SIMPLE PLANS</div>
+            <h2 className="lp2-h2">Start free. Make room for more when you’re ready.</h2>
             <p className="lp2-section-p">Unlock every verified PYQ paper, practice mode, exam mode, saved attempts, and mistake analysis with early-user pricing.</p>
           </div>
 
@@ -1105,20 +712,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       </section>
 
       <section className="lp2-section lp-notes-section" id="study-notes">
-        <div className="lp2-section-inner"><div className="lp2-section-head"><div className="lp2-eyebrow">A few pages for your next small win</div><h2 className="lp2-h2">Your revision shelf.</h2><p className="lp2-section-p">Browse subject notes, monthly revision resources and exam analysis in your notes library.</p></div>
-          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><article className="lp-note-card" key={note.title}><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/><div><small>{note.status}</small><h3>{note.title}</h3><p>{note.detail}</p></div></article>)}</div>
-          <a className="lp2-btn-ghost lp-notes-link" href="/study-material">Browse study materials <ArrowRight size={16}/></a>
+        <div className="lp2-section-inner">
+          <div className="lp-notes-heading"><div><div className="lp2-eyebrow">YOUR REVISION SHELF</div><h2 className="lp2-h2 lp2-h2-left">A few good pages.<br/>A clearer understanding.</h2><p className="lp2-section-p lp2-section-p-left">Subject handbooks, monthly revision notes and exam analysis. Keep the material that matters close by.</p></div><a className="lp2-btn-ghost" href="/study-material">Browse the library <ArrowRight size={16}/></a></div>
+          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><a className="lp-note-card" key={note.title} href={`/study-material?material=${note.id}`} aria-label={`Open ${note.title}`}><div className="lp-note-cover"><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/></div><div className="lp-note-copy"><small>{note.status.startsWith('Coming') ? 'Coming soon' : 'Revision resource'}</small><h3>{note.shortTitle}</h3><p>{note.detail}</p><span>Explore handbook <ArrowRight size={14}/></span></div></a>)}</div>
         </div>
       </section>
       {/* ── FAQ ── */}
       <section className="lp2-section lp2-section-alt" id="faq">
         <div className="lp2-section-inner">
-          <div className="lp2-section-head">
-            <div className="lp2-eyebrow">FAQ</div>
-            <h2 className="lp2-h2">Good questions. Clear answers.</h2>
-            <p className="lp2-section-p">Everything you need to know before you start.</p>
-          </div>
-          <FaqList />
+          <div className="lp-faq-layout"><div className="lp-faq-intro"><div className="lp2-eyebrow">BEFORE YOU START</div><h2 className="lp2-h2 lp2-h2-left">A few questions?<br/>Let’s clear them up.</h2><p className="lp2-section-p lp2-section-p-left">How the papers, plans and practice modes work.</p><a href="mailto:support@parikshagpt.in">Ask us a question <ArrowRight size={15}/></a></div><FaqList /></div>
         </div>
       </section>
 

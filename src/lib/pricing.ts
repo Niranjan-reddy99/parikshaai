@@ -58,10 +58,10 @@ export const PREMIUM_FEATURES = [
 // since a static number goes stale the moment more papers are ingested.
 export function getLandingPricingFeatures(totalQuestions: number): string[] {
   return [
-    `${totalQuestions.toLocaleString('en-IN')}+ questions from official papers and growing`,
+    totalQuestions > 0 ? `${totalQuestions.toLocaleString('en-IN')}+ questions from official papers and growing` : 'Questions from verified official papers',
     'Live commissions: UPSC, APPSC, TSPSC, APSLPRB, TSLPRB',
     'Practice Mode and Exam Mode across every premium paper',
-    'AI explanation on every question',
+    'AI-assisted question explanations',
     'Pattern intelligence tags for traps, skill, and question frame',
     'Topic-wise accuracy tracking',
     'Timed mock test mode with saved attempt history',
