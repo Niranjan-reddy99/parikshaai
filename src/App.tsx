@@ -1,3 +1,4 @@
+import { AppBootFallback } from "./components/AppBootFallback";
 import { ProfilePortrait } from './components/profile/ProfilePortrait';
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { phCapture } from "./lib/posthog";
@@ -93,8 +94,14 @@ const AuthWelcomeAndroid = lazy(() =>
 const FeedView = lazy(() =>
   import("./views/FeedView").then((m) => ({ default: m.FeedView }))
 );
+const loadCurrentAffairs = () => import("./views/CurrentAffairsView");
+// Fetch the requested screen during session restoration, rather than afterward.
+const currentAffairsStartup = window.location.pathname === "/current-affairs"
+  ? loadCurrentAffairs()
+  : null;
+if (currentAffairsStartup) void currentAffairsStartup.catch(() => {});
 const CurrentAffairsView = lazy(() =>
-  import("./views/CurrentAffairsView").then((m) => ({ default: m.CurrentAffairsView }))
+  (currentAffairsStartup || loadCurrentAffairs()).then((m) => ({ default: m.CurrentAffairsView }))
 );
 const BadgesView = lazy(() =>
   import("./views/BadgesView").then((m) => ({ default: m.BadgesView }))
@@ -348,27 +355,6 @@ function LeaveExamModal({
   );
 }
 
-function AppBootFallback() {
-  return (
-    <div className="app-boot-screen" aria-live="polite" aria-busy="true">
-      <div className="app-boot-content">
-        <div className="app-boot-logo-wrapper">
-          <img src="/pwa-192x192.png" alt="ParikshaGPT" className="app-boot-logo" />
-          <div className="app-loader-mark app-loader-mark-lg" aria-hidden="true">
-            <span />
-          </div>
-        </div>
-        <div className="app-boot-title">
-          Pariksha<span>GPT</span>
-        </div>
-        <div className="app-boot-progress-bar" aria-hidden="true">
-          <div className="app-boot-progress-line" />
-        </div>
-        <div className="app-boot-subtitle">Preparing your exam workspace...</div>
-      </div>
-    </div>
-  );
-}
 
 function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
   const icons: Record<string, React.ReactNode> = {
@@ -900,6 +886,8 @@ function AppContent() {
   // While unauthenticated on "home", keep URL as "/" (the clean landing page URL).
   // When user logs in, this effect re-runs (user is in deps) and transitions to /home.
   useEffect(() => {
+    // Session restoration must not replace a requested deep link with home.
+    if (authLoading) return;
     if (!user && view === "home") {
       if (!PUBLIC_LANDING_PATHS.has(window.location.pathname)) {
         window.history.replaceState({ view }, "", "/");
@@ -918,14 +906,14 @@ function AppContent() {
       window.history.replaceState({ view }, "", path);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, selectedCommission, selectedExamName, selectedYear, selectedExamType, user]);
+  }, [view, selectedCommission, selectedExamName, selectedYear, selectedExamType, user, authLoading]);
 
   // Restore view on browser back/forward
   useEffect(() => {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material",
+      "premium", "legal", "study-material", "current-affairs",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -1003,7 +991,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material",
+      "premium", "legal", "study-material", "current-affairs",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }

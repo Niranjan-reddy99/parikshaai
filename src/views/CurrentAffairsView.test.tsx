@@ -270,9 +270,7 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("button", { name: "State governance briefing" }),
     ).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Source"), {
-      target: { value: "PIB" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "PIB" }));
     expect(screen.getByText("No articles match these filters")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     fireEvent.change(screen.getByRole("searchbox"), {

@@ -23,7 +23,6 @@ import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
 import "./current-affairs-editorial.css";
-import { CurrentAffairsScene } from "./CurrentAffairsScene";
 import { CurrentAffairsShorts, SubjectArtwork } from "./CurrentAffairsShorts";
 
 interface CurrentAffairsViewProps {
@@ -809,19 +808,6 @@ export function CurrentAffairsView({
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Source
-                    <select
-                      aria-label="Source"
-                      value={source}
-                      onChange={(event) => setSource(event.target.value)}
-                    >
-                      <option value="All">All sources</option>
-                      {sources.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
                 </div>
               </details>
               {hasFilters && (
@@ -835,6 +821,22 @@ export function CurrentAffairsView({
               )}
             </div>
           </section>
+          <div
+            className="ca-source-tabs"
+            role="group"
+            aria-label="News sources"
+          >
+            {["All", ...sources].map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={source === value}
+                onClick={() => setSource(value)}
+              >
+                {value === "All" ? "All sources" : value}
+              </button>
+            ))}
+          </div>
           <div className="ca-layout ca-single-column">
             <main className="ca-feed">
               <div className="ca-section-title">
@@ -937,16 +939,9 @@ export function CurrentAffairsView({
                 />
               ) : (
                 <div className="ca-edition-list">
-                  {filtered.map((item, index) => (
-                    <article
-                      className={`ca-card ca-edition-row${index === 0 ? " ca-lead-story" : ""}`}
-                      key={item.id}
-                    >
-                      {index === 0 ? (
-                        <CurrentAffairsScene subject={item.subject || ""} />
-                      ) : (
-                        <SubjectArtwork subject={item.subject || ""} />
-                      )}
+                  {filtered.map((item) => (
+                    <article className="ca-card ca-edition-row" key={item.id}>
+                      <SubjectArtwork subject={item.subject || ""} />
                       <div className="ca-edition-content">
                         <div className="ca-card-top">
                           <span>

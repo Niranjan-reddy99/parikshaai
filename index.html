@@ -67,15 +67,11 @@
     -->
 
     <!-- public-schema -->
-  </head>
-  <body>
-    <!-- public-shell:start -->
-    <div id="root" translate="no">
-      <style>
-        body { margin: 0; background-color: #f7faf9; }
+      <style id="workspace-boot-styles">
+        body { margin: 0; }
         .initial-loader-wrapper {
           min-height: 100vh;
-          width: 100vw;
+          width: 100%;
           box-sizing: border-box;
           display: grid;
           place-items: center;
@@ -87,6 +83,8 @@
             #f7faf9;
         }
         .initial-loader-card {
+          max-width: 100%;
+          box-sizing: border-box;
           display: flex;
           align-items: center;
           gap: 14px;
@@ -146,7 +144,17 @@
           line-height: 1.4;
           color: #64748b;
         }
+        html[data-theme="dark"] .initial-loader-wrapper { background: #020617; color: #f8fafc; }
+        html[data-theme="dark"] .initial-loader-card { background: #0f172a; border-color: rgba(255,255,255,.12); }
+        html[data-theme="dark"] .initial-text { color: #f8fafc; }
+        html[data-theme="dark"] .initial-subtext { color: #94a3b8; }
+        @media(prefers-reduced-motion:reduce) { .initial-loader-mark span { animation: none; } }
       </style>
+  </head>
+  <body>
+    <!-- public-shell:start -->
+    <div id="root" translate="no">
+
       <div class="initial-loader-wrapper">
         <div class="initial-loader-card">
           <div class="initial-loader-mark" aria-hidden="true">
