@@ -721,10 +721,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             <span className="pat-sk-back-label">Back</span>
           </button>
         </div>
-        <div className="pat-chat-heading">
-          <ParikshaAiLogoSvg size={36} isThinking={isLoading} />
-          <h1>Ask Pariksha AI</h1>
-        </div>
         <div className="pat-sk-topbar-right">
           {messages.length > 0 && (
             <button
@@ -751,9 +747,10 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           <div className="pat-sk-hero-view">
             {/* Pariksha AI Animated Logo & Clean Title */}
             <div className="pat-sk-hero-branding">
-              <h2 className="pat-sk-hero-title">What are you studying today?</h2>
+              <ParikshaAiLogoSvg size={74} isThinking={isLoading} />
+              <h1 className="pat-sk-hero-title">Ask Pariksha AI</h1>
               <p className="pat-sk-hero-tagline">
-                Ask about a concept, understand a question, or plan your revision.
+                Your dedicated intelligence engine for civil services strategy, PYQ pattern insights, and syllabus concepts.
               </p>
             </div>
 

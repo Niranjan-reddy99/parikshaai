@@ -31,31 +31,15 @@ html .app-shell-copilot-focus .app-content-inner {
   min-height: 44px;
   min-width: 44px;
 }
-.pat-chat-heading {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.pat-chat-heading h1 {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-  white-space: nowrap;
-}
-.pat-chat-heading .pat-hero-vector-art {
-  width: 36px;
-  height: 36px;
-}
 .pat-sk-page .pat-sk-main {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
 .pat-sk-page .pat-sk-hero-view {
-  margin: 0;
+  margin: auto 0;
   padding: 24px 0 !important;
   flex-shrink: 0;
 }
@@ -101,12 +85,6 @@ html .app-shell-copilot-focus .app-content-inner {
   }
   .pat-sk-page .pat-sk-hero-title {
     font-size: 28px;
-  }
-  .pat-chat-heading {
-    gap: 6px;
-  }
-  .pat-chat-heading h1 {
-    font-size: 13px;
   }
   .pat-sk-page .pat-sk-topbar-action-btn {
     padding: 7px;

@@ -10,12 +10,20 @@ sticky on desktop and fixed on mobile. The mobile navigation stylesheet also
 reserved 124px of bottom clearance even when chat hid the bottom navigation.
 Message scrollIntoView could move ancestor scroll containers.
 
-A bounded flex layout now keeps the branded header and composer outside the
+A bounded flex layout now keeps the navigation header and composer outside the
 conversation scroller. Chat alone scrolls. Automatic scrolling targets that
 container and follows replies only when the learner is near the bottom; sending
 a question resumes following the latest message. The composer has a bounded
 draft height, safe-area padding and 44px navigation targets. The original chat
 modes, model/commission choices, speech, saved replies and rendering remain.
+
+Follow-up: the user requested the original welcome composition. Restored the
+large centered logo, Ask Pariksha AI heading, original tagline and commission
+selector; removed the small header branding introduced during stabilization.
+The welcome centers within the available conversation area. Browser checks at
+320/390/768/1440px confirm that wheel scrolling does not move the welcome when
+it fits, while long conversations scroll independently and preserve the docked
+composer and reading position. Type checking and the student build pass.
 
 ## Profile and Current Affairs
 
