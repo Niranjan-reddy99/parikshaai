@@ -22,6 +22,8 @@ import {
 import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
+import "./current-affairs-editorial.css";
+import { CurrentAffairsScene } from "./CurrentAffairsScene";
 import { CurrentAffairsShorts, SubjectArtwork } from "./CurrentAffairsShorts";
 
 interface CurrentAffairsViewProps {
@@ -78,53 +80,6 @@ function safeUrl(value?: string | null) {
   } catch {
     return undefined;
   }
-}
-function NewsArtwork() {
-  return (
-    <svg viewBox="0 0 200 150" fill="none" aria-hidden="true">
-      <circle cx="114" cy="76" r="61" fill="var(--green-soft)" />
-      <g
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M41 34h103v91H41Z" fill="var(--bg-canvas)" />
-        <path d="M144 47h15v68q0 10-15 10M56 51h73M56 61h73" />
-        <rect
-          x="56"
-          y="75"
-          width="31"
-          height="32"
-          rx="3"
-          fill="var(--green-soft)"
-        />
-        <path d="M98 77h31m-31 10h31m-31 10h22" opacity=".45" />
-        <circle
-          cx="142"
-          cy="41"
-          r="23"
-          fill="var(--bg-canvas)"
-          stroke="var(--brand-teal)"
-        />
-        <path
-          d="M119 41h46m-23-23q-15 22 0 46m0-46q15 22 0 46"
-          stroke="var(--brand-teal)"
-        />
-      </g>
-      <path
-        d="m28 17 3 9 9 3-9 3-3 9-3-9-9-3 9-3"
-        stroke="var(--brand-teal)"
-        strokeWidth="2"
-      />
-      <path
-        d="M35 137h131"
-        stroke="currentColor"
-        strokeWidth="2"
-        opacity=".18"
-      />
-    </svg>
-  );
 }
 function Points({ items }: { items?: string[] | null }) {
   return items?.length ? (
@@ -414,7 +369,7 @@ export function CurrentAffairsView({
   ];
 
   return (
-    <div className="ca-page">
+    <div className="ca-page ca-editorial">
       <header className="ca-masthead">
         <div>
           <div className="ca-kicker">
@@ -422,31 +377,28 @@ export function CurrentAffairsView({
           </div>
           <h1>Current affairs</h1>
           <p>Short, sourced briefings with exam context and quick checks.</p>
-          <div className="ca-edition-stamp">
-            <span />
-            {loading
-              ? "Loading the published feed"
-              : dates[0]
-                ? `Latest loaded edition · ${editionLabel(dates[0])}`
-                : "Published briefings"}
-          </div>
-        </div>
-        <div className="ca-masthead-art">
-          <NewsArtwork />
         </div>
       </header>
       {!!curatedCount && !loading && !error && (
-        <div className="ca-curated-edition" role="note">
-          <Newspaper size={18} aria-hidden="true" />
-          <div>
-            <strong>Curated PIB edition · 11 October 2026</strong>
-            <p>
-              {curatedCount} sourced briefings added for this redesign preview.
-              Summaries, exam connections and quick checks are prepared by
-              ParikshaGPT. This dated edition does not update automatically.
-            </p>
-          </div>
-        </div>
+        <details
+          className="ca-curated-edition"
+          aria-label="About the curated edition"
+        >
+          <summary>
+            <Newspaper size={18} aria-hidden="true" />
+            <div>
+              <strong>Curated PIB edition · 11 October 2026</strong>
+              <span className="ca-source-note-label">
+                Dated preview · source notes
+              </span>
+            </div>
+          </summary>
+          <p>
+            {curatedCount} sourced briefings added for this redesign preview.
+            Summaries, exam connections and quick checks are prepared by
+            ParikshaGPT. This dated edition does not update automatically.
+          </p>
+        </details>
       )}
       {notice && (
         <div className="ca-notice" role="status">
@@ -841,19 +793,12 @@ export function CurrentAffairsView({
             <main className="ca-feed">
               <div className="ca-section-title">
                 <div>
-                  <div className="ca-kicker">
-                    {savedOnly
-                      ? "YOUR READING LIST"
-                      : edition
-                        ? "IN THIS EDITION"
-                        : "PUBLISHED BRIEFINGS"}
-                  </div>
                   <h2>
                     {savedOnly
-                      ? "Saved in these editions"
+                      ? "Saved briefings"
                       : edition
-                        ? editionLabel(edition)
-                        : "Explore the briefings"}
+                        ? "Edition briefings"
+                        : "Latest loaded briefings"}
                   </h2>
                 </div>
                 <span aria-live="polite">
@@ -946,9 +891,16 @@ export function CurrentAffairsView({
                 />
               ) : (
                 <div className="ca-edition-list">
-                  {filtered.map((item) => (
-                    <article className="ca-card ca-edition-row" key={item.id}>
-                      <SubjectArtwork subject={item.subject || ""} />
+                  {filtered.map((item, index) => (
+                    <article
+                      className={`ca-card ca-edition-row${index === 0 ? " ca-lead-story" : ""}`}
+                      key={item.id}
+                    >
+                      {index === 0 ? (
+                        <CurrentAffairsScene subject={item.subject || ""} />
+                      ) : (
+                        <SubjectArtwork subject={item.subject || ""} />
+                      )}
                       <div className="ca-edition-content">
                         <div className="ca-card-top">
                           <span>
