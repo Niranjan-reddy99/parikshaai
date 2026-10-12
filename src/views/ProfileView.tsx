@@ -154,8 +154,6 @@ export function ProfileView({
   const accuracy = totals.total
     ? Math.round((totals.correct / totals.total) * 100)
     : null;
-  const today = stats.dailyActivity?.[localDateStr()] || 0;
-  const goalPercent = Math.min(100, Math.round((today / goal) * 100));
   const commissions = Object.keys(commissionMap).sort();
   const available = commissions.length
     ? commissions
@@ -163,11 +161,7 @@ export function ProfileView({
   const subjects = Object.entries(stats.bySubject || {})
     .filter(([, item]) => item.total > 0)
     .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 8);
-  const patterns = Object.entries(stats.byPattern || {})
-    .filter(([, item]) => item.total > 0)
-    .sort((a, b) => b[1].total - a[1].total)
-    .slice(0, 6);
+    .slice(0, 3);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
     date.setDate(date.getDate() - 6 + index);
@@ -305,16 +299,9 @@ export function ProfileView({
           <span className="pp-eyebrow">
             <Sparkles size={14} /> YOUR STUDY SPACE
           </span>
-          <h1>A little more you.</h1>
-          <p>Your personality, your pace, your next step.</p>
+          <h1>Your profile</h1>
+          <p>Manage your profile, preparation and account.</p>
         </div>
-        <span className="pp-heading-sticker" aria-hidden="true">
-          <BookOpen size={24} />
-          <span>Make it yours</span>
-          <svg viewBox="0 0 120 12">
-            <path d="M3 8Q60 0 117 6" />
-          </svg>
-        </span>
       </header>
       {notice && (
         <div
@@ -477,9 +464,10 @@ export function ProfileView({
                 <section className="pp-card">
                   <Heading
                     icon={<BarChart3 size={20} />}
-                    title="Your practice, in perspective"
+                    title="Practice summary"
                   >
-                    A clear picture of what you’ve worked on.
+                    Your most-practised subjects. Open My Progress for the full
+                    breakdown.
                   </Heading>
                   {subjects.length ? (
                     <div className="pp-subjects">
@@ -535,27 +523,6 @@ export function ProfileView({
                     </button>
                   )}
                 </section>
-                {patterns.length > 0 && (
-                  <section className="pp-card">
-                    <Heading
-                      icon={<BookOpen size={20} />}
-                      title="Question patterns"
-                    >
-                      See how you handle different question styles.
-                    </Heading>
-                    <div className="pp-patterns">
-                      {patterns.map(([pattern, item]) => (
-                        <div key={pattern}>
-                          <span>{pattern}</span>
-                          <strong>
-                            {Math.round((item.correct / item.total) * 100)}%
-                          </strong>
-                          <small>{item.total} questions answered</small>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
               </>
             )}
             {section === "preparation" && (
@@ -597,10 +564,7 @@ export function ProfileView({
                   </p>
                 </section>
                 <section className="pp-card">
-                  <Heading
-                    icon={<BookOpen size={20} />}
-                    title="Make your focus clear"
-                  >
+                  <Heading icon={<BookOpen size={20} />} title="Target exam">
                     Choose the target shown on your Home screen.
                   </Heading>
                   <label className="pp-field">
@@ -838,72 +802,13 @@ export function ProfileView({
             )}
           </div>
         </div>
-        <aside className="pp-side" aria-label="Daily goal and membership">
-          <section className="pp-card pp-daily">
-            <span className="pp-eyebrow">
-              <Target size={14} /> AT YOUR PACE
-            </span>
-            <h2>
-              {today >= goal
-                ? "A goal well met."
-                : "Small steps. Real progress."}
-            </h2>
-            <p>
-              {today >= goal
-                ? "You’ve reached your question goal today. Take a moment to review what you learned."
-                : "There’s room for a little practice today. Start where you are."}
-            </p>
-            <div className="pp-daily-progress">
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                <circle className="pp-ring-track" cx="50" cy="50" r="42" />
-                <circle
-                  className="pp-ring-fill"
-                  cx="50"
-                  cy="50"
-                  r="42"
-                  pathLength="100"
-                  strokeDasharray={`${goalPercent} 100`}
-                />
-              </svg>
-              <span>
-                <strong>
-                  {today}
-                  <small> / {goal}</small>
-                </strong>
-                <small>questions today</small>
-              </span>
-            </div>
-            <progress
-              className="pp-sr-only"
-              aria-label="Daily question goal progress"
-              value={Math.min(today, goal)}
-              max={goal}
-            />
-            <button
-              type="button"
-              className="pp-button"
-              onClick={() => setView("home")}
-            >
-              Browse papers <ArrowRight size={17} />
-            </button>
-            <button
-              type="button"
-              className="pp-text-button"
-              onClick={() => setSection("preparation")}
-            >
-              Adjust your goal
-            </button>
-          </section>
+        <aside className="pp-side" aria-label="Your membership">
           <section className="pp-card pp-membership">
             <span className="pp-icon">
               <Crown size={22} />
             </span>
             <span className="pp-eyebrow">YOUR MEMBERSHIP</span>
-            <h2>
-              {isPremium
-                ? "Premium, ready for you."
-                : "Your free starting point."}
-            </h2>
+            <h2>{isPremium ? "Premium membership" : "Free membership"}</h2>
             <p>
               {isPremium
                 ? "Explore the papers and features available with your Premium membership."

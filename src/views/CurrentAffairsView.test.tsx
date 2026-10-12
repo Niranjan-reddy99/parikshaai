@@ -207,6 +207,7 @@ describe("Current affairs briefing", () => {
     fireEvent.change(screen.getByLabelText("Edition"), {
       target: { value: "" },
     });
+    fireEvent.click(screen.getByText("More filters"));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "APPSC" },
     });
@@ -300,6 +301,7 @@ describe("Current affairs briefing", () => {
     const startPYQPractice = vi.fn();
     show({ startPYQPractice });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByText("More filters"));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "UPSC" },
     });

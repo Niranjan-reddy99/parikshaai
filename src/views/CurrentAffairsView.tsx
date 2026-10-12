@@ -420,15 +420,8 @@ export function CurrentAffairsView({
           <div className="ca-kicker">
             <Newspaper size={15} /> THE EXAM BRIEFING
           </div>
-          <h1>
-            Current affairs.
-            <br />
-            <span>With an exam perspective.</span>
-          </h1>
-          <p>
-            Understand the news, connect it to your syllabus, and practise the
-            related PYQs.
-          </p>
+          <h1>Current affairs</h1>
+          <p>Short, sourced briefings with exam context and quick checks.</p>
           <div className="ca-edition-stamp">
             <span />
             {loading
@@ -783,45 +776,56 @@ export function CurrentAffairsView({
                   ))}
                 </select>
               </label>
-              <label>
-                Exam
-                <select
-                  aria-label="Exam"
-                  value={exam}
-                  onChange={(event) => setExam(event.target.value)}
-                >
-                  <option value="All">All exams</option>
-                  {exams.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Paper
-                <select
-                  aria-label="Paper"
-                  value={paper}
-                  onChange={(event) => setPaper(event.target.value)}
-                >
-                  <option value="All">All papers</option>
-                  {papers.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Source
-                <select
-                  aria-label="Source"
-                  value={source}
-                  onChange={(event) => setSource(event.target.value)}
-                >
-                  <option value="All">All sources</option>
-                  {sources.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
+              <details className="ca-more-filters">
+                <summary>
+                  More filters
+                  {[exam, paper, source].filter((value) => value !== "All")
+                    .length > 0
+                    ? ` · ${[exam, paper, source].filter((value) => value !== "All").length} active`
+                    : ""}
+                </summary>
+                <div className="ca-extra-filters">
+                  <label>
+                    Exam
+                    <select
+                      aria-label="Exam"
+                      value={exam}
+                      onChange={(event) => setExam(event.target.value)}
+                    >
+                      <option value="All">All exams</option>
+                      {exams.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Paper
+                    <select
+                      aria-label="Paper"
+                      value={paper}
+                      onChange={(event) => setPaper(event.target.value)}
+                    >
+                      <option value="All">All papers</option>
+                      {papers.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Source
+                    <select
+                      aria-label="Source"
+                      value={source}
+                      onChange={(event) => setSource(event.target.value)}
+                    >
+                      <option value="All">All sources</option>
+                      {sources.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </details>
               {hasFilters && (
                 <button
                   type="button"

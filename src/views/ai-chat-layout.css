@@ -1,0 +1,124 @@
+/* One bounded conversation scroller; navigation and composer stay in place. */
+.app-shell-copilot-focus .app-content-scroll {
+  overflow: hidden;
+}
+html .app-shell-copilot-focus .app-content-inner {
+  height: 100%;
+  min-height: 0;
+  padding: 0 !important;
+  display: flex;
+}
+.app-shell-copilot-focus .app-content-inner > div {
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+.pat-sk-page {
+  height: 100dvh;
+  min-height: 0;
+  padding: 12px 20px 0;
+  overflow: hidden;
+}
+.app-shell-copilot-focus .pat-sk-page {
+  height: 100%;
+}
+.pat-sk-page .pat-sk-topbar {
+  flex-shrink: 0;
+  padding-bottom: 12px;
+}
+.pat-sk-page .pat-sk-back-btn,
+.pat-sk-page .pat-sk-topbar-action-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+.pat-chat-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.pat-chat-heading h1 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+  white-space: nowrap;
+}
+.pat-chat-heading .pat-hero-vector-art {
+  width: 36px;
+  height: 36px;
+}
+.pat-sk-page .pat-sk-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.pat-sk-page .pat-sk-hero-view {
+  margin: 0;
+  padding: 24px 0 !important;
+  flex-shrink: 0;
+}
+.pat-sk-page.is-empty-state .pat-sk-main {
+  justify-content: flex-start;
+}
+.pat-sk-page .pat-sk-hero-branding {
+  margin-bottom: 20px;
+}
+.pat-sk-page .pat-sk-chat-stream {
+  padding-bottom: 24px !important;
+}
+.pat-sk-page .pat-sk-sticky-footer {
+  position: relative;
+  inset: auto;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  background: var(--bg-canvas);
+  border: 0;
+  backdrop-filter: none;
+}
+.pat-sk-page .pat-sk-composer-wrap {
+  margin: 0;
+}
+.pat-sk-page .pat-sk-textarea {
+  max-height: min(160px, 25dvh);
+  overflow-y: auto;
+}
+.pat-sk-page .pat-hero-celestial-wrap {
+  transform: none;
+  animation: none;
+}
+@media (max-width: 768px) {
+  .pat-sk-page {
+    padding: 8px 12px 0;
+  }
+  .pat-sk-page .pat-sk-hero-view {
+    padding: 24px 8px !important;
+  }
+  .pat-sk-page .pat-sk-hero-branding {
+    gap: 10px;
+  }
+  .pat-sk-page .pat-sk-hero-title {
+    font-size: 28px;
+  }
+  .pat-chat-heading {
+    gap: 6px;
+  }
+  .pat-chat-heading h1 {
+    font-size: 13px;
+  }
+  .pat-sk-page .pat-sk-topbar-action-btn {
+    padding: 7px;
+    font-size: 11px;
+  }
+  .pat-sk-page .pat-sk-hero-tagline {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pat-sk-page * {
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
