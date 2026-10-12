@@ -30,3 +30,8 @@ were inspected. Live authentication/database integrations were not exercised.
 
 No backend, subscription, scoring or attempt-persistence changes. Roll back by
 reverting this source commit on staging-redesign and republishing its preview.
+
+Follow-up: removed the Home recent-mistake card on both layouts at the user's
+request. The existing My Progress view remains available. Moved the mobile main
+card's daily-goal text styles out of the removed revision stylesheet. TypeScript,
+student build and mocked mobile/desktop Home checks passed for this removal.

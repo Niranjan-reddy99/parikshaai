@@ -12,7 +12,6 @@ import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
 import { HomePrepSignals } from '../components/HomePrepSignals';
-import { HomeRevisionCard } from '../components/HomeRevisionCard';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
@@ -675,7 +674,6 @@ export function HomeView({
             </div>
           </div>
 
-          <HomeRevisionCard stats={stats} setView={setView} />
 
           {/* ── Practice Library (6 Core Canonical Subjects Grid) ── */}
           <div style={{ marginBottom: 28 }}>

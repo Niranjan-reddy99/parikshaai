@@ -4,7 +4,6 @@ import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
 import { HomePrepSignals } from '../components/HomePrepSignals';
-import { HomeRevisionCard } from '../components/HomeRevisionCard';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
@@ -274,7 +273,6 @@ export function HomeView({
         <p className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
       </section>
 
-      <HomeRevisionCard stats={stats} setView={setView} />
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">
