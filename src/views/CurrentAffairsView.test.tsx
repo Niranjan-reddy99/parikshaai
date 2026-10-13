@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -62,6 +63,81 @@ afterEach(() => {
 });
 
 describe("Current affairs briefing", () => {
+  it("shows a visible heading and news illustrations without the removed practice/progress rail", async () => {
+    const { container } = show();
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.getByRole("heading", { name: "Current Affairs", level: 1 }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Practice now" })).toBeNull();
+    expect(
+      container.querySelector(
+        ".ca-newsdesk-aside,.ca-calendar,.ca-edition-practice-callout",
+      ),
+    ).toBeNull();
+    expect(
+      container.querySelector('.ca-subject-art[data-category="economy"] svg'),
+    ).not.toBeNull();
+  });
+
+  it("saves just the article ID from the reader and exposes it through the visible Saved control", async () => {
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Monetary policy briefing" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save article" }));
+    expect(
+      JSON.parse(localStorage.getItem("pariksha_current_affairs_saved_v1")!),
+    ).toEqual(["news-1"]);
+    expect(
+      screen.getByRole("button", { name: "Saved", pressed: true }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Saved/ }));
+    expect(
+      screen.getByRole("button", { name: "Monetary policy briefing" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "State governance briefing" }),
+    ).toBeNull();
+  });
+
+  it("restores attempted MCQs for the same user without sharing another user's activity", async () => {
+    const key = "pariksha_current_affairs_attempted_v1_qa-one";
+    localStorage.removeItem(key);
+    localStorage.removeItem("pariksha_current_affairs_attempted_v1_qa-two");
+    vi.mocked(fetch).mockResolvedValue(
+      respond([
+        item({
+          micro_quiz: {
+            question: "Which answer?",
+            options: ["First", "Second"],
+            correctIndex: 1,
+            explanation: "Verified explanation.",
+          },
+        }),
+      ]) as Response,
+    );
+    const first = show({ userId: "qa-one" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
+    fireEvent.click(screen.getByRole("button", { name: "B. Second" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["news-1"]);
+    expect(screen.getByText("1 source-based MCQ · 1 attempted")).toBeTruthy();
+    first.unmount();
+    const restored = show({ userId: "qa-one" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
+    expect(screen.getByText("1 source-based MCQ · 1 attempted")).toBeTruthy();
+    restored.unmount();
+    show({ userId: "qa-two" });
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByRole("tab", { name: "Practice" }));
+    expect(screen.getByText("1 source-based MCQ · 0 attempted")).toBeTruthy();
+    localStorage.removeItem(key);
+  });
+
   it("shows the attributed preview edition on an empty API feed only when enabled", async () => {
     vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
     vi.mocked(fetch).mockResolvedValueOnce(respond([]) as Response);
@@ -99,7 +175,8 @@ describe("Current affairs briefing", () => {
       ]) as Response,
     );
     const view = show();
-    await screen.findByText("5 articles");
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(screen.getByText("5 articles")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /KONKAN-26: INS Trishul/ }),
     ).toBeNull();
@@ -114,6 +191,60 @@ describe("Current affairs briefing", () => {
     expect(
       screen.queryByText("Curated PIB edition · 11 October 2026"),
     ).toBeNull();
+  });
+  it("keeps the attributed edition readable on a server failure and retries the published feed", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+    } as Response);
+    show();
+    expect(
+      await screen.findByText(
+        "The published feed is unavailable. Showing the dated curated edition.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("5 articles")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Quick check:/ })[0],
+    );
+    expect(
+      screen.getByText(
+        "KONKAN-26 pairs the Indian Navy with which country’s navy?",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    await screen.findByRole("button", { name: "Monetary policy briefing" });
+    expect(
+      screen.queryByText(
+        "The published feed is unavailable. Showing the dated curated edition.",
+      ),
+    ).toBeNull();
+  });
+  it("shows the dated edition before a slow API response completes", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    let finish!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    show();
+    await screen.findByText("5 articles");
+    expect(screen.queryByText("Preparing your briefing")).toBeNull();
+    await act(async () => finish(respond([]) as Response));
+    expect(screen.getByText("5 articles")).toBeTruthy();
+  });
+  it("does not substitute the curated edition for a different requested date on failure", async () => {
+    vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
+    window.history.replaceState({}, "", "/?caDate=2026-09-11");
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    show();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("5 articles")).toBeNull();
   });
   it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
     show();
@@ -131,7 +262,7 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("heading", { name: "State governance briefing" }),
     ).toBeTruthy();
-    expect(screen.getByText("0 of 2 marked read")).toBeTruthy();
+    expect(localStorage.getItem("pariksha_current_affairs_read_v1")).toBeNull();
     expect(
       (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
         .disabled,
@@ -169,7 +300,7 @@ describe("Current affairs briefing", () => {
     view.unmount();
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(screen.getByText("1 of 2 marked read")).toBeTruthy();
+    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
   });
   it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
     show();
@@ -214,9 +345,7 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("button", { name: "State governance briefing" }),
     ).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Source"), {
-      target: { value: "PIB" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "PIB" }));
     expect(screen.getByText("No articles match these filters")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     fireEvent.change(screen.getByRole("searchbox"), {

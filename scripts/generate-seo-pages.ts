@@ -68,7 +68,7 @@ function buildRouteHtml(baseHtml: string, path: PublicLandingPath): string {
     document.addEventListener('DOMContentLoaded',watch,{once:true});
   })();</script>`;
   const startupStyles = `<style id="public-startup-styles">
-    #root.public-startup-root .initial-loader-wrapper{display:none}
+    #root.public-startup-root:has(.seo-static) .initial-loader-wrapper{display:none}
     #root.public-startup-root .initial-loader-card{max-width:100%;box-sizing:border-box}
     html.public-booting #root.public-startup-root .initial-loader-wrapper{display:grid}
     html.public-booting #root.public-startup-root .seo-static{display:none}
