@@ -3,11 +3,12 @@ import { motion, useInView, AnimatePresence, MotionConfig, useScroll, useSpring 
 import './landing-polish.css';
 import './landing-refresh.css';
 import { LandingToolkit } from '../components/landing/LandingToolkit';
+import { WalkthroughVideo } from '../components/landing/WalkthroughVideo';
 import { OnboardingModal } from '../components/OnboardingModal';
 import { HeroLearningScene, LearningJourney, LearnerAvatars } from '../components/landing/LearningExperience';
 import {
   ArrowRight, BookOpenCheck, CheckCircle2,
-  Play, Moon, ShieldCheck, Sparkles, Sun, Zap,
+  Moon, ShieldCheck, Sparkles, Sun, Zap,
   Award, Shield, GraduationCap, FileCheck2,
   Twitter, Instagram, Youtube, Menu, X, Leaf,
 } from 'lucide-react';
@@ -225,7 +226,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [demoPlaying, setDemoPlaying] = useState(false);
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -497,50 +497,22 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           <div className="lp2-demo-layout">
             <div className="lp2-demo-copy">
               <div className="lp2-eyebrow">See it in action</div>
-              <h2 className="lp2-h2 lp2-h2-left">A quick look inside ParikshaGPT.</h2>
+              <h2 className="lp2-h2 lp2-h2-left">See how your next session works.</h2>
               <p className="lp2-section-p lp2-section-p-left">
-                Watch how official previous-year papers become focused practice, clear explanations,
-                and a practical next step for revision.
+                Choose a real exam paper, practise at your pace and see what to revise next. Take a look at the workspace before you begin.
               </p>
               <div className="lp2-demo-points" aria-label="What the demo covers">
-                <span><CheckCircle2 size={16} /> Choose an official paper</span>
-                <span><CheckCircle2 size={16} /> Practise and review answers</span>
-                <span><CheckCircle2 size={16} /> Find what to revise next</span>
+                <span><b>01</b><span>Choose your paper<small>Official previous-year questions</small></span></span>
+                <span><b>02</b><span>Try practice or exam mode<small>Learn at your pace or use the timer</small></span></span>
+                <span><b>03</b><span>Turn answers into revision<small>Review explanations and mistakes</small></span></span>
               </div>
               <button type="button" className="lp2-btn-primary lp2-demo-cta" onClick={onLogin}>
                 Try one paper free <ArrowRight size={17} />
               </button>
             </div>
 
-            <motion.div
-              className="lp2-demo-video-shell"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.5 }}
-            >
-              <div className="lp2-demo-video-topbar" aria-hidden="true">
-                <span className="lp2-demo-video-dots"><i /><i /><i /></span>
-                <span>ParikshaGPT walkthrough</span>
-                <span className="lp2-demo-video-status">Product demo</span>
-              </div>
-              <div className="lp2-demo-video-frame">
-                {demoPlaying ? (
-                <iframe
-                  src="https://www.youtube.com/embed/6ze4l16_3hA?rel=0&autoplay=1"
-                  title="ParikshaGPT product walkthrough"
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                />
-                ) : <button type="button" className="lp-video-preview" onClick={() => setDemoPlaying(true)} aria-label="Play ParikshaGPT product walkthrough">
-                  <span className="lp-video-brand"><BookOpenCheck size={22}/> ParikshaGPT</span>
-                  <span className="lp-video-play"><Play size={26} fill="currentColor"/></span>
-                  <strong>See your preparation workspace.</strong><span>Watch the product walkthrough</span>
-                  <div className="lp-video-steps"><span>01 Paper</span><span>02 Practice</span><span>03 Review</span></div>
-                </button>}
-              </div>
+            <motion.div className="lp-demo-media" initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.35 }}>
+              <WalkthroughVideo />
             </motion.div>
           </div>
         </div>
