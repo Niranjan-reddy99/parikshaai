@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
+import { validDailyGoal } from '../lib/dailyGoal';
 import { StudyBuddy } from '../components/study/StudyBuddy';
 import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
@@ -302,7 +303,7 @@ export function HomeView({
   const firstName = userDisplayName?.split(' ')[0] || 'Aspirant';
 
   const [dailyGoal, setDailyGoal] = useState(() =>
-    parseInt(localStorage.getItem(`pyq_dailygoal_${userId}`) || '20', 10)
+    validDailyGoal(Number(localStorage.getItem(`pyq_dailygoal_${userId}`) || '20'))
   );
   const [targetCommission, setTargetCommission] = useState(() =>
     localStorage.getItem(`pyq_targetcommission_${userId}`) || 'UPSC'
@@ -310,10 +311,9 @@ export function HomeView({
 
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
-  const goalPct = Math.min(100, Math.round((todayCount / dailyGoal) * 100));
+  const goalPct = todayCount >= dailyGoal ? 100 : Math.min(99, Math.round((todayCount / dailyGoal) * 100));
   const remainingToday = Math.max(dailyGoal - todayCount, 0);
 
-  const lastSubject = stats.recentAttempts?.[0]?.subject;
   const hasActivityToday = todayCount > 0;
 
   // Commission list
@@ -349,7 +349,7 @@ export function HomeView({
 
   // Next step card content
   const nextStep = (() => {
-    if (goalPct >= 100) {
+    if (todayCount >= dailyGoal) {
       return {
         chip: 'Target Reached',
         heading: `Daily ${targetCommission} Target Accomplished!`,
@@ -359,13 +359,13 @@ export function HomeView({
         secondaryLabel: `${todayCount}/${dailyGoal} completed`,
       };
     }
-    if (hasActivityToday && lastSubject) {
+    if (hasActivityToday) {
       return {
         chip: 'In Progress',
         heading: `Continue ${targetCommission} Prep Session`,
         sub: `You are on a roll! Just ${remainingToday} more question${remainingToday === 1 ? '' : 's'} needed to lock in today's target.`,
-        primaryLabel: 'Resume practice',
-        primaryAction: () => startCommissionPractice?.(targetCommission, Math.min(10, remainingToday)),
+        primaryLabel: 'Continue practice',
+        primaryAction: () => startCommissionPractice ? startCommissionPractice(targetCommission, Math.min(10, remainingToday)) : openQuestionBankHome(),
         secondaryLabel: `${todayCount}/${dailyGoal} done`,
       };
     }
@@ -374,7 +374,7 @@ export function HomeView({
       heading: `Practice ${targetCommission} Prelims Questions`,
       sub: `Start a short ${targetCommission} PYQ session, then review your answers. Your daily goal is ${dailyGoal} questions across all exams.`,
       primaryLabel: `Start practicing (${Math.min(10, dailyGoal)} Qs)`,
-      primaryAction: () => startCommissionPractice?.(targetCommission, Math.min(10, dailyGoal)),
+      primaryAction: () => startCommissionPractice ? startCommissionPractice(targetCommission, Math.min(10, dailyGoal)) : openQuestionBankHome(),
       secondaryLabel: `Target: ${dailyGoal} questions`,
     };
   })();
@@ -463,6 +463,7 @@ export function HomeView({
           {/* ── Next Step / Today's Focus Card (High Performance Strategy Cockpit) ── */}
           <div
             className="home-focus-card"
+            role="region" aria-label="Today’s practice focus"
             style={{
               background: 'linear-gradient(135deg, #091e28 0%, #0d2836 45%, #081a24 100%)',
               borderRadius: 22,
@@ -627,7 +628,7 @@ export function HomeView({
                     textAlign: 'center',
                   }}
                 >
-                  <div style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
+                  <div role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
                     <svg width="68" height="68" viewBox="0 0 68 68">
                       <circle
                         cx="34"

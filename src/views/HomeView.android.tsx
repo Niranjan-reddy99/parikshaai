@@ -3,6 +3,7 @@ import { Check, ChevronRight, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
+import { validDailyGoal } from '../lib/dailyGoal';
 import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
@@ -133,7 +134,7 @@ export function HomeView({
   }), [commissionMap]);
 
   const [showSettings, setShowSettings] = useState(false);
-  const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${userId}`)) || 20);
+  const [dailyGoal, setDailyGoal] = useState(() => validDailyGoal(Number(localStorage.getItem(`pyq_dailygoal_${userId}`) || '20')));
   const [targetCommission, setTargetCommission] = useState(() => localStorage.getItem(`pyq_targetcommission_${userId}`) || '');
 
   useEffect(() => {
@@ -197,7 +198,8 @@ export function HomeView({
       startPractice(freePaper.examName, freePaper.year);
       return;
     }
-    startCommissionPractice?.(activeCommission, Math.min(10, Math.max(1, dailyGoal - todayCount)));
+    if (startCommissionPractice) startCommissionPractice(activeCommission, Math.min(10, Math.max(1, dailyGoal - todayCount)));
+    else openQuestionBankHome();
   };
 
   const openPractice = (subject = '') => {
@@ -248,7 +250,7 @@ export function HomeView({
         </div>
       </div>
 
-      <section className="home-start-card">
+      <section className="home-start-card" aria-label="Today’s practice focus">
         <div className="home-start-topline">
           <span className="home-exam-pill">{activeCommission}</span>
           <button type="button" onClick={() => setShowSettings(true)}>Change exam</button>
@@ -270,7 +272,7 @@ export function HomeView({
           {todayCount >= dailyGoal ? 'Review my progress' : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>
-        <p className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
+        <p role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
       </section>
 
 
