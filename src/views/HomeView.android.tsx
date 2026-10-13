@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, Settings2, Target } from 'lucide-react';
+import { Check, ChevronRight, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
-import { HomeDailyFocus, validDailyGoal } from '../components/study/HomeDailyFocus';
+import { StudyBuddy } from '../components/study/StudyBuddy';
+import { validDailyGoal } from '../lib/dailyGoal';
 import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
@@ -151,7 +152,9 @@ export function HomeView({
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
   const hasStarted = Object.values(stats.bySubject || {}).some(item => item.total > 0);
-
+  const verifiedQuestionBankLabel = catalogSummary?.total_questions
+    ? `${catalogSummary.total_questions.toLocaleString('en-IN')} verified PYQs`
+    : 'verified PYQs';
 
   const FLAGSHIP_KEYWORDS = ['prelims', 'group', 'cse', 'civil', 'cgl'];
 
@@ -247,12 +250,30 @@ export function HomeView({
         </div>
       </div>
 
-      <HomeDailyFocus commission={activeCommission} count={todayCount} goal={dailyGoal}
-        heading={todayCount>=dailyGoal ? 'You reached today’s goal.' : hasStarted ? 'Keep your momentum going.' : freePaper ? 'Start with a free paper.' : 'Build your first study session.'}
-        description={todayCount>=dailyGoal ? 'Review your results and choose one concept to revisit next.' : hasStarted ? `Pick up with a short ${activeCommission} PYQ set and review each answer as you go.` : freePaper ? `${freePaper.examName} · ${freePaper.year}. Official questions with explanations.` : 'Choose questions from the verified question bank.'}
-        actionLabel={todayCount>=dailyGoal ? 'Review my progress' : hasStarted ? `Practise ${Math.min(10, Math.max(1,dailyGoal-todayCount))} question${Math.min(10,Math.max(1,dailyGoal-todayCount))===1?'':'s'}` : freePaper ? 'Start free paper' : 'Start practice'}
-        onAction={startMainAction} onEditGoals={()=>setShowSettings(true)} />
+      <section className="home-start-card" aria-label="Today’s practice focus">
+        <div className="home-start-topline">
+          <span className="home-exam-pill">{activeCommission}</span>
+          <button type="button" onClick={() => setShowSettings(true)}>Change exam</button>
+        </div>
 
+        <div className="home-start-content">
+          <div>
+            <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
+            <h2>{todayCount >= dailyGoal ? 'Daily question goal complete' : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
+            <p>{hasStarted
+              ? 'Continue with verified PYQs and review the reasoning behind your answers.'
+              : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
+          </div>
+          <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
+        </div>
+
+        <button type="button" className="home-start-button" onClick={startMainAction}>
+          <Play size={17} fill="currentColor" />
+          {todayCount >= dailyGoal ? 'Review my progress' : hasStarted ? 'Continue practice' : 'Start free paper'}
+          <ChevronRight size={18} />
+        </button>
+        <p role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
+      </section>
 
 
       <section className="home-clean-section">

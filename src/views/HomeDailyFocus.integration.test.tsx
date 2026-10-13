@@ -57,8 +57,9 @@ describe("daily card home integration", () => {
     expect(
       screen.getByRole("progressbar", { name: "Today’s question goal" }),
     ).toHaveAttribute("aria-valuenow", "199");
+    expect(screen.getByText('99%')).toBeVisible();
     fireEvent.click(
-      screen.getByRole("button", { name: "Practise 1 question" }),
+      screen.getByRole("button", { name: "Continue practice" }),
     );
     expect(p.startCommissionPractice).toHaveBeenCalledWith("UPSC", 1);
     expect(p.setView).not.toHaveBeenCalled();
@@ -86,7 +87,7 @@ describe("daily card home integration", () => {
       screen.getByRole("progressbar", { name: "Today’s question goal" }),
     ).toHaveAttribute("aria-valuemax", "20");
     fireEvent.click(
-      screen.getByRole("button", { name: "Practise 10 questions" }),
+      screen.getByRole("button", { name: "Continue practice" }),
     );
     expect(p.openQuestionBankHome).toHaveBeenCalledOnce();
   });

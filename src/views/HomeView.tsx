@@ -3,13 +3,15 @@ import {
   ArrowRight,
   ChevronRight,
   Flame,
+  Play,
   Sparkles,
   Target,
   Zap,
 } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
-import { HomeDailyFocus, validDailyGoal } from '../components/study/HomeDailyFocus';
+import { validDailyGoal } from '../lib/dailyGoal';
+import { StudyBuddy } from '../components/study/StudyBuddy';
 import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 
@@ -309,6 +311,7 @@ export function HomeView({
 
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
+  const goalPct = todayCount >= dailyGoal ? 100 : Math.min(99, Math.round((todayCount / dailyGoal) * 100));
   const remainingToday = Math.max(dailyGoal - todayCount, 0);
 
   const hasActivityToday = todayCount > 0;
@@ -348,25 +351,31 @@ export function HomeView({
   const nextStep = (() => {
     if (todayCount >= dailyGoal) {
       return {
-        heading: "You reached today’s goal.",
+        chip: 'Target Reached',
+        heading: `Daily ${targetCommission} Target Accomplished!`,
         sub: `You've reached your daily question goal. Review your results and choose one concept to revisit tomorrow.`,
         primaryLabel: 'Review my progress',
         primaryAction: () => setView('dashboard'),
+        secondaryLabel: `${todayCount}/${dailyGoal} completed`,
       };
     }
     if (hasActivityToday) {
       return {
-        heading: "Keep your momentum going.",
-        sub: `Pick up with a short ${targetCommission} PYQ set and review each answer as you go.`,
-        primaryLabel: `Practise ${Math.min(10, remainingToday)} question${Math.min(10, remainingToday) === 1 ? '' : 's'}`,
+        chip: 'In Progress',
+        heading: `Continue ${targetCommission} Prep Session`,
+        sub: `You are on a roll! Just ${remainingToday} more question${remainingToday === 1 ? '' : 's'} needed to lock in today's target.`,
+        primaryLabel: 'Continue practice',
         primaryAction: () => startCommissionPractice ? startCommissionPractice(targetCommission, Math.min(10, remainingToday)) : openQuestionBankHome(),
+        secondaryLabel: `${todayCount}/${dailyGoal} done`,
       };
     }
     return {
-      heading: "A little practice. A fresh start.",
-      sub: `Start a short ${targetCommission} PYQ session. Understand the answers, then choose your next revision.`,
-      primaryLabel: `Practise ${Math.min(10, dailyGoal)} question${Math.min(10, dailyGoal) === 1 ? "" : "s"}`,
+      chip: 'Daily Strategy Focus',
+      heading: `Practice ${targetCommission} Prelims Questions`,
+      sub: `Start a short ${targetCommission} PYQ session, then review your answers. Your daily goal is ${dailyGoal} questions across all exams.`,
+      primaryLabel: `Start practicing (${Math.min(10, dailyGoal)} Qs)`,
       primaryAction: () => startCommissionPractice ? startCommissionPractice(targetCommission, Math.min(10, dailyGoal)) : openQuestionBankHome(),
+      secondaryLabel: `Target: ${dailyGoal} questions`,
     };
   })();
 
@@ -451,7 +460,221 @@ export function HomeView({
 
           </div>
 
-          <HomeDailyFocus commission={targetCommission} commissionLabel={`${targetCommission} (${COMMISSION_META[targetCommission]?.label || targetCommission})`} count={todayCount} goal={dailyGoal} heading={nextStep.heading} description={nextStep.sub} actionLabel={nextStep.primaryLabel} onAction={nextStep.primaryAction} onEditGoals={()=>setShowGoals(true)} />
+          {/* ── Next Step / Today's Focus Card (High Performance Strategy Cockpit) ── */}
+          <div
+            className="home-focus-card"
+            role="region" aria-label="Today’s practice focus"
+            style={{
+              background: 'linear-gradient(135deg, #091e28 0%, #0d2836 45%, #081a24 100%)',
+              borderRadius: 22,
+              padding: '24px 26px',
+              marginBottom: 26,
+              position: 'relative',
+              overflow: 'hidden',
+              border: '1px solid rgba(20, 184, 166, 0.35)',
+              boxShadow: '0 14px 36px -10px rgba(13, 148, 136, 0.28), 0 0 0 1px rgba(255,255,255,0.06) inset',
+            }}
+          >
+            {/* Ambient teal radiant glow */}
+            <div
+              style={{
+                position: 'absolute',
+                right: -60,
+                top: -60,
+                width: 260,
+                height: 260,
+                borderRadius: '50%',
+                background: 'radial-gradient(circle, rgba(20, 184, 166, 0.26) 0%, rgba(13, 148, 136, 0.08) 45%, transparent 70%)',
+                pointerEvents: 'none',
+              }}
+            />
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16, position: 'relative', zIndex: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: 'rgba(20, 184, 166, 0.16)',
+                    border: '1px solid rgba(20, 184, 166, 0.35)',
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    color: '#5eead4',
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#14b8a6', boxShadow: '0 0 8px #14b8a6' }} />
+                  {nextStep.chip}
+                </span>
+
+                <span
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: 'rgba(255, 255, 255, 0.8)',
+                  }}
+                >
+                  {targetCommission} ({COMMISSION_META[targetCommission]?.label || targetCommission})
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="home-text-button"
+                onClick={() => setShowGoals(true)}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 650,
+                  color: 'rgba(255,255,255,0.7)',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontFamily: 'inherit',
+                  transition: 'color 0.15s ease',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.color = '#ffffff')}
+                onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.7)')}
+              >
+                Edit goals
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 24, alignItems: 'center', position: 'relative', zIndex: 2 }}>
+              <div>
+                <h2
+                  style={{
+                    fontSize: 23,
+                    fontWeight: 850,
+                    color: '#ffffff',
+                    margin: '0 0 8px',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {nextStep.heading}
+                </h2>
+                <p
+                  style={{
+                    fontSize: 13.5,
+                    color: 'rgba(255,255,255,0.78)',
+                    margin: '0 0 20px',
+                    lineHeight: 1.6,
+                    maxWidth: 580,
+                  }}
+                >
+                  {nextStep.sub}
+                </p>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="home-focus-primary"
+                    onClick={() => nextStep.primaryAction?.()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '11px 22px',
+                      borderRadius: 12,
+                      border: 'none',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                      boxShadow: '0 6px 18px rgba(0,0,0,0.22)',
+                      transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                    onMouseEnter={e => {
+                      e.currentTarget.style.transform = 'translateY(-1px)';
+                      e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.3)';
+                    }}
+                    onMouseLeave={e => {
+                      e.currentTarget.style.transform = 'none';
+                      e.currentTarget.style.boxShadow = '0 6px 18px rgba(0,0,0,0.22)';
+                    }}
+                  >
+                    <Play size={13} strokeWidth={2.5} fill="#0f172a" />
+                    {nextStep.primaryLabel}
+                  </button>
+
+                </div>
+              </div>
+
+              <div className="study-home-sidekick">
+                <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
+                {/* Circular Progress Gauge */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '14px 18px',
+                    borderRadius: 16,
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    minWidth: 120,
+                    textAlign: 'center',
+                  }}
+                >
+                  <div role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} style={{ position: 'relative', width: 68, height: 68, marginBottom: 8 }}>
+                    <svg width="68" height="68" viewBox="0 0 68 68">
+                      <circle
+                        cx="34"
+                        cy="34"
+                        r="28"
+                        fill="none"
+                        stroke="rgba(255, 255, 255, 0.12)"
+                        strokeWidth="5"
+                      />
+                      <circle
+                        cx="34"
+                        cy="34"
+                        r="28"
+                        fill="none"
+                        stroke="#14b8a6"
+                        strokeWidth="5"
+                        strokeDasharray={176}
+                        strokeDashoffset={176 - (176 * goalPct) / 100}
+                        strokeLinecap="round"
+                        transform="rotate(-90 34 34)"
+                        style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                      />
+                    </svg>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14,
+                        fontWeight: 850,
+                        color: '#ffffff',
+                      }}
+                    >
+                      {goalPct}%
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11, fontWeight: 750, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {todayCount}/{dailyGoal} Done
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
 
           {/* ── Practice Library (6 Core Canonical Subjects Grid) ── */}
           <div style={{ marginBottom: 28 }}>
