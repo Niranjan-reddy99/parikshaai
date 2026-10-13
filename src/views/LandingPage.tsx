@@ -2,6 +2,7 @@ import { useRef, useState, useEffect, type CSSProperties } from 'react';
 import { motion, useInView, AnimatePresence, MotionConfig, useScroll, useSpring } from 'motion/react';
 import './landing-polish.css';
 import './landing-refresh.css';
+import './landing-motion.css';
 import { LandingToolkit } from '../components/landing/LandingToolkit';
 import { WalkthroughVideo } from '../components/landing/WalkthroughVideo';
 import { OnboardingModal } from '../components/OnboardingModal';
@@ -495,7 +496,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
       <section className="lp2-section lp2-demo-section" id="demo">
         <div className="lp2-section-inner">
           <div className="lp2-demo-layout">
-            <div className="lp2-demo-copy">
+            <motion.div className="lp2-demo-copy" initial={{opacity:0,y:20}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:.2}} transition={{duration:.5}}>
               <div className="lp2-eyebrow">See it in action</div>
               <h2 className="lp2-h2 lp2-h2-left">See how your next session works.</h2>
               <p className="lp2-section-p lp2-section-p-left">
@@ -509,7 +510,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
               <button type="button" className="lp2-btn-primary lp2-demo-cta" onClick={onLogin}>
                 Try one paper free <ArrowRight size={17} />
               </button>
-            </div>
+            </motion.div>
 
             <motion.div className="lp-demo-media" initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.35 }}>
               <WalkthroughVideo />
