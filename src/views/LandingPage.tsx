@@ -3,6 +3,7 @@ import { motion, useInView, AnimatePresence, MotionConfig, useScroll, useSpring 
 import './landing-polish.css';
 import './landing-refresh.css';
 import './landing-motion.css';
+import './landing-journey.css';
 import { LandingToolkit } from '../components/landing/LandingToolkit';
 import { WalkthroughVideo } from '../components/landing/WalkthroughVideo';
 import { OnboardingModal } from '../components/OnboardingModal';
