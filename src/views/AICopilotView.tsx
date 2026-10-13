@@ -23,6 +23,7 @@ import {
 import { API_BASE, apiFetch } from "../lib/api";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 import { MathText } from "../lib/MathText";
+import "./ai-chat-layout.css";
 
 // ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
 
@@ -239,12 +240,16 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLElement | null>(null);
+  const followLatest = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Auto-scroll on new message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const chat = chatScrollRef.current;
+    if (chat && followLatest.current) {
+      chat.scrollTo({ top: chat.scrollHeight, behavior: "auto" });
+    }
   }, [messages, isLoading]);
 
   // Auto-expand textarea height dynamically as user types or pastes text
@@ -313,6 +318,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const handleSendMessage = async (customText?: string) => {
     const query = (customText || inputQuery).trim();
     if (!query || isLoading) return;
+    followLatest.current = true;
 
     if (isListening && recognitionRef.current) {
       recognitionRef.current.stop();
@@ -715,7 +721,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
             <span className="pat-sk-back-label">Back</span>
           </button>
         </div>
-
         <div className="pat-sk-topbar-right">
           {messages.length > 0 && (
             <button
@@ -733,7 +738,11 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
       </header>
 
       {/* Main Container */}
-      <main className="pat-sk-main">
+      <main className="pat-sk-main" ref={chatScrollRef} aria-label="AI conversation"
+        onScroll={(event) => {
+          const chat = event.currentTarget;
+          followLatest.current = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
+        }}>
         {messages.length === 0 ? (
           <div className="pat-sk-hero-view">
             {/* Pariksha AI Animated Logo & Clean Title */}
@@ -919,7 +928,6 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
                 <span className="pat-sk-thinking-label">Thinking..</span>
               </div>
             )}
-            <div ref={messagesEndRef} />
           </div>
         )}
       </main>

@@ -73,7 +73,9 @@ describe("Current affairs briefing", () => {
     expect(
       screen.queryByRole("button", { name: /Practise related PYQs/ }),
     ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Try a quick check/ }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /^Quick check:/ })[0],
+    );
     expect(
       screen.getByText(
         "KONKAN-26 pairs the Indian Navy with which country’s navy?",
@@ -205,6 +207,7 @@ describe("Current affairs briefing", () => {
     fireEvent.change(screen.getByLabelText("Edition"), {
       target: { value: "" },
     });
+    fireEvent.click(screen.getByText("More filters"));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "APPSC" },
     });
@@ -298,6 +301,7 @@ describe("Current affairs briefing", () => {
     const startPYQPractice = vi.fn();
     show({ startPYQPractice });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
+    fireEvent.click(screen.getByText("More filters"));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "UPSC" },
     });
