@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useInView, useReducedMotion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, CheckCircle2, Lightbulb, Pause, Play, Sparkles, Target } from 'lucide-react';
 import { AspirantAvatar } from './LearningIllustrations';
 import { StudyBuddy, type BuddyMood } from '../study/StudyBuddy';
@@ -57,8 +57,9 @@ export function HeroLearningScene({ onTour }: { onTour?: () => void }) {
   </div>;
 }
 
-function JourneyPreview({ chapter }: { chapter: number }) {
-  return <motion.div className="la-journey-preview" key={chapter} initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-12}} transition={{duration:.28}}>
+function JourneyPreview({ chapter, active }: { chapter: number; active: boolean }) {
+  const reduced = useReducedMotion();
+  return <motion.div className="la-journey-preview" data-active={active} aria-hidden={!active} inert={!active} initial={false} animate={{opacity:active ? 1 : 0,x:active || reduced ? 0 : 12}} transition={{duration:reduced ? 0 : .4}}>
     <div className="la-preview-chrome"><span><i/><i/><i/></span><small>Preparation, made purposeful</small><span>Illustrative preview</span></div>
     {chapter === 0 ? <div className="la-paper-preview">
       <span className="la-preview-eyebrow"><BookOpenCheck size={15}/> YOUR PAPER, YOUR PACE</span>
@@ -80,20 +81,57 @@ function JourneyPreview({ chapter }: { chapter: number }) {
 }
 
 export function LearningJourney({ onLogin }: { onLogin: () => void }) {
-  const [chapter,setChapter] = useState(0);
-  const ref=useRef<HTMLElement>(null);
-  const visible=useInView(ref,{once:true,margin:'-60px'});
-  return <section ref={ref} className="lp2-section la-journey-section" id="how">
+  const [chapter, setChapter] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [background, setBackground] = useState(() => document.hidden);
+  const ref = useRef<HTMLElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const entered = useInView(ref, { once: true, margin: '-60px' });
+  // Start when the preview itself is visible, rather than when its heading appears.
+  const previewVisible = useInView(previewRef, { amount: .45 });
+  const reduced = useReducedMotion();
+  const playing = previewVisible && !paused && !background && !reduced;
+  const remaining = useRef(5000);
+  useEffect(() => { remaining.current = 5000; }, [chapter]);
+  useEffect(() => {
+    const syncVisibility = () => setBackground(document.hidden);
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => document.removeEventListener('visibilitychange', syncVisibility);
+  }, []);
+  useEffect(() => {
+    if (!playing) return;
+    const started = performance.now();
+    const timeout = window.setTimeout(() => setChapter(current => (current + 1) % CHAPTERS.length), remaining.current);
+    return () => {
+      window.clearTimeout(timeout);
+      remaining.current = Math.max(0, remaining.current - (performance.now() - started));
+    };
+  }, [playing, chapter]);
+  const chooseChapter = (index: number) => {
+    setChapter(index);
+    setPaused(true);
+    if (window.matchMedia('(max-width:800px)').matches) {
+      previewRef.current?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+  };
+  return <section ref={ref} className="lp2-section la-journey-section" id="how" data-playing={playing}>
     <div className="lp2-section-inner">
-      <div className="lp2-section-head"><div className="lp2-eyebrow">FROM PAPER TO REVISION</div><h2 className="lp2-h2">One session.<br/><span className="lp2-h1-accent">Three useful steps.</span></h2><p className="lp2-section-p">Click through the journey. See how practice turns into progress.</p></div>
+      <div className="lp2-section-head"><div className="lp2-eyebrow">FROM PAPER TO REVISION</div><h2 className="lp2-h2">One session.<br/><span className="lp2-h1-accent">Three useful steps.</span></h2><p className="lp2-section-p">Watch the walkthrough, or choose a step to explore it.</p></div>
       <div className="la-journey-layout">
         <div className="la-journey-steps">
-          {CHAPTERS.map((item,index)=><motion.button key={item.label} type="button" className="la-journey-step" aria-pressed={chapter===index} onClick={()=>setChapter(index)} initial={{opacity:0,x:-20}} animate={visible?{opacity:1,x:0}:{}} transition={{duration:.4,delay:index*.12}}>
+          {CHAPTERS.map((item,index)=><motion.button key={item.label} type="button" className="la-journey-step" aria-pressed={chapter===index} onClick={()=>chooseChapter(index)} initial={{opacity:0,x:-20}} animate={entered?{opacity:1,x:0}:{}} transition={{duration:.4,delay:index*.12}}>
             <span className="la-step-number">0{index+1}</span><div><small>{item.label}</small><strong>{item.title}</strong><p>{item.detail}</p></div><ArrowRight className="la-step-arrow" size={18}/>
           </motion.button>)}
-          <button type="button" className="lp2-btn-primary la-journey-cta" onClick={onLogin}>Find your first paper <ArrowRight size={16}/></button>
         </div>
-        <div className="la-journey-canvas"><svg className="la-journey-doodle" viewBox="0 0 500 420" fill="none" aria-hidden="true"><motion.path d="M20 85C-4 22 73-15 110 38m-12-16 13 17-24-1M437 290q75 49 13 100m-1-18 2 19 19-8" stroke="var(--lp-accent)" strokeWidth="2" initial={{pathLength:0}} animate={visible?{pathLength:1}:{}} transition={{duration:1.5,delay:.3}}/><path d="m414 28 5 12 13 3-11 8v14l-11-8-12 4 5-13-8-10 14 1Z" stroke="var(--lp-accent)" strokeWidth="2"/></svg><AnimatePresence mode="wait" initial={false}><JourneyPreview chapter={chapter}/></AnimatePresence></div>
+        <div className="la-journey-canvas">
+          <div className="la-journey-stage" ref={previewRef}>
+            {CHAPTERS.map((item, index) => <JourneyPreview key={item.label} chapter={index} active={chapter === index}/>)}
+          </div>
+        </div>
+      </div>
+      <div className="la-journey-footer">
+        <button type="button" className="lp2-btn-primary la-journey-cta" onClick={onLogin}>Find your first paper <ArrowRight size={16}/></button>
+        <button type="button" className="la-journey-playback" disabled={!!reduced} aria-label={reduced ? 'Walkthrough motion reduced' : paused ? 'Play journey walkthrough' : 'Pause journey walkthrough'} aria-pressed={paused} onClick={()=>setPaused(!paused)}>{paused || reduced ? <Play size={16}/> : <Pause size={16}/>}<span>{reduced ? 'Motion reduced' : paused ? 'Play walkthrough' : 'Pause walkthrough'}</span></button>
       </div>
     </div>
   </section>;
