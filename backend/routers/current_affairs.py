@@ -1,14 +1,19 @@
 import json
 import logging
+from uuid import UUID
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from current_affairs_dates import today_in_india, parse_publication_date
 from config import supabase
+from response_cache import ResponseCache
+
+_feed_cache = ResponseCache()
 from auth import verify_admin
-from current_affairs_pipeline import ingest_item
+from current_affairs_pipeline import ingest_item, assert_storage_ready
 
 logger = logging.getLogger("current_affairs")
 router = APIRouter()
@@ -59,12 +64,19 @@ def _delete_cached_item(item_id: str) -> bool:
 
 
 @router.get("/current-affairs")
-async def list_current_affairs(
-    exam: Optional[str] = Query(default=None, description="Filter by exam relevance, e.g. UPSC"),
-    subject: Optional[str] = Query(default=None),
-    date: Optional[str] = Query(default=None, description="Filter by date YYYY-MM-DD"),
+def list_current_affairs(
+    exam: Optional[str] = Query(default=None, max_length=80, description="Filter by exam relevance, e.g. UPSC"),
+    subject: Optional[str] = Query(default=None, max_length=120),
+    date: Optional[str] = Query(default=None, max_length=10, description="Filter by date YYYY-MM-DD"),
     limit: int = Query(default=100, ge=1, le=200),
 ):
+    if date and parse_publication_date(date) != date:
+        raise HTTPException(status_code=422, detail="Use a publication date in YYYY-MM-DD format.")
+    return _feed_cache.get_or_load((exam, subject, date, limit),
+        lambda: _load_current_affairs(exam, subject, date, limit))
+
+
+def _load_current_affairs(exam, subject, date, limit):
     items = []
     try:
         query = (
@@ -86,36 +98,8 @@ async def list_current_affairs(
 
         items = query.execute().data or []
     except Exception as e:
-        logger.info(f"Supabase current_affairs_items unavailable ({e}), using local feed snapshot")
-        raw_items = _get_local_cached_items()
-        filtered = [
-            it for it in raw_items
-            if it.get("is_active", True) and not it.get("needs_review", False)
-        ]
-        if exam:
-            filtered = [it for it in filtered if exam in (it.get("exam_relevance") or [])]
-        if subject:
-            filtered = [it for it in filtered if it.get("subject") == subject]
-        if date:
-            filtered = [it for it in filtered if str(it.get("published_date") or "").startswith(date)]
-        filtered.sort(key=lambda x: str(x.get("published_date") or ""), reverse=True)
-        items = filtered[:limit]
-
-    if not items:
-        # If DB returned empty, also provide local high-yield items
-        raw_items = _get_local_cached_items()
-        filtered = [
-            it for it in raw_items
-            if it.get("is_active", True) and not it.get("needs_review", False)
-        ]
-        if exam:
-            filtered = [it for it in filtered if exam in (it.get("exam_relevance") or [])]
-        if subject:
-            filtered = [it for it in filtered if it.get("subject") == subject]
-        if date:
-            filtered = [it for it in filtered if str(it.get("published_date") or "").startswith(date)]
-        filtered.sort(key=lambda x: str(x.get("published_date") or ""), reverse=True)
-        items = filtered[:limit]
+        logger.exception("Current affairs database read failed")
+        raise HTTPException(status_code=503, detail="Current affairs could not be loaded from the database. Please try again.") from e
 
     all_linked_ids = sorted({qid for item in items for qid in (item.get("linked_question_ids") or [])})
     linked_questions_by_id = {}
@@ -179,39 +163,27 @@ def _resolve_linked_questions_for_items(items: List[Dict[str, Any]]) -> List[Dic
 
 
 @router.get("/admin/current-affairs/status", dependencies=[Depends(verify_admin)])
-async def admin_current_affairs_status():
+def admin_current_affairs_status():
     """Returns total published items, pending review items, items for today, and table health."""
-    today_str = "2026-09-17"
-    db_ok = False
+    today_str = today_in_india()
     cached = _get_local_cached_items()
-
-    total_published = sum(1 for it in cached if it.get("is_active", True) and not it.get("needs_review", False))
-    today_published = sum(1 for it in cached if it.get("published_date") == today_str and it.get("is_active", True) and not it.get("needs_review", False))
-    pending_items = sum(1 for it in cached if it.get("needs_review", False) or not it.get("is_active", True))
-    today_pending = sum(1 for it in cached if it.get("published_date") == today_str and (it.get("needs_review", False) or not it.get("is_active", True)))
-
     try:
-        cnt_res = supabase.table("current_affairs_items").select("id", count="exact").execute()
-        if cnt_res.count is not None:
-            db_ok = True
-    except Exception as e:
-        logger.info(f"Supabase status check fallback: {e}")
-
+        rows = supabase.table("current_affairs_items").select("id,published_date,is_active,needs_review").execute().data or []
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Cannot read current affairs status from the database.") from exc
+    published = [row for row in rows if row.get("is_active") and not row.get("needs_review")]
+    pending = [row for row in rows if row.get("needs_review") or not row.get("is_active")]
     return {
-        "status": "ok",
-        "database_connected": db_ok,
-        "total_published": total_published,
-        "today_published": today_published,
-        "pending_items": pending_items,
-        "today_pending": today_pending,
-        "total_items": len(cached),
-        "today_date": today_str,
-        "cached_items_count": len(cached),
+        "status": "ok", "database_connected": True,
+        "total_published": len(published), "pending_items": len(pending),
+        "today_published": sum(row.get("published_date") == today_str for row in published),
+        "today_pending": sum(row.get("published_date") == today_str for row in pending),
+        "total_items": len(rows), "today_date": today_str, "cached_items_count": len(cached),
     }
 
 
 @router.get("/admin/current-affairs/pending", dependencies=[Depends(verify_admin)])
-async def admin_list_pending_current_affairs():
+def admin_list_pending_current_affairs():
     """Returns all scraped current affairs items awaiting admin approval (needs_review=True or is_active=False)."""
     items = []
     try:
@@ -224,18 +196,17 @@ async def admin_list_pending_current_affairs():
         )
         items = res.data or []
     except Exception as e:
-        logger.info(f"Supabase query for pending fallback: {e}")
+        raise HTTPException(status_code=503, detail="Cannot load pending articles from the database.") from e
 
-    if not items:
-        cached = _get_local_cached_items()
-        items = [it for it in cached if it.get("needs_review", False) or not it.get("is_active", True)]
-
+    # Keep legacy local-only drafts visible for cleanup, never call them saved/published.
+    items.extend({**it, "needs_review": True, "is_active": False, "storage_status": "local_only"}
+                 for it in _get_local_cached_items() if not _is_uuid(it.get("id")))
     _resolve_linked_questions_for_items(items)
     return {"items": items, "total": len(items)}
 
 
 @router.get("/admin/current-affairs/published", dependencies=[Depends(verify_admin)])
-async def admin_list_published_current_affairs(limit: int = Query(default=50, ge=1, le=100)):
+def admin_list_published_current_affairs(limit: int = Query(default=50, ge=1, le=100)):
     """Returns published/active current affairs items visible to students."""
     items = []
     try:
@@ -250,87 +221,91 @@ async def admin_list_published_current_affairs(limit: int = Query(default=50, ge
         )
         items = res.data or []
     except Exception as e:
-        logger.info(f"Supabase query for published fallback: {e}")
-
-    if not items:
-        cached = _get_local_cached_items()
-        items = [it for it in cached if it.get("is_active", True) and not it.get("needs_review", False)][:limit]
+        raise HTTPException(status_code=503, detail="Cannot load published articles from the database.") from e
 
     _resolve_linked_questions_for_items(items)
     return {"items": items, "total": len(items)}
 
 
-@router.post("/admin/current-affairs/{item_id}/approve", dependencies=[Depends(verify_admin)])
-async def admin_approve_current_affairs(item_id: str):
-    """Admin approves an item: marks needs_review=False and is_active=True, making it visible to students."""
+def _is_uuid(value):
     try:
-        supabase.table("current_affairs_items").update({
-            "needs_review": False,
-            "is_active": True,
-        }).eq("id", item_id).execute()
-    except Exception as e:
-        logger.info(f"Supabase approve fallback: {e}")
+        UUID(str(value))
+        return True
+    except (ValueError, TypeError):
+        return False
 
-    updated = _update_cached_item(item_id, {"needs_review": False, "is_active": True})
-    return {
-        "status": "ok",
-        "message": "Item approved and published to frontend",
-        "id": item_id,
-        "updated_in_cache": updated,
-    }
+
+def _review_item(item_id, approve):
+    if not _is_uuid(item_id):
+        if approve:
+            raise HTTPException(status_code=409, detail="This is an old local-only draft, not a saved database article. Scrape its source again after installing the database migration.")
+        if not _delete_cached_item(item_id):
+            raise HTTPException(status_code=404, detail="Local draft not found.")
+        return {"id": item_id, "storage_status": "local_only", "message": "Local draft deleted."}
+    try:
+        query = supabase.table("current_affairs_items")
+        if approve:
+            result = query.update({"needs_review": False, "is_active": True}).eq("id", item_id).execute()
+        else:
+            result = query.delete().eq("id", item_id).execute()
+    except Exception as exc:
+        logger.exception("Current affairs review write failed")
+        raise HTTPException(status_code=503, detail="Database write failed. The article was not confirmed as published or deleted.") from exc
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Article was not found or the database did not confirm the change.")
+    _feed_cache.clear()
+    if approve:
+        _update_cached_item(item_id, {"needs_review": False, "is_active": True})
+    else:
+        _delete_cached_item(item_id)
+    return {"id": item_id, "storage_status": "database", "message": "Article published." if approve else "Article deleted."}
+
+
+@router.post("/admin/current-affairs/{item_id}/approve", dependencies=[Depends(verify_admin)])
+def admin_approve_current_affairs(item_id: str):
+    return {"status": "ok", **_review_item(item_id, True)}
 
 
 @router.post("/admin/current-affairs/{item_id}/reject", dependencies=[Depends(verify_admin)])
-async def admin_reject_current_affairs(item_id: str):
-    """Admin rejects an item: permanently deletes it so it never goes to DB or frontend."""
-    try:
-        supabase.table("current_affairs_items").delete().eq("id", item_id).execute()
-    except Exception as e:
-        logger.info(f"Supabase delete fallback: {e}")
-
-    deleted = _delete_cached_item(item_id)
-    return {
-        "status": "ok",
-        "message": "Item rejected and permanently deleted",
-        "id": item_id,
-        "deleted_from_cache": deleted,
-    }
+def admin_reject_current_affairs(item_id: str):
+    return {"status": "ok", **_review_item(item_id, False)}
 
 
 @router.post("/admin/current-affairs/batch-review", dependencies=[Depends(verify_admin)])
-async def admin_batch_review_current_affairs(req: BatchReviewRequest):
-    """Batch approve or reject items."""
-    approved_count = 0
-    rejected_count = 0
+def admin_batch_review_current_affairs(req: BatchReviewRequest):
+    approved = rejected = 0
+    failures = []
+    for approve, ids in ((True, req.approve_ids), (False, req.reject_ids)):
+        for item_id in ids:
+            try:
+                _review_item(item_id, approve)
+                if approve:
+                    approved += 1
+                else:
+                    rejected += 1
+            except HTTPException as exc:
+                failures.append({"id": item_id, "error": exc.detail})
+    return {"status": "partial" if failures else "ok", "approved": approved,
+            "rejected": rejected, "failed_count": len(failures), "failures": failures}
 
-    for item_id in req.approve_ids:
-        try:
-            supabase.table("current_affairs_items").update({
-                "needs_review": False,
-                "is_active": True,
-            }).eq("id", item_id).execute()
-        except Exception:
-            pass
-        if _update_cached_item(item_id, {"needs_review": False, "is_active": True}):
-            approved_count += 1
 
-    for item_id in req.reject_ids:
-        try:
-            supabase.table("current_affairs_items").delete().eq("id", item_id).execute()
-        except Exception:
-            pass
-        if _delete_cached_item(item_id):
-            rejected_count += 1
-
-    return {
-        "status": "ok",
-        "approved": approved_count,
-        "rejected": rejected_count,
-    }
+@router.post("/admin/current-affairs/scrape-edition", dependencies=[Depends(verify_admin)])
+def admin_scrape_exam_edition(
+    limit: int = Query(default=10, ge=1, le=20),
+    source: str = Query(default="all", pattern="^(all|pib|the_hindu|indian_express)$"),
+):
+    from current_affairs_sources import scrape_exam_edition
+    try:
+        result = scrape_exam_edition(supabase, limit=limit, source=source)
+        return {"status": "partial" if result["failed_count"] else "ok", "result": result,
+                "message": "Saved articles await review; unavailable sources are reported separately."}
+    except Exception as exc:
+        logger.exception("Exam edition scrape failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/admin/current-affairs/scrape-today", dependencies=[Depends(verify_admin)])
-async def admin_scrape_todays_current_affairs(
+def admin_scrape_todays_current_affairs(
     limit: int = Query(default=10, ge=1, le=30),
     auto_approve: bool = Query(default=False, description="If false (default), scraped items are staged for admin review"),
 ):
@@ -339,8 +314,9 @@ async def admin_scrape_todays_current_affairs(
     and stages them for admin approval."""
     try:
         result = scrape_and_ingest_today(limit=limit, auto_approve=auto_approve)
+        _feed_cache.clear()
         return {
-            "status": "ok",
+            "status": "partial" if result.get("failed_count") else "ok",
             "result": result,
             "auto_approved": auto_approve,
             "message": "Items ready for admin review" if not auto_approve else "Items published directly",
@@ -351,7 +327,7 @@ async def admin_scrape_todays_current_affairs(
 
 
 @router.post("/admin/current-affairs/scrape-regional", dependencies=[Depends(verify_admin)])
-async def admin_scrape_regional_current_affairs(
+def admin_scrape_regional_current_affairs(
     region: str = Query(default="ALL", description="ALL, APPSC, or TSPSC"),
     source: str = Query(default="ALL", description="ALL, hindu, telangana_today, eenadu, or gazette"),
     limit: int = Query(default=6, ge=1, le=10),
@@ -361,8 +337,9 @@ async def admin_scrape_regional_current_affairs(
     staging them into the Pending Review queue so admin can approve or reject before publishing."""
     try:
         result = scrape_and_ingest_regional(region=region, source=source, limit=limit, auto_approve=auto_approve)
+        _feed_cache.clear()
         return {
-            "status": "ok",
+            "status": "partial" if result.get("failed_count") else "ok",
             "result": result,
             "region": region,
             "source": source,
@@ -375,7 +352,7 @@ async def admin_scrape_regional_current_affairs(
 
 
 @router.post("/admin/current-affairs/upload-pdf", dependencies=[Depends(verify_admin)])
-async def admin_upload_current_affairs_pdf(
+def admin_upload_current_affairs_pdf(
     file: UploadFile = File(...),
     source: str = Form(default="Uploaded PDF"),
     published_date: Optional[str] = Form(default=None),
@@ -386,7 +363,16 @@ async def admin_upload_current_affairs_pdf(
     if not file.filename.lower().endswith((".pdf", ".txt")):
         raise HTTPException(status_code=400, detail="Only PDF and TXT files are supported")
 
-    content = await file.read()
+    target_date = parse_publication_date(published_date)
+    if not target_date:
+        raise HTTPException(status_code=422, detail="A valid document publication date is required.")
+
+    try:
+        assert_storage_ready(supabase)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    content = file.file.read()
     raw_text = ""
     if file.filename.lower().endswith(".pdf"):
         try:
@@ -436,7 +422,6 @@ Return ONLY a JSON array of objects:
         extracted_items = [{"title": file.filename.rsplit(".", 1)[0], "raw_text": raw_text[:4000]}]
 
     ingested = []
-    target_date = published_date or "2026-09-17"
 
     for item in extracted_items:
         title = item.get("title") or file.filename
@@ -457,6 +442,7 @@ Return ONLY a JSON array of objects:
         except Exception as e:
             logger.warning(f"Failed to ingest item '{title}': {e}")
 
+    _feed_cache.clear()
     return {
         "status": "ok",
         "filename": file.filename,
@@ -477,7 +463,7 @@ class IngestRequest(BaseModel):
 
 
 @router.post("/admin/current-affairs/ingest", dependencies=[Depends(verify_admin)])
-async def admin_ingest_current_affairs(req: IngestRequest):
+def admin_ingest_current_affairs(req: IngestRequest):
     try:
         row = ingest_item(
             supabase,
@@ -490,5 +476,6 @@ async def admin_ingest_current_affairs(req: IngestRequest):
         )
     except Exception as e:
         raise HTTPException(500, f"Ingest failed: {e}")
+    _feed_cache.clear()
     return {"status": "ok", "item": row}
 

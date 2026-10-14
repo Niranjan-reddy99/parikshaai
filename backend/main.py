@@ -407,7 +407,7 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         started = time.perf_counter()
         route = request.scope.get("route")
-        path = getattr(route, "path", None) or request.url.path
+        path = getattr(route, "path", None) or "/{unmatched}"
         try:
             response = await call_next(request)
         except Exception:
@@ -415,7 +415,7 @@ class _RequestMetricsMiddleware(BaseHTTPMiddleware):
             _record_request_metric(request.method, path, 500, duration_ms)
             raise
         route = request.scope.get("route")
-        path = getattr(route, "path", None) or request.url.path
+        path = getattr(route, "path", None) or "/{unmatched}"
         duration_ms = int((time.perf_counter() - started) * 1000)
         _record_request_metric(request.method, path, response.status_code, duration_ms)
         response.headers.setdefault("Server-Timing", f"app;dur={duration_ms}")
@@ -491,6 +491,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # port until module import and startup handlers finish.
 @app.on_event("startup")
 async def _startup_reset_stuck_jobs():
+    # Public API restarts must not fail a job running in the separate admin API.
+    if os.getenv("APP_ROLE", "public").strip().lower() == "public":
+        return
     from startup_jobs import reset_stuck_jobs
 
     threading.Thread(

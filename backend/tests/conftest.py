@@ -42,6 +42,17 @@ _set_test_env("GOOGLE_CLOUD_LOCATION", "us-central1")
 _set_test_env("APP_ROLE", "both")
 
 
+@pytest.fixture(autouse=True)
+def isolate_public_feed_cache():
+    # Each fake database starts independently; retain caching within each test.
+    module = sys.modules.get("routers.current_affairs")
+    if module is not None:
+        module._feed_cache.clear()
+    yield
+    if module is not None:
+        module._feed_cache.clear()
+
+
 class ExecuteResult:
     """Stand-in for a supabase-py APIResponse — the only two attributes route
     code actually reads off a query result."""

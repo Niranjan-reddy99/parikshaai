@@ -27,6 +27,7 @@ from ai_engine.grounding_prompt import GroundingPromptBuilder, sanitize_student_
 from ai_engine.ai_cache import ContextSafeAICache, generate_context_safe_key
 from ai_engine.claim_verifier import ClaimVerifier
 from ai_engine.question_retriever import DatabaseQuestionRetriever, extract_clean_topic, extract_search_terms
+from ai_engine.costs import estimate_generation_cost
 from ai_engine.telemetry import RequestTelemetry, get_recent_session_stats, reset_session_stats
 from ai_engine.query_decomposer import decompose_query
 from concurrent.futures import ThreadPoolExecutor
@@ -323,7 +324,8 @@ def _generate_content_safe(client, contents: str, model_override: Optional[str] 
     from google.genai import types
 
     thinking_budget_val = int(os.getenv("CHATBOT_THINKING_BUDGET", "0"))
-    max_tokens = max_tokens_override or int(os.getenv("CHATBOT_MAX_OUTPUT_TOKENS", "4000"))
+    output_cap = _positive_int_env("CHATBOT_MAX_OUTPUT_TOKENS", 8192)
+    max_tokens = min(max_tokens_override or 4000, output_cap)
     temperature = float(os.getenv("CHATBOT_TEMPERATURE", "0.2"))
     config_args = {
         "max_output_tokens": max_tokens,
@@ -1146,6 +1148,8 @@ def grounded_ai_tutor(
     if cached_payload:
         telemetry.cache_hit = True
         telemetry.finalize()
+        cached_payload = dict(cached_payload)
+        cached_payload["usage"] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_inr": 0, "cost_paise": 0, "cache_hit": True}
         return cached_payload
 
     # Step 2A: Search Discovery Engine for verified curriculum evidence from GCP books
@@ -1160,6 +1164,8 @@ def grounded_ai_tutor(
     is_table_requested = bool(re.search(r"\b(table|tabular|in\s+a\s+table|matrix|chart|comparison)\b", ctx_res.resolved_question.lower()))
     is_broad = bool(decomp_result.get("is_broad", False)) or is_syllabus_query or is_table_requested
     sub_queries = decomp_result.get("sub_queries", [ctx_res.retrieval_query])
+    # Model output cannot create unbounded paid search fan-out.
+    sub_queries = list(dict.fromkeys(sub_queries))[:_positive_int_env("AI_MAX_RETRIEVAL_QUERIES", 4)]
 
     raw_results = []
     seen_chunk_hashes = set()
@@ -1234,8 +1240,7 @@ def grounded_ai_tutor(
                     out_tok = getattr(usage, "completion_tokens", 0) or 0
                     total_tok = getattr(usage, "total_tokens", in_tok + out_tok) or (in_tok + out_tok)
 
-                    # Sarvam 105B: ₹29.28 / 1M prompt tokens, ₹73.20 / 1M completion tokens
-                    cost_inr = (in_tok * (29.28 / 1_000_000)) + (out_tok * (73.20 / 1_000_000))
+                    cost_fields = estimate_generation_cost("sarvam-105b", in_tok, out_tok)
 
                     telemetry.record_generation(
                         model="sarvam-105b",
@@ -1275,8 +1280,7 @@ def grounded_ai_tutor(
                             "prompt_tokens": in_tok,
                             "completion_tokens": out_tok,
                             "total_tokens": total_tok,
-                            "cost_inr": round(cost_inr, 4),
-                            "cost_paise": round(cost_inr * 100, 2),
+                            **cost_fields,
                             "duration_ms": round(gen_duration_ms, 1),
                             "library_verified": library_verified,
                             "confidence": confidence,
@@ -1304,13 +1308,14 @@ def grounded_ai_tutor(
             if gemini_resp and gemini_resp.text:
                 in_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
                 out_tok = getattr(getattr(gemini_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
+                out_tok += getattr(getattr(gemini_resp, "usage_metadata", None), "thoughts_token_count", 0) or 0
                 total_tok = in_tok + out_tok
 
-                # Gemini 2.5 Flash Vertex AI pricing: $0.075/1M in, $0.30/1M out, USD/INR = 86.0
-                cost_inr = (in_tok / 1_000_000 * 0.075 * 86.0) + (out_tok / 1_000_000 * 0.30 * 86.0)
+                generated_model = getattr(gemini_resp, "model_version", None) or _get_gemini_model_name()
+                cost_fields = estimate_generation_cost(generated_model, in_tok, out_tok)
 
                 telemetry.record_generation(
-                    model="gemini-2.5-flash",
+                    model=generated_model,
                     duration_ms=gen_duration_ms,
                     in_tokens=in_tok,
                     out_tokens=out_tok,
@@ -1347,8 +1352,7 @@ def grounded_ai_tutor(
                         "prompt_tokens": in_tok,
                         "completion_tokens": out_tok,
                         "total_tokens": total_tok,
-                        "cost_inr": round(cost_inr, 4),
-                        "cost_paise": round(cost_inr * 100, 2),
+                        **cost_fields,
                         "duration_ms": round(gen_duration_ms, 1),
                         "library_verified": library_verified,
                         "confidence": confidence,
