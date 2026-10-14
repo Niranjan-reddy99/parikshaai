@@ -25,7 +25,6 @@ import "./current-affairs.css";
 import "./current-affairs-editorial.css";
 import { CurrentAffairsText } from "./CurrentAffairsText";
 import { CurrentAffairsDateNavigation } from "./CurrentAffairsDateNavigation";
-import { CurrentAffairsShorts } from "./CurrentAffairsShorts";
 import {
   SubjectArtwork,
   currentAffairsCategory,
@@ -142,9 +141,8 @@ export function CurrentAffairsView({
   const [search, setSearch] = useState("");
   const [savedOnly, setSavedOnly] = useState(false);
   const [saved, setSaved] = useState(() => readSaved());
-  const [read, setRead] = useState(() => readSaved(readKey));
-  const [shortId, setShortId] = useState<string | null>(null);
-  const [format, setFormat] = useState<"list" | "shorts">("list");
+  const [read] = useState(() => readSaved(readKey));
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(
     params.get("article"),
   );
@@ -295,14 +293,7 @@ export function CurrentAffairsView({
       ),
     [items, edition, exam, paper, source, savedOnly, saved, search],
   );
-  const filteredIds = filtered.map((item) => item.id).join("|");
-  useEffect(() => {
-    setShortId(null);
-  }, [filteredIds]);
   const article = items.find((item) => item.id === selectedId);
-  const linkedIds = [
-    ...new Set(filtered.flatMap((item) => item.linked_question_ids || [])),
-  ];
   const quizArticles = filtered.filter(hasCurrentAffairsQuiz);
   const relatedArticles = article
     ? items
@@ -314,6 +305,7 @@ export function CurrentAffairsView({
         )
         .slice(0, 3)
     : [];
+  const activeFilterCount = [exam, paper, source].filter(value => value !== "All").length;
   const hasFilters =
     exam !== "All" ||
     paper !== "All" ||
@@ -365,22 +357,6 @@ export function CurrentAffairsView({
       );
     } catch {
       setNotice("Saved for this visit. Device storage is unavailable.");
-    }
-  }
-  function toggleRead(id: string) {
-    const next = new Set(read);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setRead(next);
-    try {
-      localStorage.setItem(readKey, JSON.stringify([...next]));
-      setNotice(
-        next.has(id) ? "Marked as read on this device." : "Marked as unread.",
-      );
-    } catch {
-      setNotice(
-        "Read status saved for this visit. Device storage is unavailable.",
-      );
     }
   }
   function openArticle(id: string, readerTab: ReaderTab = "overview") {
@@ -828,96 +804,35 @@ export function CurrentAffairsView({
                     <Bookmark size={16} /> Saved <span>{saved.size}</span>
                   </button>
                 </div>
-                <details className="ca-news-tools">
-                  <summary>
-                    <Search size={16} /> Search & filters
-                  </summary>
-                  <section
-                    className="ca-filter-panel"
-                    aria-label="Filter current affairs"
-                  >
-                    <div className="ca-filter-top">
-                      <label className="ca-search">
-                        <Search size={18} />
-                        <input
-                          type="search"
-                          placeholder="Search headlines or topics"
-                          aria-label="Search current affairs"
-                          value={search}
-                          onChange={(event) => setSearch(event.target.value)}
-                        />
-                      </label>
-                    </div>
-                    <div className="ca-filters">
-                      <SlidersHorizontal size={16} aria-hidden="true" />
-
-                      <details className="ca-more-filters">
-                        <summary>
-                          More filters
-                          {[exam, paper].filter((value) => value !== "All")
-                            .length > 0
-                            ? ` · ${[exam, paper].filter((value) => value !== "All").length} active`
-                            : ""}
-                        </summary>
-                        <div className="ca-extra-filters">
-                          <label>
-                            Exam
-                            <select
-                              aria-label="Exam"
-                              value={exam}
-                              onChange={(event) => setExam(event.target.value)}
-                            >
-                              <option value="All">All exams</option>
-                              {exams.map((value) => (
-                                <option key={value}>{value}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            Paper
-                            <select
-                              aria-label="Paper"
-                              value={paper}
-                              onChange={(event) => setPaper(event.target.value)}
-                            >
-                              <option value="All">All papers</option>
-                              {papers.map((value) => (
-                                <option key={value}>{value}</option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                      </details>
-                      {hasFilters && (
-                        <button
-                          type="button"
-                          className="ca-clear"
-                          onClick={clearFilters}
-                        >
-                          <X size={13} /> Clear filters
-                        </button>
-                      )}
-                    </div>
-                  </section>
-                </details>
-                {sources.length > 1 && (
-                  <div
-                    className="ca-source-tabs"
-                    role="group"
-                    aria-label="News sources"
-                  >
-                    {["All", ...sources].map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={source === value}
-                        onClick={() => setSource(value)}
-                      >
-                        {value === "All" ? "All sources" : value}
-                      </button>
-                    ))}
+                <section className="ca-browse-tools" aria-label="Browse current affairs">
+                  <div className="ca-browse-toolbar">
+                    <label className="ca-search">
+                      <Search size={18} aria-hidden="true" />
+                      <input type="search" placeholder="Search headlines or topics" aria-label="Search current affairs"
+                        value={search} onChange={event => setSearch(event.target.value)} />
+                    </label>
+                    <button type="button" className="ca-filter-toggle" aria-label={activeFilterCount ? `Filters, ${activeFilterCount} active` : "Filters"} aria-expanded={filtersOpen}
+                      aria-controls="ca-article-filters" onClick={() => setFiltersOpen(open => !open)}>
+                      <SlidersHorizontal size={17} /> Filters
+                      {activeFilterCount > 0 && <span aria-hidden="true">{activeFilterCount}</span>}
+                    </button>
+                    {deskTab === "news" && <span className="ca-results-count" aria-live="polite">
+                      {filtered.length} {filtered.length === 1 ? "article" : "articles"}
+                    </span>}
                   </div>
-                )}
+                  {filtersOpen && <div id="ca-article-filters" className="ca-browse-filters" aria-label="Filter current affairs">
+                    <label>Exam<select aria-label="Exam" value={exam} onChange={event => setExam(event.target.value)}>
+                      <option value="All">All exams</option>{exams.map(value => <option key={value}>{value}</option>)}
+                    </select></label>
+                    <label>Paper<select aria-label="Paper" value={paper} onChange={event => setPaper(event.target.value)}>
+                      <option value="All">All papers</option>{papers.map(value => <option key={value}>{value}</option>)}
+                    </select></label>
+                    <label>Source<select aria-label="Source" value={source} onChange={event => setSource(event.target.value)}>
+                      <option value="All">All sources</option>{sources.map(value => <option key={value}>{value}</option>)}
+                    </select></label>
+                    {hasFilters && <button type="button" className="ca-clear" onClick={clearFilters}><X size={14} /> Reset filters</button>}
+                  </div>}
+                </section>
                 {deskTab === "practice" ? (
                   <div className="ca-practice-content">
                     <p className="ca-practice-meta">
@@ -944,50 +859,6 @@ export function CurrentAffairsView({
                           <h2 className="ca-sr-only">Edition articles</h2>
                         </div>
                       </div>
-                      {!!filtered.length && (
-                        <div className="ca-format-row">
-                          <div
-                            className="ca-format-switch"
-                            role="group"
-                            aria-label="Reading format"
-                          >
-                            <button
-                              type="button"
-                              aria-label="Edition list"
-                              aria-pressed={format === "list"}
-                              onClick={() => setFormat("list")}
-                            >
-                              <Newspaper size={16} /> List
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Read as shorts"
-                              aria-pressed={format === "shorts"}
-                              onClick={() => setFormat("shorts")}
-                            >
-                              <BookOpen size={16} /> Shorts
-                            </button>
-                          </div>
-                          {linkedIds.length > 0 && (
-                            <button
-                              type="button"
-                              className="ca-text-action"
-                              onClick={() =>
-                                practice(
-                                  linkedIds,
-                                  `Current affairs PYQs · ${edition ? editionLabel(edition) : "Loaded editions"}`,
-                                )
-                              }
-                            >
-                              Practise related PYQs <ArrowRight size={16} />
-                            </button>
-                          )}
-                          <span className="ca-loaded-count" aria-live="polite">
-                            {filtered.length}{" "}
-                            {filtered.length === 1 ? "article" : "articles"}
-                          </span>
-                        </div>
-                      )}
                       {savedOnly &&
                         saved.size >
                           items.filter((item) => saved.has(item.id)).length && (
@@ -1025,19 +896,6 @@ export function CurrentAffairsView({
                             </button>
                           )}
                         </div>
-                      ) : format === "shorts" ? (
-                        <CurrentAffairsShorts
-                          currentId={shortId}
-                          onCurrentId={setShortId}
-                          items={filtered}
-                          saved={saved}
-                          read={read}
-                          onSave={toggleSave}
-                          onRead={toggleRead}
-                          onOpen={openArticle}
-                          dateLabel={(value) => editionLabel(dateKey(value))}
-                          sourceUrl={safeUrl}
-                        />
                       ) : (
                         <div className="ca-edition-list">
                           {filtered.map((item) => (
