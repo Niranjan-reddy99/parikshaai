@@ -5,19 +5,29 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-production
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
   deploy:
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build
         run: npm run build
@@ -27,5 +37,19 @@ jobs:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
 
+      - name: Record frontend release identity
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          fs.writeFileSync('dist/release.json', JSON.stringify({
+            commit: process.env.GITHUB_SHA,
+            builtAt: new Date().toISOString(),
+            environment: 'production',
+            backendReleaseVerified: false,
+          }, null, 2) + '\n');
+          JS
+
       - name: Deploy to Firebase Hosting (prod)
-        run: npx firebase-tools deploy --only hosting:prod --token ${{ secrets.FIREBASE_TOKEN }} --project gen-lang-client-0575996387
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: npx --yes firebase-tools@14.22.0 deploy --only hosting:prod --project gen-lang-client-0575996387 --non-interactive

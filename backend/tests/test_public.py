@@ -515,6 +515,8 @@ def test_reveal_answers_rejects_too_many_ids(app, client):
 
 def test_reveal_answers_filters_out_non_public_rows(app, client, monkeypatch, fake_db):
     _authed(app)
+    # This test exercises visibility filtering after premium access succeeds.
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
     rows = [
         {"id": "q1", "correct_answer": "a", "correct_answers": [], "answer_status": "verified", "needs_review": False},
         {"id": "q2", "correct_answer": "b", "correct_answers": [], "answer_status": "verified", "needs_review": False},
