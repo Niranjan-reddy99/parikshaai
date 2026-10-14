@@ -795,14 +795,6 @@ export function CurrentAffairsView({
                       <span className="ca-source-byline">{sources[0]}</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="ca-saved-filter"
-                    aria-pressed={savedOnly}
-                    onClick={() => setSavedOnly((value) => !value)}
-                  >
-                    <Bookmark size={16} /> Saved <span>{saved.size}</span>
-                  </button>
                 </div>
                 <section className="ca-browse-tools" aria-label="Browse current affairs">
                   <div className="ca-browse-toolbar">
@@ -815,6 +807,14 @@ export function CurrentAffairsView({
                       aria-controls="ca-article-filters" onClick={() => setFiltersOpen(open => !open)}>
                       <SlidersHorizontal size={17} /> Filters
                       {activeFilterCount > 0 && <span aria-hidden="true">{activeFilterCount}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className="ca-saved-filter"
+                      aria-pressed={savedOnly}
+                      onClick={() => setSavedOnly((value) => !value)}
+                    >
+                      <Bookmark size={16} /> Saved <span>{saved.size}</span>
                     </button>
                     {deskTab === "news" && <span className="ca-results-count" aria-live="polite">
                       {filtered.length} {filtered.length === 1 ? "article" : "articles"}
