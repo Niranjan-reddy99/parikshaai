@@ -24,7 +24,7 @@ import requests
 from current_affairs_dates import parse_publication_date, publication_date_from_html
 
 from config import supabase
-from current_affairs_pipeline import ingest_item, is_relevant_raw_item
+from current_affairs_pipeline import ingest_item, is_relevant_raw_item, assert_storage_ready
 
 PIB_RSS_URL = "https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
@@ -87,72 +87,71 @@ def already_ingested(source_url: str) -> bool:
     except Exception:
         pass
 
-    cache_path = Path(__file__).parent / "cache" / "current_affairs_items.json"
-    if cache_path.exists():
-        try:
-            with open(cache_path, "r", encoding="utf-8") as f:
-                items = json.load(f)
-                return any(it.get("source_url") == source_url for it in items)
-        except Exception:
-            pass
     return False
 
 
 def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve: bool = False) -> dict[str, Any]:
     """Scrapes today's PIB feed, runs Gate 1 & 2, generates rich summaries and micro quizzes,
     and returns a summary report. By default auto_approve=False so items are staged for admin review."""
+    if not dry_run:
+        assert_storage_ready(supabase)
     feed_items = fetch_feed_items(limit)
     print(f"Fetched {len(feed_items)} items from PIB feed")
 
     ingested: list[dict[str, Any]] = []
     skipped = 0
     rejected = 0
+    failed = []
 
 
     for entry in feed_items:
-        if already_ingested(entry["link"]):
-            print(f"  skip (already ingested): {entry['title'][:60]}")
-            skipped += 1
-            continue
+        try:
+            if already_ingested(entry["link"]):
+                print(f"  skip (already ingested): {entry['title'][:60]}")
+                skipped += 1
+                continue
 
-        raw_text, article_date = fetch_article_details(entry["link"])
-        source_date = article_date or entry.get("published_date")
-        if not source_date:
-            print(f"  skip (source publication date unavailable): {entry['title'][:60]}")
-            skipped += 1
-            continue
-        if not raw_text:
-            print(f"  skip (no article text): {entry['title'][:60]}")
-            skipped += 1
-            continue
+            raw_text, article_date = fetch_article_details(entry["link"])
+            source_date = article_date or entry.get("published_date")
+            if not source_date:
+                print(f"  skip (source publication date unavailable): {entry['title'][:60]}")
+                skipped += 1
+                continue
+            if not raw_text:
+                print(f"  skip (no article text): {entry['title'][:60]}")
+                skipped += 1
+                continue
 
-        relevant = is_relevant_raw_item(entry["title"], raw_text)
-        if not relevant:
-            print(f"  Gate 1 REJECT: {entry['title'][:60]}")
-            rejected += 1
-            continue
+            relevant = is_relevant_raw_item(entry["title"], raw_text)
+            if not relevant:
+                print(f"  Gate 1 REJECT: {entry['title'][:60]}")
+                rejected += 1
+                continue
 
-        if dry_run:
-            print(f"  [dry-run] would ingest: {entry['title'][:60]}")
-            ingested.append({"title": entry["title"], "dry_run": True})
-            continue
+            if dry_run:
+                print(f"  [dry-run] would ingest: {entry['title'][:60]}")
+                ingested.append({"title": entry["title"], "dry_run": True})
+                continue
 
-        row = ingest_item(
-            supabase,
-            source="PIB",
-            source_url=entry["link"],
-            published_date=source_date,
-            title=entry["title"],
-            raw_text=raw_text,
-            auto_approve=auto_approve,
-        )
-        if row.get("skipped_duplicate_of"):
-            print(f"  skip (near-duplicate of \"{row['duplicate_title'][:40]}\"): {entry['title'][:50]}")
-            skipped += 1
-        else:
-            linked = len(row.get("linked_question_ids") or [])
-            print(f"  {'✅ ingested (pending review)' if row.get('needs_review') else '✅ published'}: {row.get('subject')} / {row.get('topic')} | {linked} linked PYQ(s) — {row.get('title')[:50]}")
-            ingested.append(row)
+            row = ingest_item(
+                supabase,
+                source="PIB",
+                source_url=entry["link"],
+                published_date=source_date,
+                title=entry["title"],
+                raw_text=raw_text,
+                auto_approve=auto_approve,
+            )
+            if row.get("skipped_duplicate_of"):
+                print(f"  skip (near-duplicate of \"{row['duplicate_title'][:40]}\"): {entry['title'][:50]}")
+                skipped += 1
+            else:
+                linked = len(row.get("linked_question_ids") or [])
+                print(f"  {'✅ ingested (pending review)' if row.get('needs_review') else '✅ published'}: {row.get('subject')} / {row.get('topic')} | {linked} linked PYQ(s) — {row.get('title')[:50]}")
+                ingested.append(row)
+        except Exception as exc:
+            failed.append({"source_url": entry["link"], "title": entry["title"], "error": str(exc)})
+            print(f"  Failed article: {type(exc).__name__}: {exc}")
 
     return {
         "fetched": len(feed_items),
@@ -160,6 +159,8 @@ def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve
         "skipped_count": skipped,
         "rejected_count": rejected,
         "items": ingested,
+        "failed_count": len(failed),
+        "failures": failed,
     }
 
 
@@ -360,6 +361,8 @@ def scrape_and_ingest_regional(
     """Scrapes and ingests high-yield regional current affairs for APPSC (Andhra Pradesh)
     and TSPSC (Telangana) from The Hindu, Telangana Today, Eenadu Pratibha, and State Gazettes,
     staging them into the Pending Review queue by default."""
+    if not dry_run:
+        assert_storage_ready(supabase)
     # Gather live candidates based on chosen source
     source_key = (source or "ALL").lower()
     raw_candidates: list[dict[str, str]] = []
@@ -385,6 +388,7 @@ def scrape_and_ingest_regional(
     ingested = []
     skipped = 0
     rejected = 0
+    failed = []
 
     for cand in selected:
         url = cand.get("source_url") or ""
@@ -410,7 +414,8 @@ def scrape_and_ingest_regional(
                 rejected += 1
                 continue
         except Exception as e:
-            print(f"  Gate 1 check failed ({e}), proceeding with caution")
+            failed.append({"source_url": url, "title": cand["title"], "error": str(e)})
+            continue
 
         if dry_run:
             ingested.append({"title": cand["title"], "dry_run": True})
@@ -426,9 +431,13 @@ def scrape_and_ingest_regional(
                 raw_text=raw_text,
                 auto_approve=auto_approve,
             )
+            if row.get("skipped_duplicate_of"):
+                skipped += 1
+                continue
             ingested.append(row)
             print(f"  ✅ Ingested regional ({cand.get('region')}): {row.get('title')[:50]}")
         except Exception as e:
+            failed.append({"source_url": url, "title": cand["title"], "error": str(e)})
             print(f"  ❌ Ingest regional failed for {cand['title'][:40]}: {e}")
 
     return {
@@ -437,6 +446,8 @@ def scrape_and_ingest_regional(
         "skipped_count": skipped,
         "rejected_count": rejected,
         "items": ingested,
+        "failed_count": len(failed),
+        "failures": failed,
     }
 
 
