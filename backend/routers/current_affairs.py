@@ -6,6 +6,7 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from current_affairs_dates import today_in_india, parse_publication_date
 from config import supabase
 from auth import verify_admin
 from current_affairs_pipeline import ingest_item
@@ -181,7 +182,7 @@ def _resolve_linked_questions_for_items(items: List[Dict[str, Any]]) -> List[Dic
 @router.get("/admin/current-affairs/status", dependencies=[Depends(verify_admin)])
 async def admin_current_affairs_status():
     """Returns total published items, pending review items, items for today, and table health."""
-    today_str = "2026-09-17"
+    today_str = today_in_india()
     db_ok = False
     cached = _get_local_cached_items()
 
@@ -386,6 +387,10 @@ async def admin_upload_current_affairs_pdf(
     if not file.filename.lower().endswith((".pdf", ".txt")):
         raise HTTPException(status_code=400, detail="Only PDF and TXT files are supported")
 
+    target_date = parse_publication_date(published_date)
+    if not target_date:
+        raise HTTPException(status_code=422, detail="A valid document publication date is required.")
+
     content = await file.read()
     raw_text = ""
     if file.filename.lower().endswith(".pdf"):
@@ -436,7 +441,6 @@ Return ONLY a JSON array of objects:
         extracted_items = [{"title": file.filename.rsplit(".", 1)[0], "raw_text": raw_text[:4000]}]
 
     ingested = []
-    target_date = published_date or "2026-09-17"
 
     for item in extracted_items:
         title = item.get("title") or file.filename
