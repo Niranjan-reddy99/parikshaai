@@ -1,7 +1,7 @@
 {
   "url": "https://parikshagpt-staging.web.app",
-  "commit": "672ca6a33ff6bdf5f0db6b3c78fb9714c9d48caf",
-  "deployedAt": "2026-10-14T07:36:21.118Z",
+  "commit": "288a025fe498ec8e7886357e448c2772ff57f60a",
+  "deployedAt": "2026-10-14T09:36:15.370Z",
   "backend": "staging",
   "backendReleaseVerified": false
 }
