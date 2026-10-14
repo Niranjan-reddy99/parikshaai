@@ -108,7 +108,8 @@ export function CurrentAffairsView({
   startPYQPractice,
 }: CurrentAffairsViewProps) {
   const params = new URLSearchParams(window.location.search);
-  const requestedDate = dateKey(params.get("caDate") || "");
+  const [requestedDate, setRequestedDate] = useState(dateKey(params.get("caDate") || ""));
+  const editionSelection = useRef<string | null>(params.get("caDate") === "all" ? "" : requestedDate || null);
   const attemptKey = `pariksha_current_affairs_attempted_v1_${userId || "guest"}`;
   const [attempted, setAttempted] = useState(() => readSaved(attemptKey));
   useEffect(() => setAttempted(readSaved(attemptKey)), [attemptKey]);
@@ -119,6 +120,21 @@ export function CurrentAffairsView({
   const [curatedCount, setCuratedCount] = useState(0);
   const [retry, setRetry] = useState(0);
   const [edition, setEdition] = useState(requestedDate);
+  function chooseEdition(value: string) {
+    const selected = dateKey(value);
+    const url = new URL(window.location.href);
+    url.searchParams.set("caDate", selected || "all");
+    url.searchParams.delete("article");
+    window.history.replaceState({}, "", url);
+    editionSelection.current = selected;
+    if ((requestedDate && requestedDate !== selected) ||
+        (selected && !items.some(item => dateKey(item.published_date) === selected))) {
+      setRequestedDate(selected);
+    }
+    setEdition(selected);
+    setSelectedId(null);
+  }
+
   const [exam, setExam] = useState("All");
   const [paper, setPaper] = useState("All");
   const [source, setSource] = useState("All");
@@ -163,7 +179,7 @@ export function CurrentAffairsView({
             setItems(previewArticles);
             setCuratedCount(previewArticles.length);
             setEdition(
-              requestedDate || dateKey(previewArticles[0].published_date),
+              editionSelection.current ?? (requestedDate || dateKey(previewArticles[0].published_date)),
             );
             setLoading(false);
           }
@@ -173,7 +189,7 @@ export function CurrentAffairsView({
       }
       try {
         const response = await fetch(
-          `${API_BASE}/current-affairs?limit=40${requestedDate ? `&date=${requestedDate}` : ""}`,
+          `${API_BASE}/current-affairs?limit=200${requestedDate ? `&date=${requestedDate}` : ""}`,
           { signal: controller.signal },
         );
         if (!response.ok) throw new Error("Feed unavailable");
@@ -213,7 +229,7 @@ export function CurrentAffairsView({
             return published ? published.id : current;
           });
           setEdition(
-            requestedDate || dateKey(articles[0]?.published_date || ""),
+            editionSelection.current ?? (requestedDate || dateKey(articles[0]?.published_date || "")),
           );
         }
       } catch {
@@ -801,37 +817,39 @@ export function CurrentAffairsView({
                         disabled={
                           editionIndex < 0 || editionIndex >= dates.length - 1
                         }
-                        onClick={() => setEdition(dates[editionIndex + 1])}
+                        onClick={() => chooseEdition(dates[editionIndex + 1])}
                       >
                         <ChevronLeft size={20} />
                       </button>
                     )}
-                    {dates.length > 1 ? (
-                      <select
-                        aria-label="Edition"
+                    <select
+                      aria-label="Edition"
+                      value={edition}
+                      onChange={(event) => chooseEdition(event.target.value)}
+                    >
+                      <option value="">All dates</option>
+                      {edition && !dates.includes(edition) && (
+                        <option value={edition}>{editionLabel(edition)}</option>
+                      )}
+                      {dates.map((date) => (
+                        <option key={date} value={date}>{editionLabel(date)}</option>
+                      ))}
+                    </select>
+                    <label className="ca-calendar-picker">
+                      <span>Choose date</span>
+                      <input
+                        type="date"
+                        aria-label="Choose news date"
                         value={edition}
-                        onChange={(event) => setEdition(event.target.value)}
-                      >
-                        <option value="">All loaded editions</option>
-                        {dates.map((date) => (
-                          <option key={date} value={date}>
-                            {editionLabel(date)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span className="ca-edition-label">
-                        {dates.length
-                          ? editionLabel(dates[0])
-                          : "Latest edition"}
-                      </span>
-                    )}
+                        onChange={(event) => chooseEdition(event.target.value)}
+                      />
+                    </label>
 
                     {dates.length > 1 && (
                       <button
                         aria-label="Next edition"
                         disabled={editionIndex <= 0}
-                        onClick={() => setEdition(dates[editionIndex - 1])}
+                        onClick={() => chooseEdition(dates[editionIndex - 1])}
                       >
                         <ChevronRight size={20} />
                       </button>
@@ -1039,7 +1057,7 @@ export function CurrentAffairsView({
                               className="ca-primary"
                               onClick={() => {
                                 clearFilters();
-                                setEdition("");
+                                chooseEdition("");
                               }}
                             >
                               Show loaded briefings <ArrowRight size={16} />

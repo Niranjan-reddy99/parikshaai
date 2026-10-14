@@ -447,3 +447,30 @@ describe("Current affairs briefing", () => {
     await waitFor(() => expect(startPYQPractice).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("Date navigation on a filtered feed", () => {
+  it("keeps the calendar visible for a single edition and fetches a different day", async () => {
+    window.history.replaceState({}, "", "/current-affairs?caDate=2026-10-14");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([item({ published_date: "2026-10-14" })]) as Response);
+    show();
+    const picker = await screen.findByLabelText("Choose news date");
+    expect(picker).toHaveAttribute("type", "date");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([item({ id: "yesterday", title: "Yesterday's briefing", published_date: "2026-10-13" })]) as Response);
+    fireEvent.change(picker, { target: { value: "2026-10-13" } });
+    expect(await screen.findByRole("button", { name: "Yesterday's briefing" })).toBeVisible();
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toContain("date=2026-10-13");
+    expect(window.location.search).toBe("?caDate=2026-10-13");
+  });
+
+  it("All dates removes the API date restriction and displays other published days", async () => {
+    window.history.replaceState({}, "", "/current-affairs?caDate=2026-10-14");
+    vi.mocked(fetch).mockResolvedValueOnce(respond([item({ published_date: "2026-10-14" })]) as Response);
+    show();
+    const edition = await screen.findByLabelText("Edition");
+    vi.mocked(fetch).mockResolvedValueOnce(respond(feed) as Response);
+    fireEvent.change(edition, { target: { value: "" } });
+    expect(await screen.findByRole("button", { name: "September briefing" })).toBeVisible();
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).not.toContain("&date=");
+    expect(window.location.search).toBe("?caDate=all");
+  });
+});
