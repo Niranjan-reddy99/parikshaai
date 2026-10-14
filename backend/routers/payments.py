@@ -24,6 +24,7 @@ from subscriptions import (
     _normalize_payment_plan,
     _activate_premium_subscription,
     _subscription_cache,
+    _invalidate_subscription_cache,
 )
 
 router = APIRouter()
@@ -193,9 +194,9 @@ def _send_premium_activation_email(
 
 @router.get("/user/subscription")
 def get_user_subscription(user: dict = Depends(get_current_user)):
-    # Use the 5-minute in-process cache so this never hits Supabase on every page load.
-    # Cache is evicted immediately when subscription changes (payment, admin grant/revoke).
-    sub = _get_subscription_cached(user["uid"])
+    # Explicit membership refresh must see a renewal handled by another worker.
+    # Question reads retain the ordinary bounded cache.
+    sub = _get_subscription_cached(user["uid"], force_refresh=True)
     return {
         **sub,
         "firebase_uid": user.get("uid"),
@@ -220,7 +221,7 @@ def admin_grant_premium(body: _GrantPremiumBody):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, on_conflict="firebase_uid").execute()
     # Evict from cache so user sees premium immediately on next request
-    _subscription_cache.pop(body.firebase_uid, None)
+    _invalidate_subscription_cache(body.firebase_uid)
     return {"status": "granted", "firebase_uid": body.firebase_uid, "plan": body.plan, "expires_at": expires_at}
 
 
@@ -238,7 +239,7 @@ def admin_revoke_premium(body: _RevokePremiumBody):
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }, on_conflict="firebase_uid").execute()
     # Evict from cache so revocation takes effect immediately on next request
-    _subscription_cache.pop(body.firebase_uid, None)
+    _invalidate_subscription_cache(body.firebase_uid)
     return {"status": "revoked", "firebase_uid": body.firebase_uid}
 
 
@@ -322,7 +323,7 @@ def _activate_payment_atomically(order_id, payment_id, uid, plan, amount, signat
     except Exception as exc:
         logger.error("Atomic payment activation failed for order %s: %s", order_id, type(exc).__name__)
         raise HTTPException(503, "Payment confirmation could not be saved. Retry confirmation for this payment; do not start a new purchase.") from exc
-    _subscription_cache.pop(uid, None)
+    _invalidate_subscription_cache(uid)
     return result
 
 
@@ -363,7 +364,7 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
         return {"status": "success", "plan": plan, "expires_at": expires_at,
                 "email_sent": False, "already_verified": True}
 
-    _subscription_cache.pop(uid, None)
+    _invalidate_subscription_cache(uid)
     email_sent = _send_premium_activation_email(
         to_email=user.get("email"),
         user_name=user.get("name") or user.get("display_name"),

@@ -78,3 +78,59 @@ def test_gateway_fallback_creates_a_confirmed_audit_row(database):
     assert not activate(database)['already_verified']
     with psycopg.connect(database,autocommit=True) as db:
         assert db.execute('SELECT status FROM payments').fetchone()[0] == 'paid'
+
+
+def test_new_shorter_plan_preserves_existing_paid_expiry(database):
+    import psycopg
+    with psycopg.connect(database, autocommit=True) as db:
+        expiry = db.execute("SELECT now() + interval '500 days'").fetchone()[0]
+        db.execute("INSERT INTO user_subscriptions VALUES ('user1','yearly','active',%s,now())", (expiry,))
+        result = db.execute("SELECT activate_razorpay_payment('renewal','new-payment','user1','half_yearly',29900)").fetchone()[0]
+        assert not result['already_verified']
+        assert db.execute('SELECT plan_expires_at FROM user_subscriptions').fetchone()[0] == expiry
+
+
+def test_failed_renewal_preserves_existing_subscription(database):
+    import psycopg
+    first = activate(database)
+    with psycopg.connect(database, autocommit=True) as db:
+        previous = db.execute('SELECT * FROM user_subscriptions').fetchone()
+        db.execute("""CREATE OR REPLACE FUNCTION fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'audit failed'; END$$;
+        CREATE TRIGGER test_failure BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION fail_audit();""")
+        with pytest.raises(psycopg.Error):
+            activate(database, 'renewal', 'new-payment')
+        assert db.execute('SELECT * FROM user_subscriptions').fetchone() == previous
+        assert db.execute('SELECT activation_expires_at::text FROM payments').fetchone()[0]
+        assert first['expires_at']
+
+
+def test_legacy_paid_row_keeps_membership_without_reactivation(database):
+    import psycopg
+    with psycopg.connect(database, autocommit=True) as db:
+        db.execute("INSERT INTO user_subscriptions VALUES ('user1','pro','active',now()+interval '100 days',now())")
+        db.execute("INSERT INTO payments(firebase_uid,razorpay_order_id,razorpay_payment_id,amount_paise,plan,status) VALUES ('user1','order1','payment1',59900,'yearly','paid')")
+        previous = db.execute('SELECT * FROM user_subscriptions').fetchone()
+        assert activate(database)['already_verified']
+        assert db.execute('SELECT * FROM user_subscriptions').fetchone() == previous
+
+
+def test_migration_does_not_modify_existing_memberships(database):
+    import psycopg
+    activate(database)
+    migration = (Path(__file__).resolve().parents[1] / 'migrations/20261014_atomic_payment_activation.sql').read_text()
+    with psycopg.connect(database, autocommit=True) as db:
+        before = db.execute('SELECT * FROM user_subscriptions').fetchall()
+        payments = db.execute('SELECT * FROM payments').fetchall()
+        db.execute(migration)
+        assert db.execute('SELECT * FROM user_subscriptions').fetchall() == before
+        assert db.execute('SELECT * FROM payments').fetchall() == payments
+
+
+def test_unlimited_membership_cannot_be_replaced_with_finite_expiry(database):
+    import psycopg
+    with psycopg.connect(database, autocommit=True) as db:
+        db.execute("INSERT INTO user_subscriptions VALUES ('user1','pro','active',NULL,now())")
+        before = db.execute('SELECT * FROM user_subscriptions').fetchone()
+        with pytest.raises(psycopg.Error):
+            activate(database)
+        assert db.execute('SELECT * FROM user_subscriptions').fetchone() == before

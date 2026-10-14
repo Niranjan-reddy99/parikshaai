@@ -816,10 +816,10 @@ def test_flag_question_success_below_auto_hide_threshold(app, client, monkeypatc
     assert resp.json() == {"status": "flagged", "question_id": "q1"}
 
 
-def test_flag_question_auto_hides_at_threshold(app, client, monkeypatch, fake_db):
+def test_flag_question_requests_review_at_threshold(app, client, monkeypatch, fake_db):
     _authed(app)
     fake_db.queue(
-        ExecuteResult(data=[{"id": "q1", "flag_count": router_mod._AUTO_HIDE_FLAG_THRESHOLD - 1, "is_active": True, "paper_id": "p1"}]),
+        ExecuteResult(data=[{"id": "q1", "flag_count": 2, "is_active": True, "paper_id": "p1"}]),
         ExecuteResult(data=[]),
         ExecuteResult(data=[{"id": "flag-1"}]),
         ExecuteResult(data=[{"id": "q1"}]),
@@ -1035,3 +1035,29 @@ def test_missing_study_material_file_reports_unavailability(app, client, monkeyp
     response = client.get("/study-material/biology-master-notes/download")
     assert response.status_code == 404
     assert response.json()["detail"] == "Material file not available on server"
+
+
+def test_flag_uses_authenticated_identity_and_never_hides_content(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    results = iter([
+        [{'id': 'q1', 'flag_count': 2, 'is_active': True, 'paper_id': 'p1'}],
+        [], [{'id': 'flag1'}], [{'id': 'q1'}],
+    ])
+    class Chain:
+        def __getattr__(self, method):
+            def record(*args, **kwargs):
+                calls.append((method, args))
+                return self
+            return record
+        def execute(self):
+            return SimpleNamespace(data=next(results))
+    monkeypatch.setattr(router_mod, 'supabase', SimpleNamespace(table=lambda _: Chain()))
+    monkeypatch.setattr(router_mod, '_resolve_uid_pair', lambda _: ('authenticated', 'legacy-uid'))
+    result = router_mod.flag_question('q1', router_mod.FlagRequest(flag_type='poor_quality', user_id='spoofed'), {'uid': 'authenticated'})
+    assert result['status'] == 'flagged'
+    assert ('eq', ('user_id', 'legacy-uid')) in calls
+    inserted = next(args[0] for method, args in calls if method == 'insert')
+    assert inserted['user_id'] == 'legacy-uid'
+    updated = next(args[0] for method, args in calls if method == 'update')
+    assert updated == {'flag_count': 3}
