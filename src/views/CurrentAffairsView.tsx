@@ -23,6 +23,7 @@ import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
 import "./current-affairs-editorial.css";
+import { CurrentAffairsText } from "./CurrentAffairsText";
 import { CurrentAffairsDateNavigation } from "./CurrentAffairsDateNavigation";
 import { CurrentAffairsShorts } from "./CurrentAffairsShorts";
 import {
@@ -95,7 +96,7 @@ function Points({ items }: { items?: string[] | null }) {
   return items?.length ? (
     <ul className="ca-points">
       {items.map((point, index) => (
-        <li key={index}>{point}</li>
+        <li key={index}><CurrentAffairsText text={point} /></li>
       ))}
     </ul>
   ) : null;
@@ -601,8 +602,7 @@ export function CurrentAffairsView({
                   {tab === "overview" && (
                     <>
                       <p className="ca-lead">
-                        {article.summary ||
-                          "A summary has not been published for this article."}
+                        <CurrentAffairsText text={article.summary || "A summary has not been published for this article."} />
                       </p>
                       {article.why_in_news &&
                         article.why_in_news !== article.summary && (
@@ -610,7 +610,7 @@ export function CurrentAffairsView({
                             <h3>
                               <Globe2 size={19} /> Why it matters now
                             </h3>
-                            <p>{article.why_in_news}</p>
+                            <p><CurrentAffairsText text={article.why_in_news} /></p>
                           </section>
                         )}
                       {!!article.highlights?.length && (
@@ -650,7 +650,7 @@ export function CurrentAffairsView({
                           <h3>
                             <Target size={19} /> The exam connection
                           </h3>
-                          <p>{article.prelims_angle}</p>
+                          <p><CurrentAffairsText text={article.prelims_angle} /></p>
                         </section>
                       )}
                       {!!article.prelims_pointers?.length && (
@@ -664,14 +664,14 @@ export function CurrentAffairsView({
                           <Lightbulb size={21} />
                           <div>
                             <h3>Watch the distinction</h3>
-                            <p>{article.trap_warning}</p>
+                            <p><CurrentAffairsText text={article.trap_warning} /></p>
                           </div>
                         </aside>
                       )}
                       {article.static_gk_link && (
                         <section>
                           <h3>Connect to static concepts</h3>
-                          <p>{article.static_gk_link}</p>
+                          <p><CurrentAffairsText text={article.static_gk_link} /></p>
                         </section>
                       )}
                       {!!article.linked_question_ids?.length && (
@@ -703,14 +703,14 @@ export function CurrentAffairsView({
                       {article.syllabus_mapping && (
                         <section>
                           <h3>Syllabus connection</h3>
-                          <p>{article.syllabus_mapping}</p>
+                          <p><CurrentAffairsText text={article.syllabus_mapping} /></p>
                         </section>
                       )}
                       {article.mains_question && (
                         <section className="ca-concept">
                           <div>
                             <h3>Consider the question</h3>
-                            <p>{article.mains_question}</p>
+                            <p><CurrentAffairsText text={article.mains_question} /></p>
                           </div>
                         </section>
                       )}
