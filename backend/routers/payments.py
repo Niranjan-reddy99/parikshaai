@@ -46,6 +46,15 @@ def _razorpay_client() -> "_razorpay.Client":
     return _razorpay.Client(auth=(_RAZORPAY_KEY_ID, _RAZORPAY_KEY_SECRET))
 
 
+def _payment_owner(user: dict) -> str:
+    _, resolved_uid = _resolve_uid_pair(user)
+    if user.get('auth_provider') == 'supabase' and not resolved_uid:
+        # Mapping/backfill may be pending or unavailable. Never attach a new
+        # paid membership to a guessed identity while historical access uses another.
+        raise HTTPException(503, 'Your membership account could not be checked. Retry shortly; do not start another purchase if you already paid.')
+    return resolved_uid or user['uid']
+
+
 def _get_payment_order_context(order_id: str) -> dict:
     """Return server-trusted payment context for an order.
 
@@ -259,8 +268,7 @@ def create_payment_order(body: _CreateOrderBody, user: dict = Depends(get_curren
     # firebase_uid. Subscription lookups always resolve to the real
     # firebase_uid (see _get_subscription), so writes must use the same
     # identity or the payment becomes invisible to the premium check later.
-    _, resolved_uid = _resolve_uid_pair(user)
-    effective_uid = resolved_uid or uid
+    effective_uid = _payment_owner(user)
     amount_paise = _PLAN_AMOUNT_PAISE[plan]
     receipt = f"{uid[:10]}-{plan[:2]}-{int(time.time())}"
 
@@ -344,8 +352,7 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
     # Same resolution as create_payment_order — must match what was stored
     # there, since payment order ownership and subscription activation both
     # need to key off the real firebase_uid, not the raw Supabase UUID.
-    _, resolved_uid = _resolve_uid_pair(user)
-    effective_uid = resolved_uid or uid
+    effective_uid = _payment_owner(user)
     order_context = _get_payment_order_context(body.order_id)
     order_uid = str(order_context.get("firebase_uid") or "")
     if not order_uid or order_uid != effective_uid:

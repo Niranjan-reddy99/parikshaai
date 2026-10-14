@@ -293,6 +293,24 @@ def test_create_order_success(app, client, monkeypatch, fake_db):
     assert body == {"order_id": "order_created_1", "amount": 59900, "currency": "INR", "key_id": "rzp_test_id"}
 
 
+def test_unresolved_login_identity_blocks_checkout_before_creating_an_order(app, client, monkeypatch):
+    from unittest.mock import Mock
+    _authed(app, uid='login-uuid', auth_provider='supabase')
+    monkeypatch.setattr(router_mod, '_RAZORPAY_KEY_ID', 'inert-key')
+    monkeypatch.setattr(router_mod, '_RAZORPAY_KEY_SECRET', 'inert-secret')
+    monkeypatch.setattr(router_mod, '_resolve_uid_pair', lambda _: ('login-uuid', None))
+    gateway = Mock()
+    monkeypatch.setattr(router_mod, '_razorpay_client', gateway)
+    response = client.post('/payment/create-order', json={'plan': 'yearly'})
+    assert response.status_code == 503
+    gateway.assert_not_called()
+
+
+def test_payment_owner_preserves_legacy_paying_account_id(monkeypatch):
+    monkeypatch.setattr(router_mod, '_resolve_uid_pair', lambda _: ('login-uuid', 'legacy-paying-user'))
+    assert router_mod._payment_owner({'uid': 'login-uuid', 'auth_provider': 'supabase'}) == 'legacy-paying-user'
+
+
 def test_create_order_succeeds_even_if_payments_insert_fails(app, client, monkeypatch, fake_db):
     # Audit-row insert is best-effort — a DB hiccup must not block checkout.
     _authed(app)
