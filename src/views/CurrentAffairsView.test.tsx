@@ -167,11 +167,7 @@ describe("Current affairs briefing", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
-    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
-    expect(screen.getByText("Story 1 of 5")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "PIB" }).getAttribute("href")).toBe(
-      "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321915",
-    );
+    expect(screen.queryByRole("button", { name: "Read as shorts" })).toBeNull();
   });
   it("keeps published records instead of duplicating a curated source and respects shared dates", async () => {
     vi.stubEnv("VITE_CURRENT_AFFAIRS_CURATED_PREVIEW", "true");
@@ -255,77 +251,22 @@ describe("Current affairs briefing", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByText("5 articles")).toBeNull();
   });
-  it("navigates shorts without automatically marking stories read and resets on edition changes", async () => {
+  it("preserves existing read labels and uses one simple search/filter toolbar", async () => {
+    localStorage.setItem("pariksha_current_affairs_read_v1", JSON.stringify(["news-1"]));
     show();
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
-    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Previous story",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
-    expect(
-      screen.getByRole("heading", { name: "State governance briefing" }),
-    ).toBeTruthy();
-    expect(localStorage.getItem("pariksha_current_affairs_read_v1")).toBeNull();
-    expect(
-      (screen.getByRole("button", { name: "Next story" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    fireEvent.keyDown(
-      screen.getByRole("region", { name: "Current affairs shorts" }),
-      { key: "ArrowLeft" },
-    );
-    expect(
-      screen.getByRole("heading", { name: "Monetary policy briefing" }),
-    ).toBeTruthy();
-    chooseDate("2026-09-11");
-    expect(screen.getByText("Story 1 of 1")).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "September briefing" }),
-    ).toBeTruthy();
-  });
-  it("persists explicit read status, restores it in the list, and retains shorts position after the full reader", async () => {
-    const view = show();
-    await screen.findByRole("button", { name: "Monetary policy briefing" });
-    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
-    expect(
-      JSON.parse(localStorage.getItem("pariksha_current_affairs_read_v1")!),
-    ).toEqual(["news-1"]);
-    fireEvent.click(screen.getByRole("button", { name: "Next story" }));
-    fireEvent.click(screen.getByRole("button", { name: "Full briefing" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back to briefings" }));
-    // Returning from the full reader keeps the same story selected.
-    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Edition list" }));
-    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
-    view.unmount();
-    show();
-    await screen.findByRole("button", { name: "Monetary policy briefing" });
-    expect(screen.getByText("Read", { exact: true })).toBeTruthy();
-  });
-  it("allows horizontal swipes but keeps vertical scrolling from changing stories", async () => {
-    show();
-    await screen.findByRole("button", { name: "Monetary policy briefing" });
-    fireEvent.click(screen.getByRole("button", { name: "Read as shorts" }));
-    const shorts = screen.getByRole("region", {
-      name: "Current affairs shorts",
-    });
-    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
-    fireEvent.touchEnd(shorts, {
-      changedTouches: [{ clientX: 150, clientY: 500 }],
-    });
-    expect(screen.getByText("Story 1 of 2")).toBeTruthy();
-    fireEvent.touchStart(shorts, { touches: [{ clientX: 250, clientY: 200 }] });
-    fireEvent.touchEnd(shorts, {
-      changedTouches: [{ clientX: 100, clientY: 210 }],
-    });
-    expect(screen.getByText("Story 2 of 2")).toBeTruthy();
+    expect(screen.getByText("Read", { exact: true })).toBeVisible();
+    expect(screen.getByRole("searchbox")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Read as shorts" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Reading format" })).toBeNull();
+    expect(screen.queryByText("Search & filters")).toBeNull();
+    expect(screen.queryByLabelText("Exam")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.getByLabelText("Exam")).toBeVisible();
+    expect(screen.getByLabelText("Source")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.queryByLabelText("Exam")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("pariksha_current_affairs_read_v1")!)).toEqual(["news-1"]);
   });
   it("uses full publication dates and combines exam, source and search filters", async () => {
     show();
@@ -341,16 +282,16 @@ describe("Current affairs briefing", () => {
       screen.queryByRole("button", { name: "Monetary policy briefing" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "All dates" }));
-    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "APPSC" },
     });
     expect(
       screen.getByRole("button", { name: "State governance briefing" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "PIB" }));
+    fireEvent.change(screen.getByLabelText("Source"), { target: { value: "PIB" } });
     expect(screen.getByText("No articles match these filters")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Monetary policy briefing" },
     });
@@ -429,17 +370,17 @@ describe("Current affairs briefing", () => {
     expect(screen.queryByRole("button", { name: "Quick check" })).toBeNull();
     expect(screen.queryByText("Correct answer.")).toBeNull();
   });
-  it("passes only the linked IDs in the filtered edition to practice", async () => {
+  it("passes the chosen article linked IDs to practice", async () => {
     const startPYQPractice = vi.fn();
     show({ startPYQPractice });
     await screen.findByRole("button", { name: "Monetary policy briefing" });
-    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "UPSC" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Practise related PYQs/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Monetary policy briefing" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Prelims lens" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Practise linked PYQs" }));
     expect(startPYQPractice).toHaveBeenCalledWith(
       expect.objectContaining({
         questionIds: ["q-1", "q-2"],

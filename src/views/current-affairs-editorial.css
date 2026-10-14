@@ -700,3 +700,26 @@ html[data-theme="dark"] .ca-editorial {
   .ca-editorial .ca-edition-list .ca-card h3 { font-size: 20px; }
   .ca-editorial .ca-edition-list .ca-card p { font-size: 16px; }
 }
+
+/* A single search row; advanced filters open only when needed. */
+.ca-browse-tools { margin: 14px 0 8px; }
+.ca-browse-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
+.ca-browse-toolbar .ca-search { flex: 1 1 260px; min-width: 0; min-height: 46px; border-radius: 11px; background: var(--bg-alt); }
+.ca-browse-toolbar .ca-search input { font-size: 15px; }
+.ca-filter-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg); color: var(--text); font: 600 14px var(--font-sans); cursor: pointer; }
+.ca-filter-toggle[aria-expanded="true"] { color: var(--ca-accent); border-color: var(--ca-accent); background: color-mix(in srgb, var(--ca-accent) 8%, var(--bg)); }
+.ca-filter-toggle span { display: grid; place-items: center; min-width: 19px; height: 19px; border-radius: 50%; background: var(--ca-accent); color: white; font-size: 11px; }
+.ca-results-count { color: var(--text-sec); font-size: 13px; white-space: nowrap; padding: 0 2px; }
+.ca-browse-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px; padding: 16px; margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-alt); }
+.ca-browse-filters label { display: flex; flex: 1 1 150px; flex-direction: column; gap: 6px; color: var(--text-sec); font-size: 12px; font-weight: 600; }
+.ca-browse-filters select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--bg); font: 500 14px var(--font-sans); }
+.ca-browse-tools button:focus-visible, .ca-browse-tools select:focus-visible { outline: 2px solid var(--ca-accent); outline-offset: 2px; }
+@media (max-width: 540px) {
+  .ca-browse-toolbar { gap: 8px; }
+  .ca-browse-toolbar .ca-search { flex-basis: 100%; }
+  .ca-browse-toolbar .ca-search input { font-size: 16px; }
+  .ca-results-count { margin-left: auto; }
+  .ca-browse-filters { gap: 12px; padding: 12px; }
+  .ca-browse-filters label { flex-basis: 100%; }
+  .ca-browse-filters select { font-size: 16px; }
+}
