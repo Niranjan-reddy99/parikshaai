@@ -1,0 +1,9 @@
+# Current affairs reading typography
+
+Article bodies and bullets increase from 14–15px to 18px on desktop and 16.5px on phones. Leads use 20px / 18px, section headings 25px / 22px with stronger weight, and article titles use a clearer bold hierarchy. List headlines increase to 22px / 20px and summaries to 17px / 16px. Reading text uses the primary text color, with comfortable line height and a bounded measure; metadata remains secondary. Existing brand fonts and colors are retained.
+
+A small React text renderer supports explicit **bold** spans without rendering HTML or links. It adds restrained automatic emphasis to known institutions, common exam concepts, acronyms and numeric facts already present in plain text, limited to four automatic matches per plain-text segment. It changes presentation only, not wording or factual verification. It does not add facts or highlight quiz choices. Article summaries, factual sections and bullet lists use the renderer; the list overview remains uncluttered.
+
+421 frontend tests (54 files) passed, along with typechecking and the student build. New cases verify unchanged wording, limited emphasis and inert HTML/link content. The real reader styles and text component were rendered in an isolated browser fixture at 320px, 390px and 1440px, with no horizontal overflow or page exceptions. Computed text sizes matched the intended desktop/mobile values; dark and light screenshots were inspected. These are component/browser viewport checks, not authenticated real-device tests.
+
+The focused staging integration includes the text renderer and its tests, the current-affairs view integration, and reader/list CSS. No backend configuration, SQL migration, stored article edits, subscriptions, attempts or results are changed. Existing articles benefit immediately after the frontend update. Rollback is a frontend commit revert only.
