@@ -278,6 +278,21 @@ async def admin_batch_review_current_affairs(req: BatchReviewRequest):
             "rejected": rejected, "failed_count": len(failures), "failures": failures}
 
 
+@router.post("/admin/current-affairs/scrape-edition", dependencies=[Depends(verify_admin)])
+async def admin_scrape_exam_edition(
+    limit: int = Query(default=10, ge=1, le=20),
+    source: str = Query(default="all", pattern="^(all|pib|the_hindu|indian_express)$"),
+):
+    from current_affairs_sources import scrape_exam_edition
+    try:
+        result = scrape_exam_edition(supabase, limit=limit, source=source)
+        return {"status": "partial" if result["failed_count"] else "ok", "result": result,
+                "message": "Saved articles await review; unavailable sources are reported separately."}
+    except Exception as exc:
+        logger.exception("Exam edition scrape failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/admin/current-affairs/scrape-today", dependencies=[Depends(verify_admin)])
 async def admin_scrape_todays_current_affairs(
     limit: int = Query(default=10, ge=1, le=30),
