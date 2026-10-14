@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } 
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
+import { queueProgress, flushProgress, pendingProgress, progressAcknowledged, type ProgressWrite } from "./lib/progressOutbox";
 import { withTimeout, syncThemeColorMeta } from "./lib/utils";
 import {
   getAcceptedAnswers,
@@ -46,6 +47,7 @@ import { NotificationPermissionPrompt } from "./components/NotificationPermissio
 import { listenForForegroundMessages } from "./lib/firebaseMessaging";
 import { ToastProvider, useToast } from "./components/Toast";
 import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
+import { ProgressSyncNotice } from "./components/ProgressSyncNotice";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
@@ -1105,6 +1107,59 @@ function AppContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examTimer]);
 
+  const [progressSync, setProgressSync] = useState({ owner: "", pending: 0 });
+  const progressOwnerRef = useRef(user?.uid);
+  progressOwnerRef.current = user?.uid;
+  const progressTransportRef = useRef<(write: ProgressWrite, owner: string) => Promise<boolean>>(async () => false);
+  progressTransportRef.current = async (write, owner) => {
+    if (progressOwnerRef.current !== owner || !navigator.onLine) throw new Error("Progress sync paused");
+    const token = await getApiToken(owner);
+    if (!token || progressOwnerRef.current !== owner) throw new Error("Progress account changed");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const path = write.kind === "attempt" ? "/attempt" : "/attempts/bulk";
+      const res = await fetch(`${API_BASE}${path}`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(write.payload), signal: controller.signal,
+      });
+      if (res.status >= 500 || [401, 403, 429].includes(res.status)) throw new Error("Progress sync unavailable");
+      return res.ok && progressAcknowledged(write, await res.json());
+    } finally { window.clearTimeout(timeout); }
+  };
+  const retryProgress = async (owner: string) => {
+    let remaining: number;
+    try { remaining = await flushProgress(owner, write => progressTransportRef.current(write, owner)); }
+    catch { remaining = -1; }
+    if (progressOwnerRef.current === owner) setProgressSync({ owner, pending: remaining });
+    return remaining;
+  };
+  useEffect(() => {
+    if (!user?.uid) return;
+    const owner = user.uid;
+    const retry = () => { void retryProgress(owner); };
+    retry();
+    window.addEventListener("online", retry);
+    const interval = window.setInterval(retry, 30000);
+    return () => { window.removeEventListener("online", retry); window.clearInterval(interval); };
+  }, [user?.uid]);
+
+  const persistProgress = async (write: ProgressWrite) => {
+    if (!user?.uid) return;
+    const owner = user.uid;
+    try {
+      const alreadyPending = pendingProgress(owner).length > 0;
+      queueProgress(owner, write);
+      setProgressSync({ owner, pending: pendingProgress(owner).length });
+      const remaining = await retryProgress(owner);
+      if (remaining !== 0 && !alreadyPending && progressOwnerRef.current === owner) {
+        showToast("Progress is saved on this device. We’ll retry syncing when connected.", "info");
+      }
+    } catch {
+      showToast("Couldn’t queue your progress. Please reconnect before continuing.", "error");
+    }
+  };
+
   const saveAttempt = async (attempt: {
     questionId: string;
     selectedAnswer: string;
@@ -1118,33 +1173,15 @@ function AppContent() {
     mode?: string;
     clientAttemptId?: string;
   }) => {
-    if (!user) return;
-
-    try {
-      const token = await getApiToken();
-      await fetch(`${API_BASE}/attempt`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          question_id: attempt.questionId,
-          selected_answer: attempt.selectedAnswer,
-          is_correct: attempt.isCorrect,
-          time_taken_seconds: attempt.timeTakenSeconds ?? null,
-          exam_name: attempt.examName ?? null,
-          subject: attempt.subject ?? null,
-          topic: attempt.topic ?? null,
-          subtopic: attempt.subtopic ?? null,
-          pattern_tag: attempt.pattern_tag ?? null,
-          mode: attempt.mode ?? "practice",
-          client_attempt_id: attempt.clientAttemptId ?? null,
-        }),
-      });
-    } catch {
-      // Attempt save failed silently — non-critical, user can continue
-    }
+    const attemptId = attempt.clientAttemptId || crypto.randomUUID();
+    await persistProgress({ id: attemptId, kind: "attempt", payload: {
+      question_id: attempt.questionId, selected_answer: attempt.selectedAnswer,
+      is_correct: attempt.isCorrect, time_taken_seconds: attempt.timeTakenSeconds ?? null,
+      exam_name: attempt.examName ?? null, subject: attempt.subject ?? null,
+      topic: attempt.topic ?? null, subtopic: attempt.subtopic ?? null,
+      pattern_tag: attempt.pattern_tag ?? null, mode: attempt.mode ?? "practice",
+      client_attempt_id: attemptId,
+    }});
   };
 
   const persistMockAttempts = async (session: ExamSession) => {
@@ -1173,16 +1210,8 @@ function AppContent() {
 
     if (!attempts.length) return;
 
-    try {
-      const token = await getApiToken();
-      await fetch(`${API_BASE}/attempts/bulk`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ attempts }),
-      });
-    } catch {
-      // Non-critical — user can continue
-    }
+    await persistProgress({ id: `exam:${session.examName}:${session.startTime}`,
+      kind: "attempts", payload: { attempts } });
   };
 
   const saveExamSession = async (session: ExamSession) => {
@@ -3042,6 +3071,10 @@ function AppContent() {
           {/* Content column */}
           <div className="app-content-scroll">
             <div className="app-content-inner">
+              {!examFocusMode && !practiceFocusMode && !copilotFocusMode && (
+                <ProgressSyncNotice pending={progressSync.owner === user.uid ? progressSync.pending : 0}
+                  retry={() => { void retryProgress(user.uid); }} />
+              )}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={view}

@@ -37,6 +37,20 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: inert-ci-password
+          POSTGRES_DB: pariksha_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -63,4 +77,6 @@ jobs:
         run: python -c "import main"
 
       - name: Run backend tests
+        env:
+          TEST_POSTGRES_DSN: postgresql://postgres:inert-ci-password@127.0.0.1:5432/pariksha_test
         run: pytest -q

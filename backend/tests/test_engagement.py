@@ -801,3 +801,28 @@ def test_name_only_sync_preserves_photo_and_avatar_sync_invalidates_name_cache(a
     assert response.status_code == 202
     assert router_mod._user_photo_cache["uid-1"] == "/avatars/headscarf.svg"
     assert "uid-1" not in router_mod._user_name_cache
+
+
+def test_bulk_retry_uses_per_user_key_and_does_not_update_existing_attempts(app, client, monkeypatch, fake_db):
+    from tests.conftest import _FakeChain
+    _authed(app, uid='uid-1')
+    captured = []
+    class TrackingChain(_FakeChain):
+        def upsert(self, rows, **kwargs):
+            captured.append((rows, kwargs))
+            return self
+    monkeypatch.setattr(fake_db, 'table', lambda name: TrackingChain(fake_db, name))
+    fake_db.queue(ExecuteResult(data=[]), RuntimeError('23505 duplicate key'), ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, 'supabase', fake_db)
+    response = client.post('/attempts/bulk', json={'attempts': [{**ATTEMPT_BODY,'question_id':'q1','client_attempt_id':'stable'}]})
+    assert response.status_code == 200
+    assert captured[0][1]['on_conflict'] == 'firebase_uid,client_attempt_id'
+    assert captured[0][1]['ignore_duplicates'] is True
+
+
+def test_bulk_storage_failure_is_not_reported_as_success(app, client, monkeypatch, fake_db):
+    _authed(app, uid='uid-1')
+    fake_db.queue(ExecuteResult(data=[]), RuntimeError('database down'))
+    monkeypatch.setattr(router_mod, 'supabase', fake_db)
+    response = client.post('/attempts/bulk', json={'attempts': [{**ATTEMPT_BODY,'question_id':'q1','client_attempt_id':'stable'}]})
+    assert response.status_code == 503
