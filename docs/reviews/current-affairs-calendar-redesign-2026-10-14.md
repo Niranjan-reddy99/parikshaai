@@ -1,0 +1,9 @@
+# Compact current affairs calendar
+
+The permanent edition dropdown, Choose date label and numeric date input repeated the same information. They are replaced by one date button with a calendar icon, previous/next-day arrows and an All dates action. Opening the date button reveals a small month calendar, not a permanent progress sidebar. It supports month navigation, selected/today styles, dots for loaded editions, disabled future dates, a Today shortcut, Escape/outside dismissal and focus restoration. Available-day dots represent loaded records only, not an assertion that other dates have no articles.
+
+Dates preserve India timezone behavior, API date selection, shareable URLs and All dates recovery. The calendar can select a day outside the loaded response. Existing source, search, exam, saved, practice and shorts functionality is preserved. No backend, schema, article ID or bookmark changes are included.
+
+The controls wrap on small screens, use the current-affairs teal accent and include reduced-motion support. Browser checks of an isolated rendering of the real component at 320px, 390px and 1440px found no horizontal overflow or page exceptions. Dark and light screenshots were inspected. These are component viewport checks, not real-device or authenticated full-page checks. Screenshots are local validation artifacts under /tmp/ca-toolbar-preview.
+
+418 frontend tests passed (53 files), including four new date-navigation tests. Typechecking and the student build passed; affected tests/typechecking were rerun after the timezone-format adjustment. A staging deployment is required before users can see the redesign. Only the date component, view integration, their tests and current-affairs CSS are included in the isolated staging integration. Production, database data and subscriptions remain untouched. Rollback requires reverting only this frontend integration.

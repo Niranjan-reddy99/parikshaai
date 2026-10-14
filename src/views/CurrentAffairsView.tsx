@@ -7,7 +7,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
-  ChevronLeft,
   ExternalLink,
   FileText,
   Globe2,
@@ -24,6 +23,7 @@ import { API_BASE } from "../lib/api";
 import type { CurrentAffairsItem, View } from "../types";
 import "./current-affairs.css";
 import "./current-affairs-editorial.css";
+import { CurrentAffairsDateNavigation } from "./CurrentAffairsDateNavigation";
 import { CurrentAffairsShorts } from "./CurrentAffairsShorts";
 import {
   SubjectArtwork,
@@ -303,7 +303,6 @@ export function CurrentAffairsView({
     ...new Set(filtered.flatMap((item) => item.linked_question_ids || [])),
   ];
   const quizArticles = filtered.filter(hasCurrentAffairsQuiz);
-  const editionIndex = dates.indexOf(edition || dates[0]);
   const relatedArticles = article
     ? items
         .filter(
@@ -811,49 +810,11 @@ export function CurrentAffairsView({
               <div className="ca-newsdesk-main">
                 <div className="ca-date-toolbar">
                   <div className="ca-date-heading">
-                    {dates.length > 1 && (
-                      <button
-                        aria-label="Previous edition"
-                        disabled={
-                          editionIndex < 0 || editionIndex >= dates.length - 1
-                        }
-                        onClick={() => chooseEdition(dates[editionIndex + 1])}
-                      >
-                        <ChevronLeft size={20} />
-                      </button>
-                    )}
-                    <select
-                      aria-label="Edition"
+                    <CurrentAffairsDateNavigation
                       value={edition}
-                      onChange={(event) => chooseEdition(event.target.value)}
-                    >
-                      <option value="">All dates</option>
-                      {edition && !dates.includes(edition) && (
-                        <option value={edition}>{editionLabel(edition)}</option>
-                      )}
-                      {dates.map((date) => (
-                        <option key={date} value={date}>{editionLabel(date)}</option>
-                      ))}
-                    </select>
-                    <label className="ca-calendar-picker">
-                      <span>Choose date</span>
-                      <input
-                        type="date"
-                        aria-label="Choose news date"
-                        value={edition}
-                        onChange={(event) => chooseEdition(event.target.value)}
-                      />
-                    </label>
-
-                    {dates.length > 1 && (
-                      <button
-                        aria-label="Next edition"
-                        disabled={editionIndex <= 0}
-                        onClick={() => chooseEdition(dates[editionIndex - 1])}
-                      >
-                        <ChevronRight size={20} />
-                      </button>
-                    )}
+                      availableDates={dates}
+                      onChange={chooseEdition}
+                    />
                     {sources.length === 1 && (
                       <span className="ca-source-byline">{sources[0]}</span>
                     )}
