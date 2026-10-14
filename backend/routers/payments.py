@@ -321,7 +321,7 @@ def _activate_payment_atomically(order_id, payment_id, uid, plan, amount, signat
             raise RuntimeError("Database did not confirm payment activation")
     except Exception as exc:
         logger.error("Atomic payment activation failed for order %s: %s", order_id, type(exc).__name__)
-        raise HTTPException(503, "Payment confirmation could not be saved. Please retry; your payment will not be charged again.") from exc
+        raise HTTPException(503, "Payment confirmation could not be saved. Retry confirmation for this payment; do not start a new purchase.") from exc
     _subscription_cache.pop(uid, None)
     return result
 
