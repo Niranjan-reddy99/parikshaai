@@ -696,14 +696,17 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
     except Exception as e:
         error_msg = str(e)
         if "23505" in error_msg or "duplicate key" in error_msg.lower():
-            # Some already inserted (re-submit) — upsert by client_attempt_id
+            # Retry missing attempts using the actual per-user unique key; do not
+            # update existing rows or trigger duplicate leaderboard increments.
             try:
-                supabase.table("user_attempts").upsert(rows, on_conflict="client_attempt_id", returning="minimal").execute()
+                supabase.table("user_attempts").upsert(rows, on_conflict="firebase_uid,client_attempt_id", ignore_duplicates=True, returning="minimal").execute()
                 inserted = len(rows)
             except Exception as e2:
                 print(f"WARN bulk_attempts upsert fallback failed uid={uid}: {e2}")
+                raise HTTPException(503, "Could not save exam attempts. Please retry.") from e2
         else:
             print(f"WARN bulk_attempts insert failed uid={uid}: {e}")
+            raise HTTPException(503, "Could not save exam attempts. Please retry.") from e
 
     print(f"[attempts/bulk] user={uid} inserted={inserted} total={len(rows)}")
     return {"inserted": inserted}

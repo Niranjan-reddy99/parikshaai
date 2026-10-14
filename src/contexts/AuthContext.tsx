@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from '
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
+import { accountApiToken } from '../lib/accountToken';
 import { profilePhoto } from '../lib/profileAvatars';
 import { API_BASE } from '../lib/api';
 import { phIdentify, phReset, phCapture } from '../lib/posthog';
@@ -21,7 +22,7 @@ interface AuthContextValue {
   handleGoogleSignIn: () => Promise<void>;
   handleDevLogin: () => Promise<void>;
   handleLogout: () => Promise<void>;
-  getApiToken: () => Promise<string | null>;
+  getApiToken: (expectedUid?: string) => Promise<string | null>;
   refreshSubscription: () => Promise<void>;
   updateDisplayName: (name: string) => void;
 }
@@ -122,12 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // ── Shared helpers ──────────────────────────────────────────────────────
-  const getApiToken = async (): Promise<string | null> => {
+  const getApiToken = async (expectedUid?: string): Promise<string | null> => {
     const { data } = await supabase.auth.getSession();
-    if (data.session) {
-      return data.session.access_token;
-    }
-    return null;
+    return accountApiToken(data.session, expectedUid);
   };
 
   const fetchSubscription = async (uid: string) => {

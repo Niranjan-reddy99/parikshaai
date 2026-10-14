@@ -5,6 +5,7 @@ import hashlib
 import hmac as _hmac
 import html
 import json
+import logging
 import os
 import secrets
 import time
@@ -12,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import razorpay as _razorpay
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -25,6 +27,7 @@ from subscriptions import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("payments")
 
 _RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 _RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
@@ -296,6 +299,33 @@ class _VerifyPaymentBody(BaseModel):
     plan: str
 
 
+def _require_captured_payment(order_id, payment_id, amount):
+    try:
+        payment = _razorpay_client().payment.fetch(payment_id)
+    except Exception as exc:
+        raise HTTPException(502, "Payment confirmation is unavailable. Please retry.") from exc
+    if payment.get("order_id") != order_id or payment.get("amount") != amount or payment.get("currency") != "INR":
+        raise HTTPException(400, "Payment details do not match this order.")
+    if payment.get("status") != "captured":
+        raise HTTPException(409, "Payment confirmation is pending. Please retry shortly.")
+
+
+def _activate_payment_atomically(order_id, payment_id, uid, plan, amount, signature=None):
+    try:
+        result = supabase.rpc("activate_razorpay_payment", {
+            "p_order_id": order_id, "p_payment_id": payment_id, "p_firebase_uid": uid,
+            "p_plan": plan, "p_amount_paise": amount, "p_signature": signature,
+        }).execute().data
+        if isinstance(result, list): result = result[0] if result else None
+        if not isinstance(result, dict) or not result.get("expires_at") or not isinstance(result.get("already_verified"), bool):
+            raise RuntimeError("Database did not confirm payment activation")
+    except Exception as exc:
+        logger.error("Atomic payment activation failed for order %s: %s", order_id, type(exc).__name__)
+        raise HTTPException(503, "Payment confirmation could not be saved. Please retry; your payment will not be charged again.") from exc
+    _subscription_cache.pop(uid, None)
+    return result
+
+
 @router.post("/payment/verify")
 def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_user)):
     if not _RAZORPAY_KEY_SECRET:
@@ -324,26 +354,14 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
     order_amount = int(order_context.get("amount_paise") or 0)
     if order_amount != expected_amount:
         raise HTTPException(400, "Payment amount does not match the selected plan.")
-    if order_context.get("activation_recorded"):
-        # A retried signed request must not move an already paid expiry forward
-        # or send another activation email (including after that plan expires).
-        subscription = _get_subscription_cached(effective_uid)
-        return {
-            "status": "success", "plan": plan,
-            "expires_at": subscription.get("plan_expires_at"),
-            "email_sent": False, "already_verified": True,
-        }
-    expires_at = _activate_premium_subscription(effective_uid, plan)
-
-    try:
-        supabase.table("payments").update({
-            "razorpay_payment_id": body.payment_id,
-            "razorpay_signature": body.signature,
-            "status": "paid",
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("razorpay_order_id", body.order_id).execute()
-    except Exception as exc:
-        print(f"WARN payments update: {exc}")
+    if not order_context.get("activation_recorded"):
+        _require_captured_payment(body.order_id, body.payment_id, expected_amount)
+    activation = _activate_payment_atomically(body.order_id, body.payment_id, effective_uid,
+        plan, expected_amount, body.signature)
+    expires_at = activation["expires_at"]
+    if activation["already_verified"]:
+        return {"status": "success", "plan": plan, "expires_at": expires_at,
+                "email_sent": False, "already_verified": True}
 
     _subscription_cache.pop(uid, None)
     email_sent = _send_premium_activation_email(
@@ -380,6 +398,10 @@ async def razorpay_webhook(request: Request):
 
     event = data.get("event", "")
 
+    return await run_in_threadpool(_process_payment_event, event, data)
+
+
+def _process_payment_event(event, data):
     if event == "payment.captured":
         try:
             payment = data["payload"]["payment"]["entity"]
@@ -396,19 +418,9 @@ async def razorpay_webhook(request: Request):
             payment_amount = int(payment.get("amount") or 0)
             if (order_amount and order_amount != expected_amount) or payment_amount != expected_amount:
                 raise ValueError("payment.captured amount does not match plan")
-            if order_context.get("activation_recorded"):
-                return {"status": "ok"}
-            _activate_premium_subscription(uid, normalized_plan)
-
-            try:
-                update_payload = {
-                    "razorpay_payment_id": payment_id,
-                    "status": "paid",
-                    "verified_at": datetime.now(timezone.utc).isoformat(),
-                }
-                supabase.table("payments").update(update_payload).eq("razorpay_order_id", order_id).execute()
-            except Exception as exc:
-                print(f"WARN webhook payments update: {exc}")
+            if not uid or not payment_id or order_amount != expected_amount or payment.get("currency") != "INR":
+                raise ValueError("payment.captured missing or mismatched identity/currency")
+            _activate_payment_atomically(order_id, payment_id, uid, normalized_plan, expected_amount)
         except HTTPException:
             raise
         except Exception as exc:
