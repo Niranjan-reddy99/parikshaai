@@ -47,6 +47,15 @@ function respond(items: CurrentAffairsItem[] = feed) {
 function show(props = {}) {
   return render(<CurrentAffairsView setView={vi.fn()} {...props} />);
 }
+function chooseDate(date: string) {
+  fireEvent.click(screen.getByRole("button", { name: /^Choose news date/ }));
+  const month = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", {month: "long", year: "numeric", timeZone: "UTC"});
+  for (let i = 0; i < 12 && !screen.queryByText(month, { exact: true }); i++) {
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  }
+  const label = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-IN", {day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
+  fireEvent.click(screen.getByRole("button", { name: `Select ${label}` }));
+}
 beforeEach(() => {
   // Published-feed fixtures are independent of the deployment's preview flag.
   // Curated-edition cases explicitly enable the flag below.
@@ -274,9 +283,7 @@ describe("Current affairs briefing", () => {
     expect(
       screen.getByRole("heading", { name: "Monetary policy briefing" }),
     ).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Edition"), {
-      target: { value: "2026-09-11" },
-    });
+    chooseDate("2026-09-11");
     expect(screen.getByText("Story 1 of 1")).toBeTruthy();
     expect(
       screen.getByRole("heading", { name: "September briefing" }),
@@ -326,18 +333,14 @@ describe("Current affairs briefing", () => {
     expect(
       screen.queryByRole("button", { name: "September briefing" }),
     ).toBeNull();
-    fireEvent.change(screen.getByLabelText("Edition"), {
-      target: { value: "2026-09-11" },
-    });
+    chooseDate("2026-09-11");
     expect(
       screen.getByRole("button", { name: "September briefing" }),
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Monetary policy briefing" }),
     ).toBeNull();
-    fireEvent.change(screen.getByLabelText("Edition"), {
-      target: { value: "" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "All dates" }));
     fireEvent.click(screen.getByText("More filters"));
     fireEvent.change(screen.getByLabelText("Exam"), {
       target: { value: "APPSC" },
@@ -453,10 +456,9 @@ describe("Date navigation on a filtered feed", () => {
     window.history.replaceState({}, "", "/current-affairs?caDate=2026-10-14");
     vi.mocked(fetch).mockResolvedValueOnce(respond([item({ published_date: "2026-10-14" })]) as Response);
     show();
-    const picker = await screen.findByLabelText("Choose news date");
-    expect(picker).toHaveAttribute("type", "date");
+    expect(await screen.findByRole("button", { name: /^Choose news date/ })).toBeVisible();
     vi.mocked(fetch).mockResolvedValueOnce(respond([item({ id: "yesterday", title: "Yesterday's briefing", published_date: "2026-10-13" })]) as Response);
-    fireEvent.change(picker, { target: { value: "2026-10-13" } });
+    chooseDate("2026-10-13");
     expect(await screen.findByRole("button", { name: "Yesterday's briefing" })).toBeVisible();
     expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toContain("date=2026-10-13");
     expect(window.location.search).toBe("?caDate=2026-10-13");
@@ -466,9 +468,9 @@ describe("Date navigation on a filtered feed", () => {
     window.history.replaceState({}, "", "/current-affairs?caDate=2026-10-14");
     vi.mocked(fetch).mockResolvedValueOnce(respond([item({ published_date: "2026-10-14" })]) as Response);
     show();
-    const edition = await screen.findByLabelText("Edition");
+    await screen.findByRole("button", { name: /^Choose news date/ });
     vi.mocked(fetch).mockResolvedValueOnce(respond(feed) as Response);
-    fireEvent.change(edition, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "All dates" }));
     expect(await screen.findByRole("button", { name: "September briefing" })).toBeVisible();
     expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).not.toContain("&date=");
     expect(window.location.search).toBe("?caDate=all");

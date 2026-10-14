@@ -636,29 +636,38 @@ html[data-theme="dark"] .ca-editorial {
   }
 }
 
-.ca-calendar-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-sec);
-  font-size: 13px;
-}
-.ca-calendar-picker input {
-  min-width: 0;
-  min-height: 44px;
-  max-width: 175px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg);
-  color: var(--text);
-  font: 600 14px var(--font-sans);
-  color-scheme: light;
-}
+/* One calendar trigger, compact navigation and a separate archive action. */
+.ca-date-navigation { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ca-day-controls { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: 2px; }
+.ca-date-heading .ca-date-navigation button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; border-radius: 9px; color: var(--text); font: 600 14px var(--font-sans); }
+.ca-date-heading .ca-date-navigation .ca-day-arrow { width: 40px; color: var(--text-sec); }
+.ca-date-heading .ca-date-navigation .ca-date-trigger { gap: 9px; padding: 0 12px; min-width: 165px; white-space: nowrap; }
+.ca-date-trigger svg { color: var(--ca-accent, var(--accent)); }
+.ca-date-heading .ca-date-navigation .ca-all-dates { padding: 0 14px; color: var(--text-sec); border: 1px solid var(--border); background: transparent; }
+.ca-date-heading .ca-date-navigation .ca-all-dates[aria-pressed="true"] { background: color-mix(in srgb, var(--ca-accent, var(--accent)) 12%, transparent); border-color: var(--ca-accent, var(--accent)); color: var(--ca-accent, var(--accent)); }
+.ca-date-navigation button:hover:not(:disabled) { background: color-mix(in srgb, var(--ca-accent, var(--accent)) 10%, transparent); }
+.ca-date-navigation button:disabled { opacity: .35; cursor: default; }
+.ca-date-navigation button:focus-visible { outline: 2px solid var(--ca-accent, var(--accent)); outline-offset: 2px; }
+.ca-calendar-popover { box-sizing: border-box; animation: ca-calendar-in 140ms ease-out both; position: absolute; top: calc(100% + 10px); left: 0; z-index: 30; width: min(320px, calc(100vw - 48px)); padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); color: var(--text); box-shadow: 0 16px 48px rgb(0 0 0 / .2); }
+.ca-calendar-top, .ca-calendar-month, .ca-calendar-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ca-calendar-top { font-size: 13px; color: var(--text-sec); padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.ca-calendar-month { margin-top: 8px; font-size: 14px; }
+.ca-calendar-week, .ca-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+.ca-calendar-week { color: var(--text-sec); font-size: 11px; padding: 10px 0 4px; }
+.ca-calendar-days button { position: relative; }
+.ca-date-heading .ca-calendar-days button[aria-pressed="true"] { background: var(--ca-accent, var(--accent)); color: white; }
+.ca-calendar-days button.has-edition::after { content: ""; position: absolute; bottom: 4px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.ca-calendar-days button.is-today { box-shadow: inset 0 0 0 1px var(--ca-accent, var(--accent)); }
+.ca-calendar-footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-sec); }
+.ca-calendar-footer span { display: flex; gap: 6px; align-items: center; }
+.ca-calendar-footer i { width: 4px; height: 4px; border-radius: 50%; background: var(--ca-accent, var(--accent)); }
+.ca-date-heading .ca-calendar-footer button { padding: 0 10px; color: var(--ca-accent, var(--accent)); }
 @media (max-width: 540px) {
-  .ca-calendar-picker span { display: none; }
-  .ca-calendar-picker input { max-width: 155px; font-size: 16px; }
-  .ca-date-heading { gap: 6px; }
+  .ca-date-navigation { gap: 7px; }
+  .ca-date-heading .ca-date-navigation .ca-date-trigger { min-width: 120px; gap: 6px; padding: 0 8px; font-size: 13px; }
+  .ca-date-heading .ca-date-navigation .ca-day-arrow { width: 36px; }
+  .ca-date-heading .ca-date-navigation .ca-all-dates { padding: 0 9px; font-size: 12px; }
 }
 
-html[data-theme="dark"] .ca-calendar-picker input { color-scheme: dark; }
+@keyframes ca-calendar-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .ca-calendar-popover { animation: none; } }
