@@ -1,4 +1,4 @@
--- Apply to staging before deploying the payment router that uses this RPC.
+-- Required only where payment processing is enabled; not for nonpayment staging features.
 -- Atomic activation: membership and payment audit commit together, or neither does.
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS activation_expires_at timestamptz;
 CREATE INDEX IF NOT EXISTS idx_payments_gateway_payment ON public.payments(razorpay_payment_id)
@@ -64,12 +64,21 @@ BEGIN
     RETURN jsonb_build_object('expires_at', v_expires, 'already_verified', true);
   END IF;
 
-  -- Preserve the existing duration-from-purchase policy for a genuine new order.
-  v_expires := now() + make_interval(days => v_days);
+  -- Keep duration-from-processing for new purchases, but never shorten time
+  -- already granted. Lock the membership row against concurrent admin writes.
+  SELECT plan_expires_at INTO v_expires FROM public.user_subscriptions
+    WHERE firebase_uid = p_firebase_uid FOR UPDATE;
+  IF EXISTS (SELECT 1 FROM public.user_subscriptions WHERE firebase_uid = p_firebase_uid
+             AND plan <> 'free' AND status = 'active' AND plan_expires_at IS NULL) THEN
+    RAISE EXCEPTION 'Unlimited membership requires manual renewal reconciliation';
+  END IF;
+  v_expires := greatest(v_expires, now() + make_interval(days => v_days));
   INSERT INTO public.user_subscriptions(firebase_uid, plan, status, plan_expires_at, updated_at)
     VALUES(p_firebase_uid, p_plan, 'active', v_expires, now())
     ON CONFLICT(firebase_uid) DO UPDATE SET plan = EXCLUDED.plan, status = EXCLUDED.status,
-      plan_expires_at = EXCLUDED.plan_expires_at, updated_at = EXCLUDED.updated_at;
+      plan_expires_at = greatest(public.user_subscriptions.plan_expires_at, EXCLUDED.plan_expires_at),
+      updated_at = EXCLUDED.updated_at
+    RETURNING plan_expires_at INTO v_expires;
   UPDATE public.payments SET razorpay_payment_id = p_payment_id,
     razorpay_signature = coalesce(p_signature, razorpay_signature), status = 'paid',
     verified_at = now(), activation_expires_at = v_expires WHERE razorpay_order_id = p_order_id;

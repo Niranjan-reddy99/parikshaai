@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from config import supabase, _GENAI_EXECUTOR
-from auth import get_current_user, verify_admin
+from auth import get_current_user, verify_admin, _resolve_uid_pair
 from subscriptions import (
     _require_exam_access,
     _get_subscription_cached,
@@ -748,15 +748,14 @@ class FlagRequest(BaseModel):
     user_id: Optional[str] = None
 
 
-_AUTO_HIDE_FLAG_THRESHOLD = 3
-
-
 @router.post("/questions/{question_id}/flag")
-async def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Depends(get_current_user)):
+def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Depends(get_current_user)):
     """
-    Submit a quality flag for a question. Authenticated users supply their uid in
-    body.user_id. At threshold flags the question is auto-soft-hidden pending review.
+    Submit a quality flag using the authenticated account identity.
+    Reports request admin review; they never unpublish learner content.
     """
+    _, mapped_uid = _resolve_uid_pair(_current_user)
+    reporter_uid = mapped_uid or _current_user["uid"]
     try:
         # Verify question exists and is accessible
         # Fetch all needed columns in one query — paper_id included to avoid a second query later
@@ -766,16 +765,15 @@ async def flag_question(question_id: str, body: FlagRequest, _current_user: dict
         row = qr.data[0]
 
         # Prevent duplicate flag from same user on same question
-        if body.user_id:
-            dup = supabase.table("question_flags").select("id") \
-                .eq("question_id", question_id).eq("user_id", body.user_id).limit(1).execute()
-            if dup.data:
-                return {"status": "already_flagged", "question_id": question_id}
+        dup = supabase.table("question_flags").select("id") \
+            .eq("question_id", question_id).eq("user_id", reporter_uid).limit(1).execute()
+        if dup.data:
+            return {"status": "already_flagged", "question_id": question_id}
 
         # Insert flag
         supabase.table("question_flags").insert({
             "question_id": question_id,
-            "user_id": body.user_id,
+            "user_id": reporter_uid,
             "flag_type": body.flag_type,
             "note": body.note,
         }).execute()
@@ -784,17 +782,8 @@ async def flag_question(question_id: str, body: FlagRequest, _current_user: dict
         try:
             new_count = int(row.get("flag_count") or 0) + 1
             update_payload: dict = {"flag_count": new_count}
-            if new_count >= _AUTO_HIDE_FLAG_THRESHOLD and row.get("is_active", True):
-                update_payload["is_active"] = False
-                update_payload["needs_review"] = True
             supabase.table("questions").update(update_payload).eq("id", question_id).execute()
 
-            # Refresh paper publish state if hidden — reuse paper_id from first query
-            if not update_payload.get("is_active", True) and row.get("paper_id"):
-                try:
-                    refresh_paper_publish_state(row["paper_id"], sb=supabase)
-                except Exception:
-                    pass
         except Exception:
             pass  # flag_count column might not exist yet
 

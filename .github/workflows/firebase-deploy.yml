@@ -5,19 +5,29 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-production
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
   deploy:
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build
         run: npm run build
@@ -28,4 +38,4 @@ jobs:
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
 
       - name: Deploy to Firebase Hosting (prod)
-        run: npx firebase-tools deploy --only hosting:prod --token ${{ secrets.FIREBASE_TOKEN }} --project gen-lang-client-0575996387
+        run: npx --yes firebase-tools@14.22.0 deploy --only hosting:prod --token ${{ secrets.FIREBASE_TOKEN }} --project gen-lang-client-0575996387

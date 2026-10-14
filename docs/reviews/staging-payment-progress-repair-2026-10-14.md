@@ -15,10 +15,14 @@ Staging already had authenticated AI/search routes, admin-only diagnostics, fron
 
 602 backend tests passed with a disposable local PostgreSQL database, including repeatable migration, 20 concurrent payment calls, expired replay, audit-write rollback, execution denied to anon/authenticated roles, different-order payment reuse and gateway fallback audit creation. 429 frontend tests, type check, learner build and admin build passed. The actual retry notice/queue fixture was checked at 320px, 390px and 1440px: retry cleared only its owning account's records, no horizontal overflow or page errors. These are local/mock checks, not real provider payments or live authenticated device tests.
 
-## Required deployment order
+## Payment rollout only when enabled
+
+The user clarified that payments are not needed in staging. Skip the payment SQL and provider checks for nonpayment staging use. Current Affairs, uploads, progress and existing membership reads do not depend on the activation function. Deploying their backend fixes does not require payment setup.
+
+For a future environment where payments will actually be processed:
 
 1. In the staging Supabase project `ozjmwotmmkaaervuyqry`, run `backend/migrations/20261014_atomic_payment_activation.sql`. It adds an expiry column/index and the restricted transaction function; it does not delete rows or activate subscriptions by itself. Do not run it in production as part of this staging task.
-2. Deploy the complete latest staging backend on Render after the migration. The new payment code deliberately refuses unconfirmed activation if the migration is absent. Existing membership reads remain independent of that function.
+2. Deploy the backend on Render after the payment migration when enabling payment processing. The new payment code deliberately refuses unconfirmed activation if the migration is absent. Existing membership reads remain independent of that function.
 3. Use Razorpay test mode to confirm one checkout and resend its notification; membership expiry should stay unchanged. Interrupt a progress save, reconnect and verify the queue clears after database acknowledgment.
 
 This workspace has Git access but no staging SQL execution or Render deployment access. The migration and backend code are prepared/tested/pushed; applying the live migration and verifying the Render release remain external actions. Legacy unconfirmed payment records can require operator reconciliation; do not infer historical activations from a gateway capture alone. Production is unchanged.
@@ -26,3 +30,8 @@ This workspace has Git access but no staging SQL execution or Render deployment 
 ## Remaining work
 
 Cross-device question/article bookmarks, durable shared AI spend quotas, full exam-session save retries, activity-day alignment and ingestion job leases remain separate follow-ups. This repair does not claim all future 1,000-user scaling work is complete.
+
+
+## Additional paid-member protections
+
+See [main safety fixes](main-safety-fixes-2026-10-14.md) for the subsequent membership-read, renewal-expiry, confirmation-retry and release-gate protections. These extend the original repair; main and production data remain unchanged.

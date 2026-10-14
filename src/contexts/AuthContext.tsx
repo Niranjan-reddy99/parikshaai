@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
@@ -122,6 +122,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  const activeUid = useRef<string | null>(null);
+  const subscriptionRequest = useRef(0);
+
   // ── Shared helpers ──────────────────────────────────────────────────────
   const getApiToken = async (expectedUid?: string): Promise<string | null> => {
     const { data } = await supabase.auth.getSession();
@@ -129,31 +132,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchSubscription = async (uid: string) => {
+    if (activeUid.current !== uid) return;
+    const request = ++subscriptionRequest.current;
+    const stillCurrent = () => activeUid.current === uid && subscriptionRequest.current === request;
     const hasPremiumHint = _readPremiumHint(uid);
     if (hasPremiumHint) setIsPremium(true);
     const controller = new AbortController();
     const fetchTimeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const token = await getApiToken();
-      if (!token) return;
+      const token = await getApiToken(uid);
+      if (!token || !stillCurrent()) return;
       const res = await fetch(`${API_BASE}/user/subscription`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: controller.signal,
       });
       if (res.ok) {
         const data = await res.json();
+        if (!stillCurrent()) return;
         const premium = data.is_premium === true;
         setIsPremium(premium);
         if (premium) _writePremiumHint(uid, data.plan_expires_at);
         else _clearPremiumHint(uid);
       } else {
-        setIsPremium(hasPremiumHint);
+        if (stillCurrent()) setIsPremium(hasPremiumHint);
       }
     } catch {
-      setIsPremium(hasPremiumHint);
+      if (stillCurrent()) setIsPremium(hasPremiumHint);
     } finally {
       clearTimeout(fetchTimeout);
-      setSubscriptionLoaded(true);
+      if (stillCurrent()) setSubscriptionLoaded(true);
     }
   };
 
@@ -209,6 +216,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (event: string, session: Session | null) => {
         if (session) {
           const adapted = _adaptSupabaseUser(session);
+          if (activeUid.current !== adapted.uid) setIsPremium(_readPremiumHint(adapted.uid));
+          activeUid.current = adapted.uid;
           setUser(adapted);
           setAuthLoading(false);
           localStorage.setItem('hasLoggedInUser', '1');
@@ -218,6 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             phCapture('user_signed_in', { provider: 'supabase' });
           }
         } else {
+          activeUid.current = null;
+          subscriptionRequest.current++;
           setUser(null);
           setIsPremium(false);
           setSubscriptionLoaded(true);
@@ -232,7 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!data.session) setAuthLoading(false);
     });
 
-    return () => { sbSub.unsubscribe(); };
+    return () => { activeUid.current = null; subscriptionRequest.current++; sbSub.unsubscribe(); };
   }, []);
 
   // ── Sign-in handlers ─────────────────────────────────────────────────────

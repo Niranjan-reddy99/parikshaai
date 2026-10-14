@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
+import { readPendingPayment, savePendingPayment, clearPendingPayment, confirmPayment, type PendingPayment } from '../lib/paymentConfirmation';
 import { API_BASE } from '../lib/api';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
 import { Spinner } from './ui/Spinner';
@@ -42,13 +43,57 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
   const [successDetails, setSuccessDetails] = useState<PaymentConfirmation | null>(null);
   const [hoverClose, setHoverClose] = useState(false);
 
+  const pending = useRef<PendingPayment | null>(null);
+  const activeUid = useRef(user?.uid);
+  activeUid.current = user?.uid;
+  const [hasPendingPayment, setHasPendingPayment] = useState(false);
+  const [receiptUnavailable, setReceiptUnavailable] = useState(false);
+  useEffect(() => {
+    pending.current = null;
+    setSuccessDetails(null);
+    setError('');
+    setReceiptUnavailable(false);
+    try {
+      pending.current = user ? readPendingPayment(user.uid) : null;
+      setHasPendingPayment(!!pending.current);
+    } catch {
+      setReceiptUnavailable(true);
+      setError('Saved payment could not be read. Contact support before making another purchase.');
+    }
+  }, [user?.uid]);
+
+  const verifyPending = async (uid: string, payment: PendingPayment) => {
+    const token = await getApiToken(uid);
+    if (!token || activeUid.current !== uid) throw new Error('Sign in to the account used for this payment to confirm it.');
+    const verified = await confirmPayment(API_BASE, token, payment);
+    // Remove only this account's acknowledged receipt. Never apply its result to another account.
+    try { clearPendingPayment(uid, payment); } catch { /* A retained receipt is safe to replay. */ }
+    if (activeUid.current !== uid) return;
+    pending.current = null;
+    setHasPendingPayment(false);
+    await refreshSubscription();
+    if (activeUid.current !== uid) return;
+    if (Date.parse(verified.expires_at) <= Date.now()) {
+      setError('This payment was already confirmed and its membership has expired. Choose a new plan to renew.');
+      return;
+    }
+    setSuccessDetails({ plan: verified.plan, expiresAt: verified.expires_at, paymentId: payment.razorpay_payment_id });
+  };
+
   const handleUpgrade = async () => {
     if (!user) { handleLogin(); return; }
+    if (receiptUnavailable) return;
+    const owner = user.uid;
     setError('');
     setLoading(true);
     try {
+      const receipt = pending.current || readPendingPayment(owner);
+      if (receipt) {
+        await verifyPending(owner, receipt);
+        return;
+      }
       await loadRazorpayScript();
-      const token = await getApiToken();
+      const token = await getApiToken(owner);
       if (!token) throw new Error('Not authenticated');
 
       const orderRes = await fetch(`${API_BASE}/payment/create-order`, {
@@ -64,6 +109,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         order_id: string; amount: number; currency: string; key_id: string;
       };
 
+      if (activeUid.current !== owner) throw new Error('Account changed. Sign in again before starting checkout.');
       await new Promise<void>((resolve, reject) => {
         const rzp = new window.Razorpay({
           key: key_id,
@@ -79,24 +125,13 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
           theme: { color: '#2563eb' },
           handler: async (response: RazorpaySuccessResponse) => {
             try {
-              const verifyRes = await fetch(`${API_BASE}/payment/verify`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({
-                  order_id: response.razorpay_order_id,
-                  payment_id: response.razorpay_payment_id,
-                  signature: response.razorpay_signature,
-                  plan: selectedPlan,
-                }),
-              });
-              if (!verifyRes.ok) throw new Error('Verification failed');
-              const verified = (await verifyRes.json()) as { plan?: string; expires_at?: string };
-              await refreshSubscription();
-              setSuccessDetails({
-                plan: selectedPlan,
-                expiresAt: verified.expires_at || '',
-                paymentId: response.razorpay_payment_id,
-              });
+              const payment: PendingPayment = { ...response, plan: selectedPlan };
+              if (activeUid.current === owner) {
+                pending.current = payment;
+                setHasPendingPayment(true);
+              }
+              try { savePendingPayment(owner, payment); } catch { /* Keep in memory and still confirm with the server. */ }
+              await verifyPending(owner, payment);
               resolve();
             } catch (e) {
               reject(e instanceof Error ? e : new Error(String(e)));
@@ -112,7 +147,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         rzp.open();
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Payment failed. Please try again.');
+      setError(pending.current ? 'Payment confirmation is pending. Retry confirmation below; do not pay again.' : e instanceof Error ? e.message : 'Payment could not be started. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -177,11 +212,13 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
             </svg>
           </div>
           <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: '0 0 8px', letterSpacing: '-0.3px' }}>
-            {successDetails ? 'Premium is active' : 'Choose your Premium plan'}
+            {successDetails ? 'Premium is active' : hasPendingPayment ? 'Confirm your payment' : 'Choose your Premium plan'}
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0, lineHeight: 1.6 }}>
             {successDetails ? (
               <>Thank you for upgrading. Your ParikshaGPT Premium access is ready on this account.</>
+            ) : hasPendingPayment ? (
+              <>Your payment is awaiting confirmation. Retry using the same payment; do not pay again.</>
             ) : (
               <>
                 Free plan includes <strong style={{ color: 'var(--text)' }}>{freePaperLabel}</strong> only.
@@ -192,7 +229,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
           </p>
         </div>
 
-        {!successDetails && (
+        {!successDetails && !hasPendingPayment && (
           <>
             <div className="premium-modal-offer" style={{
               display: 'flex',
@@ -330,7 +367,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
         ) : (
           <button
             className="app-button app-button-primary"
-            disabled={loading}
+            disabled={loading || receiptUnavailable}
             style={{
               width: '100%', padding: '0 16px', minHeight: 48,
               background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
@@ -355,7 +392,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
                 </svg>
-                Pay {PREMIUM_PLANS[selectedPlan].price} with Razorpay
+                {hasPendingPayment ? 'Retry payment confirmation' : `Pay ${PREMIUM_PLANS[selectedPlan].price} with Razorpay`}
               </>
             )}
           </button>

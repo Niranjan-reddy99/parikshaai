@@ -211,7 +211,7 @@ def test_get_payment_order_context_bad_stored_plan_raises_immediately_without_ra
 
 def test_get_user_subscription(app, client, monkeypatch):
     _authed(app, uid="uid-1")
-    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"plan": "yearly", "is_premium": True})
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid, **kwargs: {"plan": "yearly", "is_premium": True})
     resp = client.get("/user/subscription")
     assert resp.status_code == 200
     body = resp.json()
@@ -494,6 +494,32 @@ def test_webhook_payment_failed_marks_status(app, client, monkeypatch, fake_db):
     assert resp.json() == {"status": "ok"}
 
 
+def test_late_failed_event_cannot_overwrite_a_paid_order(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    class Chain:
+        def update(self, values):
+            calls.append(('update', values))
+            return self
+        def eq(self, field, value):
+            calls.append(('eq', field, value))
+            return self
+        def neq(self, field, value):
+            calls.append(('neq', field, value))
+            return self
+        def execute(self):
+            assert ('neq', 'status', 'paid') in calls
+            return SimpleNamespace(data=[])
+    tables = []
+    def table(name):
+        tables.append(name)
+        return Chain()
+    monkeypatch.setattr(router_mod, 'supabase', SimpleNamespace(table=table))
+    result = router_mod._process_payment_event('payment.failed', {'payload': {'payment': {'entity': {'order_id': 'already-paid'}}}})
+    assert result == {'status': 'ok'}
+    assert tables == ['payments']  # Failure events never revoke membership.
+
+
 def test_webhook_unknown_event_is_a_noop(app, client, monkeypatch):
     monkeypatch.setattr(router_mod, "_RAZORPAY_WEBHOOK_SECRET", "whsec")
     payload = {"event": "some.other.event"}
@@ -528,7 +554,7 @@ def test_verified_payment_replay_does_not_extend_or_reactivate_subscription(app,
         "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900,
         "status": "paid", "activation_recorded": True,
     })
-    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid, **kwargs: {
         "is_premium": premium, "plan_expires_at": "2026-01-01T00:00:00Z",
     })
     fake_db.queue(ExecuteResult(data={"expires_at": "2026-01-01T00:00:00Z", "already_verified": True}))
