@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PUBLIC_PREVIEW_BUILD: "true"
-      VITE_CURRENT_AFFAIRS_CURATED_PREVIEW: "true"
+      VITE_CURRENT_AFFAIRS_CURATED_PREVIEW: "false"
       VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
       VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}
