@@ -423,6 +423,7 @@ function CurrentAffairsAdminSection() {
   const [scraping, setScraping] = useState(false);
   const [scrapeMessage, setScrapeMessage] = useState<string | null>(null);
   const [scrapeLimit, setScrapeLimit] = useState(10);
+  const [editionSource, setEditionSource] = useState("all");
 
   const [regionalScraping, setRegionalScraping] = useState(false);
   const [regionalMessage, setRegionalMessage] = useState<string | null>(null);
@@ -611,13 +612,13 @@ function CurrentAffairsAdminSection() {
     setScrapeMessage(null);
     try {
       const hdrs = await adminHeaders();
-      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-today?limit=${scrapeLimit}&auto_approve=false`, {
+      const res = await fetch(`${API_BASE}/admin/current-affairs/scrape-edition?limit=${scrapeLimit}&source=${editionSource}`, {
         method: 'POST',
         headers: hdrs,
       });
       const data = await res.json();
       if (res.ok) {
-        setScrapeMessage(`${data.result?.failed_count ? '⚠️' : '✅'} Saved ${data.result?.ingested_count || 0} articles for review; ${data.result?.failed_count || 0} failed.${data.result?.failures?.[0]?.error ? ` First failure: ${data.result.failures[0].error}` : ''}`);
+        setScrapeMessage(`${data.result?.failed_count ? '⚠️' : '✅'} Saved ${data.result?.ingested_count || 0} articles for review; ${data.result?.failed_count || 0} source/article issues.${data.result?.failures?.[0]?.error ? ` First issue (${data.result.failures[0].source || 'article'}): ${data.result.failures[0].error}` : ''}${!data.result?.ingested_count && !data.result?.failed_count ? ' No eligible new stories found in the last two days.' : ''}`);
         fetchStatus();
         fetchPending();
         setActiveSubTab('pending');
@@ -916,7 +917,7 @@ function CurrentAffairsAdminSection() {
               <CheckCircle2 size={32} color="#16a34a" style={{ margin: '0 auto 8px' }} />
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>All Caught Up!</h3>
               <p style={{ margin: '4px 0 16px', fontSize: 13, color: '#64748b' }}>
-                No scraped items are pending review. You can scrape today's PIB feed, scrape regional news, or upload a document below.
+                No scraped items are pending review. You can curate exam news from The Hindu, Indian Express and PIB, scrape regional news, or upload an authorized source document below.
               </p>
               <button
                 type="button"
@@ -1210,15 +1211,25 @@ function CurrentAffairsAdminSection() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                 <Zap size={16} color="#2563eb" />
-                <strong style={{ fontSize: 14, color: '#0f172a' }}>Auto-Scrape PIB Press Releases</strong>
+                <strong style={{ fontSize: 14, color: '#0f172a' }}>Curate Exam-Relevant News</strong>
               </div>
               <p style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                Scrapes today's PIB releases, tags GS syllabus, generates 3 highlights, trap warning, micro-quizzes, and vector-links relevant PYQs. Items enter the <strong>Pending Review</strong> queue above so you can verify each one before publishing.
+                Scans recent public articles from The Hindu, Indian Express and PIB. Ranks them by GS syllabus value, filters routine publicity, and prepares sourced briefings. Items enter the <strong>Pending Review</strong> queue above so you can verify each one before publishing.
               </p>
 
+              <div style={{ marginTop: 12 }}>
+                <label style={{ fontSize: 12, color: '#475569' }}>Sources: </label>
+                <select aria-label="Current affairs sources" value={editionSource} onChange={e => setEditionSource(e.target.value)}>
+                  <option value="all">The Hindu + Indian Express + PIB</option>
+                  <option value="the_hindu">The Hindu</option>
+                  <option value="indian_express">Indian Express</option>
+                  <option value="pib">PIB</option>
+                </select>
+                <p style={{ fontSize: 11, color: '#64748b' }}>Latest two days · unavailable or restricted sources are reported · review before publishing.</p>
+              </div>
               <div style={{ marginTop: 14 }}>
                 <label style={{ fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                  Max articles to scrape:
+                  Max briefings to save:
                   <select
                     value={scrapeLimit}
                     onChange={(e) => setScrapeLimit(Number(e.target.value))}
@@ -1252,7 +1263,7 @@ function CurrentAffairsAdminSection() {
                 style={{ width: '100%', justifyContent: 'center' }}
               >
                 {scraping ? <Loader2 size={15} className="spin" /> : <Zap size={15} />}
-                {scraping ? "Scraping & Processing PIB Releases..." : "⚡ Scrape Today's Current Affairs"}
+                {scraping ? "Selecting & Preparing Briefings..." : "Select Current Affairs"}
               </button>
             </div>
           </div>
