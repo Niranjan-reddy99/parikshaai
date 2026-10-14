@@ -8,6 +8,11 @@
 - On 2026-10-12 the user authorized incremental integration of staging-redesign
   into staging, stabilization and a staging push. This authorization excludes
   production. Ongoing redesign work remains on staging-redesign unless requested.
+- On 2026-10-14 the user authorized gradual, one-feature-at-a-time fixes and direct pushes to main.
+  Prepare and verify each main-based release independently. This excludes the new
+  AI Chat/Explainer Mode and does not authorize bundling the whole redesign. Keep
+  existing paid memberships intact; do not enable live payment processing without
+  compatible schema/provider verification. Source work remains on staging-redesign.
 - Preserve existing brand colors. On 2026-10-11 the user explicitly authorized
   changing app fonts and redesigning cards throughout the app in a playful,
   professional style. Keep bottom navigation and question/session navigators
