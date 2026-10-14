@@ -26,3 +26,10 @@ If publication fails, inspect the failed job before another release. Restore the
 ## Next, separately
 
 Do not combine later features with this release. Existing-route access controls/public-startup protection are suitable next independent safety releases. Payment protections need compatible database/provider verification before promotion, with existing paid membership data preserved. No notification broadcast or new Explainer Mode is authorized by this release.
+
+
+## Recorded outcome
+
+The reviewed four-file candidate was pushed directly to main as `ebfd9845163f801c2cbbc4cf914f730f9745d7f5` on 14 October 2026. The main remote ref and exact changed-file set were verified after push. Source preparation is saved on staging-redesign; the working branch was not switched.
+
+Live publication is unverified: this environment's proxy rejects GitHub workflow-status API and production-host reads, and there is no dashboard token available. The production workflow is configured to run on this main push, but push success is not evidence its checks or Firebase deployment completed. Hold the next production feature until the run is confirmed. No application/payment logic or live database/user record was changed by the release itself.
