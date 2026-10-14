@@ -19,7 +19,10 @@ from pydantic import BaseModel, Field, StrictBool, StrictInt, field_validator
 from ai_models import get_genai_client, _normalize_model_name
 
 logger = logging.getLogger("current_affairs_pipeline")
-_CLIENT = get_genai_client()
+_CLIENT = None  # Public feed imports must not require ingestion AI credentials.
+
+def _get_client():
+    return _CLIENT if _CLIENT is not None else get_genai_client()
 
 RELEVANCE_MODEL = _normalize_model_name(os.getenv("AI_MODEL_CA_RELEVANCE", "publishers/google/models/gemini-2.5-flash"))
 TAGGING_MODEL = _normalize_model_name(os.getenv("AI_MODEL_CA_TAGGING", "publishers/google/models/gemini-2.5-flash"))
@@ -77,7 +80,7 @@ def _generate_json(model, prompt, schema, stage):
     """Retry invalid AI output once; never manufacture a successful response."""
     from pydantic import ValidationError
     for attempt in range(2):
-        resp = _CLIENT.models.generate_content(
+        resp = _get_client().models.generate_content(
             model=model, contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_schema=schema,
@@ -193,14 +196,14 @@ Return ONLY a JSON object: {{"relevant": true}} or {{"relevant": false}}"""
 def embed_text(text: str) -> list[float]:
     """Convert text to its meaning-vector. Same model for both questions and current-affairs
     items so their embeddings live in the same space and can be compared."""
-    resp = _CLIENT.models.embed_content(model=EMBEDDING_MODEL, contents=text)
+    resp = _get_client().models.embed_content(model=EMBEDDING_MODEL, contents=text)
     return list(resp.embeddings[0].values)
 
 
 def embed_texts_batch(texts: list[str]) -> list[list[float]]:
     """Batch variant for backfilling many rows at once — one API call per batch instead
     of one per row. Order of the returned list matches the input order."""
-    resp = _CLIENT.models.embed_content(model=EMBEDDING_MODEL, contents=texts)
+    resp = _get_client().models.embed_content(model=EMBEDDING_MODEL, contents=texts)
     return [list(e.values) for e in resp.embeddings]
 
 

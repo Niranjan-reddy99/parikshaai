@@ -9,6 +9,9 @@ from pydantic import BaseModel
 
 from current_affairs_dates import today_in_india, parse_publication_date
 from config import supabase
+from response_cache import ResponseCache
+
+_feed_cache = ResponseCache()
 from auth import verify_admin
 from current_affairs_pipeline import ingest_item, assert_storage_ready
 
@@ -61,12 +64,19 @@ def _delete_cached_item(item_id: str) -> bool:
 
 
 @router.get("/current-affairs")
-async def list_current_affairs(
-    exam: Optional[str] = Query(default=None, description="Filter by exam relevance, e.g. UPSC"),
-    subject: Optional[str] = Query(default=None),
-    date: Optional[str] = Query(default=None, description="Filter by date YYYY-MM-DD"),
+def list_current_affairs(
+    exam: Optional[str] = Query(default=None, max_length=80, description="Filter by exam relevance, e.g. UPSC"),
+    subject: Optional[str] = Query(default=None, max_length=120),
+    date: Optional[str] = Query(default=None, max_length=10, description="Filter by date YYYY-MM-DD"),
     limit: int = Query(default=100, ge=1, le=200),
 ):
+    if date and parse_publication_date(date) != date:
+        raise HTTPException(status_code=422, detail="Use a publication date in YYYY-MM-DD format.")
+    return _feed_cache.get_or_load((exam, subject, date, limit),
+        lambda: _load_current_affairs(exam, subject, date, limit))
+
+
+def _load_current_affairs(exam, subject, date, limit):
     items = []
     try:
         query = (
@@ -153,7 +163,7 @@ def _resolve_linked_questions_for_items(items: List[Dict[str, Any]]) -> List[Dic
 
 
 @router.get("/admin/current-affairs/status", dependencies=[Depends(verify_admin)])
-async def admin_current_affairs_status():
+def admin_current_affairs_status():
     """Returns total published items, pending review items, items for today, and table health."""
     today_str = today_in_india()
     cached = _get_local_cached_items()
@@ -173,7 +183,7 @@ async def admin_current_affairs_status():
 
 
 @router.get("/admin/current-affairs/pending", dependencies=[Depends(verify_admin)])
-async def admin_list_pending_current_affairs():
+def admin_list_pending_current_affairs():
     """Returns all scraped current affairs items awaiting admin approval (needs_review=True or is_active=False)."""
     items = []
     try:
@@ -196,7 +206,7 @@ async def admin_list_pending_current_affairs():
 
 
 @router.get("/admin/current-affairs/published", dependencies=[Depends(verify_admin)])
-async def admin_list_published_current_affairs(limit: int = Query(default=50, ge=1, le=100)):
+def admin_list_published_current_affairs(limit: int = Query(default=50, ge=1, le=100)):
     """Returns published/active current affairs items visible to students."""
     items = []
     try:
@@ -243,6 +253,7 @@ def _review_item(item_id, approve):
         raise HTTPException(status_code=503, detail="Database write failed. The article was not confirmed as published or deleted.") from exc
     if not result.data:
         raise HTTPException(status_code=404, detail="Article was not found or the database did not confirm the change.")
+    _feed_cache.clear()
     if approve:
         _update_cached_item(item_id, {"needs_review": False, "is_active": True})
     else:
@@ -251,17 +262,17 @@ def _review_item(item_id, approve):
 
 
 @router.post("/admin/current-affairs/{item_id}/approve", dependencies=[Depends(verify_admin)])
-async def admin_approve_current_affairs(item_id: str):
+def admin_approve_current_affairs(item_id: str):
     return {"status": "ok", **_review_item(item_id, True)}
 
 
 @router.post("/admin/current-affairs/{item_id}/reject", dependencies=[Depends(verify_admin)])
-async def admin_reject_current_affairs(item_id: str):
+def admin_reject_current_affairs(item_id: str):
     return {"status": "ok", **_review_item(item_id, False)}
 
 
 @router.post("/admin/current-affairs/batch-review", dependencies=[Depends(verify_admin)])
-async def admin_batch_review_current_affairs(req: BatchReviewRequest):
+def admin_batch_review_current_affairs(req: BatchReviewRequest):
     approved = rejected = 0
     failures = []
     for approve, ids in ((True, req.approve_ids), (False, req.reject_ids)):
@@ -279,7 +290,7 @@ async def admin_batch_review_current_affairs(req: BatchReviewRequest):
 
 
 @router.post("/admin/current-affairs/scrape-edition", dependencies=[Depends(verify_admin)])
-async def admin_scrape_exam_edition(
+def admin_scrape_exam_edition(
     limit: int = Query(default=10, ge=1, le=20),
     source: str = Query(default="all", pattern="^(all|pib|the_hindu|indian_express)$"),
 ):
@@ -294,7 +305,7 @@ async def admin_scrape_exam_edition(
 
 
 @router.post("/admin/current-affairs/scrape-today", dependencies=[Depends(verify_admin)])
-async def admin_scrape_todays_current_affairs(
+def admin_scrape_todays_current_affairs(
     limit: int = Query(default=10, ge=1, le=30),
     auto_approve: bool = Query(default=False, description="If false (default), scraped items are staged for admin review"),
 ):
@@ -303,6 +314,7 @@ async def admin_scrape_todays_current_affairs(
     and stages them for admin approval."""
     try:
         result = scrape_and_ingest_today(limit=limit, auto_approve=auto_approve)
+        _feed_cache.clear()
         return {
             "status": "partial" if result.get("failed_count") else "ok",
             "result": result,
@@ -315,7 +327,7 @@ async def admin_scrape_todays_current_affairs(
 
 
 @router.post("/admin/current-affairs/scrape-regional", dependencies=[Depends(verify_admin)])
-async def admin_scrape_regional_current_affairs(
+def admin_scrape_regional_current_affairs(
     region: str = Query(default="ALL", description="ALL, APPSC, or TSPSC"),
     source: str = Query(default="ALL", description="ALL, hindu, telangana_today, eenadu, or gazette"),
     limit: int = Query(default=6, ge=1, le=10),
@@ -325,6 +337,7 @@ async def admin_scrape_regional_current_affairs(
     staging them into the Pending Review queue so admin can approve or reject before publishing."""
     try:
         result = scrape_and_ingest_regional(region=region, source=source, limit=limit, auto_approve=auto_approve)
+        _feed_cache.clear()
         return {
             "status": "partial" if result.get("failed_count") else "ok",
             "result": result,
@@ -339,7 +352,7 @@ async def admin_scrape_regional_current_affairs(
 
 
 @router.post("/admin/current-affairs/upload-pdf", dependencies=[Depends(verify_admin)])
-async def admin_upload_current_affairs_pdf(
+def admin_upload_current_affairs_pdf(
     file: UploadFile = File(...),
     source: str = Form(default="Uploaded PDF"),
     published_date: Optional[str] = Form(default=None),
@@ -359,7 +372,7 @@ async def admin_upload_current_affairs_pdf(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    content = await file.read()
+    content = file.file.read()
     raw_text = ""
     if file.filename.lower().endswith(".pdf"):
         try:
@@ -429,6 +442,7 @@ Return ONLY a JSON array of objects:
         except Exception as e:
             logger.warning(f"Failed to ingest item '{title}': {e}")
 
+    _feed_cache.clear()
     return {
         "status": "ok",
         "filename": file.filename,
@@ -449,7 +463,7 @@ class IngestRequest(BaseModel):
 
 
 @router.post("/admin/current-affairs/ingest", dependencies=[Depends(verify_admin)])
-async def admin_ingest_current_affairs(req: IngestRequest):
+def admin_ingest_current_affairs(req: IngestRequest):
     try:
         row = ingest_item(
             supabase,
@@ -462,5 +476,6 @@ async def admin_ingest_current_affairs(req: IngestRequest):
         )
     except Exception as e:
         raise HTTPException(500, f"Ingest failed: {e}")
+    _feed_cache.clear()
     return {"status": "ok", "item": row}
 

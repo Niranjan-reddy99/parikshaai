@@ -36,7 +36,9 @@ export default defineConfig(({ mode }) => {
               manifest: false,
               includeAssets: ['icon.svg', 'apple-touch-icon.png', 'manifest.json'],
               workbox: {
-                globPatterns: ['**/*.{js,css,ico,png,webp,svg,woff2}'],
+                // Cache lazy page bundles when visited instead of downloading
+                // every feature and chart library on each new installation.
+                globPatterns: [],
                 // vite-plugin-pwa defaults this to 'index.html' internally, which
                 // silently re-adds Workbox's own precache-bound NavigationRoute
                 // ahead of the runtimeCaching rule below — the exact stale-shell
@@ -44,6 +46,17 @@ export default defineConfig(({ mode }) => {
                 // omitting this key is NOT the same as disabling it.
                 navigateFallback: undefined,
                 runtimeCaching: [
+                  {
+                    urlPattern: ({ url }: { url: URL }) =>
+                      url.origin === self.location.origin &&
+                      /^\/assets\/[^/]+-[A-Za-z0-9_-]+\.(?:js|css|woff2|png|webp|svg)$/.test(url.pathname),
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'visited-assets-v1',
+                      expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                      cacheableResponse: { statuses: [200] },
+                    },
+                  },
                   {
                     // The app shell: network-first so a new deploy is picked up
                     // on the very next navigation, not whenever the old service

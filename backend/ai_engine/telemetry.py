@@ -10,11 +10,7 @@ from typing import Optional, Dict, Any
 logger = logging.getLogger("ai_engine.telemetry")
 
 
-# Gemini 2.5 Flash pricing on Vertex AI:
-# $0.075 / 1M prompt tokens, $0.30 / 1M output tokens, USD/INR ~ 84.0
-PROMPT_COST_PER_M_USD = 0.075
-OUTPUT_COST_PER_M_USD = 0.30
-USD_TO_INR = 86.0
+from ai_engine.costs import estimate_generation_cost
 
 SESSION_QUERIES: list[Dict[str, Any]] = []
 
@@ -24,15 +20,20 @@ def get_recent_session_stats(limit: int = 10) -> Dict[str, Any]:
     recent = SESSION_QUERIES[-limit:]
     total_in = sum(q.get("input_tokens", 0) for q in recent)
     total_out = sum(q.get("output_tokens", 0) for q in recent)
-    total_cost = sum(q.get("cost_inr", 0.0) for q in recent)
+    priced = [q for q in recent if q.get("cost_inr") is not None]
+    total_cost = sum(q["cost_inr"] for q in priced)
     return {
         "query_count": len(recent),
+        "unpriced_query_count": len(recent) - len(priced),
+        "cost_is_estimate": True,
+        "cost_scope": "Generation only; excludes retrieval, embeddings, retries and other infrastructure.",
         "total_input_tokens": total_in,
         "total_output_tokens": total_out,
         "total_tokens": total_in + total_out,
-        "total_cost_inr": round(total_cost, 4),
-        "total_cost_paise": round(total_cost * 100, 2),
-        "avg_cost_per_query_inr": round(total_cost / len(recent), 4) if recent else 0.0,
+        "total_cost_inr": round(total_cost, 4) if len(priced) == len(recent) else None,
+        "priced_generation_subtotal_inr": round(total_cost, 4),
+        "total_cost_paise": round(total_cost * 100, 2) if len(priced) == len(recent) else None,
+        "avg_cost_per_query_inr": round(total_cost / len(priced), 4) if priced and len(priced) == len(recent) else None,
         "queries": recent,
     }
 
@@ -82,22 +83,14 @@ class RequestTelemetry:
         except (TypeError, ValueError):
             self.output_tokens = 0
 
-        if "sarvam" in str(model).lower():
-            # Sarvam 105B: ₹29.28 / 1M prompt tokens, ₹73.20 / 1M completion tokens
-            self.cost_inr = round((self.input_tokens * (29.28 / 1_000_000)) + (self.output_tokens * (73.20 / 1_000_000)), 4)
-        else:
-            cost_usd = (self.input_tokens / 1_000_000 * PROMPT_COST_PER_M_USD) + (self.output_tokens / 1_000_000 * OUTPUT_COST_PER_M_USD)
-            self.cost_inr = round(cost_usd * USD_TO_INR, 4)
+        self.cost_inr = estimate_generation_cost(model, self.input_tokens, self.output_tokens).get("cost_inr")
 
     def finalize(self, error: Optional[str] = None) -> Dict[str, Any]:
         self.total_latency_ms = round((time.time() - self._start_time) * 1000, 2)
         if error:
             self.error = str(error)[:160]
 
-        try:
-            cost_val = float(self.cost_inr)
-        except (TypeError, ValueError):
-            cost_val = 0.0
+        cost_val = self.cost_inr
 
         try:
             in_tok = int(self.input_tokens)
@@ -120,7 +113,8 @@ class RequestTelemetry:
             "output_tokens": out_tok,
             "total_tokens": in_tok + out_tok,
             "cost_inr": cost_val,
-            "cost_paise": round(cost_val * 100, 2),
+            "cost_paise": round(cost_val * 100, 2) if cost_val is not None else None,
+            "cost_is_estimate": True,
             "retrieval_ms": self.retrieval_latency_ms,
             "gen_ms": self.generation_latency_ms,
             "total_ms": self.total_latency_ms,
@@ -137,7 +131,7 @@ class RequestTelemetry:
             f"📊 [AI-CHATBOT] #{len(SESSION_QUERIES)} req={self.request_id} | "
             f"Query: \"{self.original_question[:45]}...\" | "
             f"Tokens: {in_tok} in + {out_tok} out = {in_tok + out_tok} total | "
-            f"Cost: ₹{cost_val:.4f} ({cost_val * 100:.2f} paise) | "
+            f"Generation estimate INR: {cost_val if cost_val is not None else 'unconfigured'} | "
             f"Cache: {'HIT' if self.cache_hit else 'MISS'} | Time: {self.total_latency_ms:.0f}ms"
         )
         return summary

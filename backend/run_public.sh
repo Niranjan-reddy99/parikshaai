@@ -21,8 +21,9 @@ echo "   Admin routes: DISABLED"
 echo "   User routes:  ENABLED (questions, practice, exams, explanations)"
 echo ""
 
-# Use 2 workers so one LLM explanation call never blocks all other requests.
-# Note: --reload is incompatible with --workers; remove it for production.
-WORKERS=${UVICORN_WORKERS:-2}
+# Sync routes already run in FastAPI's thread pool. Start with one process on
+# small instances: extra workers duplicate caches and multiply local AI quotas.
+# Increase only after measuring capacity and sharing quotas across workers.
+WORKERS=${UVICORN_WORKERS:-1}
 
 uvicorn main:app --host 0.0.0.0 --port "$PORT" --workers "$WORKERS"
