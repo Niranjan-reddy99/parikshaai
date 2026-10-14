@@ -1,7 +1,13 @@
+import pytest
 from datetime import datetime as RealDatetime
 from current_affairs_dates import parse_publication_date, publication_date_from_html
 import current_affairs_dates as dates
 import current_affairs_ingest as ingest
+
+
+@pytest.fixture(autouse=True)
+def storage_preflight_for_isolated_ingest_tests(monkeypatch):
+    monkeypatch.setattr(ingest, 'assert_storage_ready', lambda db: None)
 
 
 def test_dates_use_indian_day_and_reject_unknown_dates():

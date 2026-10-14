@@ -21,21 +21,20 @@ def test_feed_returns_database_items(client, monkeypatch, fake_db):
     assert response.json()["items"][0]["id"] == "published"
 
 
-def test_feed_fallback_applies_visibility_exam_subject_date_and_limit(client, monkeypatch, fake_db):
+def test_database_failure_does_not_publish_local_cache(client, monkeypatch, fake_db):
     fake_db.queue(RuntimeError("database unavailable"))
     monkeypatch.setattr(routes, "supabase", fake_db)
-    base = {"exam_relevance": ["UPSC"], "subject": "Polity", "published_date": "2026-10-11", "linked_question_ids": []}
-    monkeypatch.setattr(routes, "_get_local_cached_items", lambda: [
-        {**base, "id": "approved"},
-        {**base, "id": "draft", "needs_review": True},
-        {**base, "id": "inactive", "is_active": False},
-        {**base, "id": "other-exam", "exam_relevance": ["APPSC"]},
-        {**base, "id": "other-subject", "subject": "History"},
-        {**base, "id": "other-date", "published_date": "2026-10-10"},
-    ])
-    response = client.get("/current-affairs?exam=UPSC&subject=Polity&date=2026-10-11&limit=1")
-    assert response.status_code == 200
-    assert [item["id"] for item in response.json()["items"]] == ["approved"]
+    monkeypatch.setattr(routes, "_get_local_cached_items", lambda: [{"id": "local-only", "is_active": True}])
+    response = client.get("/current-affairs")
+    assert response.status_code == 503
+    assert "local-only" not in response.text
+
+
+def test_empty_database_does_not_resurrect_local_cache(client, monkeypatch, fake_db):
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(routes, "supabase", fake_db)
+    monkeypatch.setattr(routes, "_get_local_cached_items", lambda: [{"id": "deleted"}])
+    assert client.get("/current-affairs").json()["items"] == []
 
 
 @pytest.mark.parametrize("limit", [0, -1, 201])

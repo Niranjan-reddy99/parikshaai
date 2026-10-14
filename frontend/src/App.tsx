@@ -394,6 +394,7 @@ interface PendingItem {
     correctIndex: number;
     explanation: string;
   } | null;
+  storage_status?: "database" | "local_only";
   needs_review?: boolean;
   is_active?: boolean;
 }
@@ -550,7 +551,11 @@ function CurrentAffairsAdminSection() {
 
   const handleBatchApproveAll = async () => {
     if (pendingItems.length === 0) return;
-    const itemsToApprove = [...pendingItems];
+    const itemsToApprove = pendingItems.filter(item => item.storage_status !== 'local_only');
+    if (!itemsToApprove.length) {
+      setToast({ type: 'error', message: 'These drafts exist only on this Mac. Scrape their sources again after installing the database migration.' });
+      return;
+    }
     setPendingItems([]);
     try {
       const hdrs = await adminHeaders();
@@ -559,8 +564,10 @@ function CurrentAffairsAdminSection() {
         headers: { ...hdrs, 'Content-Type': 'application/json' },
         body: JSON.stringify({ approve_ids: itemsToApprove.map(i => i.id) }),
       });
+      const data = await res.json();
       if (res.ok) {
-        setToast({ type: 'success', message: `✅ Approved all ${itemsToApprove.length} items! Now live on student app.` });
+        setToast({ type: data.failed_count ? 'error' : 'success', message: `Published ${data.approved || 0} articles; ${data.failed_count || 0} failed.${data.failures?.[0]?.error ? ` ${data.failures[0].error}` : ''}` });
+        fetchPending();
         fetchStatus();
         fetchPublished();
       } else {
@@ -584,8 +591,10 @@ function CurrentAffairsAdminSection() {
         headers: { ...hdrs, 'Content-Type': 'application/json' },
         body: JSON.stringify({ reject_ids: itemsToReject.map(i => i.id) }),
       });
+      const data = await res.json();
       if (res.ok) {
-        setToast({ type: 'success', message: `🗑️ Permanently deleted all ${itemsToReject.length} pending items.` });
+        setToast({ type: data.failed_count ? 'error' : 'success', message: `Deleted ${data.rejected || 0} articles; ${data.failed_count || 0} failed.` });
+        fetchPending();
         fetchStatus();
       } else {
         setPendingItems(itemsToReject);
@@ -608,7 +617,7 @@ function CurrentAffairsAdminSection() {
       });
       const data = await res.json();
       if (res.ok) {
-        setScrapeMessage(`✅ Scraped & ingested ${data.result?.ingested?.length || 0} items! They are staged in the Pending Review queue below.`);
+        setScrapeMessage(`${data.result?.failed_count ? '⚠️' : '✅'} Saved ${data.result?.ingested_count || 0} articles for review; ${data.result?.failed_count || 0} failed.${data.result?.failures?.[0]?.error ? ` First failure: ${data.result.failures[0].error}` : ''}`);
         fetchStatus();
         fetchPending();
         setActiveSubTab('pending');
@@ -634,7 +643,7 @@ function CurrentAffairsAdminSection() {
       const data = await res.json();
       if (res.ok) {
         const srcLabel = regionalSource === 'the_hindu' ? 'The Hindu' : regionalSource === 'telangana_today' ? 'Telangana Today' : regionalSource === 'eenadu' ? 'Eenadu Pratibha' : regionalSource === 'gazette' ? 'State Gazettes' : 'Regional Sources';
-        setRegionalMessage(`✅ Staged ${data.result?.ingested_count || 0} items from ${srcLabel} for review!`);
+        setRegionalMessage(`${data.result?.failed_count ? '⚠️' : '✅'} Saved ${data.result?.ingested_count || 0} articles from ${srcLabel}; ${data.result?.failed_count || 0} failed.${data.result?.failures?.[0]?.error ? ` First failure: ${data.result.failures[0].error}` : ''}`);
         fetchStatus();
         fetchPending();
         setActiveSubTab('pending');
@@ -1045,7 +1054,8 @@ function CurrentAffairsAdminSection() {
                         <button
                           type="button"
                           onClick={() => handleApprove(item)}
-                          disabled={Boolean(isBusy)}
+                          disabled={Boolean(isBusy) || item.storage_status === 'local_only'}
+                          title={item.storage_status === 'local_only' ? 'Local-only draft: scrape this source again to save it to staging.' : 'Publish saved article'}
                           style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
                             padding: '8px 14px', borderRadius: 8, fontSize: 12, fontWeight: 800,
@@ -1054,7 +1064,7 @@ function CurrentAffairsAdminSection() {
                           }}
                         >
                           {isBusy === 'approving' ? <Loader2 size={13} className="spin" /> : <Check size={14} />}
-                          Accept & Save
+                          {item.storage_status === 'local_only' ? 'Local draft · rescrape' : 'Accept & Publish'}
                         </button>
 
                         <button
