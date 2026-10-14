@@ -21,6 +21,8 @@ import xml.etree.ElementTree as ET
 
 import requests
 
+from current_affairs_dates import parse_publication_date, publication_date_from_html
+
 from config import supabase
 from current_affairs_pipeline import ingest_item, is_relevant_raw_item
 
@@ -39,11 +41,12 @@ def fetch_feed_items(limit: int) -> list[dict]:
         title = (item_el.findtext("title") or "").strip()
         link = (item_el.findtext("link") or "").strip()
         if title and link:
-            items.append({"title": title, "link": link})
+            items.append({"title": title, "link": link,
+                          "published_date": parse_publication_date(item_el.findtext("pubDate"))})
     return items
 
 
-def fetch_article_text(url: str) -> str:
+def fetch_article_details(url: str) -> tuple[str, str | None]:
     """Fetches a PIB press-release detail page and strips it down to plain text."""
     resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
     resp.raise_for_status()
@@ -57,7 +60,12 @@ def fetch_article_text(url: str) -> str:
     marker = text.find("प्रविष्टि तिथि")
     if marker == -1:
         marker = text.find("Posted On")
-    return text[marker:marker + 4000] if marker != -1 else text[:4000]
+    body = text[marker:marker + 4000] if marker != -1 else text[:4000]
+    return body, publication_date_from_html(html)
+
+
+def fetch_article_text(url: str) -> str:
+    return fetch_article_details(url)[0]
 
 
 import json
@@ -100,7 +108,6 @@ def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve
     skipped = 0
     rejected = 0
 
-    today_str = "2026-09-17"  # Current platform date
 
     for entry in feed_items:
         if already_ingested(entry["link"]):
@@ -108,7 +115,12 @@ def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve
             skipped += 1
             continue
 
-        raw_text = fetch_article_text(entry["link"])
+        raw_text, article_date = fetch_article_details(entry["link"])
+        source_date = article_date or entry.get("published_date")
+        if not source_date:
+            print(f"  skip (source publication date unavailable): {entry['title'][:60]}")
+            skipped += 1
+            continue
         if not raw_text:
             print(f"  skip (no article text): {entry['title'][:60]}")
             skipped += 1
@@ -129,7 +141,7 @@ def scrape_and_ingest_today(limit: int = 15, dry_run: bool = False, auto_approve
             supabase,
             source="PIB",
             source_url=entry["link"],
-            published_date=today_str,
+            published_date=source_date,
             title=entry["title"],
             raw_text=raw_text,
             auto_approve=auto_approve,
@@ -181,6 +193,7 @@ def fetch_the_hindu_regional_items(region: str = "ALL", limit: int = 10) -> list
                     "source": "The Hindu (Hyderabad / Regional)",
                     "title": title,
                     "source_url": link,
+                    "published_date": parse_publication_date(item.findtext("pubDate")),
                 })
                 if len(collected) >= limit:
                     break
@@ -195,6 +208,7 @@ def fetch_the_hindu_regional_items(region: str = "ALL", limit: int = 10) -> list
         try:
             art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
             if art_resp.status_code == 200:
+                cand["published_date"] = publication_date_from_html(art_resp.text) or cand.get("published_date")
                 soup = BeautifulSoup(art_resp.content, "html.parser")
                 body_el = soup.select_one("div[itemprop='articleBody'], div.articlebodycontent, div#content-body")
                 if body_el:
@@ -240,6 +254,7 @@ def fetch_telangana_today_items(limit: int = 10) -> list[dict[str, str]]:
                     "source": "Telangana Today",
                     "title": title,
                     "source_url": link,
+                    "published_date": parse_publication_date(item.findtext("pubDate")),
                 })
                 if len(collected) >= limit:
                     break
@@ -254,6 +269,7 @@ def fetch_telangana_today_items(limit: int = 10) -> list[dict[str, str]]:
         try:
             art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
             if art_resp.status_code == 200:
+                cand["published_date"] = publication_date_from_html(art_resp.text) or cand.get("published_date")
                 soup = BeautifulSoup(art_resp.content, "html.parser")
                 body_el = soup.select_one("div.detailBody, div.story-content, div.entry-content")
                 if body_el:
@@ -318,6 +334,7 @@ def fetch_eenadu_pratibha_items(region: str = "ALL", limit: int = 10) -> list[di
         try:
             art_resp = requests.get(cand["source_url"], headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
             if art_resp.status_code == 200:
+                cand["published_date"] = publication_date_from_html(art_resp.text) or cand.get("published_date")
                 soup = BeautifulSoup(art_resp.content, "html.parser")
                 title_el = soup.find("h1") or soup.find("title")
                 if title_el and len(title_el.get_text(strip=True)) > 5:
@@ -343,54 +360,6 @@ def scrape_and_ingest_regional(
     """Scrapes and ingests high-yield regional current affairs for APPSC (Andhra Pradesh)
     and TSPSC (Telangana) from The Hindu, Telangana Today, Eenadu Pratibha, and State Gazettes,
     staging them into the Pending Review queue by default."""
-    today_str = "2026-09-17"
-
-    # Curated official gazette items
-    gazette_candidates = [
-        {
-            "region": "TSPSC",
-            "title": "HYDRAA Notification and Lake Protection Drive across Greater Hyderabad Metropolitan Area",
-            "source": "Telangana State Gazette / Official Release",
-            "source_url": "https://telangana.gov.in/gazette/hydraa-lake-protection-2026",
-            "raw_text": """The Government of Telangana has notified executive powers for the Hyderabad Disaster Response and Asset Protection Agency (HYDRAA) covering 2,000 square kilometres across the Outer Ring Road (ORR) region. HYDRAA has initiated extensive enforcement drives to remove illegal commercial encroachments from the Full Tank Level (FTL) and buffer zones of Osmansagar, Himayatsagar, and historic chain-link tanks. The state environment department highlighted statutory enforcement under the Water (Prevention and Control of Pollution) Act 1974, the Greater Hyderabad Municipal Corporation (GHMC) Act 1955, and the Telangana Land Encroachment Act 1905. Aspirants should study the constitutional division between State List Entry 17 (Water) and Entry 5 (Local Government), urban flood resilience mechanisms, and National Green Tribunal (NGT) environmental jurisprudence regarding non-alienability of wetland commons."""
-        },
-        {
-            "region": "APPSC",
-            "title": "Amaravati Phase-1 Trunk Infrastructure Master Plan and Re-engagement with Multilateral Lenders",
-            "source": "APCRDA / Official Gazette",
-            "source_url": "https://crda.ap.gov.in/press/amaravati-trunk-infra-2026",
-            "raw_text": """The Andhra Pradesh Capital Region Development Authority (APCRDA) has notified the resumption of Phase-1 core trunk infrastructure works across Amaravati. The state administration finalized a financing architecture combining Central assistance under Section 94 of the Andhra Pradesh Reorganisation Act 2014 and proposed soft-loan facilities from the World Bank and Asian Development Bank (ADB). Critical project components include flood-management retention reservoirs on Kondaveeti Vagu and Pala Vagu to prevent inundation from the Krishna river, 217 square kilometres of land pooling scheme (LPS) layout delivery to farmer returnable plot holders, and greenfield government complex connectivity. APPSC Group 1 and 2 aspirants should focus on statutory powers of the APCRDA Act 2014, land pooling vs land acquisition distinctions under RFCTLARR 2013, and inter-state river basin hydrology."""
-        },
-        {
-            "region": "APPSC",
-            "title": "Polavaram Multi-Purpose Project: Union Cabinet Approves Revised Phase-1 Cost Estimates",
-            "source": "Ministry of Jal Shakti / AP Water Resources",
-            "source_url": "https://jalshakti.gov.in/polavaram-phase1-cabinet-clearance-2026",
-            "raw_text": """The Union Cabinet has sanctioned a revised expenditure outlay of ₹12,157 crore for the completion of Phase-1 of the Polavaram Multi-Purpose Irrigation Project on the Godavari River up to 41.15 metres Full Reservoir Level (FRL). Declared a National Project under Section 90 of the Andhra Pradesh Reorganisation Act 2014, Polavaram's execution is being undertaken by the state water resources department on behalf of the Central Polavaram Project Authority (PPA). The revised package focuses on rectifying damaged vibro-stone columns and constructing a new diaphragm wall upstream of the earth-cum-rockfill (ECRF) dam, alongside an extensive Rehabilitation and Resettlement (R&R) package for submerged tribal habitations in Alluri Sitharama Raju and Eluru districts. Aspirants must master Godavari Water Disputes Tribunal (GWDT) awards, inter-basin water transfer to the Krishna basin through the Polavaram Right Main Canal, and environmental impact mitigation in scheduled agency areas."""
-        },
-        {
-            "region": "TSPSC",
-            "title": "Telangana Rythu Bharosa and Comprehensive Crop Loan Waiver Implementation Guidelines",
-            "source": "Telangana Department of Agriculture",
-            "source_url": "https://agriculture.telangana.gov.in/rythu-bharosa-modalities-2026",
-            "raw_text": """The Telangana Department of Agriculture and Farmers' Welfare has issued comprehensive operational guidelines for the implementation of the Rythu Bharosa financial assistance scheme and the phased settlement of agricultural crop loans up to ₹2 lakh per farm family. The state cabinet sub-committee formulated verification protocols utilising digital land records (Dharani/Bhoomi portal) and Aadhaar-authenticated banking channels to eliminate ghost beneficiaries. Notably, the policy framework introduces dedicated assistance norms for genuine tenant cultivators and landless agricultural workers. Aspirants preparing for TSPSC Group 1, Group 2 and Police exams should review direct benefit transfer (DBT) mechanics, fiscal space calculations under the state's FRBM limits, agricultural credit cycles in semi-arid zones, and institutional coordination between State Level Bankers' Committees (SLBC) and primary agricultural credit societies (PACS)."""
-        },
-        {
-            "region": "APPSC",
-            "title": "Andhra Pradesh Maritime Board Releases Operational Guidelines for Non-Major Deepwater Ports",
-            "source": "AP Maritime Board / Industries Dept",
-            "source_url": "https://maritime.ap.gov.in/notifications/deepwater-ports-ppp-2026",
-            "raw_text": """The Andhra Pradesh Maritime Board has released modernized operational guidelines and concession model frameworks for greenfield non-major deepwater ports being constructed at Ramayapatnam (Prakasam), Machilipatnam (Krishna), and Mulapeta (Srikakulam). Designed under a landlord-port model, the state infrastructure strategy seeks to exploit Andhra Pradesh's 974 km coastline—the second longest in mainland India. The policy links port hinterlands to the Visakhapatnam-Chennai Industrial Corridor (VCIC) and the Chennai-Bengaluru Industrial Corridor (CBIC). Key exam areas for APPSC include the Indian Ports Act 1908, Major Port Authorities Act 2021 vs non-major state ports division, Coastal Regulation Zone (CRZ) Notification 2019 environmental clearances, and port-led industrialization under the Sagarmala initiative."""
-        },
-        {
-            "region": "TSPSC",
-            "title": "Telangana Cyber Security Bureau (TGCSB) Launches State-wide 1930 Cyber Fraud Interception Protocol",
-            "source": "TS Police DGP Office / TGCSB",
-            "source_url": "https://tspolice.gov.in/tgcsb/fraud-interception-protocol-2026",
-            "raw_text": """The Telangana Cyber Security Bureau (TGCSB) has operationalized a rapid-response cyber fraud interception command protocol linked to the national 1930 helpline and citizen financial cyber fraud reporting system (CFCFRMS). Operating in coordination with commercial banks, fintech payment aggregators, and telecom operators, TGCSB reported the freezing of over ₹150 crore in fraudulent mule accounts within the golden hour of crime reporting. Special standard operating procedures (SOPs) were issued across all police commissionerates to dismantle organized 'digital arrest' syndicates and illicit task-based investment scams. Aspirants for TSLPRB Sub-Inspector, DSP, and TSPSC civil services must analyze cyber law frameworks under the Information Technology Act 2000, Section 111 (Organized Crime) and Section 318 (Cheating) of the Bharatiya Nyaya Sanhita (BNS) 2023, and inter-agency intelligence sharing between state police and the Indian Cyber Crime Coordination Centre (I4C)."""
-        }
-    ]
-
     # Gather live candidates based on chosen source
     source_key = (source or "ALL").lower()
     raw_candidates: list[dict[str, str]] = []
@@ -401,8 +370,8 @@ def scrape_and_ingest_regional(
         raw_candidates.extend(fetch_telangana_today_items(limit=limit))
     if source_key in ("all", "eenadu", "eenadu_pratibha"):
         raw_candidates.extend(fetch_eenadu_pratibha_items(region=region, limit=limit))
-    if source_key in ("all", "gazette", "official"):
-        raw_candidates.extend(gazette_candidates)
+    if source_key in ("gazette", "official"):
+        raise ValueError("Live Gazette scraping is unavailable; upload a verified official document instead.")
 
     # Filter candidates by region if specified
     filtered = []
@@ -424,6 +393,11 @@ def scrape_and_ingest_regional(
             skipped += 1
             continue
 
+        source_date = cand.get("published_date")
+        if not source_date:
+            print(f"  skip (source publication date unavailable): {cand['title'][:60]}")
+            skipped += 1
+            continue
         raw_text = cand.get("raw_text", "")
         if not raw_text or len(raw_text.strip()) < 80:
             skipped += 1
@@ -447,7 +421,7 @@ def scrape_and_ingest_regional(
                 supabase,
                 source=cand.get("source") or "Regional News",
                 source_url=url,
-                published_date=today_str,
+                published_date=source_date,
                 title=cand["title"],
                 raw_text=raw_text,
                 auto_approve=auto_approve,
