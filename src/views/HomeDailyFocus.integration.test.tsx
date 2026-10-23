@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { HomeView } from "./HomeView";
 import { HomeView as MobileHome } from "./HomeView.android";
 import { localDateStr, type UserStats } from "../lib/stats";
@@ -48,7 +48,7 @@ beforeEach(() => {
   localStorage.setItem("pyq_targetcommission_focus-test", "UPSC");
   localStorage.setItem("pyq_targetcommission_selected_focus-test", "true");
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("daily card home integration", () => {
   it("does not announce completion because a near-complete percentage rounds to 100", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "200");
@@ -82,10 +82,49 @@ describe("daily card home integration", () => {
   it("opens AI from the in-flow mobile shortcut without starting practice", () => {
     const p = props();
     render(<MobileHome {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ask Pariksha AI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Pariksha" }));
     expect(p.setView).toHaveBeenCalledWith("ai-copilot");
     expect(p.startPractice).not.toHaveBeenCalled();
     expect(p.startCommissionPractice).not.toHaveBeenCalled();
+  });
+  it("restores the production mobile Home sections and opens the selected free paper", () => {
+    const p = props(5);
+    render(<MobileHome {...p} />);
+    expect(screen.getByRole('region', { name: 'Your progress' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Preparation plan and progress' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Free paper · UPSC' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open UPSC Prelims · 2025' }));
+    expect(p.openExam).toHaveBeenCalledWith('UPSC Prelims', 'UPSC', 'Prelims', 2025);
+    expect(p.startPractice).not.toHaveBeenCalled();
+  });
+  it("shows weighted accuracy and an expired streak honestly in the compact strip", () => {
+    const p = props(20);
+    p.stats.bySubject = { History: { total: 15, correct: 12 }, Polity: { total: 5, correct: 2 } };
+    p.stats.streak = 9;
+    p.stats.lastActiveDate = '2000-01-01';
+    render(<MobileHome {...p} />);
+    expect(screen.getByText('70%')).toBeVisible();
+    expect(screen.getByText('0 days')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'View accuracy: 70%' }));
+    expect(p.setView).toHaveBeenCalledWith('dashboard');
+  });
+  it("starts the button animation only when the shortcut enters view", () => {
+    let observeEntry: IntersectionObserverCallback;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { observeEntry = callback; }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    render(<MobileHome {...props()} />);
+    const button = screen.getByRole('button', { name: 'Ask Pariksha' });
+    expect(button).toHaveAttribute('data-animate', 'false');
+    expect(observe).toHaveBeenCalledWith(button);
+    // Native observer notification arrives independently of user input.
+    act(() => observeEntry([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    expect(button).toHaveAttribute('data-animate', 'true');
+    expect(disconnect).toHaveBeenCalled();
   });
   it("recovers malformed goals and provides a library fallback when session creation is unavailable", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "not-a-goal");

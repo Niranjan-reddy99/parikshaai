@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, Play, Settings2, Sparkles, Target } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronRight, FileText, Play, Settings2, Sparkles, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
-import { StudyBuddy } from '../components/study/StudyBuddy';
 import { validDailyGoal } from '../lib/dailyGoal';
-import { HomePrepSignals } from '../components/HomePrepSignals';
 import { getSubjectEmoji } from '../lib/displayMeta';
 
 interface HomeViewProps {
@@ -34,6 +32,35 @@ const SUBJECTS = [
 
 function defaultCommission(commissions: string[]) {
   return COMMISSION_ORDER.find(item => commissions.includes(item)) || commissions[0] || 'UPSC';
+}
+
+function AskParikshaButton({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { threshold: 0.4 });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <button ref={ref} type="button" className="home-ai-link" data-animate={visible}
+      onClick={onClick} aria-label="Ask Pariksha">
+      <span className="home-ai-icon" aria-hidden="true"><Sparkles size={20} /></span>
+      <span>Ask Pariksha</span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  );
 }
 
 function GoalSheet({
@@ -114,7 +141,7 @@ function GoalSheet({
 export function HomeView({
   catalogSummary,
   commissionMap,
-  openExam: _openExam,
+  openExam,
   startPractice,
   startCommissionPractice,
   setView,
@@ -151,7 +178,15 @@ export function HomeView({
   const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
-  const hasStarted = Object.values(stats.bySubject || {}).some(item => item.total > 0);
+  const totals = Object.values(stats.bySubject || {}).reduce(
+    (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
+    { correct: 0, total: 0 },
+  );
+  const accuracy = totals.total ? Math.round(totals.correct / totals.total * 100) : 0;
+  const hasStarted = totals.total > 0;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const currentStreak = [today, localDateStr(yesterday)].includes(stats.lastActiveDate) ? stats.streak || 0 : 0;
   const verifiedQuestionBankLabel = catalogSummary?.total_questions
     ? `${catalogSummary.total_questions.toLocaleString('en-IN')} verified PYQs`
     : 'verified PYQs';
@@ -208,7 +243,7 @@ export function HomeView({
   };
 
   return (
-    <main className="home-simple-shell">
+    <main className="home-simple-shell home-mobile-main">
       {showSettings && (
         <GoalSheet
           commission={activeCommission}
@@ -264,7 +299,6 @@ export function HomeView({
               ? 'Continue with verified PYQs and review the reasoning behind your answers.'
               : freePaper ? `${freePaper.count} official questions with explanations · ${verifiedQuestionBankLabel}.` : 'Choose an official paper from the verified question bank.'}</p>
           </div>
-          <div className="study-home-companion" aria-hidden="true"><StudyBuddy mood="encourage" variant={1} /></div>
         </div>
 
         <button type="button" className="home-start-button" onClick={startMainAction}>
@@ -272,14 +306,31 @@ export function HomeView({
           {todayCount >= dailyGoal ? 'Review my progress' : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>
-        <p role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
+        {!hasStarted && <p role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>}
       </section>
 
-      <button type="button" className="home-ai-link" onClick={() => setView('ai-copilot')}>
-        <Sparkles size={18} aria-hidden="true" />
-        <span>Ask Pariksha AI</span>
-        <ChevronRight size={18} aria-hidden="true" />
-      </button>
+      {hasStarted && (
+        <section className="home-progress-strip" aria-label="Your progress">
+          <button type="button" onClick={() => setView('dashboard')} aria-label={`View today's progress: ${todayCount} of ${dailyGoal} questions`}>
+            <span><Target size={18} aria-hidden="true" /> Today</span>
+            <strong role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal}
+              aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`}>
+              {todayCount}/{dailyGoal}
+            </strong>
+          </button>
+          <button type="button" onClick={() => setView('dashboard')} aria-label={`View accuracy: ${accuracy}%`}>
+            <span>Accuracy</span><strong>{accuracy}%</strong>
+          </button>
+          <button type="button" onClick={() => setView('dashboard')} aria-label={`View streak: ${currentStreak} days`}>
+            <span>Streak</span><strong>{currentStreak} days</strong>
+          </button>
+          <button type="button" className="home-progress-link" onClick={() => setView('dashboard')} aria-label="Open progress">
+            <ChevronRight size={19} />
+          </button>
+        </section>
+      )}
+
+      <AskParikshaButton onClick={() => setView('ai-copilot')} />
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">
@@ -300,11 +351,23 @@ export function HomeView({
         </div>
       </section>
 
-      <section className="home-clean-section">
-        <div className="home-clean-section-head"><div><h2>Browse exams & papers</h2><p>Choose an official paper from the catalog.</p></div></div>
-        <button type="button" className="home-paper-row" onClick={openQuestionBankHome}><span><strong>Explore all papers</strong><small>Browse by commission, exam and year</small></span><ChevronRight size={18} /></button>
+      <section className="home-clean-section home-paper-section">
+        <div className="home-clean-section-head">
+          <div><h2>Free paper · {activeCommission}</h2><p>One free paper included with your account.</p></div>
+          <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
+        </div>
+        <button type="button" className="home-paper-row" aria-label={freePaper ? `Open ${freePaper.examName} · ${freePaper.year}` : `Browse ${activeCommission} papers`}
+          onClick={() => freePaper
+            ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
+            : openQuestionBankHome()}>
+          <span className="home-paper-row-icon"><FileText size={20} aria-hidden="true" /></span>
+          <span>
+            <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
+            <small>{freePaper ? `${freePaper.count} questions · Free` : 'View available papers'}</small>
+          </span>
+          <ChevronRight size={18} />
+        </button>
       </section>
-      <HomePrepSignals stats={stats} commission={activeCommission} commissionLabel={activeCommission} dailyGoal={dailyGoal} onEditGoals={() => setShowSettings(true)} />
     </main>
   );
 }

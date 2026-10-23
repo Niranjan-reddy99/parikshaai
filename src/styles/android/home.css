@@ -133,8 +133,14 @@ html[data-theme="dark"] .home-goal-count-grid button {
   }
 }
 
-/* Keep the phone Home hierarchy compact without shrinking reading text. */
-@media (max-width: 767px) {
+/* Match production's mobile Home typography without changing other screens. */
+.home-mobile-main {
+  --font-sans: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
+}
+
+/* Keep production's simple hierarchy and the repaired mobile touch targets. */
+@media (max-width: 1023px) {
   .home-simple-header {
     gap: 12px;
     margin-bottom: 18px;
@@ -145,7 +151,7 @@ html[data-theme="dark"] .home-goal-count-grid button {
   }
 
   .home-simple-header h1 {
-    font-size: clamp(23px, 6vw, 28px);
+    font-size: 27px;
     line-height: 1.2;
     overflow-wrap: anywhere;
   }
@@ -187,7 +193,7 @@ html[data-theme="dark"] .home-goal-count-grid button {
 
   .home-start-card {
     padding: 16px;
-    border-radius: 18px;
+    border-radius: 17px;
   }
 
   .home-start-content {
@@ -201,19 +207,13 @@ html[data-theme="dark"] .home-goal-count-grid button {
   }
 
   .home-start-content h2 {
-    font-size: 21px;
+    font-size: 19px;
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
 
   .home-start-content p {
     font-size: 14px;
-  }
-
-  .app-shell .home-start-content .study-home-companion {
-    width: 64px;
-    flex: 0 0 64px;
-    margin: 0;
   }
 
   .home-start-topline button {
@@ -229,24 +229,90 @@ html[data-theme="dark"] .home-goal-count-grid button {
   }
 
   .home-ai-link {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 48px;
+    min-height: 56px;
     margin-top: 12px;
     padding: 10px 14px;
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--brand-teal) 35%, var(--border));
     border-radius: 14px;
-    background: var(--bg);
+    background: color-mix(in srgb, var(--brand-teal) 7%, var(--bg));
     color: var(--brand-teal);
-    font: 650 14px var(--font-sans);
+    font: 750 15px var(--font-sans);
     text-align: left;
     cursor: pointer;
   }
 
+  .home-ai-link > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .home-ai-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--brand-teal) 12%, transparent);
+  }
+
+  .home-ai-link::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 50%;
+    background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--brand-teal) 20%, transparent), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Runs only when first seen and finishes within five seconds. */
+  .home-ai-link[data-animate="true"] {
+    animation: home-ai-arrive 320ms ease-out both;
+  }
+
+  .home-ai-link[data-animate="true"]::before {
+    animation: home-ai-shimmer 2.4s ease-in-out 2;
+  }
+
+  .home-ai-link[data-animate="true"] .home-ai-icon svg {
+    animation: home-ai-sparkle 1.6s ease-in-out 3;
+  }
+
   .home-ai-link svg:last-child {
     margin-left: auto;
+  }
+
+  .home-ai-icon svg:last-child {
+    margin-left: 0;
+  }
+
+  .app-shell .home-mobile-main .home-start-card {
+    border-radius: 17px;
+  }
+
+  .home-mobile-main .home-progress-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-mobile-main .home-progress-strip button {
+    min-width: 0;
+    min-height: 64px;
+  }
+
+  .home-mobile-main .home-progress-strip strong {
+    overflow-wrap: anywhere;
+  }
+
+  .home-mobile-main .home-paper-row-icon {
+    background: color-mix(in srgb, var(--brand-teal) 12%, transparent);
+    color: var(--brand-teal);
   }
 
   .home-simple-shell button:focus-visible {
@@ -258,7 +324,38 @@ html[data-theme="dark"] .home-goal-count-grid button {
     margin-top: 24px;
   }
 
-  .home-simple-shell > .home-prep-signals {
-    margin-top: 24px;
+  .home-mobile-main .home-clean-section-head > button,
+  .home-mobile-main .home-subject-shortcuts button {
+    min-height: 44px;
+  }
+
+  .home-mobile-main .home-goal-sheet-head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+}
+
+@keyframes home-ai-arrive {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes home-ai-shimmer {
+  0%, 15% { opacity: 0; transform: translateX(-120%) skewX(-16deg); }
+  35% { opacity: 1; }
+  75%, 100% { opacity: 0; transform: translateX(250%) skewX(-16deg); }
+}
+
+@keyframes home-ai-sparkle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(-12deg) scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ai-link,
+  .home-ai-link::before,
+  .home-ai-link .home-ai-icon svg {
+    animation: none !important;
   }
 }
