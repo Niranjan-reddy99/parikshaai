@@ -6,6 +6,12 @@ AI-powered exam preparation for UPSC, TSPSC, APPSC, and other Indian PSC exams. 
 
 ---
 
+## Staging website redesign
+
+The illustrated study-club website and desktop Home workspace are developed on `staging-redesign` and selectively published to `staging`. The public page uses its own stylesheet (`src/views/website-redesign.css`) and original inline SVGs in `src/components/website/`; it does not depend on the older landing CSS layers. Desktop Home uses `src/views/home-workspace.css`. Both support light/dark themes, keyboard controls and reduced motion. The public sample question is illustrative and never creates a real attempt or calls AI.
+
+Main retains its existing question mode. The staging AI chat and Explainer Mode are excluded from production promotion. Design work does not change payments, memberships or backend schema. Validation and release scope are recorded in [the website redesign review](docs/reviews/illustrated-website-redesign-2026-10-23.md).
+
 ## Architecture
 
 ```
