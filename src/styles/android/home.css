@@ -235,14 +235,15 @@ html[data-theme="dark"] .home-goal-count-grid button {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 100%;
+    width: min(100%, 280px);
     min-height: 56px;
-    margin-top: 12px;
+    margin: 18px auto 6px;
     padding: 10px 14px;
     border: 1px solid color-mix(in srgb, var(--brand-teal) 35%, var(--border));
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--brand-teal) 7%, var(--bg));
-    color: var(--brand-teal);
+    border-radius: 999px;
+    background: var(--brand-teal);
+    color: #002522;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--brand-teal) 20%, transparent);
     font: 750 15px var(--font-sans);
     text-align: left;
     cursor: pointer;
@@ -267,7 +268,7 @@ html[data-theme="dark"] .home-goal-count-grid button {
     position: absolute;
     inset: 0 auto 0 0;
     width: 50%;
-    background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--brand-teal) 20%, transparent), transparent);
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .48), transparent);
     opacity: 0;
     pointer-events: none;
   }

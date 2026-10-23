@@ -25,6 +25,22 @@ import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 import { MathText } from "../lib/MathText";
 import "./ai-chat-layout.css";
 
+function StudyActionArt({ kind }: { kind: string }) {
+  return <svg className="pat-study-art" viewBox="0 0 96 96" fill="none" aria-hidden="true">
+    <circle cx="50" cy="49" r="36" fill="currentColor" opacity=".1" />
+    {kind === "concept" ? <>
+      <path d="M23 26c11-3 18-1 25 4 7-5 14-7 25-4v43c-11-3-18-1-25 4-7-5-14-7-25-4V26Z" fill="var(--bg-canvas)" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M48 30v43M30 38l11 3m-11 7 11 3m14-10 11-3m-11 13 11-3" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </> : kind === "practice" ? <>
+      <rect x="28" y="22" width="43" height="55" rx="7" fill="var(--bg-canvas)" stroke="currentColor" strokeWidth="3" />
+      <path d="m36 38 4 4 7-9m-11 22 4 4 7-9m7-11h9m-9 17h9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </> : <>
+      <rect x="29" y="28" width="40" height="46" rx="6" fill="var(--bg-canvas)" stroke="currentColor" strokeWidth="3" transform="rotate(-9 49 51)" />
+      <path d="M36 41h23M36 50h20m-20 9h14M71 17v12m-6-6h12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </>}
+  </svg>;
+}
+
 // ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
 
 function ParikshaAiLogoSvg({ size = 66, isThinking = false }: { size?: number; isThinking?: boolean }) {
@@ -205,11 +221,11 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMoreId, setLoadingMoreId] = useState<string | null>(null);
   const [composerOptionsOpen, setComposerOptionsOpen] = useState(() =>
-    typeof window === "undefined" || !window.matchMedia("(max-width: 1023px) and (max-height: 540px)").matches,
+    typeof window === "undefined" || !window.matchMedia("(max-width: 1023px)").matches,
   );
 
   useEffect(() => {
-    const compact = window.matchMedia("(max-width: 1023px) and (max-height: 540px)");
+    const compact = window.matchMedia("(max-width: 1023px)");
     const update = () => setComposerOptionsOpen(!compact.matches);
     compact.addEventListener("change", update);
     return () => compact.removeEventListener("change", update);
@@ -536,7 +552,33 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
     <div className="pat-sk-composer-wrap">
       <details className="pat-sk-composer-options" open={composerOptionsOpen}
         onToggle={(event) => setComposerOptionsOpen(event.currentTarget.open)}>
-        <summary>Practice options <ChevronDown size={16} aria-hidden="true" /></summary>
+        <summary>Study settings <span>{targetCommission === "ALL" ? "All exams" : targetCommission} · {chatMode === "explainer" ? "Explain" : "Practise"}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+            <div id="tour-commission-selector" className="pat-sk-commission-selector" role="tablist" aria-label="Select Target Commission">
+              <div className="pat-sk-comm-tabs">
+                {COMMISSION_SCOPES.map((comm) => {
+                  const isActive = targetCommission === comm.id;
+                  return (
+                    <button
+                      key={comm.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setTargetCommission(comm.id);
+                        try {
+                          localStorage.setItem("pariksha_ai_commission", comm.id);
+                        } catch {}
+                      }}
+                      className={`pat-sk-comm-tab ${isActive ? "is-active" : ""}`}
+                    >
+                      <span className="pat-sk-comm-tab-emoji">{comm.emoji}</span>
+                      <span className="pat-sk-comm-tab-label pat-sk-comm-desktop">{comm.label}</span>
+                      <span className="pat-sk-comm-tab-label pat-sk-comm-mobile">{comm.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
       {/* Mode Selector Tabs: Explainer Mode vs Question Mode + Question Batch Count */}
       <div className="pat-sk-mode-row">
         <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
@@ -575,7 +617,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               } catch {}
             }}
             className={`pat-sk-engine-pill ${modelEngine === "gemini" ? "is-selected-gemini" : ""}`}
-            title="Google Gemini 2.5 Flash: Ultra fast, lowest token cost (~8 paise/query), grounded on GCP library books"
+            title="Use Gemini 2.5 Flash"
           >
             <Zap size={11} />
             <span>Gemini 2.5 Flash</span>
@@ -589,7 +631,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               } catch {}
             }}
             className={`pat-sk-engine-pill ${modelEngine === "sarvam" ? "is-selected-sarvam" : ""}`}
-            title="Sarvam AI 105B: Sovereign Indic LLM (~32 paise/query)"
+            title="Use Sarvam 105B"
           >
             <span>🇮🇳 Sarvam 105B</span>
           </button>
@@ -649,7 +691,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               ? "Listening… speak your query aloud"
               : chatMode === "questions"
               ? "Ask any topic for exam questions (e.g. Indus Valley, Preamble)..."
-              : "Ask any topic for detailed revision notes & traps (e.g. Gupta Empire, Inflation)..."
+              : "Ask a question or choose a topic…"
           }
           rows={messages.length === 0 ? 2 : 1}
           className="pat-sk-textarea"
@@ -766,39 +808,30 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           <div className="pat-sk-hero-view">
             {/* Pariksha AI Animated Logo & Clean Title */}
             <div className="pat-sk-hero-branding">
-              <ParikshaAiLogoSvg size={74} isThinking={isLoading} />
+              <ParikshaAiLogoSvg size={52} isThinking={isLoading} />
               <h1 className="pat-sk-hero-title">Ask Pariksha AI</h1>
               <p className="pat-sk-hero-tagline">
-                Understand a concept or practise questions from your exam.
+                What would you like to learn today?
               </p>
             </div>
 
-            {/* Commission Scope Selector */}
-            <div id="tour-commission-selector" className="pat-sk-commission-selector" role="tablist" aria-label="Select Target Commission">
-              <div className="pat-sk-comm-tabs">
-                {COMMISSION_SCOPES.map((comm) => {
-                  const isActive = targetCommission === comm.id;
-                  return (
-                    <button
-                      key={comm.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => {
-                        setTargetCommission(comm.id);
-                        try {
-                          localStorage.setItem("pariksha_ai_commission", comm.id);
-                        } catch {}
-                      }}
-                      className={`pat-sk-comm-tab ${isActive ? "is-active" : ""}`}
-                    >
-                      <span className="pat-sk-comm-tab-emoji">{comm.emoji}</span>
-                      <span className="pat-sk-comm-tab-label pat-sk-comm-desktop">{comm.label}</span>
-                      <span className="pat-sk-comm-tab-label pat-sk-comm-mobile">{comm.shortLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="pat-start-actions" aria-label="Ways to study">
+              {[
+                { title: "Understand a concept", detail: "Break a topic into clear, useful notes", mode: "explainer" as const, prompt: "Explain the Preamble with key facts for my exam.", art: "concept" },
+                { title: "Practise questions", detail: "Test what you know", mode: "questions" as const, prompt: "Give me exam questions on Fundamental Rights.", art: "practice" },
+                { title: "Revise a topic", detail: "Connect facts and avoid traps", mode: "explainer" as const, prompt: "Help me revise inflation: key terms, differences and common exam traps.", art: "revision" },
+              ].map(action => (
+                <button key={action.art} type="button" aria-label={action.title} className={`pat-start-action is-${action.art}`}
+                  onClick={() => {
+                    setChatMode(action.mode);
+                    setInputQuery(action.prompt);
+                    setComposerOptionsOpen(false);
+                    inputRef.current?.focus();
+                  }}>
+                  <span className="pat-start-copy"><strong>{action.title}</strong><span>{action.detail}</span><ArrowRight size={18} aria-hidden="true" /></span>
+                  <StudyActionArt kind={action.art} />
+                </button>
+              ))}
             </div>
           </div>
         ) : (

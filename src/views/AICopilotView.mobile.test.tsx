@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AICopilotView } from './AICopilotView';
+import { apiFetch } from '../lib/api';
 
 vi.mock('../lib/api', () => ({ API_BASE: 'https://api.example.test', apiFetch: vi.fn() }));
 
@@ -65,5 +66,38 @@ describe('AI composer on small-height mobile screens', () => {
     expect(input).toHaveValue('A saved draft');
     unmount();
     expect(removeListener).toHaveBeenCalledWith('change', onChange);
+  });
+});
+
+
+describe('study welcome actions', () => {
+  it('prepares an editable question prompt without sending a request', () => {
+    render(<AICopilotView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Practise questions' }));
+    const input = screen.getByRole('textbox', { name: 'Ask Pariksha AI' });
+    expect(input).toHaveValue('Give me exam questions on Fundamental Rights.');
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('placeholder', expect.stringContaining('exam questions'));
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('switches from practice to revision without resetting the selected exam', async () => {
+    const { container } = render(<AICopilotView defaultCommission="APPSC" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Practise questions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revise a topic' }));
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('inflation');
+    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask a question or choose a topic…');
+    expect(container.querySelector('summary')).toHaveTextContent('APPSC · Explain');
+    const options = container.querySelector('details')!;
+    act(() => { options.open = true; fireEvent(options, new Event('toggle')); });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /APPSC/ })).toHaveAttribute('aria-selected', 'true'));
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('uses the existing explanation flow for concept prompts', () => {
+    render(<AICopilotView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Understand a concept' }));
+    expect(screen.getByRole('textbox')).toHaveValue('Explain the Preamble with key facts for my exam.');
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });
