@@ -204,6 +204,16 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
   const [inputQuery, setInputQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMoreId, setLoadingMoreId] = useState<string | null>(null);
+  const [composerOptionsOpen, setComposerOptionsOpen] = useState(() =>
+    typeof window === "undefined" || !window.matchMedia("(max-width: 1023px) and (max-height: 540px)").matches,
+  );
+
+  useEffect(() => {
+    const compact = window.matchMedia("(max-width: 1023px) and (max-height: 540px)");
+    const update = () => setComposerOptionsOpen(!compact.matches);
+    compact.addEventListener("change", update);
+    return () => compact.removeEventListener("change", update);
+  }, []);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState<"explainer" | "questions">("explainer");
@@ -522,9 +532,11 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
     }
   };
 
-  // ── SuperKalam-Style Bottom Composer ───────────────────────────────────────
-  const renderSuperKalamComposer = () => (
+  const renderComposer = () => (
     <div className="pat-sk-composer-wrap">
+      <details className="pat-sk-composer-options" open={composerOptionsOpen}
+        onToggle={(event) => setComposerOptionsOpen(event.currentTarget.open)}>
+        <summary>Practice options <ChevronDown size={16} aria-hidden="true" /></summary>
       {/* Mode Selector Tabs: Explainer Mode vs Question Mode + Question Batch Count */}
       <div className="pat-sk-mode-row">
         <div id="tour-mode-selector" className="pat-sk-mode-selector" role="tablist">
@@ -604,6 +616,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
           </div>
         )}
       </div>
+      </details>
 
       {/* Main Composer Box */}
       <form
@@ -616,8 +629,14 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         {/* Clean Textarea */}
         <textarea
           id="tour-input-console"
+          aria-label="Ask Pariksha AI"
           ref={inputRef}
           value={inputQuery}
+          onFocus={() => {
+            if (window.matchMedia("(max-width: 1023px) and (max-height: 540px)").matches) {
+              setComposerOptionsOpen(false);
+            }
+          }}
           onChange={(e) => setInputQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -750,7 +769,7 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
               <ParikshaAiLogoSvg size={74} isThinking={isLoading} />
               <h1 className="pat-sk-hero-title">Ask Pariksha AI</h1>
               <p className="pat-sk-hero-tagline">
-                Your dedicated intelligence engine for civil services strategy, PYQ pattern insights, and syllabus concepts.
+                Understand a concept or practise questions from your exam.
               </p>
             </div>
 
@@ -932,9 +951,9 @@ export function AICopilotView({ onBack, setView, defaultCommission }: AICopilotV
         )}
       </main>
 
-      {/* Docked Sticky Bottom Composer (Down at the bottom, exactly like SuperKalam) */}
+      {/* The composer follows the introduction; active conversations keep a docked input. */}
       <footer className="pat-sk-sticky-footer">
-        {renderSuperKalamComposer()}
+        {renderComposer()}
       </footer>
 
     </div>

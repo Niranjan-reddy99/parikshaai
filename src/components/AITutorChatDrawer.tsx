@@ -174,9 +174,10 @@ const STRATEGY_PODS = [
 interface AITutorChatDrawerProps {
   onOpenCopilot?: () => void;
   currentView?: string;
+  showLauncher?: boolean;
 }
 
-export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDrawerProps = {}) {
+export function AITutorChatDrawer({ onOpenCopilot, currentView, showLauncher = true }: AITutorChatDrawerProps = {}) {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [inputQuery, setInputQuery] = useState("");
@@ -461,9 +462,9 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
 
   return (
     <>
-      {/* ── Mobile-Only Floating Action Button (Like Ask SuperKalam) ───────────── */}
-      {isMobileUI && (
-        <div
+      {isMobileUI && showLauncher && (
+        <button
+          type="button"
           id="ai-agent-launcher"
           onClick={() => {
             if (onOpenCopilot) {
@@ -473,15 +474,13 @@ export function AITutorChatDrawer({ onOpenCopilot, currentView }: AITutorChatDra
             }
           }}
           className="pat-agent-capsule"
-          role="button"
-          tabIndex={0}
           aria-label="Ask Pariksha AI"
         >
           <div className="pat-capsule-glass">
             <Sparkles style={{ width: 16, height: 16, color: '#14b8a6', flexShrink: 0 }} />
             <span className="pat-mobile-ask-text">Ask Pariksha AI</span>
           </div>
-        </div>
+        </button>
       )}
 
       {/* ── Backdrop Overlay ───────────────────────────────────────────────── */}

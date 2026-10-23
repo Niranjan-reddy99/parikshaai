@@ -79,6 +79,14 @@ describe("daily card home integration", () => {
     expect(p.startPractice).toHaveBeenCalledWith("UPSC Prelims", 2025);
     expect(p.startCommissionPractice).not.toHaveBeenCalled();
   });
+  it("opens AI from the in-flow mobile shortcut without starting practice", () => {
+    const p = props();
+    render(<MobileHome {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask Pariksha AI" }));
+    expect(p.setView).toHaveBeenCalledWith("ai-copilot");
+    expect(p.startPractice).not.toHaveBeenCalled();
+    expect(p.startCommissionPractice).not.toHaveBeenCalled();
+  });
   it("recovers malformed goals and provides a library fallback when session creation is unavailable", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "not-a-goal");
     const p = { ...props(2), startCommissionPractice: undefined };

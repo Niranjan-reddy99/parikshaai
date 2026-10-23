@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, Play, Settings2, Target } from 'lucide-react';
+import { Check, ChevronRight, Play, Settings2, Sparkles, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { StudyBuddy } from '../components/study/StudyBuddy';
@@ -225,7 +225,7 @@ export function HomeView({
           <h1>{hasStarted ? `Welcome back, ${firstName}` : `Hi ${firstName}, let’s begin`}</h1>
           <p>{hasStarted ? 'Continue your preparation from where you left off.' : 'Choose your exam and start with one free previous-year paper.'}</p>
         </div>
-        <button type="button" className="home-settings-button" onClick={() => setShowSettings(true)}>
+        <button type="button" className="home-settings-button" aria-label="Practice settings" onClick={() => setShowSettings(true)}>
           <Settings2 size={17} />
           <span>Settings</span>
         </button>
@@ -275,6 +275,11 @@ export function HomeView({
         <p role="progressbar" aria-label="Today’s question goal" aria-valuemin={0} aria-valuemax={dailyGoal} aria-valuenow={Math.min(todayCount, dailyGoal)} aria-valuetext={`${todayCount} of ${dailyGoal} questions answered today`} className="home-single-goal">Today: {todayCount} / {dailyGoal} questions · Across all exams</p>
       </section>
 
+      <button type="button" className="home-ai-link" onClick={() => setView('ai-copilot')}>
+        <Sparkles size={18} aria-hidden="true" />
+        <span>Ask Pariksha AI</span>
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">

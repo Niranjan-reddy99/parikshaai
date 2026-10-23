@@ -210,3 +210,56 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (max-width: 767px) {
+  .home-prep-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .home-prep-heading h2 {
+    margin-top: 6px;
+    font-size: 19px;
+  }
+
+  /* The rows already state these values; avoid a second set of chips. */
+  .home-prep-personalized,
+  .home-prep-pills {
+    display: none;
+  }
+
+  .home-prep-card > p {
+    margin: 10px 0 14px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .home-prep-rows {
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  .home-prep-rows > div {
+    min-height: 44px;
+    padding: 10px 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .home-prep-rows dt {
+    flex: 1;
+    font-size: 13px;
+  }
+
+  .home-prep-rows dd {
+    max-width: 55%;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .home-prep-card > button {
+    font-size: 14px;
+  }
+}

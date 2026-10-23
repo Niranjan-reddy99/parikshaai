@@ -21,6 +21,7 @@ html .app-shell-copilot-focus .app-content-inner {
 }
 .app-shell-copilot-focus .pat-sk-page {
   height: 100%;
+  min-height: 0;
 }
 .pat-sk-page .pat-sk-topbar {
   flex-shrink: 0;
@@ -65,6 +66,9 @@ html .app-shell-copilot-focus .app-content-inner {
 .pat-sk-page .pat-sk-composer-wrap {
   margin: 0;
 }
+.pat-sk-composer-options > summary {
+  display: none;
+}
 .pat-sk-page .pat-sk-textarea {
   max-height: min(160px, 25dvh);
   overflow-y: auto;
@@ -73,7 +77,7 @@ html .app-shell-copilot-focus .app-content-inner {
   transform: none;
   animation: none;
 }
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 1023px) and (max-height: 540px) {
   .pat-sk-page {
     padding: 8px 12px 0;
   }
@@ -91,7 +95,144 @@ html .app-shell-copilot-focus .app-content-inner {
     font-size: 11px;
   }
   .pat-sk-page .pat-sk-hero-tagline {
+    font-size: 15px;
+    line-height: 1.5;
+    max-width: 32ch;
+  }
+
+  .pat-sk-page.is-empty-state {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pat-sk-page.is-empty-state .pat-sk-main {
+    flex: 0 0 auto;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  .pat-sk-page.is-empty-state .pat-sk-hero-view {
+    margin: 0;
+    padding: 16px 0 !important;
+  }
+
+  .pat-sk-page .pat-sk-comm-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+    border-radius: 16px;
+    gap: 4px;
+  }
+
+  .pat-sk-page .pat-sk-comm-tab {
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border-radius: 12px;
     font-size: 13px;
+  }
+
+  .pat-sk-page .pat-sk-mode-row {
+    padding: 0;
+    gap: 8px;
+  }
+
+  .pat-sk-page .pat-sk-mode-selector,
+  .pat-sk-page .pat-sk-engine-selector {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pat-sk-page .pat-sk-mode-tab,
+  .pat-sk-page .pat-sk-engine-pill {
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 12px;
+  }
+
+  .pat-sk-page .pat-sk-batch-pill {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pat-sk-page .pat-sk-textarea {
+    min-height: 72px;
+    font-size: 16px !important;
+    line-height: 1.5;
+  }
+
+  .pat-sk-page .pat-sk-textarea::placeholder {
+    color: var(--text-sec);
+    opacity: 1;
+  }
+
+  .pat-sk-page .pat-sk-mic-btn,
+  .pat-sk-page .pat-sk-send-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pat-sk-page .pat-sk-comm-badge-btn {
+    min-height: 44px;
+  }
+
+  .pat-sk-page .pat-sk-bottom-left {
+    min-width: 0;
+  }
+
+  .pat-sk-page .pat-sk-bottom-right {
+    flex-shrink: 0;
+  }
+
+  .pat-sk-page button:focus-visible,
+  .pat-sk-page textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  /* Keep the input reachable on landscape phones and keyboard-sized viewports. */
+  @media (max-height: 540px) {
+    .pat-sk-page .pat-sk-textarea {
+      min-height: 44px;
+    }
+
+    .pat-sk-composer-options > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      margin-bottom: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text-sec);
+      font-size: 14px;
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .pat-sk-composer-options > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .pat-sk-composer-options > summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .pat-sk-page.is-empty-state .pat-sk-hero-branding {
+      display: none;
+    }
+
+    .pat-sk-page.is-empty-state .pat-sk-hero-view {
+      padding: 0 !important;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {

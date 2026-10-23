@@ -132,3 +132,133 @@ html[data-theme="dark"] .home-goal-count-grid button {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Keep the phone Home hierarchy compact without shrinking reading text. */
+@media (max-width: 767px) {
+  .home-simple-header {
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .home-simple-header > div {
+    min-width: 0;
+  }
+
+  .home-simple-header h1 {
+    font-size: clamp(23px, 6vw, 28px);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .home-simple-header p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .home-settings-button {
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .home-settings-button span {
+    display: none;
+  }
+
+  .home-exam-switcher {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .home-exam-switcher > div {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .home-exam-switcher button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .home-start-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .home-start-content {
+    align-items: center;
+    gap: 10px;
+  }
+
+  .home-start-content > div:first-child {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .home-start-content h2 {
+    font-size: 21px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .home-start-content p {
+    font-size: 14px;
+  }
+
+  .app-shell .home-start-content .study-home-companion {
+    width: 64px;
+    flex: 0 0 64px;
+    margin: 0;
+  }
+
+  .home-start-topline button {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  .home-start-button {
+    width: 100%;
+    min-height: 48px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .home-ai-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg);
+    color: var(--brand-teal);
+    font: 650 14px var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .home-ai-link svg:last-child {
+    margin-left: auto;
+  }
+
+  .home-simple-shell button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .home-clean-section {
+    margin-top: 24px;
+  }
+
+  .home-simple-shell > .home-prep-signals {
+    margin-top: 24px;
+  }
+}

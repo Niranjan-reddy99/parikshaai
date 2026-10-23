@@ -3553,7 +3553,7 @@ function AppContent() {
         {!isNativeRuntime && <PWAInstallBanner />}
         {!isNativeRuntime && <NotificationPermissionPrompt />}
         <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
-        <AITutorChatDrawer onOpenCopilot={() => setView("ai-copilot")} currentView={view} />
+        <AITutorChatDrawer showLauncher={false} onOpenCopilot={() => setView("ai-copilot")} currentView={view} />
       </div>
     </ToastProvider>
   );

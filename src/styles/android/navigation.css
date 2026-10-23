@@ -1,8 +1,9 @@
 @media (max-width: 1023px) {
   .app-shell {
-    --mobile-bottom-nav-gap: max(14px, env(safe-area-inset-bottom, 0px));
-    --mobile-bottom-nav-height: 74px;
-    --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 36px);
+    --mobile-bottom-nav-gap: max(8px, env(safe-area-inset-bottom, 0px));
+    --mobile-bottom-nav-height: 64px;
+    /* The dock occupies layout space; content no longer needs overlay clearance. */
+    --mobile-bottom-clearance: 16px;
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
@@ -11,10 +12,14 @@
   }
 
   html.native-shell .app-shell {
-    --mobile-bottom-nav-gap: max(8px, var(--app-safe-bottom));
-    --mobile-bottom-clearance: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 16px);
-    min-height: calc(100dvh - var(--app-safe-top));
-    height: calc(100dvh - var(--app-safe-top));
+    --mobile-bottom-nav-gap: 8px;
+    min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+    height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+  }
+
+  html.native-shell .app-topbar {
+    /* body already reserves the status-bar inset. */
+    padding-top: 8px;
   }
 
   .app-frame {
@@ -24,26 +29,27 @@
   }
 
   .mobile-bottom-nav {
-    position: fixed !important;
-    left: 14px !important;
-    right: 14px !important;
-    bottom: var(--mobile-bottom-nav-gap) !important;
+    position: relative !important;
+    flex: 0 0 auto;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
     z-index: 70 !important;
     display: flex !important;
     min-height: var(--mobile-bottom-nav-height) !important;
     width: auto !important;
-    margin: 0 !important;
-    padding: 8px !important;
+    margin: 0 12px var(--mobile-bottom-nav-gap) !important;
+    padding: 6px !important;
     border: 1px solid color-mix(in srgb, var(--border) 80%, transparent) !important;
-    border-radius: 24px !important;
-    background: color-mix(in srgb, var(--bg) 92%, transparent) !important;
-    box-shadow: 0 24px 54px -32px rgba(15, 23, 42, .5) !important;
-    backdrop-filter: blur(22px) !important;
+    border-radius: 20px !important;
+    background: var(--bg) !important;
+    box-shadow: 0 -4px 18px -16px rgba(15, 23, 42, .35) !important;
+    backdrop-filter: none !important;
   }
 
   html.native-shell .mobile-bottom-nav {
-    bottom: max(6px, calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) - 20px)) !important;
-    margin-bottom: 0 !important;
+    bottom: auto !important;
+    margin-bottom: var(--mobile-bottom-nav-gap) !important;
   }
 
   .mobile-bottom-nav-grid {
@@ -52,14 +58,14 @@
 
   .mobile-nav-item {
     min-width: 0 !important;
-    min-height: 50px !important;
+    min-height: 48px !important;
     gap: 4px !important;
     padding: 7px 4px !important;
     border-radius: 17px !important;
     background: transparent !important;
     color: var(--text-tert) !important;
-    font-size: 9.5px !important;
-    font-weight: 800 !important;
+    font-size: 11px !important;
+    font-weight: 650 !important;
     line-height: 1.1 !important;
   }
 
@@ -107,7 +113,11 @@
   }
 
   .bank-picker-shell {
-    padding-bottom: calc(var(--mobile-bottom-nav-height) + var(--mobile-bottom-nav-gap) + 14px) !important;
+    padding-bottom: var(--mobile-bottom-clearance) !important;
+  }
+
+  html.capacitor-native .app-shell-copilot-focus .app-content-inner {
+    padding: 0 !important;
   }
 }
 
