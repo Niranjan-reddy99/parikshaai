@@ -1,0 +1,11 @@
+# Restore main's mobile AI capsule — 23 October 2026
+
+The user rejected the centred filled button and requested main's existing button as the visual reference. Inspected `origin/main` (`ebfd9845163f801c2cbbc4cf914f730f9745d7f5`): mobile launcher markup in `src/components/AITutorChatDrawer.tsx`, and the mobile `.pat-agent-capsule`, `.pat-capsule-glass` and `.pat-mobile-ask-text` rules in `src/index.css`.
+
+- Restored the compact capsule's 16px sparkle, 7px gap, 8px/16px padding, 13px/750 Manrope text, 999px corners, teal outline, translucent light/dark backgrounds and main's inset/drop shadows. Removed the filled background, large icon tile and chevron.
+- The capsule floats on the right, 16px from the edge and 12px above the actual mobile navigation row. The shell anchor consumes zero height, removing the previous full-width dock band. Unlike main's hardcoded bottom coordinate, the anchor follows staging's existing navigation and native safe-area layout.
+- Kept a minimum 44px touch target, semantic keyboard-operable button, focus outline and the existing navigation action. Appearance follows main without changing staging's AI entitlement or request handling.
+- Retained the requested visibility-triggered shimmer and sparkle, finishing within five seconds; reduced motion disables animations/transitions. Added main's hover/press feedback.
+- Home's existing bottom-clearance CSS variable now becomes 80px only while the capsule exists, so the last Home action can scroll above it. Other pages, main, payment and premium logic are unchanged.
+
+Validation: the two button tests passed; type checking and learner build passed. A local shell fixture passed 24 browser combinations across 360×640, 393×852 and 844×390, light/dark, normal/reduced motion and simulated native/browser insets. Checked compact width/right alignment, separation from navigation, fixed placement while Home scrolls, final-action clearance, keyboard activation and no horizontal overflow/page errors. These tests use a simplified shell with actual navigation and capsule CSS, not authenticated full-app or physical-device validation. Temporary fixtures were removed before the final build. Staging publication is verified separately from the push.

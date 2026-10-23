@@ -1,99 +1,85 @@
-/* Separate shell row: visible above navigation without covering the Home scroller. */
+/* Match main's compact, right-aligned glass capsule above the mobile navigator.
+   Anchor to the real navigation row instead of guessing its safe-area offset. */
 .home-ai-dock {
-  flex: 0 0 auto;
-  padding: 8px 16px 12px;
-  background: var(--bg-canvas);
-  font-family: Manrope, var(--font-sans), sans-serif;
+  position: relative;
+  flex: 0 0 0;
+  height: 0;
+  z-index: 69;
+  pointer-events: none;
 }
-.home-ai-dock .home-ai-link {
-  margin: 0 auto;
+.home-ai-link {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border: 1.5px solid rgba(20, 184, 166, .45);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .95);
+  color: #0f766e;
+  box-shadow: 0 10px 24px -4px rgba(13, 148, 136, .32),
+    0 4px 10px -2px rgba(15, 23, 42, .08),
+    0 0 0 1.5px rgba(255, 255, 255, .8) inset;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font: 750 13px Manrope, var(--font-sans), sans-serif;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: translate .2s ease, scale .2s ease;
 }
-  .home-ai-link {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: min(100%, 280px);
-    min-height: 56px;
-    margin: 18px auto 6px;
-    padding: 10px 14px;
-    border: 1px solid color-mix(in srgb, var(--brand-teal) 35%, var(--border));
-    border-radius: 999px;
-    background: var(--brand-teal);
-    color: #002522;
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--brand-teal) 20%, transparent);
-    font: 750 15px Manrope, var(--font-sans), sans-serif;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .home-ai-link > * {
-    position: relative;
-    z-index: 1;
-  }
-
-  .home-ai-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--brand-teal) 12%, transparent);
-  }
-
-  .home-ai-link::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 50%;
-    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .48), transparent);
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  /* Runs only when first seen and finishes within five seconds. */
-  .home-ai-link[data-animate="true"] {
-    animation: home-ai-arrive 320ms ease-out both;
-  }
-
-  .home-ai-link[data-animate="true"]::before {
-    animation: home-ai-shimmer 2.4s ease-in-out 2;
-  }
-
-  .home-ai-link[data-animate="true"] .home-ai-icon svg {
-    animation: home-ai-sparkle 1.6s ease-in-out 3;
-  }
-
-  .home-ai-link svg:last-child {
-    margin-left: auto;
-  }
-
-  .home-ai-icon svg:last-child {
-    margin-left: 0;
-  }
-
+html[data-theme="dark"] .home-ai-link {
+  background: rgba(15, 23, 42, .94);
+  border-color: rgba(20, 184, 166, .55);
+  color: #2dd4bf;
+  box-shadow: 0 10px 28px -4px rgba(13, 148, 136, .48),
+    0 4px 12px -2px rgba(0, 0, 0, .5),
+    0 0 0 1.5px rgba(255, 255, 255, .15) inset;
+}
+.home-ai-link > * { position: relative; z-index: 1; }
+.home-ai-icon { display: inline-flex; flex-shrink: 0; color: #14b8a6; }
+.home-ai-link::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
+  background: linear-gradient(100deg, transparent, rgba(20, 184, 166, .3), transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.home-ai-link[data-animate="true"] { animation: home-ai-arrive 320ms ease-out both; }
+.home-ai-link[data-animate="true"]::before { animation: home-ai-shimmer 2.4s ease-in-out 2; }
+.home-ai-link[data-animate="true"] .home-ai-icon svg { animation: home-ai-sparkle 1.6s ease-in-out 3; }
+@media (hover: hover) {
+  .home-ai-link:hover { translate: 0 -2px; scale: 1.02; }
+}
+.home-ai-link:active { scale: .96; }
+.home-ai-link:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 4px; }
+/* Scroll the final Home controls fully above the floating capsule. */
+.app-shell:has(.home-ai-dock) { --mobile-bottom-clearance: 80px; }
 @keyframes home-ai-arrive {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes home-ai-shimmer {
   0%, 15% { opacity: 0; transform: translateX(-120%) skewX(-16deg); }
   35% { opacity: 1; }
   75%, 100% { opacity: 0; transform: translateX(250%) skewX(-16deg); }
 }
-
 @keyframes home-ai-sparkle {
   0%, 100% { transform: rotate(0deg) scale(1); }
   45% { transform: rotate(-12deg) scale(1.12); }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .home-ai-link,
-  .home-ai-link::before,
-  .home-ai-link .home-ai-icon svg {
+  .home-ai-link, .home-ai-link::before, .home-ai-link .home-ai-icon svg {
     animation: none !important;
+    transition: none;
   }
 }

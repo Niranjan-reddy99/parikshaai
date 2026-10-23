@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import './ask-pariksha-button.css';
 
 export function AskParikshaButton({ onClick }: { onClick: () => void }) {
@@ -24,9 +24,8 @@ export function AskParikshaButton({ onClick }: { onClick: () => void }) {
   return (
     <button ref={ref} type="button" className="home-ai-link" data-animate={visible}
       onClick={onClick} aria-label="Ask Pariksha">
-      <span className="home-ai-icon" aria-hidden="true"><Sparkles size={20} /></span>
+      <span className="home-ai-icon" aria-hidden="true"><Sparkles size={16} /></span>
       <span>Ask Pariksha AI</span>
-      <ChevronRight size={18} aria-hidden="true" />
     </button>
   );
 }
