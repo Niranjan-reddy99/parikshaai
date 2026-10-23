@@ -1,3 +1,4 @@
+import { AskParikshaButton } from "./components/AskParikshaButton";
 import { AppBootFallback } from "./components/AppBootFallback";
 import { ProfilePortrait } from './components/profile/ProfilePortrait';
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
@@ -3510,6 +3511,12 @@ function AppContent() {
           {/* end content column */}
         </div>
         {/* end body grid */}
+
+        {showMobileBottomNav && view === "home" && (
+          <div className="home-ai-dock">
+            <AskParikshaButton onClick={() => setView("ai-copilot")} />
+          </div>
+        )}
 
         {showMobileBottomNav && (
           <div className="mobile-bottom-nav">

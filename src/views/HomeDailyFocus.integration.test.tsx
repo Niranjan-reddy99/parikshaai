@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { HomeView } from "./HomeView";
 import { HomeView as MobileHome } from "./HomeView.android";
 import { localDateStr, type UserStats } from "../lib/stats";
@@ -79,14 +79,6 @@ describe("daily card home integration", () => {
     expect(p.startPractice).toHaveBeenCalledWith("UPSC Prelims", 2025);
     expect(p.startCommissionPractice).not.toHaveBeenCalled();
   });
-  it("opens AI from the in-flow mobile shortcut without starting practice", () => {
-    const p = props();
-    render(<MobileHome {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ask Pariksha" }));
-    expect(p.setView).toHaveBeenCalledWith("ai-copilot");
-    expect(p.startPractice).not.toHaveBeenCalled();
-    expect(p.startCommissionPractice).not.toHaveBeenCalled();
-  });
   it("restores the production mobile Home sections and opens the selected free paper", () => {
     const p = props(5);
     render(<MobileHome {...p} />);
@@ -107,24 +99,6 @@ describe("daily card home integration", () => {
     expect(screen.getByText('0 days')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'View accuracy: 70%' }));
     expect(p.setView).toHaveBeenCalledWith('dashboard');
-  });
-  it("starts the button animation only when the shortcut enters view", () => {
-    let observeEntry: IntersectionObserverCallback;
-    const observe = vi.fn();
-    const disconnect = vi.fn();
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: IntersectionObserverCallback) { observeEntry = callback; }
-      observe = observe;
-      disconnect = disconnect;
-    });
-    render(<MobileHome {...props()} />);
-    const button = screen.getByRole('button', { name: 'Ask Pariksha' });
-    expect(button).toHaveAttribute('data-animate', 'false');
-    expect(observe).toHaveBeenCalledWith(button);
-    // Native observer notification arrives independently of user input.
-    act(() => observeEntry([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
-    expect(button).toHaveAttribute('data-animate', 'true');
-    expect(disconnect).toHaveBeenCalled();
   });
   it("recovers malformed goals and provides a library fallback when session creation is unavailable", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "not-a-goal");

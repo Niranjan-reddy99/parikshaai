@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, FileText, Play, Settings2, Sparkles, Target } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { localDateStr, type UserStats } from '../lib/stats';
 import { validDailyGoal } from '../lib/dailyGoal';
@@ -34,34 +34,6 @@ function defaultCommission(commissions: string[]) {
   return COMMISSION_ORDER.find(item => commissions.includes(item)) || commissions[0] || 'UPSC';
 }
 
-function AskParikshaButton({ onClick }: { onClick: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!ref.current) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setVisible(true);
-        observer.disconnect();
-      }
-    }, { threshold: 0.4 });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <button ref={ref} type="button" className="home-ai-link" data-animate={visible}
-      onClick={onClick} aria-label="Ask Pariksha">
-      <span className="home-ai-icon" aria-hidden="true"><Sparkles size={20} /></span>
-      <span>Ask Pariksha</span>
-      <ChevronRight size={18} aria-hidden="true" />
-    </button>
-  );
-}
 
 function GoalSheet({
   commission,
@@ -329,8 +301,6 @@ export function HomeView({
           </button>
         </section>
       )}
-
-      <AskParikshaButton onClick={() => setView('ai-copilot')} />
 
       <section className="home-clean-section">
         <div className="home-clean-section-head">

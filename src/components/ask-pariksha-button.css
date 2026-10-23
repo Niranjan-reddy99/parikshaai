@@ -1,0 +1,99 @@
+/* Separate shell row: visible above navigation without covering the Home scroller. */
+.home-ai-dock {
+  flex: 0 0 auto;
+  padding: 8px 16px 12px;
+  background: var(--bg-canvas);
+  font-family: Manrope, var(--font-sans), sans-serif;
+}
+.home-ai-dock .home-ai-link {
+  margin: 0 auto;
+}
+  .home-ai-link {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(100%, 280px);
+    min-height: 56px;
+    margin: 18px auto 6px;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--brand-teal) 35%, var(--border));
+    border-radius: 999px;
+    background: var(--brand-teal);
+    color: #002522;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--brand-teal) 20%, transparent);
+    font: 750 15px Manrope, var(--font-sans), sans-serif;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .home-ai-link > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .home-ai-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--brand-teal) 12%, transparent);
+  }
+
+  .home-ai-link::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 50%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .48), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Runs only when first seen and finishes within five seconds. */
+  .home-ai-link[data-animate="true"] {
+    animation: home-ai-arrive 320ms ease-out both;
+  }
+
+  .home-ai-link[data-animate="true"]::before {
+    animation: home-ai-shimmer 2.4s ease-in-out 2;
+  }
+
+  .home-ai-link[data-animate="true"] .home-ai-icon svg {
+    animation: home-ai-sparkle 1.6s ease-in-out 3;
+  }
+
+  .home-ai-link svg:last-child {
+    margin-left: auto;
+  }
+
+  .home-ai-icon svg:last-child {
+    margin-left: 0;
+  }
+
+@keyframes home-ai-arrive {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes home-ai-shimmer {
+  0%, 15% { opacity: 0; transform: translateX(-120%) skewX(-16deg); }
+  35% { opacity: 1; }
+  75%, 100% { opacity: 0; transform: translateX(250%) skewX(-16deg); }
+}
+
+@keyframes home-ai-sparkle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(-12deg) scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ai-link,
+  .home-ai-link::before,
+  .home-ai-link .home-ai-icon svg {
+    animation: none !important;
+  }
+}
