@@ -48,7 +48,10 @@ beforeEach(() => {
   localStorage.setItem("pyq_targetcommission_focus-test", "UPSC");
   localStorage.setItem("pyq_targetcommission_selected_focus-test", "true");
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 describe("daily card home integration", () => {
   it("does not announce completion because a near-complete percentage rounds to 100", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "200");
@@ -57,10 +60,8 @@ describe("daily card home integration", () => {
     expect(
       screen.getByRole("progressbar", { name: "Today’s question goal" }),
     ).toHaveAttribute("aria-valuenow", "199");
-    expect(screen.getByText('99%')).toBeVisible();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Continue practice" }),
-    );
+    expect(screen.getByText("99%")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Continue practice" }));
     expect(p.startCommissionPractice).toHaveBeenCalledWith("UPSC", 1);
     expect(p.setView).not.toHaveBeenCalled();
   });
@@ -82,23 +83,41 @@ describe("daily card home integration", () => {
   it("restores the production mobile Home sections and opens the selected free paper", () => {
     const p = props(5);
     render(<MobileHome {...p} />);
-    expect(screen.getByRole('region', { name: 'Your progress' })).toBeInTheDocument();
-    expect(screen.queryByRole('complementary', { name: 'Preparation plan and progress' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Free paper · UPSC' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open UPSC Prelims · 2025' }));
-    expect(p.openExam).toHaveBeenCalledWith('UPSC Prelims', 'UPSC', 'Prelims', 2025);
+    expect(
+      screen.getByRole("region", { name: "Your progress" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("complementary", {
+        name: "Preparation plan and progress",
+      }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Free paper · UPSC" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open UPSC Prelims · 2025" }),
+    );
+    expect(p.openExam).toHaveBeenCalledWith(
+      "UPSC Prelims",
+      "UPSC",
+      "Prelims",
+      2025,
+    );
     expect(p.startPractice).not.toHaveBeenCalled();
   });
   it("shows weighted accuracy and an expired streak honestly in the compact strip", () => {
     const p = props(20);
-    p.stats.bySubject = { History: { total: 15, correct: 12 }, Polity: { total: 5, correct: 2 } };
+    p.stats.bySubject = {
+      History: { total: 15, correct: 12 },
+      Polity: { total: 5, correct: 2 },
+    };
     p.stats.streak = 9;
-    p.stats.lastActiveDate = '2000-01-01';
+    p.stats.lastActiveDate = "2000-01-01";
     render(<MobileHome {...p} />);
-    expect(screen.getByText('70%')).toBeVisible();
-    expect(screen.getByText('0 days')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'View accuracy: 70%' }));
-    expect(p.setView).toHaveBeenCalledWith('dashboard');
+    expect(screen.getByText("70%")).toBeVisible();
+    expect(screen.getByText("0 days")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "View accuracy: 70%" }));
+    expect(p.setView).toHaveBeenCalledWith("dashboard");
   });
   it("recovers malformed goals and provides a library fallback when session creation is unavailable", () => {
     localStorage.setItem("pyq_dailygoal_focus-test", "not-a-goal");
@@ -107,9 +126,40 @@ describe("daily card home integration", () => {
     expect(
       screen.getByRole("progressbar", { name: "Today’s question goal" }),
     ).toHaveAttribute("aria-valuemax", "20");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Continue practice" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue practice" }));
     expect(p.openQuestionBankHome).toHaveBeenCalledOnce();
   });
+});
+
+it("keeps study settings keyboard-accessible and returns focus on Escape", () => {
+  const p = props(2);
+  render(<HomeView {...p} />);
+  const settings = screen.getByRole("button", { name: "Study settings" });
+  settings.focus();
+  fireEvent.click(settings);
+  expect(
+    screen.getByRole("dialog", { name: "Update Prep Settings" }),
+  ).toBeInTheDocument();
+  const commission = screen.getByRole("combobox", {
+    name: /Target Commission/i,
+  });
+  expect(commission).toHaveFocus();
+  fireEvent.keyDown(commission, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(settings).toHaveFocus();
+});
+it("keeps daily-goal saving connected to the next practice session", () => {
+  const p = props(2);
+  render(<HomeView {...p} />);
+  fireEvent.click(screen.getByRole("button", { name: "Study settings" }));
+  fireEvent.change(screen.getByRole("combobox", { name: /Daily Target/i }), {
+    target: { value: "10" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save Target" }));
+  expect(localStorage.getItem("pyq_dailygoal_focus-test")).toBe("10");
+  expect(
+    screen.getByRole("progressbar", { name: "Today’s question goal" }),
+  ).toHaveAttribute("aria-valuemax", "10");
+  fireEvent.click(screen.getByRole("button", { name: "Continue practice" }));
+  expect(p.startCommissionPractice).toHaveBeenCalledWith("UPSC", 8);
 });
