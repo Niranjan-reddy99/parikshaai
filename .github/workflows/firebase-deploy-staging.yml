@@ -62,6 +62,18 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Record staging frontend release identity
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          fs.writeFileSync('dist/release.json', JSON.stringify({
+            commit: process.env.GITHUB_SHA,
+            builtAt: new Date().toISOString(),
+            environment: 'staging',
+            backendReleaseVerified: false,
+          }, null, 2) + '\n');
+          JS
+
       - name: Deploy to Firebase Hosting (staging)
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
