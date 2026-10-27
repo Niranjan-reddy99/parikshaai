@@ -78,31 +78,36 @@ function localProxyUrl(input: string) {
 }
 
 import { supabase } from '../supabase';
+import { runWithAbort } from './requestAbort';
 
 export async function apiFetch(input: string, init: RequestInit = {}) {
   const reqHeaders = new Headers(init.headers || {});
   if (!reqHeaders.has('Authorization')) {
     try {
-      const { data } = await supabase.auth.getSession();
+      const { data } = await runWithAbort(() => supabase.auth.getSession(), init.signal);
       if (data.session?.access_token) {
         reqHeaders.set('Authorization', `Bearer ${data.session.access_token}`);
       }
-    } catch {}
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
+    }
   }
   const updatedInit = { ...init, headers: reqHeaders };
   const proxyUrl = localProxyUrl(input);
   try {
-    return await fetch(proxyUrl || input, updatedInit);
+    return await runWithAbort(() => fetch(proxyUrl || input, updatedInit), init.signal);
   } catch (error) {
+    if (init.signal?.aborted) throw error;
     if (proxyUrl) {
       try {
-        return await fetch(input, updatedInit);
-      } catch {
+        return await runWithAbort(() => fetch(input, updatedInit), init.signal);
+      } catch (retryError) {
+        if (init.signal?.aborted) throw retryError;
         // Fall through to the localhost retry below.
       }
     }
     if (input.startsWith('http://localhost:8000')) {
-      return fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), updatedInit);
+      return runWithAbort(() => fetch(input.replace('http://localhost:8000', 'http://127.0.0.1:8000'), updatedInit), init.signal);
     }
     throw error;
   }

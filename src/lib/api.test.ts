@@ -173,3 +173,38 @@ describe('staging API isolation', () => {
     expect(API_BASE).toBe('https://api.parikshagpt.in');
   });
 });
+
+describe('request cancellation', () => {
+  it('releases a request when cancellation happens during token lookup', async () => {
+    let resolveSession!: (session: any) => void;
+    getSessionMock.mockImplementation(() => new Promise(resolve => { resolveSession = resolve; }));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { apiFetch } = await import('./api');
+    const controller = new AbortController();
+    const pending = apiFetch('https://api.example.test/meta/catalog', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    resolveSession({ data: { session: { access_token: 'late-token' } } });
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('does not start auth or transport for an already cancelled request', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { apiFetch } = await import('./api');
+    const controller = new AbortController(); controller.abort();
+    await expect(apiFetch('https://api.example.test/questions', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(getSessionMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('does not retry cancelled local requests through another address', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(async () => { controller.abort(); throw controller.signal.reason; });
+    vi.stubGlobal('fetch', fetchMock);
+    stubLocation({ hostname: 'localhost', port: '5173', protocol: 'http:' } as Location);
+    const { apiFetch } = await import('./api');
+    await expect(apiFetch('http://localhost:8000/questions', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

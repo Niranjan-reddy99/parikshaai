@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { API_BASE, apiFetch } from '../lib/api';
+import { runWithAbort } from '../lib/requestAbort';
 import { type CatalogCommissionDetail, type CatalogSummary, type CommissionMap, type FeedSummary } from '../types/index';
 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
@@ -99,20 +100,29 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [dataLoading, setDataLoading] = useState(false);
   const [feedLoading, setFeedLoading] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [catalogRetryCount, setCatalogRetryCount] = useState(0);
 
-  const fetchWithTimeout = useCallback((
+  const fetchJsonWithTimeout = useCallback(async <T,>(
     url: string,
     ms = META_FOREGROUND_TIMEOUT_MS,
-    headers?: HeadersInit,
-  ): Promise<Response> => {
+    headers?: HeadersInit | (() => Promise<HeadersInit | undefined>),
+  ): Promise<{ ok: boolean; status: number; data: T | null }> => {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), ms);
-    return apiFetch(url, { signal: ac.signal, headers }).finally(() => clearTimeout(timer));
+    const timer = window.setTimeout(() => ac.abort(), ms);
+    try {
+      const resolvedHeaders = typeof headers === 'function' ? await runWithAbort(headers, ac.signal) : headers;
+      const response = await apiFetch(url, { signal: ac.signal, headers: resolvedHeaders });
+      const data = response.ok ? await runWithAbort<T>(() => response.json(), ac.signal) : null;
+      return { ok: response.ok, status: response.status, data };
+    } finally {
+      window.clearTimeout(timer);
+    }
   }, []);
 
   const fetchData = async (options?: { background?: boolean }) => {
     if (!user) return;
     const background = options?.background === true;
+    if (!background) setCatalogRetryCount(0);
     const hasVisibleCatalog = hasUsableCatalogSummary(catalogSummary);
 
     const fetchCatalog = async (): Promise<MetaFetchResult> => {
@@ -120,17 +130,18 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
       const request = (async (): Promise<MetaFetchResult> => {
         try {
-          const res = await fetchWithTimeout(
+          const res = await fetchJsonWithTimeout<CatalogSummary>(
             `${API_BASE}/meta/catalog`,
             background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
           );
           if (!res.ok) return { ok: false as const, kind: "http" as const };
-          const data = (await res.json()) as CatalogSummary;
+          const data = res.data;
+          const staleResponse = data?.stale;
           if (!hasUsableCatalogSummary(data)) {
             try {
               localStorage.removeItem(CATALOG_CACHE_KEY);
             } catch { }
-            return { ok: false as const, kind: (data as CatalogSummary | undefined)?.stale ? "http" as const : "network" as const };
+            return { ok: false as const, kind: staleResponse ? "http" as const : "network" as const };
           }
           setCatalogSummary(data);
           if (data?.commission_map) {
@@ -147,8 +158,12 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         }
       })();
 
-      catalogRequestRef.current = request;
-      return request;
+      const tracked = request.then(result => {
+        setCatalogRetryCount(count => result.ok ? 0 : Math.min(count + 1, 3));
+        return result;
+      });
+      catalogRequestRef.current = tracked;
+      return tracked;
     };
 
     if (!background && !hasVisibleCatalog) setDataLoading(true);
@@ -161,7 +176,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       setGlobalError(null);
     }
     if (!catalogResult.ok) {
-      if (!hasVisibleCatalog) {
+      if (hasVisibleCatalog && catalogRetryCount >= 2) {
+        setGlobalError("Couldn't refresh the catalog. Saved exam information is still available; please retry.");
+      } else if (!hasVisibleCatalog) {
         setGlobalError(
           catalogResult.kind === "network"
             ? "Couldn't connect — check your internet connection and try again."
@@ -171,17 +188,41 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Cold Render starts can outlast the first request. Retry public catalog reads
+  // twice in the background, while keeping cached information visible.
+  const fetchDataRef = useRef(fetchData);
+  fetchDataRef.current = fetchData;
+  useEffect(() => {
+    setCatalogRetryCount(0);
+    if (!user) return;
+    const reconnect = () => {
+      setCatalogRetryCount(0);
+      void fetchDataRef.current({ background: true });
+    };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [user?.uid]);
+  useEffect(() => {
+    if (!user || catalogRetryCount < 1 || catalogRetryCount > 2) return;
+    const timer = window.setTimeout(() => {
+      void fetchDataRef.current({ background: true });
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [user?.uid, catalogRetryCount]);
+
   const fetchFeedData = useCallback(async (options?: { background?: boolean }): Promise<boolean> => {
     if (!user) return false;
     const background = options?.background === true;
     const hasVisibleFeed = Boolean(feedSummary);
     if (!background && !hasVisibleFeed) setFeedLoading(true);
     try {
-      const token = await user.getIdToken(false);
-      const res = await fetchWithTimeout(
+      const res = await fetchJsonWithTimeout<FeedSummary>(
         `${API_BASE}/meta/feed`,
         background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
-        token ? { Authorization: `Bearer ${token}` } : undefined,
+        async () => {
+          const token = await user.getIdToken(false);
+          return token ? { Authorization: `Bearer ${token}` } : undefined;
+        },
       );
       if (!res.ok) {
         if (!background && !hasVisibleFeed && res.status === 403) {
@@ -191,7 +232,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         }
         return false;
       }
-      const data = await res.json();
+      const data = res.data;
+      if (!data) return false;
       setFeedSummary(data);
       try {
         localStorage.setItem(FEED_CACHE_KEY, JSON.stringify({ data, ts: Date.now() }));
@@ -202,7 +244,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     } finally {
       if (!background && !hasVisibleFeed) setFeedLoading(false);
     }
-  }, [feedSummary, fetchWithTimeout, user]);
+  }, [feedSummary, fetchJsonWithTimeout, user]);
 
   const loadCommissionCatalog = useCallback(async (commission: string): Promise<Record<string, any> | null> => {
     const key = (commission || '').trim().toUpperCase();
@@ -225,12 +267,12 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
     const request: Promise<Record<string, any> | null> = (async () => {
       try {
-        const res = await fetchWithTimeout(
+        const res = await fetchJsonWithTimeout<CatalogCommissionDetail>(
           `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
           META_FOREGROUND_TIMEOUT_MS,
         );
         if (!res.ok) return null;
-        const data = (await res.json()) as CatalogCommissionDetail;
+        const data = res.data;
         if (!data?.exam_map) return null;
         setCommissionCatalogs((prev) => ({ ...prev, [data.commission || key]: data.exam_map }));
         try {
@@ -247,7 +289,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
     commissionRequestsRef.current[key] = request;
     return request;
-  }, [commissionCatalogs, fetchWithTimeout]);
+  }, [commissionCatalogs, fetchJsonWithTimeout]);
 
   return (
     <CatalogContext.Provider value={{

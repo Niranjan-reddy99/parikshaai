@@ -5,7 +5,8 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } 
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
-import { queueProgress, flushProgress, pendingProgress, progressAcknowledged, type ProgressWrite } from "./lib/progressOutbox";
+import { queueProgress, flushProgress, pendingProgress, type ProgressWrite } from "./lib/progressOutbox";
+import { sendProgressWrite } from "./lib/progressTransport";
 import { withTimeout, syncThemeColorMeta } from "./lib/utils";
 import {
   getAcceptedAnswers,
@@ -1112,22 +1113,11 @@ function AppContent() {
   const progressOwnerRef = useRef(user?.uid);
   progressOwnerRef.current = user?.uid;
   const progressTransportRef = useRef<(write: ProgressWrite, owner: string) => Promise<boolean>>(async () => false);
-  progressTransportRef.current = async (write, owner) => {
-    if (progressOwnerRef.current !== owner || !navigator.onLine) throw new Error("Progress sync paused");
-    const token = await getApiToken(owner);
-    if (!token || progressOwnerRef.current !== owner) throw new Error("Progress account changed");
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
-    try {
-      const path = write.kind === "attempt" ? "/attempt" : "/attempts/bulk";
-      const res = await fetch(`${API_BASE}${path}`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(write.payload), signal: controller.signal,
-      });
-      if (res.status >= 500 || [401, 403, 429].includes(res.status)) throw new Error("Progress sync unavailable");
-      return res.ok && progressAcknowledged(write, await res.json());
-    } finally { window.clearTimeout(timeout); }
-  };
+  progressTransportRef.current = (write, owner) => sendProgressWrite(write, {
+    owner,
+    getToken: getApiToken,
+    getActiveOwner: () => progressOwnerRef.current,
+  });
   const retryProgress = async (owner: string) => {
     let remaining: number;
     try { remaining = await flushProgress(owner, write => progressTransportRef.current(write, owner)); }
