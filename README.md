@@ -146,6 +146,19 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 
 ---
 
+## Online-only magazine reader (opt-in)
+
+The new reader is disabled by default. It provides public samples, two verified
+new-signup referrals per issue, server-watermarked WebP pages, an accessible text
+view and mobile zoom. It never uploads or serves the source PDF. It does not
+change existing downloadable study materials, subscriptions or checkout.
+
+Setup, admin upload and staged rollout: [magazine reader guide](docs/magazine-reader.md).
+Enable with backend `MAGAZINES_ENABLED=true` and learner/admin build flag
+`VITE_MAGAZINES_ENABLED=true` only after applying the additive migration to the
+intended environment. Disable the backend flag to stop all magazine routes.
+Images and text still reach the browser; this is not screenshot-proof DRM.
+
 ## Security
 
 - All question endpoints require Firebase JWT (`Authorization: Bearer <token>`)

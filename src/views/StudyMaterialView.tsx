@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { type AppUser, type View } from "../types";
 import { phCapture } from "../lib/posthog";
+import { MAGAZINES_ENABLED } from '../lib/magazines';
 import { useAuth } from "../contexts/AuthContext";
 import { API_BASE } from "../lib/api";
 
@@ -808,6 +809,9 @@ export function StudyMaterialView({
 
   return (
     <div className="study-notes-container">
+      {MAGAZINES_ENABLED && <a href="/magazines" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 18, marginBottom: 24, border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)', textDecoration: 'none', background: 'var(--bg-alt)', minHeight: 44 }}>
+        <BookOpen size={24} aria-hidden="true" /><span><strong>Monthly magazines</strong><br /><span style={{ color: 'var(--text-sec)', fontSize: 14 }}>Preview an issue. Invite two verified friends to unlock the full reader.</span></span><ArrowRight size={20} aria-hidden="true" />
+      </a>}
       <style>{`
         .study-notes-container {
           max-width: 1080px;

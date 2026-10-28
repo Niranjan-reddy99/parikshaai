@@ -7,6 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError } from "./lib/api";
 import { queueProgress, flushProgress, pendingProgress, type ProgressWrite } from "./lib/progressOutbox";
 import { sendProgressWrite } from "./lib/progressTransport";
+import { MAGAZINES_ENABLED, takeMagazineReturn } from './lib/magazines';
 import { withTimeout, syncThemeColorMeta } from "./lib/utils";
 import {
   getAcceptedAnswers,
@@ -142,6 +143,7 @@ const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
 const StudyMaterialView = lazy(() => import("./views/StudyMaterialView").then(m => ({ default: m.StudyMaterialView })));
+const MagazinesView = lazy(() => import('./views/MagazinesView').then(m => ({ default: m.MagazinesView })));
 const PremiumView = lazy(() =>
   (isMobileUI ? import("./views/PremiumView.android") : import("./views/PremiumView"))
     .then((m) => ({ default: m.PremiumView }))
@@ -218,7 +220,8 @@ export default function App() {
     <ErrorBoundary>
       <NetworkStatusBanner />
       <AuthProvider>
-        <CatalogProvider>
+        <MagazineLoginReturn />
+        {MAGAZINES_ENABLED && window.location.pathname === '/magazines' ? <MagazineRoute /> : <CatalogProvider>
           <ExamProvider>
             <PracticeProvider>
               <MockProvider>
@@ -226,10 +229,36 @@ export default function App() {
               </MockProvider>
             </PracticeProvider>
           </ExamProvider>
-        </CatalogProvider>
+        </CatalogProvider>}
       </AuthProvider>
     </ErrorBoundary>
   );
+}
+
+function MagazineLoginReturn() {
+  const { user, authLoading } = useAuth();
+  useEffect(() => {
+    if (!MAGAZINES_ENABLED || authLoading || !user) return;
+    const target = takeMagazineReturn();
+    if (target && window.location.pathname !== '/magazines') window.location.replace(target);
+  }, [user, authLoading]);
+  return null;
+}
+
+function MagazineRoute() {
+  const { user, showAuthModal, setShowAuthModal, handleGoogleSignIn } = useAuth();
+  useEffect(() => {
+    let theme = 'light';
+    try { theme = localStorage.getItem('app-theme') || localStorage.getItem('lp-theme') || theme; } catch { /* default theme */ }
+    document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+    syncThemeColorMeta(theme === 'dark' ? 'dark' : 'light');
+  }, []);
+  return <div style={{ position: 'fixed', inset: 0, overflowY: 'auto', background: 'var(--bg)' }}>
+    <Suspense fallback={<AppBootFallback />}>
+      <MagazinesView key={user?.uid || 'guest'} user={user} onSignIn={() => setShowAuthModal(true)} />
+    </Suspense>
+    {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} onGoogleSignIn={handleGoogleSignIn} />}
+  </div>;
 }
 
 function ViewLoadingFallback({

@@ -33,6 +33,7 @@ import {
 import { API_BASE, adminHeaders, hasAdminAuth, setAdminAuthToken } from './lib/adminApi';
 import { DiagramAwareText } from './DiagramPreview';
 import { auth } from './firebase';
+import { MagazineAdmin } from './MagazineAdmin';
 
 type Phase = 'idle' | 'uploading' | 'processing' | 'done' | 'error';
 type Mode = 'auto' | 'answer_key' | 'visual' | 'cbt' | 'pattern';
@@ -2898,6 +2899,7 @@ export default function App() {
       {adminTab === 'upload' && (
         <div className="tab-content">
           <CurrentAffairsAdminSection />
+          {import.meta.env.VITE_MAGAZINES_ENABLED === 'true' && <MagazineAdmin />}
           <div className="upload-layout">
             {/* Left: form */}
             <section className="panel">
