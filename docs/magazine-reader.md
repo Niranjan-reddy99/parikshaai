@@ -1,8 +1,9 @@
 # Online-only magazine reader
 
-Status: implemented behind feature flags. Staging database setup was confirmed
-and the enabled staging backend returned `200 {"items":[]}` on 28 October 2026.
-Production remains disabled; no issue has been imported or published.
+Status: implemented behind feature flags. Staging database/storage setup and
+publication were confirmed by the user. The staging API returned the published
+44-page January–September issue with five sample pages on 29 October 2026.
+Production remains disabled. Real-account referral unlock checks remain pending.
 
 ## Scope
 
@@ -21,6 +22,10 @@ PDF URL, raw image URL or bulk export is returned. Page responses require fresh
 access checks and use `private, no-store` and `Vary: Authorization`. Samples are
 stamped as samples. Only one page is loaded at a time; browser blobs are revoked
 on page/account changes. Accessible text uses exactly the same access checks.
+The readability update uses two faint marks within the page and a readable
+identification footer appended below it. The footer never covers original
+content. Watermarks are generated on delivery, so this update needs a backend
+deployment but no re-import or change to existing magazine records.
 
 Images/text can still be captured from the browser. Context-menu/print blocking
 only discourages casual copying. This is not DRM or a screenshot guarantee.

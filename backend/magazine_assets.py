@@ -73,24 +73,53 @@ def watermark_page(data: bytes, label: str) -> bytes:
         if source.width * source.height > 8_000_000:
             raise ValueError('Page exceeds pixel limit.')
         page = source.convert('RGB')
-    size = max(16, page.width // 50)
-    try:
-        font = ImageFont.truetype('DejaVuSans.ttf', size)
-    except OSError:
-        font = ImageFont.load_default(size=size)
-    # Repeat across content; this is part of the delivered pixels, not a DOM overlay.
+    def font_at(size):
+        try:
+            return ImageFont.truetype('DejaVuSans.ttf', size)
+        except OSError:
+            return ImageFont.load_default(size=size)
+
     clean = re.sub(r'[\x00-\x1f\x7f]', '', label)[:180]
+    line = clean.encode('ascii', 'replace').decode('ascii') or 'ParikshaGPT'
+    padding = max(8, page.width // 70)
+    available = max(1, page.width - 2 * padding)
     overlay = Image.new('RGBA', page.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    line = clean.encode('ascii', 'replace').decode('ascii')
-    width = max(1, int(draw.textlength(line, font=font)))
-    for y in range(size * 2, page.height, size * 7):
-        for x in range(-width//3, page.width, width + size*3):
-            draw.text((x, y), line, fill=(30, 70, 85, 70), font=font)
-    footer = ImageDraw.Draw(page)
-    footer.rectangle((0, page.height-size*2, page.width, page.height), fill='white')
-    footer.text((size//2, page.height-size*2), line, fill='#174653', font=font)
+
+    # Two faint baked-in marks discourage cropped sharing without a text grid
+    # competing with the lesson. Keep the full identity in the footer below.
+    body_line = ' | '.join(line.split(' | ')[:2])
+    body_size = max(10, min(22, page.width // 64))
+    font = font_at(body_size)
+    while draw.textlength(body_line, font=font) > available and body_size > 10:
+        body_size -= 1
+        font = font_at(body_size)
+    while len(body_line) > 1 and draw.textlength(body_line, font=font) > available:
+        body_line = body_line[:-1]
+    width = draw.textlength(body_line, font=font)
+    for fraction in (0.32, 0.72):
+        draw.text(((page.width - width) / 2, int(page.height * fraction)),
+                  body_line, fill=(55, 65, 81, 22), font=font, anchor='lt')
     page = Image.alpha_composite(page.convert('RGBA'), overlay).convert('RGB')
+
+    # Append a separate footer; never paint over the original page's last lines.
+    footer_font = font_at(max(10, min(16, page.width // 85)))
+    lines, current = [], ''
+    for character in line:
+        if current and draw.textlength(current + character, font=footer_font) > available:
+            lines.append(current.rstrip())
+            current = ''
+        current += character
+    lines.append(current.rstrip())
+    box = footer_font.getbbox('Ag')
+    line_height = box[3] - box[1] + 6
+    result = Image.new('RGB', (page.width, page.height + padding * 2 + line_height * len(lines)), '#f8fafc')
+    result.paste(page, (0, 0))
+    footer = ImageDraw.Draw(result)
+    footer.line((0, page.height, page.width, page.height), fill='#e2e8f0')
+    for number, text in enumerate(lines):
+        footer.text((padding, page.height + padding + number * line_height),
+                    text, fill='#64748b', font=footer_font, anchor='lt')
     output = io.BytesIO()
-    page.save(output, 'WEBP', quality=85)
+    result.save(output, 'WEBP', quality=85)
     return output.getvalue()

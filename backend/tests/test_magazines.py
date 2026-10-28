@@ -163,7 +163,26 @@ def test_different_reader_watermarks_produce_different_pixels():
     first = watermark_page(webp(), 'Learner | a***@test.in | PG-ABC123')
     second = watermark_page(webp(), 'Learner | b***@test.in | PG-DEF456')
     assert first != second
-    assert Image.open(io.BytesIO(first)).size == (800, 1000)
+    image = Image.open(io.BytesIO(first))
+    assert image.width == 800 and image.height > 1000
+
+
+def test_watermark_does_not_cover_the_original_bottom_content():
+    from PIL import ImageDraw
+    original = Image.new('RGB', (800, 1000), 'white')
+    ImageDraw.Draw(original).rectangle((0, 970, 799, 999), fill='black')
+    source = io.BytesIO(); original.save(source, 'WEBP')
+    result = Image.open(io.BytesIO(watermark_page(source.getvalue(), 'PG-ABC123 | Reader | r***@test.in')))
+    assert max(result.getpixel((400, 990))) < 40
+    assert result.height > original.height
+
+
+def test_body_watermark_is_faint_but_still_personalised_after_footer_is_cropped():
+    from PIL import ImageChops
+    first = Image.open(io.BytesIO(watermark_page(webp(), 'PG-ABC123 | Reader | r***@test.in'))).crop((0, 0, 800, 1000))
+    second = Image.open(io.BytesIO(watermark_page(webp(), 'PG-DEF456 | Reader | r***@test.in'))).crop((0, 0, 800, 1000))
+    assert min(first.convert('L').getextrema()) >= 220
+    assert ImageChops.difference(first, second).getbbox() is not None
 
 
 def test_publish_incomplete_import_is_blocked(client, fake_db, monkeypatch):
