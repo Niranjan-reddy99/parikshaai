@@ -80,9 +80,9 @@ function localProxyUrl(input: string) {
 import { supabase } from '../supabase';
 import { runWithAbort } from './requestAbort';
 
-export async function apiFetch(input: string, init: RequestInit = {}) {
+export async function apiFetch(input: string, init: RequestInit = {}, options: { auth?: 'session' | 'none' } = {}) {
   const reqHeaders = new Headers(init.headers || {});
-  if (!reqHeaders.has('Authorization')) {
+  if (options.auth !== 'none' && !reqHeaders.has('Authorization')) {
     try {
       const { data } = await runWithAbort(() => supabase.auth.getSession(), init.signal);
       if (data.session?.access_token) {

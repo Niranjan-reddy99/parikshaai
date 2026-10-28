@@ -48,7 +48,14 @@ export async function magazineRequest<T>(path: string, init: RequestInit = {}, k
   init.signal?.addEventListener('abort', abort, { once: true });
   const timer = window.setTimeout(abort, 20000);
   try {
-    const response = await apiFetch(`${API_BASE}${path}`, { ...init, signal: controller.signal, cache: 'no-store' });
+    // The catalogue and samples are public. A slow auth refresh must not hold
+    // them behind session restoration; full pages and referrals still need it.
+    const publicRead = (init.method || 'GET').toUpperCase() === 'GET' && (
+      path === '/magazines' || /^\/magazines\/[a-z0-9-]+\/sample\/[1-9]\d*(?:\?text=true)?$/.test(path)
+    );
+    const response = await apiFetch(`${API_BASE}${path}`, { ...init, signal: controller.signal, cache: 'no-store' }, {
+      auth: publicRead ? 'none' : 'session',
+    });
     if (!response.ok) throw new Error(await runWithAbort(() => readApiError(response, 'Could not load the magazine.'), controller.signal));
     return await runWithAbort(() => response[kind]() as Promise<T>, controller.signal);
   } catch (error) {
