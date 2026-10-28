@@ -18,7 +18,7 @@ def prepare(pdf: Path, output: Path, slug: str, title: str, month: str, sample_p
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from magazine_assets import MagazineManifest, read_package
     with fitz.open(pdf) as document:
-        if document.needs_pass or not 1 <= len(document) <= 200:
+        if not document.is_pdf or document.needs_pass or not 1 <= len(document) <= 200:
             raise ValueError('Use an unencrypted PDF with 1–200 pages.')
         manifest = MagazineManifest(slug=slug, title=title, issue_month=f'{month}-01',
                                     page_count=len(document), sample_pages=min(sample_pages, len(document)),

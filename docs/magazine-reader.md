@@ -10,6 +10,10 @@ Visitors preview 1–5 pages without login. A signed-in, verified reader gets a
 per-issue invitation link. Two genuinely new verified accounts unlock that
 issue's full reader. Sharing/clicking alone never counts. The original PDF is
 kept on the administrator's computer, outside the repository and public folders.
+The local admin portal accepts the PDF directly: it sends the file only to the
+loopback backend on that same computer, prepares pages there, uploads only WebP
+pages/text to Supabase and deletes its temporary PDF and ZIP. Hosted backends
+reject this conversion route, even for an authenticated administrator.
 
 Full images have the reader name (ASCII fallback), masked verified email and a
 stable PG reader identifier baked into their pixels on the server. No download,
@@ -50,9 +54,12 @@ personalised pages publicly or add public/signed clean source URLs.
 2. Apply `backend/migrations/20261028_magazine_reader.sql` to **staging** Supabase.
    It creates separate tables/functions, seals browser access and creates the
    private page bucket. It never changes payment/subscription tables.
-3. Verify no existing broad Storage policy gives anon/authenticated readers raw
-   access to this bucket. Direct public, anonymous and ordinary logged-in object
-   downloads must fail. Test Supabase Storage itself, not just these API routes.
+3. Apply `backend/migrations/20261028_magazine_storage_guard.sql`. It adds a
+   restrictive read rule specifically for `magazine-pages`, so an older broad
+   Storage read policy cannot expose clean pages. Other buckets keep their
+   existing rules and the server's service role retains access. Direct public,
+   anonymous and ordinary logged-in object downloads must fail. Test Storage
+   itself, not just these API routes.
 4. Set `MAGAZINES_ENABLED=true` on staging learner and private admin backends.
 5. Build learner/admin with `VITE_MAGAZINES_ENABLED=true`; the flag defaults off.
    Staging Hosting CI reads the GitHub repository variable
@@ -67,6 +74,36 @@ allowlist and authentication; the learner build receives no admin credentials.
 Both environments must keep their own database, assets and referral records.
 
 ## Preparing and importing your issue
+
+### Direct PDF import (recommended on the Mac)
+
+Start the UI and private backend together using the existing backend virtual
+environment's Python:
+
+```bash
+/path/to/backend/venv/bin/python scripts/run_magazine_admin.py
+```
+
+The launcher reads `.env.staging.local` in this checkout, requires the staging
+project to match the current deployed staging reference and starts both servers
+on loopback ports 8000/4001. It refuses occupied ports and missing/mismatched
+settings; it does not overwrite files or install dependencies. Stop old admin
+server terminals first. Leave this one terminal open; Ctrl+C stops both servers.
+Use `--env-file` or `--project-ref` only for an intentional staging configuration
+change, never to point this launcher at production.
+
+Open Upload → Monthly magazines → choose the PDF → fill in its title and issue
+month → select the free sample count → Prepare PDF & import draft. Review the
+original booklet, then publish the reviewed issue separately. For the uploaded
+January–September booklet use September 2026 and four sample pages.
+
+PDF conversion requires `APP_ROLE=admin`, an actual loopback peer and a loopback
+request hostname. Limits: 25 MB, 200 pages, one conversion at a time. Password-
+protected PDFs and pages without readable text are rejected. No new dependencies
+are added: PyMuPDF and Pillow are already installed. If a confirmed import's list
+refresh fails, refresh issues rather than uploading it again.
+
+### Prepared ZIP import (alternative)
 
 Run from `backend` with the existing Python environment (PyMuPDF/Pillow already
 in requirements):
@@ -84,8 +121,8 @@ Scanned pages require an OCR text layer first. Review the actual output images,
 their text alternatives and sample selection before upload. Only publish material
 you have rights to distribute. No third-party sample document is bundled here.
 
-Open the private admin Upload tab → Monthly magazines → Import draft → choose
-the prepared ZIP → Publish reviewed issue. ZIPs are bounded to 75 MB, 150 MB
+Open the private admin Upload tab → Monthly magazines → choose the prepared
+ZIP → Import draft → Publish reviewed issue. ZIPs are bounded to 75 MB, 150 MB
 unpacked, 200 still WebP pages of at most 8 megapixels each. Imports cannot replace
 existing issues. Use a new slug for corrected editions. An interrupted import
 can leave an unpublished draft; inspect it before retrying. A draft must have

@@ -1,49 +1,91 @@
-import { useEffect, useState } from 'react';
-import { API_BASE, adminHeaders } from './lib/adminApi';
+import { useEffect, useRef, useState } from 'react';
+import { FileText, Loader2, RefreshCw, Upload } from 'lucide-react';
+import { API_BASE } from './lib/adminApi';
+import { magazineAdminRequest, supportsLocalPdf } from './lib/magazineApi';
 
 interface Draft { slug: string; title: string; page_count: number; published: boolean }
+const fieldStyle = { display: 'flex', flexDirection: 'column' as const, gap: 6 };
+const inputStyle = { minHeight: 44, padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', font: 'inherit', width: '100%' };
+
 export function MagazineAdmin() {
   const [items, setItems] = useState<Draft[]>([]);
   const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState('');
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [samplePages, setSamplePages] = useState(4);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState('');
-  async function request(path: string, init: RequestInit = {}) {
-    const response = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...await adminHeaders(), ...init.headers }, signal: AbortSignal.timeout(120000) });
-    const body = await response.json();
-    if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Magazine operation failed.');
-    return body;
-  }
+  const [failed, setFailed] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const localPdf = supportsLocalPdf(API_BASE);
+  const isPdf = Boolean(file && (/\.pdf$/i.test(file.name) || file.type === 'application/pdf'));
+
   async function refresh() {
-    const data = await request('/admin/magazines');
-    setItems(data.items);
+    const data = await magazineAdminRequest('/admin/magazines');
+    setItems((data.items || []) as Draft[]);
   }
-  useEffect(() => { void refresh().catch(e => setMessage(e.message)); }, []);
-  async function importPackage() {
+  async function checkConnection() {
+    setChecking(true); setFailed(false);
+    try { await refresh(); setMessage('Connected. Choose your magazine to create a private draft.'); }
+    catch (e) { setFailed(true); setMessage((e as Error).message); }
+    finally { setChecking(false); }
+  }
+  useEffect(() => { void checkConnection(); }, []);
+
+  async function importFile() {
     if (!file) return;
-    setBusy(true); setMessage('Uploading prepared pages. Keep this tab open.');
+    if (isPdf && !localPdf) { setFailed(true); setMessage('PDF preparation is available only in the local admin portal. Use a prepared ZIP with a hosted backend.'); return; }
+    setBusy(true); setFailed(false);
+    setMessage(isPdf ? 'Preparing pages on your computer and uploading the draft. Keep this tab and the backend terminal open.' : 'Uploading prepared pages. Keep this tab open.');
     try {
       const body = new FormData(); body.append('file', file);
-      await request('/admin/magazines/import', { method: 'POST', body });
-      await refresh(); setMessage('Draft imported. Review the local page package before publishing.');
-    } catch (e) { setMessage((e as Error).message); }
+      if (isPdf) {
+        const stem = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 65).replace(/-$/g, '') || 'magazine';
+        body.append('slug', `${stem}-${month}`);
+        body.append('title', title.trim()); body.append('month', month); body.append('sample_pages', String(samplePages));
+      }
+      const result = await magazineAdminRequest(isPdf ? '/admin/magazines/import-pdf' : '/admin/magazines/import', { method: 'POST', body }, isPdf ? 300000 : 120000);
+      setFile(null); if (fileInput.current) fileInput.current.value = '';
+      // Refresh failure must not turn a confirmed import into an apparent failed upload.
+      try { await refresh(); setMessage(`Draft imported: ${result.page_count} pages. It is not published yet.`); }
+      catch { setMessage('The draft was saved, but the list could not refresh. Click Refresh issues; do not upload it again.'); }
+    } catch (e) { setFailed(true); setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
+
   async function publish(item: Draft) {
     if (!window.confirm(item.published ? `Hide ${item.title}? All reader access will stop until republished.` : `Publish ${item.title}? Confirm you reviewed all pages and have rights to distribute this issue.`)) return;
-    setBusy(true);
+    setBusy(true); setFailed(false);
     try {
-      await request(`/admin/magazines/${item.slug}/publication`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published: !item.published }) });
-      await refresh(); setMessage(item.published ? 'Issue hidden.' : 'Issue published in the web reader.');
-    } catch (e) { setMessage((e as Error).message); }
+      await magazineAdminRequest(`/admin/magazines/${item.slug}/publication`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published: !item.published }) });
+      try { await refresh(); setMessage(item.published ? 'Issue hidden.' : 'Issue published in the web reader.'); }
+      catch { setMessage('The publication change was saved. Refresh issues to check its current status.'); }
+    } catch (e) { setFailed(true); setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
+
   return <section className="panel" style={{ marginBottom: 24 }}>
     <div className="section-header"><div><div className="section-kicker">Online-only library</div><h2>Monthly magazines</h2></div></div>
-    <p>Prepare the PDF locally using <code>backend/scripts/prepare_magazine.py</code>. Import the resulting ZIP of WebP pages and text alternatives. The original PDF is never uploaded or served.</p>
-    <label>Prepared page package <input type="file" accept=".zip,application/zip" disabled={busy} onChange={e => setFile(e.target.files?.[0] || null)} /></label>
-    <button className="primary-button" disabled={busy || !file} onClick={() => void importPackage()} style={{ margin: 12 }}>Import draft</button>
-    <button className="ghost-button" disabled={busy} onClick={() => void refresh().catch(e => setMessage(e.message))}>Refresh issues</button>
-    {message && <p role="status" style={{ overflowWrap: 'anywhere' }}>{message}</p>}
-    <ul>{items.map(item => <li key={item.slug} style={{ padding: 12 }}><strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'} <button className="ghost-button" disabled={busy} onClick={() => void publish(item)}>{item.published ? 'Unpublish' : 'Publish reviewed issue'}</button></li>)}</ul>
+    <p>{localPdf ? 'Choose your PDF. Pages are prepared on this computer and uploaded as a private draft. The original PDF stays off the hosted platform.' : 'Choose a prepared page ZIP. PDF preparation is available in the private local admin portal.'}</p>
+    <label style={{ ...fieldStyle, margin: '18px 0' }}>{localPdf ? 'Magazine PDF or prepared ZIP' : 'Prepared page ZIP'}
+      <input ref={fileInput} type="file" accept={localPdf ? '.pdf,application/pdf,.zip,application/zip' : '.zip,application/zip'} disabled={busy || checking} onChange={e => { setFile(e.target.files?.[0] || null); }} style={{ padding: 12, border: '1px dashed #cbd5e1', borderRadius: 10, width: '100%', minHeight: 44 }} />
+    </label>
+    {isPdf && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, margin: '0 0 20px' }}>
+      <label style={fieldStyle}>Magazine title<input style={inputStyle} maxLength={180} value={title} disabled={busy} placeholder="January–September 2026 Current Affairs" onChange={e => setTitle(e.target.value)} /></label>
+      <label style={fieldStyle}>Issue month<input style={inputStyle} type="month" value={month} disabled={busy} onChange={e => setMonth(e.target.value)} /></label>
+      <label style={fieldStyle}>Free sample pages<select style={inputStyle} value={samplePages} disabled={busy} onChange={e => setSamplePages(Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} pages</option>)}</select></label>
+    </div>}
+    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      <button className="primary-button" disabled={busy || checking || !file || (isPdf && (!title.trim() || !/^\d{4}-\d{2}$/.test(month)))} onClick={() => void importFile()}>
+        {busy ? <Loader2 size={16} aria-hidden="true" /> : <Upload size={16} aria-hidden="true" />}{busy ? 'Working…' : isPdf ? 'Prepare PDF & import draft' : 'Import draft'}
+      </button>
+      <button className="ghost-button" disabled={busy || checking} onClick={() => void checkConnection()}><RefreshCw size={16} aria-hidden="true" />{checking ? 'Connecting…' : 'Refresh issues'}</button>
+    </div>
+    {message && <p role={failed ? 'alert' : 'status'} style={{ overflowWrap: 'anywhere', lineHeight: 1.6, padding: 14, borderRadius: 10, background: failed ? '#fef2f2' : '#f8fafc', color: failed ? '#991b1b' : '#334155' }}>{message}</p>}
+    <ul style={{ listStyle: 'none', padding: 0 }}>{items.map(item => <li key={item.slug} style={{ padding: 14, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <div><FileText size={16} aria-hidden="true" /> <strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'}</div>
+      <button className="ghost-button" disabled={busy || checking} onClick={() => void publish(item)}>{item.published ? 'Unpublish' : 'Publish reviewed issue'}</button>
+    </li>)}</ul>
   </section>;
 }

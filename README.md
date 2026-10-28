@@ -152,7 +152,9 @@ The new reader is disabled by default in production and local builds. Staging's
 workflow enables its UI after the staging database/backend readiness check.
 It provides public samples, two verified
 new-signup referrals per issue, server-watermarked WebP pages, an accessible text
-view and mobile zoom. It never uploads or serves the source PDF. It does not
+view and mobile zoom. The private local admin accepts a PDF and converts it on
+the operator's computer; only prepared pages/text go to hosted storage. Students
+never receive the source PDF. It does not
 change existing downloadable study materials, subscriptions or checkout.
 
 Setup, admin upload and staged rollout: [magazine reader guide](docs/magazine-reader.md).

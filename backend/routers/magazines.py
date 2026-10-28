@@ -3,9 +3,11 @@ import hashlib
 import logging
 import os
 import threading
+import tempfile
+from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File, Form, Request
 from pydantic import BaseModel
 
 from auth import get_current_user, verify_admin, _resolve_uid_pair
@@ -14,6 +16,8 @@ from magazine_assets import BUCKET, MAX_PACKAGE_BYTES, read_package, watermark_p
 
 logger = logging.getLogger('magazines')
 _render_slot = threading.BoundedSemaphore(1)
+_pdf_import_slot = threading.BoundedSemaphore(1)
+MAX_PDF_BYTES = 25 * 1024 * 1024
 
 
 def enabled():
@@ -178,8 +182,56 @@ def admin_magazines():
 
 @router.post('/admin/magazines/import', dependencies=[Depends(verify_admin)])
 def import_magazine(file: UploadFile = File(...)):
-    # Only prepared images are accepted: PDF rendering stays on the admin's machine.
-    raw = file.file.read(MAX_PACKAGE_BYTES + 1)
+    return _import_prepared_package(file.file.read(MAX_PACKAGE_BYTES + 1))
+
+
+def _local_pdf_only(request: Request):
+    # PDF bytes/conversion must stay on the operator's own machine. Public/hosted
+    # backends accept prepared packages only, even for an authenticated admin.
+    if (os.getenv('APP_ROLE', '').lower() != 'admin'
+            or not request.client or request.client.host not in {'127.0.0.1', '::1'}
+            or request.url.hostname not in {'127.0.0.1', 'localhost', '::1'}):
+        raise HTTPException(403, 'Direct PDF preparation is available only in the private local admin server.')
+
+
+@router.post('/admin/magazines/import-pdf', dependencies=[Depends(verify_admin), Depends(_local_pdf_only)])
+def import_pdf(
+    file: UploadFile = File(...),
+    title: str = Form(..., min_length=1, max_length=180),
+    slug: str = Form(..., pattern=r'^[a-z0-9][a-z0-9-]{2,79}$'),
+    month: str = Form(..., pattern=r'^\d{4}-\d{2}$'),
+    sample_pages: int = Form(4, ge=1, le=5),
+):
+    if not _pdf_import_slot.acquire(blocking=False):
+        raise HTTPException(409, 'Another PDF is being prepared. Wait for it to finish before retrying.')
+    try:
+        raw = file.file.read(MAX_PDF_BYTES + 1)
+        if len(raw) > MAX_PDF_BYTES:
+            raise HTTPException(400, 'PDF exceeds 25 MB. Prepare a smaller issue or use a prepared ZIP.')
+        if not raw.lstrip().startswith(b'%PDF-'):
+            raise HTTPException(400, 'Choose a valid PDF file.')
+        _private_bucket()
+        if _execute(supabase.table('magazines').select('slug').eq('slug', slug).limit(1)):
+            raise HTTPException(409, 'This issue already exists. Refresh issues before starting another import.')
+        from scripts.prepare_magazine import prepare
+        # This process runs on the Mac; no PDF is sent to Render or object storage.
+        with tempfile.TemporaryDirectory(prefix='pariksha-magazine-') as folder:
+            source = Path(folder) / 'source.pdf'
+            package = Path(folder) / 'pages.zip'
+            source.touch(mode=0o600)
+            source.write_bytes(raw)
+            try:
+                prepare(source, package, slug, title.strip(), month, sample_pages)
+            except Exception as exc:
+                logger.info('Local magazine PDF preparation failed: %s', type(exc).__name__)
+                detail = str(exc) if isinstance(exc, ValueError) else 'This PDF could not be opened. Choose an unencrypted PDF with readable text.'
+                raise HTTPException(400, detail[:300])
+            return _import_prepared_package(package.read_bytes())
+    finally:
+        _pdf_import_slot.release()
+
+
+def _import_prepared_package(raw: bytes):
     try:
         manifest, pages = read_package(raw)
     except Exception as exc:
