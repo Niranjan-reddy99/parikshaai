@@ -1,8 +1,20 @@
 # Magazine reader validation — 28 October 2026
 
-Implementation branch: `staging-redesign`. Production is unchanged. Both reader
-flags default off. No hosted database migration, object upload or issue
-publication was performed. No payment/membership data was read or changed.
+Implementation branch: `staging-redesign`. Production is unchanged. The initial
+implementation defaulted both reader flags off. At initial validation no hosted
+database migration, object upload or issue publication had been performed.
+No payment/membership data was read or changed.
+
+## Staging activation follow-up
+
+The user confirmed running the additive migration in staging Supabase and
+enabling `MAGAZINES_ENABLED=true` in Render. A direct staging backend check then
+returned `200 {"items":[]}` from `/magazines`, confirming the flag and database
+read path. The staging Hosting workflow now defaults the reader UI on; its
+repository variable can still explicitly disable it. Production/local build
+defaults and the backend's default-off setting are unchanged. This does not
+verify raw Storage policies, referral OAuth or publication; no assets were
+uploaded. Those checks still precede importing/publishing a real issue.
 
 ## Completed checks
 

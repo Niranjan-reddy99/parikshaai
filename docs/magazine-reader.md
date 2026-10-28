@@ -1,6 +1,8 @@
 # Online-only magazine reader
 
-Status: implemented behind disabled flags; no production migration or publication.
+Status: implemented behind feature flags. Staging database setup was confirmed
+and the enabled staging backend returned `200 {"items":[]}` on 28 October 2026.
+Production remains disabled; no issue has been imported or published.
 
 ## Scope
 
@@ -54,9 +56,10 @@ personalised pages publicly or add public/signed clean source URLs.
 4. Set `MAGAZINES_ENABLED=true` on staging learner and private admin backends.
 5. Build learner/admin with `VITE_MAGAZINES_ENABLED=true`; the flag defaults off.
    Staging Hosting CI reads the GitHub repository variable
-   `STAGING_MAGAZINES_ENABLED` (default `false`). Set it to `true` and rebuild
-   staging only after backend/database readiness; local admin builds use the
-   `VITE_MAGAZINES_ENABLED` variable directly.
+   `STAGING_MAGAZINES_ENABLED` (default `true` after the staging readiness check
+   on 28 October 2026). Set it to `false` and rebuild for a UI rollback. Production
+   and local builds remain off unless explicitly enabled; local admin builds use
+   the `VITE_MAGAZINES_ENABLED` variable directly.
 6. Perform the real-account release checks below before production promotion.
 
 Do not copy a production service key into the frontend. Use the existing admin

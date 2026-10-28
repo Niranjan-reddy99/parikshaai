@@ -148,7 +148,9 @@ All paper ingestion is done locally — data persists in Supabase and becomes im
 
 ## Online-only magazine reader (opt-in)
 
-The new reader is disabled by default. It provides public samples, two verified
+The new reader is disabled by default in production and local builds. Staging's
+workflow enables its UI after the staging database/backend readiness check.
+It provides public samples, two verified
 new-signup referrals per issue, server-watermarked WebP pages, an accessible text
 view and mobile zoom. It never uploads or serves the source PDF. It does not
 change existing downloadable study materials, subscriptions or checkout.
