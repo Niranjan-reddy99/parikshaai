@@ -33,6 +33,22 @@ No phone is collected just for watermarking. No payment, premium or general
 referral preview rules are changed. No automatic access expiry or device cap is
 included in this first referral-only release.
 
+## Finding magazines in the website
+
+Published issues appear as book cards alongside the existing resources in the
+landing page's Study Notes shelf and in Study Material's carousel/overview.
+Both use the public database catalogue and show the actual title, cover and
+page count. The landing shelf requests magazine metadata only as it approaches
+the viewport. Existing handbooks remain usable if that request fails.
+
+The shelf shows the latest three issues. Its links open the corresponding
+Study Material card, whose sample/reading actions lead to the online reader.
+Older published deep links still open the matching card. “Browse all magazines”
+opens the full issue selector. Only the public first sample page is used as a
+cover, loaded lazily with anonymous CORS; an original SVG is the failure fallback.
+Magazine cards never use the handbook PDF-download path. Existing handbook
+downloads and all navigation positions remain in place.
+
 ## Data and delivery
 
 - `magazines`: issue metadata, sample limit and draft/publication switch.

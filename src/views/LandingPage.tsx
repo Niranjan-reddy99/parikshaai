@@ -19,6 +19,8 @@ import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import { PUBLIC_FAQS, PUBLIC_STUDY_NOTES, publicSchema } from '../lib/publicContent';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
+import { usePublishedMagazines } from '../hooks/usePublishedMagazines';
+import { MagazineCover } from '../components/study/MagazineCover';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -215,6 +217,9 @@ function FaqList() {
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = false, theme, toggleTheme }: LandingPageProps) {
+  const studyNotesRef = useRef<HTMLElement>(null);
+  const studyNotesVisible = useInView(studyNotesRef, { once: true, margin: '200px' });
+  const { magazines } = usePublishedMagazines(studyNotesVisible);
   const { totalQuestions, commissionCount, yearCount, commissionMap, summaryCommissions } = getCatalogStats(catalogSummary);
   const landingPricingFeatures = getLandingPricingFeatures(totalQuestions);
   const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission.toUpperCase(), item.questions]));
@@ -685,10 +690,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
         </div>
       </section>
 
-      <section className="lp2-section lp-notes-section" id="study-notes">
+      <section className="lp2-section lp-notes-section" id="study-notes" ref={studyNotesRef}>
         <div className="lp2-section-inner">
           <div className="lp-notes-heading"><div><div className="lp2-eyebrow">YOUR REVISION SHELF</div><h2 className="lp2-h2 lp2-h2-left">A few good pages.<br/>A clearer understanding.</h2><p className="lp2-section-p lp2-section-p-left">Subject handbooks, monthly revision notes and exam analysis. Keep the material that matters close by.</p></div><a className="lp2-btn-ghost" href="/study-material">Browse the library <ArrowRight size={16}/></a></div>
-          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><a className="lp-note-card" key={note.title} href={`/study-material?material=${note.id}`} aria-label={`Open ${note.title}`}><div className="lp-note-cover"><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/></div><div className="lp-note-copy"><small>{note.status.startsWith('Coming') ? 'Coming soon' : 'Revision resource'}</small><h3>{note.shortTitle}</h3><p>{note.detail}</p><span>Explore handbook <ArrowRight size={14}/></span></div></a>)}</div>
+          <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><a className="lp-note-card" key={note.title} href={`/study-material?material=${note.id}`} aria-label={`Open ${note.title}`}><div className="lp-note-cover"><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/></div><div className="lp-note-copy"><small>{note.status.startsWith('Coming') ? 'Coming soon' : 'Revision resource'}</small><h3>{note.shortTitle}</h3><p>{note.detail}</p><span>Explore handbook <ArrowRight size={14}/></span></div></a>)}
+            {magazines.slice(0, 3).map(issue => <a className="lp-note-card" key={`magazine-${issue.slug}`} href={`/study-material?material=magazine-${encodeURIComponent(issue.slug)}`} aria-label={`Open ${issue.title}`}>
+              <div className="lp-note-cover"><MagazineCover slug={issue.slug} title={issue.title} loading="lazy" width="240" height="320" /></div>
+              <div className="lp-note-copy"><small>Current affairs magazine · Read online</small><h3>{issue.title}</h3><p>{issue.page_count} pages · {issue.sample_pages} free preview pages. Invite two friends to unlock the full issue.</p><span>Explore magazine <ArrowRight size={14}/></span></div>
+            </a>)}
+          </div>
         </div>
       </section>
       {/* ── FAQ ── */}

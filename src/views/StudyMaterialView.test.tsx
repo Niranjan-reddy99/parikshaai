@@ -9,6 +9,9 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StudyMaterialView } from "./StudyMaterialView";
 import type { AppUser } from "../types";
+import type { Magazine } from '../lib/magazines';
+const published = vi.hoisted(() => ({ magazines: [] as Magazine[], error: '', loading: false, retry: vi.fn() }));
+vi.mock('../hooks/usePublishedMagazines', () => ({ usePublishedMagazines: () => published }));
 const getApiToken = vi.hoisted(() =>
   vi.fn().mockResolvedValue("fixture-staging-token"),
 );
@@ -27,6 +30,7 @@ const user: AppUser = {
   getIdToken: async () => "fixture",
 };
 beforeEach(() => {
+  published.magazines = []; published.error = ''; published.loading = false;
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 404 }));
 });
 afterEach(() => {
@@ -109,4 +113,41 @@ it('falls back to the first handbook for an unknown material link', () => {
   window.history.replaceState(null, '', '/study-material?material=unknown');
   render(<StudyMaterialView {...props} user={null} />);
   expect(screen.getByRole('heading', { level:2, name:'Biology — Complete Master Revision Notes' })).toBeInTheDocument();
+});
+
+it('opens a published magazine in the same library carousel without a PDF download action', async () => {
+  published.magazines = [{ slug: 'jan-sept-2026', title: 'January–September magazine', description: '', issue_month: '2026-09-01', page_count: 44, sample_pages: 5 }];
+  window.history.replaceState(null, '', '/study-material?material=magazine-jan-sept-2026');
+  render(<StudyMaterialView {...props} user={null} />);
+  await screen.findByRole('heading', { level: 2, name: 'January–September magazine' });
+  expect(screen.getByRole('link', { name: 'Read magazine online' })).toHaveAttribute('href', '/magazines?issue=jan-sept-2026');
+  expect(screen.getByRole('link', { name: 'Read 5 Sample Pages' })).toHaveAttribute('href', '/magazines?issue=jan-sept-2026');
+  expect(screen.queryByRole('button', { name: /Download.*PDF/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('Sample preview coming soon')).not.toBeInTheDocument();
+  expect(screen.getByText('44 Pages • Online')).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /Biology \(/ }));
+  expect(screen.getByRole('button', { name: /Sign In to Download Free PDF/ })).toBeInTheDocument();
+});
+
+it('keeps normal study notes usable if magazines fail to load', () => {
+  published.error = 'Magazines could not be loaded. Your other study notes are still available.';
+  render(<StudyMaterialView {...props} user={null} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry magazines' }));
+  expect(published.retry).toHaveBeenCalledOnce();
+  expect(screen.getByRole('heading', { name: /Biology — Complete/ })).toBeInTheDocument();
+});
+
+it('waits for a linked magazine and respects another resource chosen while it loads', () => {
+  window.history.replaceState(null, '', '/study-material?material=magazine-jan-sept-2026');
+  published.loading = true;
+  const view = render(<StudyMaterialView {...props} user={null} />);
+  expect(screen.getByText('Loading magazine details…')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { level: 2, name: /Biology/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Select Biology — Complete Master Revision Notes' }));
+  published.loading = false;
+  published.magazines = [{ slug: 'jan-sept-2026', title: 'January–September magazine', description: '', issue_month: '2026-09-01', page_count: 44, sample_pages: 5 }];
+  view.rerender(<StudyMaterialView {...props} user={null} />);
+  expect(screen.getByRole('heading', { level: 2, name: /Biology/ })).toBeInTheDocument();
+  expect(screen.queryByText('Loading magazine details…')).not.toBeInTheDocument();
 });

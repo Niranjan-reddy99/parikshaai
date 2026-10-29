@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { type AppUser, type View } from "../types";
 import { phCapture } from "../lib/posthog";
-import { MAGAZINES_ENABLED } from '../lib/magazines';
+import { MAGAZINES_ENABLED, readerHref, type Magazine } from '../lib/magazines';
+import { usePublishedMagazines } from '../hooks/usePublishedMagazines';
+import { MagazineCover } from '../components/study/MagazineCover';
 import { useAuth } from "../contexts/AuthContext";
 import { API_BASE } from "../lib/api";
 
@@ -37,6 +39,8 @@ interface ChapterInfo {
 
 interface MaterialItem {
   id: string;
+  readerSlug?: string;
+  samplePages?: number;
   title: string;
   category:
     | "biology"
@@ -681,6 +685,23 @@ const STUDY_MATERIALS: MaterialItem[] = [
   },
 ];
 
+function magazineMaterial(issue: Magazine): MaterialItem {
+  return {
+    id: `magazine-${issue.slug}`, readerSlug: issue.slug, samplePages: issue.sample_pages,
+    title: issue.title, category: 'current-affairs', categoryLabel: 'Current Affairs Magazine',
+    categoryColor: '#0f766e', pages: issue.page_count, fileSize: 'Read online',
+    coverImage: '/study-material/magazine-cover.svg', examTags: [], tagline: 'Read, revise and prepare together.',
+    description: issue.description || `A ${issue.page_count}-page current affairs issue for your revision library. Preview ${issue.sample_pages} pages free, then invite two new friends to unlock the complete issue.`,
+    status: 'available', chapters: [], previewImages: [],
+    features: [
+      { title: `${issue.sample_pages} Free Preview Pages`, desc: 'Start reading the sample without signing in.', icon: '📖' },
+      { title: `${issue.page_count}-Page Issue`, desc: 'Read the complete issue in the online reader.', icon: '📚' },
+      { title: 'Unlock with Two Friends', desc: 'Two new friends sign up through your link and verify their email.', icon: '🤝' },
+      { title: 'Your Personal Copy', desc: 'Full pages include your personalised watermark.', icon: '🔖' },
+    ],
+  };
+}
+
 export function StudyMaterialView({
   user,
   setView: _setView,
@@ -688,11 +709,18 @@ export function StudyMaterialView({
   onShowToast,
 }: StudyMaterialViewProps) {
   const { getApiToken } = useAuth();
-  const [activeIdx, setActiveIdx] = useState<number>(() => {
-    const requested = new URLSearchParams(window.location.search).get('material');
-    return Math.max(0, STUDY_MATERIALS.findIndex(item => item.id === requested));
-  });
+  const { magazines, error: magazineError, loading: magazineLoading, retry: retryMagazines } = usePublishedMagazines();
+  const [activeId, setActiveId] = useState(() => new URLSearchParams(window.location.search).get('material') || STUDY_MATERIALS[0].id);
+  const visibleMagazines = magazines.slice(0, 3);
+  const requestedIssue = magazines.find(issue => `magazine-${issue.slug}` === activeId);
+  if (requestedIssue && !visibleMagazines.includes(requestedIssue)) visibleMagazines.push(requestedIssue);
+  const materials = [...STUDY_MATERIALS, ...visibleMagazines.map(magazineMaterial)];
+  const selectedMaterial = materials.find(item => item.id === activeId);
+  const activeIdx = Math.max(0, materials.findIndex(item => item.id === activeId));
+  const waitingForMagazine = activeId.startsWith('magazine-') && !selectedMaterial && magazineLoading;
+  const missingMagazine = MAGAZINES_ENABLED && activeId.startsWith('magazine-') && !selectedMaterial && !magazineLoading && !magazineError;
   const touchStartXRef = useRef<number | null>(null);
+  const filterBarRef = useRef<HTMLDivElement>(null);
   const [previewItem, setPreviewItem] = useState<MaterialItem | null>(null);
   const previewDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -704,16 +732,30 @@ export function StudyMaterialView({
   const [previewPageIndex, setPreviewPageIndex] = useState<number>(0);
   const [downloading, setDownloading] = useState(false);
 
-  const current = STUDY_MATERIALS[activeIdx];
+  const current = selectedMaterial || materials[0];
+
+  useEffect(() => {
+    const bar = filterBarRef.current;
+    const pill = bar?.children[activeIdx];
+    if (!bar || !pill) return;
+    const bounds = bar.getBoundingClientRect();
+    const selected = pill.getBoundingClientRect();
+    if (selected.left < bounds.left) bar.scrollLeft += selected.left - bounds.left;
+    else if (selected.right > bounds.right) bar.scrollLeft += selected.right - bounds.right;
+  }, [activeIdx]);
 
   const handleNext = () => {
-    setActiveIdx((prev) => (prev + 1) % STUDY_MATERIALS.length);
+    setActiveId(previous => {
+      const index = Math.max(0, materials.findIndex(item => item.id === previous));
+      return materials[(index + 1) % materials.length].id;
+    });
   };
 
   const handlePrev = () => {
-    setActiveIdx(
-      (prev) => (prev - 1 + STUDY_MATERIALS.length) % STUDY_MATERIALS.length,
-    );
+    setActiveId(previous => {
+      const index = Math.max(0, materials.findIndex(item => item.id === previous));
+      return materials[(index - 1 + materials.length) % materials.length].id;
+    });
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -732,6 +774,7 @@ export function StudyMaterialView({
   };
 
   const handleDownload = async (material: MaterialItem) => {
+    if (material.readerSlug) return; // Magazines never use the PDF download flow.
     if (!user) {
       onOpenAuth();
       return;
@@ -809,9 +852,6 @@ export function StudyMaterialView({
 
   return (
     <div className="study-notes-container">
-      {MAGAZINES_ENABLED && <a href="/magazines" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 18, marginBottom: 24, border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)', textDecoration: 'none', background: 'var(--bg-alt)', minHeight: 44 }}>
-        <BookOpen size={24} aria-hidden="true" /><span><strong>Monthly magazines</strong><br /><span style={{ color: 'var(--text-sec)', fontSize: 14 }}>Preview an issue. Invite two verified friends to unlock the full reader.</span></span><ArrowRight size={20} aria-hidden="true" />
-      </a>}
       <style>{`
         .study-notes-container {
           max-width: 1080px;
@@ -857,6 +897,14 @@ export function StudyMaterialView({
           max-width: 720px;
         }
 
+        .study-notes-container a.sn-cta-btn, .study-notes-container a.sn-preview-btn { text-decoration: none; min-height: 44px; }
+        .study-notes-container :is(a, button, [role="button"]):focus-visible { outline: 3px solid var(--accent, #0f766e); outline-offset: 3px; }
+        .sn-magazine-cover-link { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+        .study-notes-container .sn-magazine-cover-link:focus-visible { outline-offset: -4px; }
+        .sn-magazine-library-link { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; margin-top: 8px; color: var(--accent); font-size: 13px; font-weight: 650; text-decoration: none; }
+        .sn-magazine-error { color: var(--text-sec); font-size: 13px; line-height: 1.6; }
+        .sn-magazine-error button { min-height: 44px; margin-left: 8px; padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-alt); color: var(--text); border-radius: 8px; cursor: pointer; }
+
         /* Filter Tabs */
         .sn-filter-bar {
           display: flex;
@@ -869,6 +917,7 @@ export function StudyMaterialView({
         .sn-filter-bar::-webkit-scrollbar { display: none; }
 
         .sn-filter-btn {
+          min-height: 44px;
           border: 1px solid var(--border);
           background: var(--bg);
           color: var(--text-sec);
@@ -885,6 +934,7 @@ export function StudyMaterialView({
           color: var(--bg);
           border-color: var(--text);
         }
+        .sn-filter-magazine { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
         /* Featured Hero Card */
         .sn-featured-card {
@@ -1168,8 +1218,8 @@ export function StudyMaterialView({
           margin-right: 4px;
         }
         .sn-nav-arrow-btn {
-          width: 36px;
-          height: 36px;
+          width: 44px;
+          height: 44px;
           border-radius: 99px;
           border: 1px solid var(--border);
           background: var(--bg);
@@ -1316,33 +1366,39 @@ export function StudyMaterialView({
         </div>
         <h1 className="sn-title">Study Material &amp; Master Notes</h1>
         <p className="sn-subtitle">
-          Hand-crafted visual revision handbooks, comparative cheat sheets, and
-          official PYQ blueprints. Free to download for all registered{" "}
-          <strong style={{ color: "var(--text)" }}>ParikshaGPT</strong>{" "}
-          aspirants.
+          {MAGAZINES_ENABLED ? <>Visual revision handbooks, official PYQ blueprints and current affairs magazines. Download available handbooks or read magazines online.</> : <>
+            Hand-crafted visual revision handbooks, comparative cheat sheets, and official PYQ blueprints. Free to download for all registered <strong style={{ color: "var(--text)" }}>ParikshaGPT</strong> aspirants.
+          </>}
         </p>
       </div>
 
+      {magazineError && <p className="sn-magazine-error" role="status">{magazineError}<button onClick={retryMagazines}>Retry magazines</button></p>}
+
+      {missingMagazine && <p className="sn-magazine-error" role="status">This magazine is no longer available. Choose another resource below.</p>}
+      {waitingForMagazine ? <p className="sn-magazine-error" role="status">Loading magazine details…</p> : <>
       {/* Carousel Navigation Bar */}
       <div className="sn-nav-controls">
         {/* Quick-switch Category Pills */}
-        <div className="sn-filter-bar" style={{ margin: 0 }}>
-          {STUDY_MATERIALS.map((item, idx) => {
+        <div className="sn-filter-bar" ref={filterBarRef} style={{ margin: 0 }}>
+          {materials.map((item, idx) => {
             const active = activeIdx === idx;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveIdx(idx)}
-                className={`sn-filter-btn ${active ? "active" : ""}`}
+                onClick={() => setActiveId(item.id)}
+                aria-pressed={active}
+                className={`sn-filter-btn ${item.readerSlug ? "sn-filter-magazine" : ""} ${active ? "active" : ""}`}
+                title={item.readerSlug ? item.title : undefined}
               >
+                {item.readerSlug && `📖 ${item.title}`}
                 {item.category === "biology" &&
                   `🧬 Biology (${item.status === "available" ? "Available" : "Coming Soon"})`}
                 {item.category === "physics" &&
                   `⚡ Physics (${item.status === "available" ? "Available" : "Coming Soon"})`}
                 {item.category === "chemistry" &&
                   `🧪 Chemistry (${item.status === "available" ? "Available" : "Coming Soon"})`}
-                {item.category === "current-affairs" &&
+                {item.category === "current-affairs" && !item.readerSlug &&
                   `📰 PIB Monthly (${item.status === "available" ? "Available" : "Coming Soon"})`}
                 {item.category === "exam-analysis" &&
                   `🎯 SI PYQ Analysis (${item.status === "available" ? "Available" : "Coming Soon"})`}
@@ -1356,7 +1412,7 @@ export function StudyMaterialView({
         {/* Next / Prev Controls */}
         <div className="sn-nav-arrows">
           <span className="sn-nav-counter">
-            {activeIdx + 1} / {STUDY_MATERIALS.length}
+            {activeIdx + 1} / {materials.length}
           </span>
           <button
             type="button"
@@ -1404,12 +1460,10 @@ export function StudyMaterialView({
                   : current.title
               }
             >
-              <img
-                src={current.coverImage}
-                alt={current.title}
-                className="sn-book-img"
-                loading="eager"
-              />
+              {current.readerSlug ? <MagazineCover slug={current.readerSlug} title={current.title} className="sn-book-img" loading="eager" /> : <img
+                src={current.coverImage} alt={current.title} className="sn-book-img" loading="eager"
+              />}
+              {current.readerSlug && <a href={readerHref(current.readerSlug)} className="sn-magazine-cover-link" aria-label={`Read ${current.title} online`} />}
               <div
                 className="sn-book-badge"
                 style={{
@@ -1420,7 +1474,7 @@ export function StudyMaterialView({
                 }}
               >
                 {current.status === "available"
-                  ? `${current.pages} Pages • PDF`
+                  ? `${current.pages} Pages • ${current.readerSlug ? "Online" : "PDF"}`
                   : "COMING SOON"}
               </div>
 
@@ -1432,7 +1486,7 @@ export function StudyMaterialView({
               )}
             </div>
 
-            {current.previewImages.length > 0 ? (
+            {current.readerSlug ? <a className="sn-preview-btn" href={readerHref(current.readerSlug)}><Eye size={15} /><span>Read {current.samplePages} Sample Pages</span></a> : current.previewImages.length > 0 ? (
               <button
                 type="button"
                 className="sn-preview-btn"
@@ -1491,7 +1545,7 @@ export function StudyMaterialView({
                 }}
               >
                 {current.status === "available"
-                  ? "100% Free"
+                  ? (current.readerSlug ? "Free preview" : "100% Free")
                   : "In Preparation"}
               </span>
             </div>
@@ -1516,7 +1570,7 @@ export function StudyMaterialView({
             </div>
 
             {/* Target Exams */}
-            <div className="sn-exams-wrap">
+            {current.examTags.length > 0 && <div className="sn-exams-wrap">
               <div className="sn-section-label">Target Exams:</div>
               <div className="sn-chips">
                 {current.examTags.map((tag) => (
@@ -1525,10 +1579,13 @@ export function StudyMaterialView({
                   </span>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* Action CTA Button */}
-            {current.status === "available" ? (
+            {current.readerSlug ? <div>
+              <a className="sn-cta-btn sn-cta-primary" href={readerHref(current.readerSlug)}><BookOpen size={18} /><span>Read magazine online</span><ArrowRight size={17} /></a>
+              <div className="sn-cta-subtext">Preview free. Invite two new friends who verify their email to unlock all {current.pages} pages.</div>
+            </div> : current.status === "available" ? (
               user ? (
                 <div>
                   <button
@@ -1588,11 +1645,11 @@ export function StudyMaterialView({
 
       {/* Swipe Indicator Dots */}
       <div className="sn-dots-bar">
-        {STUDY_MATERIALS.map((_, dotIdx) => (
+        {materials.map((item, dotIdx) => (
           <button
             key={dotIdx}
             type="button"
-            onClick={() => setActiveIdx(dotIdx)}
+            onClick={() => setActiveId(item.id)}
             aria-label={`Go to slide ${dotIdx + 1}`}
             className="sn-dot"
             style={{
@@ -1603,19 +1660,23 @@ export function StudyMaterialView({
         ))}
       </div>
 
+      </>}
+
       {/* Horizontal Deck Overview Strip */}
       <div style={{ marginTop: 24 }}>
         <div className="sn-section-label">
           All Available &amp; Upcoming Handbooks:
         </div>
         <div className="sn-deck-grid">
-          {STUDY_MATERIALS.map((item, idx) => {
+          {materials.map((item, idx) => {
             const isSelected = activeIdx === idx;
             return (
               <div
                 key={item.id}
+                role="button" tabIndex={0} aria-label={`Select ${item.title}`} aria-pressed={isSelected}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveId(item.id); } }}
                 className={`sn-deck-card ${isSelected ? "active" : ""}`}
-                onClick={() => setActiveIdx(idx)}
+                onClick={() => setActiveId(item.id)}
               >
                 <div
                   style={{
@@ -1668,15 +1729,9 @@ export function StudyMaterialView({
                       background: "#fff",
                     }}
                   >
-                    <img
-                      src={item.coverImage}
-                      alt={item.title}
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "contain",
-                      }}
-                    />
+                    {item.readerSlug ? <MagazineCover slug={item.readerSlug} title={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <img
+                      src={item.coverImage} alt={item.title} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    />}
                   </div>
                   <div>
                     <h4
@@ -1700,6 +1755,8 @@ export function StudyMaterialView({
           })}
         </div>
       </div>
+
+      {MAGAZINES_ENABLED && magazines.length > 0 && <a className="sn-magazine-library-link" href="/magazines">Browse all magazines <ArrowRight size={16} /></a>}
 
       {/* Interactive In-App Page Preview Modal */}
       <dialog

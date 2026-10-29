@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { LandingPage } from './LandingPage';
 import type { CatalogSummary } from '../types';
+import type { Magazine } from '../lib/magazines';
+const published = vi.hoisted(() => ({ magazines: [] as Magazine[], error: '', retry: vi.fn() }));
+vi.mock('../hooks/usePublishedMagazines', () => ({ usePublishedMagazines: () => published }));
+beforeEach(() => { published.magazines = []; });
 beforeAll(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
@@ -23,4 +27,15 @@ it('uses supplied catalog counts and loads the video only after a request', () =
   fireEvent.click(screen.getByRole('button',{name:'Play ParikshaGPT product walkthrough'}));
   expect(container.querySelector('#demo iframe')).toHaveAttribute('src',expect.stringContaining('6ze4l16_3hA'));
   expect(screen.getByRole('link',{name:'Open Physics — Complete Master Revision Notes'})).toHaveAttribute('href','/study-material?material=physics-master-notes');
+});
+it('places published magazines in the existing Study Notes shelf and links to their library card', () => {
+  published.magazines = [{ slug: 'jan-sept-2026', title: 'January–September magazine', description: '', issue_month: '2026-09-01', page_count: 44, sample_pages: 5 }];
+  const { container } = render(<LandingPage {...props} catalogSummary={null} />);
+  const card = screen.getByRole('link', { name: 'Open January–September magazine' });
+  expect(card).toHaveAttribute('href', '/study-material?material=magazine-jan-sept-2026');
+  expect(card).toHaveClass('lp-note-card');
+  expect(container.querySelector('#study-notes .lp-notes-grid')).toContainElement(card);
+  expect(card).toHaveTextContent('44 pages · 5 free preview pages');
+  expect(card).toHaveTextContent('Explore magazine');
+  expect(screen.getByRole('link', { name: 'Open Physics — Complete Master Revision Notes' })).toBeInTheDocument();
 });
