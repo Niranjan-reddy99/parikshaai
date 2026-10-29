@@ -83,6 +83,34 @@ it('shows a retryable service failure and never invents issues', async () => {
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
 });
+it('recovers from an image decode failure without losing page navigation', async () => {
+  render(<MagazinesView user={null} onSignIn={signIn} />);
+  fireEvent.error(await screen.findByRole('img'));
+  expect(screen.getByRole('alert')).toHaveTextContent('This page image could not be displayed');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry page' }));
+  await screen.findByRole('img');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(request.mock.calls.filter(([path]) => path === '/magazines/october-2026/sample/1')).toHaveLength(2);
+});
+it('keeps preview reading independent of failed access checks and preserves the current page on retry', async () => {
+  const base = request.getMockImplementation()!;
+  let accessCalls = 0;
+  request.mockImplementation((path, init, kind) => {
+    if (path.endsWith('/access') && ++accessCalls === 1) return Promise.reject(new Error('Account check timed out'));
+    return base(path, init, kind);
+  });
+  render(<MagazinesView user={user} onSignIn={signIn} />);
+  await screen.findByRole('img');
+  await screen.findByText(/Your free preview is still available/);
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  await screen.findByRole('img');
+  fireEvent.click(screen.getByRole('button', { name: 'Check unlock' }));
+  await screen.findByText('1 of 2 verified friends');
+  expect(screen.getByRole('combobox', { name: 'Go to page' })).toHaveValue('2');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(request.mock.calls.filter(([path]) => path === '/magazines')).toHaveLength(1);
+  expect(request.mock.calls.filter(([path]) => path === '/magazines/october-2026/sample/2')).toHaveLength(1);
+});
 it('resets to samples when another account opens the reader', async () => {
   const base = request.getMockImplementation()!;
   request.mockImplementation((path, init, kind) => path.endsWith('/access') ? Promise.resolve({ count: 2, required: 2, unlocked: true }) : base(path, init, kind));

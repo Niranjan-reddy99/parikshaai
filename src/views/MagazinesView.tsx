@@ -23,7 +23,7 @@ function Page({ issue, page, full, textMode, zoom }: { issue: Magazine; page: nu
   if (error) return <div role="alert" className="mag-notice">{error} <button onClick={() => setRetry(n => n+1)}>Retry page</button></div>;
   if (!content) return <div className="mag-page-loading" role="status">Loading page {page}…</div>;
   return textMode ? <div className="mag-text" tabIndex={0}>{content}</div> :
-    <div className="mag-image-scroll" tabIndex={0} role="region" aria-label="Magazine page. Scroll to explore when zoomed."><img className="mag-page" style={{ width: `${zoom}%` }} src={content} alt={`${issue.title}, page ${page}. Use text view for accessible page content.`} draggable={false} /></div>;
+    <div className="mag-image-scroll" tabIndex={0} role="region" aria-label="Magazine page. Scroll to explore when zoomed."><img className="mag-page" style={{ width: `${zoom}%` }} src={content} onError={() => setError('This page image could not be displayed. Retry the page or choose Text view.')} alt={`${issue.title}, page ${page}. Use text view for accessible page content.`} draggable={false} /></div>;
 }
 
 export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSignIn: () => void }) {
@@ -35,6 +35,8 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [accessRefresh, setAccessRefresh] = useState(0);
+  const [accessError, setAccessError] = useState('');
   const [page, setPage] = useState(1);
   const [textMode, setTextMode] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -53,7 +55,7 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
   }, [refresh]);
 
   useEffect(() => {
-    setAccess(null); setPage(1); setNotice('');
+    setAccess(null); setNotice(''); setAccessError(''); setChecking(false);
     if (!user || !issue) return;
     const controller = new AbortController();
     setChecking(true);
@@ -72,11 +74,11 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
         }
         const result = await magazineRequest<MagazineAccess>(`/magazines/${issue.slug}/access`, { signal: controller.signal });
         if (!controller.signal.aborted) setAccess(result);
-      } catch (e) { if (!controller.signal.aborted) setError((e as Error).message); }
+      } catch (e) { if (!controller.signal.aborted) setAccessError((e as Error).message); }
       finally { if (!controller.signal.aborted) setChecking(false); }
     })();
     return () => controller.abort();
-  }, [user, issue?.slug, refresh]);
+  }, [user?.uid, issue?.slug, accessRefresh]);
 
   const invite = async () => {
     if (!access || !issue) return;
@@ -150,10 +152,11 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
             </div>}
             <div className="mag-access-actions">{!user ? <button onClick={() => { saveMagazineReturn(issue.slug); onSignIn(); }}>Sign in to get your invitation link</button> : <>
               <button disabled={!access || checking} onClick={() => void invite()}><Copy size={16} aria-hidden="true" /> Copy invitation link</button>
-              <button className="mag-secondary" disabled={checking} onClick={() => { setError(''); setRefresh(n => n+1); }}><RefreshCw size={16} aria-hidden="true" /> {checking ? 'Checking…' : 'Check unlock'}</button>
+              <button className="mag-secondary" disabled={checking} onClick={() => setAccessRefresh(n => n+1)}><RefreshCw size={16} aria-hidden="true" /> {checking ? 'Checking…' : 'Check unlock'}</button>
             </>}</div>
             <details className="mag-access-details"><summary>Which signups count?</summary><p>Friends must create a new account through your link and verify their email. Existing accounts do not count. Each new verified account can credit one magazine invitation.</p></details>
           </>}
+          {accessError && <p role="alert" className="mag-notice">Could not check your invitation progress. Your free preview is still available. {accessError}</p>}
           {notice && <p role="status" className="mag-notice">{notice}</p>}
         </aside>
       </div>

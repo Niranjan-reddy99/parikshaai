@@ -61,3 +61,70 @@ it('cancels public loading without starting a request after navigation', async (
   await expect(magazineRequest('/magazines', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+it.each([502, 503, 504])('recovers once from a transient %s without waiting for auth', async status => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response('Busy', { status }))
+    .mockResolvedValueOnce(new Response('{"items":[]}'));
+  vi.stubGlobal('fetch', fetchMock);
+  const pending = magazineRequest('/magazines');
+  await vi.advanceTimersByTimeAsync(600);
+  await expect(pending).resolves.toEqual({ items: [] });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(getSession).not.toHaveBeenCalled();
+});
+
+it('recovers once from a network failure', async () => {
+  const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(new Response('Page text'));
+  vi.stubGlobal('fetch', fetchMock);
+  const pending = magazineRequest('/magazines/october-2026/sample/1?text=true', {}, 'text');
+  await vi.advanceTimersByTimeAsync(600);
+  await expect(pending).resolves.toBe('Page text');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it.each([401, 403, 404, 429])('does not retry %s permission, missing-page or rate-limit responses', async status => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response('Unavailable', { status }));
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(magazineRequest('/magazines')).rejects.toThrow(String(status));
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('never retries a referral claim after an ambiguous service failure', async () => {
+  getSession.mockResolvedValue({ data: { session: { access_token: 'reader-token' } } });
+  const fetchMock = vi.fn().mockResolvedValue(new Response('Busy', { status: 503 }));
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(magazineRequest('/magazines/referrals/claim', { method: 'POST' })).rejects.toThrow('503');
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('stops retrying after a second failure', async () => {
+  const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('Busy', { status: 503 })));
+  vi.stubGlobal('fetch', fetchMock);
+  const pending = magazineRequest('/magazines').catch(error => error);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(await pending).toMatchObject({ message: expect.stringContaining('503') });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('cancels a pending retry when navigating away', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response('Busy', { status: 503 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const controller = new AbortController();
+  const pending = magazineRequest('/magazines', { signal: controller.signal }).catch(error => error);
+  await vi.advanceTimersByTimeAsync(100);
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(600);
+  expect(await pending).toMatchObject({ name: 'AbortError' });
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('keeps the original deadline across a retry', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response('Busy', { status: 503 }))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetchMock);
+  const pending = magazineRequest('/magazines').catch(error => error);
+  await vi.advanceTimersByTimeAsync(20000);
+  expect(await pending).toMatchObject({ message: expect.stringMatching(/too long/) });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});

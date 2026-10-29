@@ -1,6 +1,7 @@
 name: Deploy to Firebase Hosting (staging)
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - staging
@@ -16,6 +17,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     env:
       PUBLIC_PREVIEW_BUILD: "true"
@@ -80,7 +82,23 @@ jobs:
       - name: Deploy to Firebase Hosting (staging)
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-        run: npx --yes firebase-tools@14.22.0 deploy --only hosting:staging --project gen-lang-client-0575996387 --non-interactive --json > staging-result.json
+        run: |
+          set -o pipefail
+          npx --yes firebase-tools@14.22.0 deploy --only hosting:staging --project gen-lang-client-0575996387 --non-interactive --json | tee staging-result.json
+
+      - name: Verify published staging website
+        run: |
+          node --input-type=module <<'JS'
+          const response = await fetch(`https://parikshagpt-staging.web.app/release.json?verify=${process.env.GITHUB_SHA}`, {
+            cache: 'no-store', signal: AbortSignal.timeout(20000),
+          });
+          if (!response.ok) throw new Error(`Staging release check failed (${response.status}).`);
+          const release = await response.json();
+          if (release.environment !== 'staging' || release.commit !== process.env.GITHUB_SHA) {
+            throw new Error(`Staging is serving ${release.commit}; expected ${process.env.GITHUB_SHA}. Publication is not verified.`);
+          }
+          console.log(`Verified staging frontend: ${release.commit}`);
+          JS
 
       - name: Record successful staging publication
         run: |

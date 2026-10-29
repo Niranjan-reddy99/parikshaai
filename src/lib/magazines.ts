@@ -47,15 +47,33 @@ export async function magazineRequest<T>(path: string, init: RequestInit = {}, k
   if (init.signal?.aborted) controller.abort();
   init.signal?.addEventListener('abort', abort, { once: true });
   const timer = window.setTimeout(abort, 20000);
+  const method = (init.method || 'GET').toUpperCase();
   try {
     // The catalogue and samples are public. A slow auth refresh must not hold
     // them behind session restoration; full pages and referrals still need it.
-    const publicRead = (init.method || 'GET').toUpperCase() === 'GET' && (
+    const publicRead = method === 'GET' && (
       path === '/magazines' || /^\/magazines\/[a-z0-9-]+\/sample\/[1-9]\d*(?:\?text=true)?$/.test(path)
     );
-    const response = await apiFetch(`${API_BASE}${path}`, { ...init, signal: controller.signal, cache: 'no-store' }, {
-      auth: publicRead ? 'none' : 'session',
-    });
+    let response!: Response;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await apiFetch(`${API_BASE}${path}`, { ...init, signal: controller.signal, cache: 'no-store' }, {
+          auth: publicRead ? 'none' : 'session',
+        });
+        if (method !== 'GET' || attempt > 0 || ![502, 503, 504].includes(response.status)) break;
+        // Release the failed body before one bounded retry. Never replay claims,
+        // retry permission errors, or extend the original 20-second deadline.
+        void response.body?.cancel().catch(() => {});
+      } catch (error) {
+        if (method !== 'GET' || attempt > 0 || controller.signal.aborted || !(error instanceof TypeError)) throw error;
+      }
+      await new Promise<void>((resolve, reject) => {
+        const cancelled = () => { window.clearTimeout(delay); reject(controller.signal.reason); };
+        const delay = window.setTimeout(() => { controller.signal.removeEventListener('abort', cancelled); resolve(); }, 600);
+        controller.signal.addEventListener('abort', cancelled, { once: true });
+        if (controller.signal.aborted) cancelled();
+      });
+    }
     if (!response.ok) throw new Error(await runWithAbort(() => readApiError(response, 'Could not load the magazine.'), controller.signal));
     return await runWithAbort(() => response[kind]() as Promise<T>, controller.signal);
   } catch (error) {
