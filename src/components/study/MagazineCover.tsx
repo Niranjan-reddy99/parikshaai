@@ -9,6 +9,6 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'crossOri
 export function MagazineCover({ slug, title, ...props }: Props) {
   const [fallback, setFallback] = useState(false);
   useEffect(() => setFallback(false), [slug]);
-  return <img {...props} src={fallback ? '/study-material/magazine-cover.svg' : `${API_BASE}/magazines/${encodeURIComponent(slug)}/sample/1`}
+  return <img {...props} src={fallback ? '/study-material/magazine-cover.svg' : `${API_BASE}/magazines/${encodeURIComponent(slug)}/sample/1?thumbnail=true`}
     alt={`Cover of ${title}`} crossOrigin={fallback ? undefined : 'anonymous'} onError={() => setFallback(true)} />;
 }

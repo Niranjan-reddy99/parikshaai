@@ -68,11 +68,13 @@ def masked_email(value: str) -> str:
     return f'{local[:1]}***@{domain}' if domain else ''
 
 
-def watermark_page(data: bytes, label: str) -> bytes:
+def watermark_page(data: bytes, label: str, *, max_width: int | None = None) -> bytes:
     with Image.open(io.BytesIO(data)) as source:
         if source.width * source.height > 8_000_000:
             raise ValueError('Page exceeds pixel limit.')
         page = source.convert('RGB')
+    if max_width and page.width > max_width:
+        page.thumbnail((max_width, max(1, round(page.height * max_width / page.width))), Image.Resampling.LANCZOS)
     def font_at(size):
         try:
             return ImageFont.truetype('DejaVuSans.ttf', size)

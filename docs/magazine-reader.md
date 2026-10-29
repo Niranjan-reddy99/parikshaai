@@ -45,7 +45,9 @@ The shelf shows the latest three issues. Its links open the corresponding
 Study Material card, whose sample/reading actions lead to the online reader.
 Older published deep links still open the matching card. “Browse all magazines”
 opens the full issue selector. Only the public first sample page is used as a
-cover, loaded lazily with anonymous CORS; an original SVG is the failure fallback.
+cover, loaded lazily with anonymous CORS; `?thumbnail=true` requests a 480px
+watermarked thumbnail rather than a full-resolution reading page. An original
+SVG is the failure fallback.
 Magazine cards never use the handbook PDF-download path. Existing handbook
 downloads and all navigation positions remain in place.
 
@@ -64,6 +66,11 @@ audience this keeps entitlement enforcement in one place and adds no new vendor.
 Only one image render runs per API process; waiting is bounded to two seconds
 before returning a retryable busy response, so reader bursts cannot allocate
 many decoded pages concurrently.
+Up to 12 source page images can be reused in server memory for two minutes,
+with a combined 4 MB limit. They remain private process data: publication,
+entitlement and bucket checks run again before use, and personalised output is
+always rendered separately. Error responses and invalid downloads are not
+retained. Full reader images keep their original resolution and no-store headers.
 It still consumes Render bandwidth/CPU and Supabase egress; do not assume zero
 cost. Measure page sizes, latency and concurrency before expanding readership.
 An authenticated edge image service can replace delivery later. Do not cache

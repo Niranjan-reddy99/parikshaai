@@ -7,7 +7,7 @@ import time
 
 
 class ResponseCache:
-    def __init__(self, ttl=60, max_entries=32, max_bytes=4 * 1024 * 1024, clock=time.monotonic):
+    def __init__(self, ttl=60, max_entries=32, max_bytes=4 * 1024 * 1024, clock=time.monotonic, size_of=None):
         self.ttl, self.max_entries, self.max_bytes, self.clock = ttl, max_entries, max_bytes, clock
         self._entries = OrderedDict()
         self._bytes = 0
@@ -15,6 +15,7 @@ class ResponseCache:
         self._lock = threading.Lock()
         # Coalesce cold loads; hits never wait for database work.
         self._load_lock = threading.Lock()
+        self._size_of = size_of or (lambda value: len(json.dumps(value, ensure_ascii=False).encode('utf-8')))
 
     def clear(self):
         with self._lock:
@@ -46,7 +47,7 @@ class ResponseCache:
             with self._lock:
                 epoch = self._epoch
             value = loader()  # Exceptions are not cached; never serve old/local drafts.
-            size = len(json.dumps(value, ensure_ascii=False).encode('utf-8'))
+            size = self._size_of(value)
             if size <= self.max_bytes:
                 with self._lock:
                     if epoch == self._epoch:

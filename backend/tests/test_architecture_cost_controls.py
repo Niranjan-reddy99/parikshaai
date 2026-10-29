@@ -8,10 +8,35 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from uuid import uuid4
+from unittest.mock import Mock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from response_cache import ResponseCache
+
+
+def test_binary_cache_expires_and_stays_within_byte_limit():
+    now = [0]
+    cache = ResponseCache(ttl=2, max_entries=2, max_bytes=8, clock=lambda: now[0], size_of=len)
+    cache.get_or_load('first', lambda: b'1234')
+    cache.get_or_load('second', lambda: b'5678')
+    assert cache._bytes == 8
+    cache.get_or_load('third', lambda: b'90')
+    assert cache._bytes <= 8 and len(cache._entries) <= 2
+    loader = Mock(return_value=b'5678')
+    assert cache.get_or_load('second', loader) == b'5678'
+    assert loader.call_count == 0
+    now[0] = 3
+    assert cache.get_or_load('second', loader) == b'5678'
+    assert loader.call_count == 1
+
+
+def test_binary_cache_does_not_retain_oversized_values():
+    cache = ResponseCache(max_bytes=4, size_of=len)
+    loader = Mock(return_value=b'12345')
+    assert cache.get_or_load('large', loader) == b'12345'
+    cache.get_or_load('large', loader)
+    assert loader.call_count == 2 and cache._bytes == 0
 from ai_engine.costs import estimate_generation_cost
 from routers import current_affairs as ca
 from tests.conftest import ExecuteResult

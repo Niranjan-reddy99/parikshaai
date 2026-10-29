@@ -13,10 +13,14 @@ from pydantic import BaseModel
 from auth import get_current_user, verify_admin, _resolve_uid_pair
 from config import supabase
 from magazine_assets import BUCKET, MAX_PACKAGE_BYTES, read_package, watermark_page, masked_email
+from response_cache import ResponseCache
 
 logger = logging.getLogger('magazines')
 _render_slot = threading.BoundedSemaphore(1)
 _pdf_import_slot = threading.BoundedSemaphore(1)
+# Only source bytes are reused inside this process; personalised output is never
+# cached. Publication, entitlement and private-bucket checks run before each use.
+_raw_page_cache = ResponseCache(ttl=120, max_entries=12, max_bytes=4 * 1024 * 1024, size_of=len)
 MAX_PDF_BYTES = 25 * 1024 * 1024
 
 
@@ -135,16 +139,18 @@ def _page(slug, page):
     return rows[0]
 
 
-def _render(row, label, text):
+def _render(row, label, text, *, thumbnail=False):
     if text:
         return Response(row['accessible_text'], media_type='text/plain', headers=PRIVATE_HEADERS)
     _private_bucket()
     if not _render_slot.acquire(timeout=2):
         raise HTTPException(503, 'The reader is busy. Please retry this page shortly.')
     try:
-        raw = supabase.storage.from_(BUCKET).download(row['object_key'])
-        content = watermark_page(raw, label)
+        raw = _raw_page_cache.get_or_load((BUCKET, row['object_key']),
+                                         lambda: supabase.storage.from_(BUCKET).download(row['object_key']))
+        content = watermark_page(raw, label, max_width=480 if thumbnail else None)
     except Exception:
+        _raw_page_cache.clear()  # A transient bad download must not poison retries.
         logger.exception('Magazine page rendering failed')
         raise HTTPException(503, 'This page could not be loaded. Please retry.')
     finally:
@@ -153,11 +159,11 @@ def _render(row, label, text):
 
 
 @router.get('/magazines/{slug}/sample/{page}')
-def sample_page(slug: str, page: int, text: bool = Query(False)):
+def sample_page(slug: str, page: int, text: bool = Query(False), thumbnail: bool = Query(False)):
     issue = _issue(slug)
     if not 1 <= page <= issue['sample_pages']:
         raise HTTPException(403, 'Only the sample pages are public.')
-    return _render(_page(slug, page), 'ParikshaGPT | Sample preview', text)
+    return _render(_page(slug, page), 'ParikshaGPT | Sample preview', text, thumbnail=thumbnail)
 
 
 @router.get('/magazines/{slug}/pages/{page}')
@@ -281,4 +287,5 @@ def publish_magazine(slug: str, body: Publication):
     result = _execute(supabase.table('magazines').update({'published': body.published}).eq('slug', slug))
     if not result:
         raise HTTPException(503, 'Publication was not confirmed.')
+    _raw_page_cache.clear()
     return {'slug': slug, 'published': body.published}

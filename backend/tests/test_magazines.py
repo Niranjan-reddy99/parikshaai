@@ -35,6 +35,7 @@ def package(extra=None, **overrides):
 
 @pytest.fixture
 def client(monkeypatch, fake_db):
+    routes._raw_page_cache.clear()
     monkeypatch.setenv('MAGAZINES_ENABLED', 'true')
     monkeypatch.setattr(routes, 'supabase', fake_db)
     monkeypatch.setattr(routes, '_resolve_uid_pair', lambda user: (user['uid'], user['uid']))
@@ -63,8 +64,9 @@ def test_full_reader_needs_login_even_if_sample_is_public(monkeypatch):
 
 def test_public_cannot_request_non_sample_or_negative_page(client, fake_db):
     for page in [0, -1, 2, 999]:
-        fake_db.queue(ExecuteResult([issue()]))
-        assert client.get(f'/magazines/october-2026/sample/{page}').status_code == 403
+        for query in ['', '?thumbnail=true']:
+            fake_db.queue(ExecuteResult([issue()]))
+            assert client.get(f'/magazines/october-2026/sample/{page}{query}').status_code == 403
 
 
 def test_locked_full_page_does_not_touch_storage(client, fake_db, monkeypatch):
@@ -88,6 +90,71 @@ def test_published_full_image_bakes_watermark_without_exposing_source(client, fa
     assert response.content != webp()
     assert b'%PDF' not in response.content
     storage.from_.return_value.download.assert_called_once_with('private/page.webp')
+
+
+def test_cover_thumbnail_reuses_source_without_reducing_reader_resolution(client, fake_db):
+    row = {'object_key': 'private/cover.webp', 'accessible_text': 'Cover'}
+    fake_db.queue(ExecuteResult([issue()]), ExecuteResult([row]), ExecuteResult([issue()]), ExecuteResult([row]))
+    storage = Mock(); storage.get_bucket.return_value = {'public': False}
+    storage.from_.return_value.download.return_value = webp(); fake_db.storage = storage
+    thumbnail = client.get('/magazines/october-2026/sample/1?thumbnail=true')
+    full_size = client.get('/magazines/october-2026/sample/1')
+    assert thumbnail.status_code == full_size.status_code == 200
+    assert Image.open(io.BytesIO(thumbnail.content)).width == 480
+    assert Image.open(io.BytesIO(full_size.content)).width == 800
+    assert storage.from_.return_value.download.call_count == 1
+    assert storage.get_bucket.call_count == 2
+    assert 'no-store' in thumbnail.headers['cache-control']
+
+
+def test_invalid_source_download_does_not_poison_the_next_attempt(client, fake_db):
+    row = {'object_key': 'private/cover.webp', 'accessible_text': 'Cover'}
+    fake_db.queue(ExecuteResult([issue()]), ExecuteResult([row]), ExecuteResult([issue()]), ExecuteResult([row]))
+    storage = Mock(); storage.get_bucket.return_value = {'public': False}
+    storage.from_.return_value.download.side_effect = [b'temporary invalid response', webp()]
+    fake_db.storage = storage
+    assert client.get('/magazines/october-2026/sample/1').status_code == 503
+    assert client.get('/magazines/october-2026/sample/1').status_code == 200
+    assert storage.from_.return_value.download.call_count == 2
+
+
+@pytest.mark.parametrize('blocked', ['unpublished', 'public-bucket'])
+def test_cached_source_never_bypasses_publication_or_private_storage(client, fake_db, blocked):
+    row = {'object_key': 'private/cover.webp', 'accessible_text': 'Cover'}
+    fake_db.queue(ExecuteResult([issue()]), ExecuteResult([row]))
+    storage = Mock(); storage.get_bucket.return_value = {'public': False}
+    storage.from_.return_value.download.return_value = webp(); fake_db.storage = storage
+    assert client.get('/magazines/october-2026/sample/1').status_code == 200
+    if blocked == 'unpublished':
+        fake_db.queue(ExecuteResult([]))
+    else:
+        storage.get_bucket.return_value = {'public': True}
+        fake_db.queue(ExecuteResult([issue()]), ExecuteResult([row]))
+    response = client.get('/magazines/october-2026/sample/1')
+    assert response.status_code == (404 if blocked == 'unpublished' else 503)
+    assert storage.from_.return_value.download.call_count == 1
+
+
+def test_cached_source_never_reuses_identity_or_bypasses_fresh_unlock_checks(client, fake_db, monkeypatch):
+    row = {'object_key': 'private/page.webp', 'accessible_text': 'Text'}
+    fake_db.queue(ExecuteResult([issue()]), ExecuteResult([row]), ExecuteResult([issue()]), ExecuteResult([row]))
+    storage = Mock(); storage.get_bucket.return_value = {'public': False}
+    storage.from_.return_value.download.return_value = webp(); fake_db.storage = storage
+    reader = {'uid': 'first', 'name': 'First reader', 'auth_provider': 'supabase'}
+    client.app.dependency_overrides[routes.get_current_user] = lambda: reader
+    status = Mock(side_effect=lambda _slug, user: ({'unlocked': True}, SimpleNamespace(email=f"{user['uid']}@example.test")))
+    monkeypatch.setattr(routes, '_status', status)
+    first = client.get('/magazines/october-2026/pages/2')
+    reader.update(uid='second', name='Second reader')
+    second = client.get('/magazines/october-2026/pages/2')
+    assert first.status_code == second.status_code == 200
+    assert first.content != second.content
+    assert status.call_count == 2
+    assert storage.from_.return_value.download.call_count == 1
+    status.side_effect = lambda *_args: ({'unlocked': False}, None)
+    fake_db.queue(ExecuteResult([issue()]))
+    assert client.get('/magazines/october-2026/pages/2').status_code == 403
+    assert storage.from_.return_value.download.call_count == 1
 
 
 def test_public_bucket_fails_closed(client, fake_db, monkeypatch):
