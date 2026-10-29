@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Copy, LockKeyhole, RefreshCw, Users, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, CheckCircle2, Copy, LockKeyhole, RefreshCw, Users, ZoomIn, ZoomOut } from 'lucide-react';
 import type { AppUser } from '../types';
 import { captureMagazineInvite, clearMagazineInvite, magazineRequest, pendingMagazineInvite, readerHref, saveMagazineReturn, type Magazine, type MagazineAccess } from '../lib/magazines';
 import './magazines.css';
@@ -95,32 +95,68 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
     {error && <div role="alert" className="mag-notice">{error} <button disabled={checking || loading} onClick={() => { setError(''); setRefresh(n => n+1); }}>Retry</button></div>}
     {!loading && !error && !items.length && <p className="mag-notice">The next magazine is being prepared. Published issues will appear here.</p>}
     {issue && <>
-      <label className="mag-issue">Choose an issue<select value={issue.slug} onChange={e => {
-        setSelected(e.target.value); setPage(1); setAccess(null);
-        window.history.replaceState(null, '', readerHref(e.target.value));
-      }}>{items.map(item => <option value={item.slug} key={item.slug}>{item.title}</option>)}</select></label>
-      <h2>{issue.title}</h2><p className="mag-description">{issue.description}</p>
-      {!full ? <section className="mag-unlock" aria-label="Unlock this issue">
-        <LockKeyhole size={24} aria-hidden="true" /><div><h3>Preview free. Unlock by inviting two friends.</h3>
-          <p>Read {issue.sample_pages} sample pages now. Two new friends must sign up through your link and verify their email to unlock all {issue.page_count} pages.</p>
-          {user && access && <><p className="mag-count"><Users size={18} aria-hidden="true" /> {access.count} of {access.required} verified friends</p><progress aria-label="Verified referral progress" value={access.count} max={access.required} /></>}
-          <div className="mag-actions">{!user ? <button onClick={() => { saveMagazineReturn(issue.slug); onSignIn(); }}>Sign in to get your invitation link</button> : <>
-            <button disabled={!access || checking} onClick={() => void invite()}><Copy size={16} /> Copy invitation link</button>
-            <button className="mag-secondary" disabled={checking} onClick={() => { setError(''); setRefresh(n => n+1); }}><RefreshCw size={16} /> {checking ? 'Checking…' : 'Check unlock'}</button>
-          </>}</div>
+      <section className="mag-issue-heading" aria-label="Selected magazine">
+        <div className="mag-issue-summary">
+          <span className="mag-eyebrow">CURRENT AFFAIRS LIBRARY</span>
+          <h2>{issue.title}</h2>
+          {issue.description && <p className="mag-description">{issue.description}</p>}
+          <div className="mag-meta"><span>{issue.page_count} pages</span><span>{full ? 'Full access' : `${issue.sample_pages} free preview pages`}</span><span>Read online</span></div>
         </div>
-      </section> : <p className="mag-notice" role="status">Full issue unlocked · Personalised pages · Read online</p>}
-      {notice && <p role="status" className="mag-notice">{notice}</p>}
-      <section className="mag-reader" aria-label={full ? 'Full magazine reader' : 'Sample reader'} onContextMenu={event => event.preventDefault()}>
-        <div className="mag-toolbar"><strong>{full ? 'Full issue' : 'Sample'} · Page {page} of {pageLimit}</strong>
-          <div className="mag-actions"><button className="mag-secondary" aria-pressed={textMode} onClick={() => setTextMode(v => !v)}>{textMode ? 'Page view' : 'Accessible text view'}</button>
-          {!textMode && <div className="mag-zoom"><button className="mag-secondary" aria-label="Zoom out" disabled={zoom<=100} onClick={() => setZoom(z => z-50)}><ZoomOut size={18} /></button><span aria-live="polite">{zoom}%</span><button className="mag-secondary" aria-label="Zoom in" disabled={zoom>=250} onClick={() => setZoom(z => z+50)}><ZoomIn size={18} /></button></div>}</div></div>
-        <Page key={`${user?.uid || 'guest'}:${issue.slug}:${full}:${page}`} issue={issue} page={Math.min(page, pageLimit)} full={full} textMode={textMode} zoom={zoom} />
-        <div className="mag-pagination"><button className="mag-secondary" aria-label="Previous page" disabled={page<=1} onClick={() => setPage(n => n-1)}><ChevronLeft size={18} /> Previous</button>
-          <label>Page<select aria-label="Go to page" value={Math.min(page, pageLimit)} onChange={e => setPage(Number(e.target.value))}>{Array.from({ length: pageLimit }, (_, n) => <option key={n+1}>{n+1}</option>)}</select></label>
-          <button className="mag-secondary" aria-label="Next page" disabled={page>=pageLimit} onClick={() => setPage(n => n+1)}>Next <ChevronRight size={18} /></button></div>
+        {items.length > 1 && <label className="mag-issue">Choose an issue<select value={issue.slug} onChange={e => {
+          setSelected(e.target.value); setPage(1); setAccess(null);
+          window.history.replaceState(null, '', readerHref(e.target.value));
+        }}>{items.map(item => <option value={item.slug} key={item.slug}>{item.title}</option>)}</select></label>}
       </section>
-      <p className="mag-footnote">Online reading only. Personalised watermarks discourage sharing; screenshots cannot be prevented on the web. Each new verified account can credit one magazine invitation. No premium purchase is required for this offer.</p>
+      <div className="mag-reading-heading">
+        <div><h3>{full ? 'Your full magazine' : 'Start with the free preview'}</h3><p>{full ? 'All pages are unlocked for your account.' : `Read ${issue.sample_pages} pages free. Invite two friends to unlock all ${issue.page_count}.`}</p></div>
+        {!full && <a className="mag-access-link" href="#magazine-access"><LockKeyhole size={16} aria-hidden="true" /> Unlock full issue</a>}
+      </div>
+      <div className="mag-layout">
+        <div className="mag-reading-column">
+          <section className="mag-reader" aria-label={full ? 'Full magazine reader' : 'Sample reader'} onContextMenu={event => event.preventDefault()}>
+            <div className="mag-toolbar">
+              <div className="mag-page-position"><span className="mag-reader-badge">{full ? 'Full issue' : 'Free preview'}</span><strong aria-live="polite">Page {Math.min(page, pageLimit)} of {pageLimit}</strong></div>
+              <div className="mag-actions"><button className="mag-secondary mag-text-toggle" aria-label={textMode ? 'Page view' : 'Accessible text view'} aria-pressed={textMode} onClick={() => setTextMode(v => !v)}><BookOpen size={16} aria-hidden="true" />{textMode ? 'Page view' : 'Text view'}</button>
+              {!textMode && <div className="mag-zoom"><button className="mag-secondary" aria-label="Zoom out" disabled={zoom<=100} onClick={() => setZoom(z => z-50)}><ZoomOut size={18} /></button><span aria-live="polite">{zoom}%</span><button className="mag-secondary" aria-label="Zoom in" disabled={zoom>=250} onClick={() => setZoom(z => z+50)}><ZoomIn size={18} /></button></div>}</div>
+            </div>
+            {!textMode && <p className="mag-reader-help">Small text? Use <strong>+</strong> to zoom, or choose <strong>Text view</strong>.</p>}
+            <Page key={`${user?.uid || 'guest'}:${issue.slug}:${full}:${page}`} issue={issue} page={Math.min(page, pageLimit)} full={full} textMode={textMode} zoom={zoom} />
+            <div className="mag-pagination"><button className="mag-secondary" aria-label="Previous page" disabled={page<=1} onClick={() => setPage(n => n-1)}><ChevronLeft size={18} /> Previous</button>
+              <label><span>Page</span><select aria-label="Go to page" value={Math.min(page, pageLimit)} onChange={e => setPage(Number(e.target.value))}>{Array.from({ length: pageLimit }, (_, n) => <option key={n+1}>{n+1}</option>)}</select></label>
+              <button className="mag-secondary" aria-label="Next page" disabled={page>=pageLimit} onClick={() => setPage(n => n+1)}>Next <ChevronRight size={18} /></button></div>
+          </section>
+          {!full && page >= pageLimit && <a className="mag-preview-end" href="#magazine-access"><LockKeyhole size={18} aria-hidden="true" /><span>That’s the preview. <strong>Unlock all {issue.page_count} pages</strong></span><ChevronRight size={18} aria-hidden="true" /></a>}
+          <p className="mag-footnote">Online reading only · For personal study</p>
+        </div>
+        <aside id="magazine-access" className="mag-access-card" aria-labelledby="mag-access-title" tabIndex={-1}>
+          {full ? <>
+            <span className="mag-access-icon"><CheckCircle2 size={24} aria-hidden="true" /></span>
+            <span className="mag-eyebrow">READY TO READ</span>
+            <h3 id="mag-access-title">Full issue unlocked</h3>
+            <p>All <strong>{issue.page_count} pages</strong> are ready. Use the page selector to jump to any page.</p>
+            <p className="mag-personal-note">Your pages are personalised with your name and a masked email.</p>
+          </> : <>
+            <span className="mag-access-icon"><Users size={24} aria-hidden="true" /></span>
+            <span className="mag-eyebrow">FREE WITH TWO FRIENDS</span>
+            <h3 id="mag-access-title">Unlock the full issue</h3>
+            <p>Invite <strong>two new friends</strong> to read all <strong>{issue.page_count} pages</strong>. No payment needed.</p>
+            <ol className="mag-unlock-steps">
+              <li><span>1</span><div><strong>Get your invitation link</strong><p>Sign in, then copy your personal link.</p></div></li>
+              <li><span>2</span><div><strong>Invite two friends</strong><p>They sign up using your link and verify their email.</p></div></li>
+              <li><span>3</span><div><strong>Read the complete issue</strong><p>Full access unlocks when both qualify.</p></div></li>
+            </ol>
+            {user && <div className="mag-referral-progress" aria-live="polite">
+              {access ? <><p className="mag-count"><span>{access.count} of {access.required} verified friends</span><strong>{Math.max(0, access.required-access.count)} to go</strong></p><progress aria-label="Verified referral progress" value={access.count} max={access.required} /></> : <p>{checking ? 'Checking your invitation progress…' : 'Check your progress to get your invitation link.'}</p>}
+            </div>}
+            <div className="mag-access-actions">{!user ? <button onClick={() => { saveMagazineReturn(issue.slug); onSignIn(); }}>Sign in to get your invitation link</button> : <>
+              <button disabled={!access || checking} onClick={() => void invite()}><Copy size={16} aria-hidden="true" /> Copy invitation link</button>
+              <button className="mag-secondary" disabled={checking} onClick={() => { setError(''); setRefresh(n => n+1); }}><RefreshCw size={16} aria-hidden="true" /> {checking ? 'Checking…' : 'Check unlock'}</button>
+            </>}</div>
+            <details className="mag-access-details"><summary>Which signups count?</summary><p>Friends must create a new account through your link and verify their email. Existing accounts do not count. Each new verified account can credit one magazine invitation.</p></details>
+          </>}
+          {notice && <p role="status" className="mag-notice">{notice}</p>}
+        </aside>
+      </div>
     </>}
   </main>;
 }

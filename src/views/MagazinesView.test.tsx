@@ -24,8 +24,12 @@ it('lets guests preview only sample pages and has no PDF download', async () => 
   await screen.findByRole('img');
   expect(screen.getByRole('region', { name: 'Sample reader' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Choose an issue' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Unlock full issue' })).toHaveAttribute('href', '#magazine-access');
+  expect(screen.getByText(/Existing accounts do not count/)).not.toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
   expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  expect(screen.getByRole('link', { name: /That’s the preview/ })).toHaveAttribute('href', '#magazine-access');
   expect(request.mock.calls.every(([path]) => !path.includes('/pages/'))).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: /Sign in to get/ }));
   expect(signIn).toHaveBeenCalledOnce();
@@ -47,6 +51,22 @@ it('opens full pages only when server reports an unlock', async () => {
   await screen.findByRole('region', { name: 'Full magazine reader' });
   await waitFor(() => expect(request.mock.calls.some(([path]) => path.includes('/pages/1'))).toBe(true));
   expect(screen.getByRole('combobox', { name: 'Go to page' }).children).toHaveLength(10);
+  expect(screen.queryByRole('button', { name: 'Copy invitation link' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Unlock full issue' })).not.toBeInTheDocument();
+});
+
+it('shows issue selection only for multiple issues and resets preview navigation when switching', async () => {
+  const base = request.getMockImplementation()!;
+  const second = { ...issue, slug: 'september-2026', title: 'September exam magazine', sample_pages: 3 };
+  request.mockImplementation((path, init, kind) => path === '/magazines' ? Promise.resolve({ items: [issue, second] }) : base(path, init, kind));
+  render(<MagazinesView user={null} onSignIn={signIn} />);
+  await screen.findByRole('img');
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Choose an issue' }), { target: { value: second.slug } });
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/magazines/september-2026/sample/1', expect.anything(), 'blob'));
+  expect(screen.getByRole('combobox', { name: 'Go to page' })).toHaveValue('1');
+  expect(screen.getByRole('combobox', { name: 'Go to page' }).children).toHaveLength(3);
+  expect(window.location.search).toBe('?issue=september-2026');
 });
 it('uses the same protected endpoint for accessible text and revokes page blobs', async () => {
   render(<MagazinesView user={null} onSignIn={signIn} />);
