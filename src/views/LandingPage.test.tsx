@@ -39,3 +39,5 @@ it('places published magazines in the existing Study Notes shelf and links to th
   expect(card).toHaveTextContent('Explore magazine');
   expect(screen.getByRole('link', { name: 'Open Physics — Complete Master Revision Notes' })).toBeInTheDocument();
 });
+
+vi.mock('../lib/magazinePurchases', async importOriginal => ({ ...await importOriginal<typeof import('../lib/magazinePurchases')>(), MAGAZINE_SALES_ENABLED: false }));

@@ -183,3 +183,13 @@ def test_launcher_ctrl_c_stops_only_its_own_children(tmp_path, monkeypatch):
     assert all(call.kwargs['start_new_session'] for call in popen.call_args_list)
     assert popen.call_args_list[0].kwargs['env']['APP_ROLE'] == 'admin'
     assert popen.call_args_list[1].kwargs['env']['VITE_MAGAZINES_ENABLED'] == 'true'
+
+def test_local_import_accepts_pdf_larger_than_old_25mb_limit(client,fake_db,monkeypatch):
+    fake_db.queue(ExecuteResult([]))
+    raw=pdf_bytes()+b'\n'+b' '*(26*1024*1024)
+    def prepare(source,output,*args,**kwargs):
+        assert source.stat().st_size>25*1024*1024
+        output.write_bytes(b'prepared-fixture')
+    monkeypatch.setattr(prepare_magazine,'prepare',prepare)
+    monkeypatch.setattr(routes,'_import_prepared_package',lambda data:{'published':False,'page_count':2})
+    assert upload(client,raw).status_code==200

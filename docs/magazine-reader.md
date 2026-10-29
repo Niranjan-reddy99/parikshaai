@@ -126,7 +126,7 @@ original booklet, then publish the reviewed issue separately. For the uploaded
 January–September booklet use September 2026 and four sample pages.
 
 PDF conversion requires `APP_ROLE=admin`, an actual loopback peer and a loopback
-request hostname. Limits: 25 MB, 200 pages, one conversion at a time. Password-
+request hostname. Limits: 100 MB, 200 pages, one conversion at a time. Password-
 protected PDFs and pages without readable text are rejected. No new dependencies
 are added: PyMuPDF and Pillow are already installed. If a confirmed import's list
 refresh fails, refresh issues rather than uploading it again.
@@ -196,3 +196,11 @@ Existing general referral rewards remain a separate, inactive preview.
 
 Rollback: set `MAGAZINES_ENABLED=false` first and rebuild clients with
 `VITE_MAGAZINES_ENABLED=false`. Preserve referral/content rows; do not drop data.
+
+## Optional paid PDF delivery
+
+The original online-reader/referral flow remains available behind its existing flag.
+For the approved ₹49 personalised download flow, separate flags, migration, capacity
+budget and staging checks are documented in [booklet-sales.md](booklet-sales.md).
+With sales enabled, Study Notes and the reader replace invitation prompts with free
+samples and a one-time purchase. The original unwatermarked PDF stays private.

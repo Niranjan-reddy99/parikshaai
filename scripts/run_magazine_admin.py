@@ -39,6 +39,7 @@ def load_staging_environment(env_file: Path, project_ref: str):
     return {
         **os.environ, **values,
         'APP_ENV': 'staging', 'APP_ROLE': 'admin', 'PORT': '8000',
+        'MAX_REQUEST_MB': '105',  # Allow the 100 MB local PDF plus multipart fields.
         'MAGAZINES_ENABLED': 'true', 'VITE_MAGAZINES_ENABLED': 'true',
         'VITE_ADMIN_API_URL': 'http://127.0.0.1:8000',
         'CORS_ORIGINS': ','.join(sorted(origins)),

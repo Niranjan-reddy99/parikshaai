@@ -25,6 +25,8 @@ jobs:
       # Staging migration and enabled backend verified on 2026-10-28.
       # Set the repository variable to 'false' for a staging UI rollback.
       VITE_MAGAZINES_ENABLED: ${{ vars.STAGING_MAGAZINES_ENABLED || 'true' }}
+      # Enable after the separate booklet purchase migration and test checkout checks.
+      VITE_MAGAZINE_SALES_ENABLED: ${{ vars.STAGING_MAGAZINE_SALES_ENABLED || 'false' }}
       VITE_SUPABASE_URL: ${{ secrets.STAGING_VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_VITE_SUPABASE_ANON_KEY }}
       VITE_API_URL: ${{ secrets.STAGING_VITE_API_URL }}

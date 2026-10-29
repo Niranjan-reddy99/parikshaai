@@ -21,7 +21,7 @@ _pdf_import_slot = threading.BoundedSemaphore(1)
 # Only source bytes are reused inside this process; personalised output is never
 # cached. Publication, entitlement and private-bucket checks run before each use.
 _raw_page_cache = ResponseCache(ttl=120, max_entries=12, max_bytes=4 * 1024 * 1024, size_of=len)
-MAX_PDF_BYTES = 25 * 1024 * 1024
+MAX_PDF_BYTES = 100 * 1024 * 1024
 
 
 def enabled():
@@ -110,6 +110,8 @@ class ReferralClaim(BaseModel):
 
 @router.post('/magazines/referrals/claim')
 def claim_referral(body: ReferralClaim, response: Response, user=Depends(get_current_user)):
+    if os.getenv('MAGAZINE_SALES_ENABLED', '').lower() == 'true':
+        raise HTTPException(409, 'This booklet now uses one-time purchases. No invitation is needed.')
     account = _verified_account(user)
     result = _execute(supabase.rpc('claim_magazine_referral', {
         'p_code': str(body.code), 'p_referee_owner': _owner(user),
@@ -213,7 +215,7 @@ def import_pdf(
     try:
         raw = file.file.read(MAX_PDF_BYTES + 1)
         if len(raw) > MAX_PDF_BYTES:
-            raise HTTPException(400, 'PDF exceeds 25 MB. Prepare a smaller issue or use a prepared ZIP.')
+            raise HTTPException(400, 'PDF exceeds 100 MB. Optimise the source or use a prepared ZIP.')
         if not raw.lstrip().startswith(b'%PDF-'):
             raise HTTPException(400, 'Choose a valid PDF file.')
         _private_bucket()

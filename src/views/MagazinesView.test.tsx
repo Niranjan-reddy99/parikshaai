@@ -121,3 +121,5 @@ it('resets to samples when another account opens the reader', async () => {
   await screen.findByText('1 of 2 verified friends');
   expect(screen.queryByRole('region', { name: 'Full magazine reader' })).not.toBeInTheDocument();
 });
+
+vi.mock('../lib/magazinePurchases', async importOriginal => ({ ...await importOriginal<typeof import('../lib/magazinePurchases')>(), MAGAZINE_SALES_ENABLED: false }));

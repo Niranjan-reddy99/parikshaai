@@ -21,6 +21,7 @@ import { PUBLIC_FAQS, PUBLIC_STUDY_NOTES, publicSchema } from '../lib/publicCont
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 import { usePublishedMagazines } from '../hooks/usePublishedMagazines';
 import { MagazineCover } from '../components/study/MagazineCover';
+import { MAGAZINE_SALES_ENABLED } from '../lib/magazinePurchases';
 
 interface LandingPageProps {
   onLogin: () => void;
@@ -696,7 +697,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           <div className="lp-notes-grid">{PUBLIC_STUDY_NOTES.map(note=><a className="lp-note-card" key={note.title} href={`/study-material?material=${note.id}`} aria-label={`Open ${note.title}`}><div className="lp-note-cover"><img src={note.cover} alt={`Cover of ${note.title}`} loading="lazy" width="240" height="320"/></div><div className="lp-note-copy"><small>{note.status.startsWith('Coming') ? 'Coming soon' : 'Revision resource'}</small><h3>{note.shortTitle}</h3><p>{note.detail}</p><span>Explore handbook <ArrowRight size={14}/></span></div></a>)}
             {magazines.slice(0, 3).map(issue => <a className="lp-note-card" key={`magazine-${issue.slug}`} href={`/study-material?material=magazine-${encodeURIComponent(issue.slug)}`} aria-label={`Open ${issue.title}`}>
               <div className="lp-note-cover"><MagazineCover slug={issue.slug} title={issue.title} loading="lazy" width="240" height="320" /></div>
-              <div className="lp-note-copy"><small>Current affairs magazine · Read online</small><h3>{issue.title}</h3><p>{issue.page_count} pages · {issue.sample_pages} free preview pages. Invite two friends to unlock the full issue.</p><span>Explore magazine <ArrowRight size={14}/></span></div>
+              <div className="lp-note-copy"><small>Current affairs magazine · {MAGAZINE_SALES_ENABLED ? 'Personalised PDF · ₹49' : 'Read online'}</small><h3>{issue.title}</h3><p>{issue.page_count} pages · {issue.sample_pages} free preview pages. {MAGAZINE_SALES_ENABLED ? 'Buy your watermarked PDF once and read offline.' : 'Invite two friends to unlock the full issue.'}</p><span>Explore magazine <ArrowRight size={14}/></span></div>
             </a>)}
           </div>
         </div>

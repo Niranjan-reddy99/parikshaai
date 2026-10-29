@@ -3,7 +3,7 @@ import { FileText, Loader2, RefreshCw, Upload } from 'lucide-react';
 import { API_BASE } from './lib/adminApi';
 import { magazineAdminRequest, supportsLocalPdf } from './lib/magazineApi';
 
-interface Draft { slug: string; title: string; page_count: number; published: boolean }
+interface Draft { slug: string; title: string; page_count: number; published: boolean; sale_ready?: boolean; estimated_copy_bytes?: number }
 const fieldStyle = { display: 'flex', flexDirection: 'column' as const, gap: 6 };
 const inputStyle = { minHeight: 44, padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', font: 'inherit', width: '100%' };
 
@@ -17,6 +17,7 @@ export function MagazineAdmin() {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
+  const [storage, setStorage] = useState<{ total_bytes: number; booklet_bytes: number; personalised_copies: number; reserved_bytes: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const localPdf = supportsLocalPdf(API_BASE);
   const isPdf = Boolean(file && (/\.pdf$/i.test(file.name) || file.type === 'application/pdf'));
@@ -24,6 +25,11 @@ export function MagazineAdmin() {
   async function refresh() {
     const data = await magazineAdminRequest('/admin/magazines');
     setItems((data.items || []) as Draft[]);
+    // Storage visibility is optional until the purchase migration is installed.
+    void magazineAdminRequest('/admin/magazines/storage-usage', {}, 10000).then(data => {
+      const value = data as unknown as NonNullable<typeof storage>;
+      setStorage(['total_bytes', 'booklet_bytes', 'personalised_copies', 'reserved_bytes'].every(key => Number.isFinite(value[key as keyof typeof value])) ? value : null);
+    }).catch(() => setStorage(null));
   }
   async function checkConnection() {
     setChecking(true); setFailed(false);
@@ -65,9 +71,20 @@ export function MagazineAdmin() {
     finally { setBusy(false); }
   }
 
+  async function prepareSale(item: Draft) {
+    setBusy(true); setFailed(false); setMessage('Checking the complete personalised PDF on this computer. Keep this tab and terminal open.');
+    try {
+      await magazineAdminRequest(`/admin/magazines/${item.slug}/prepare-sale`, { method: 'POST' }, 300000);
+      await refresh(); setMessage('Download checked. This booklet is ready for ₹49 test purchases when checkout is enabled.');
+    } catch (e) { setFailed(true); setMessage((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
   return <section className="panel" style={{ marginBottom: 24 }}>
-    <div className="section-header"><div><div className="section-kicker">Online-only library</div><h2>Monthly magazines</h2></div></div>
+    <div className="section-header"><div><div className="section-kicker">Booklet library</div><h2>Monthly magazines</h2></div></div>
     <p>{localPdf ? 'Choose your PDF. Pages are prepared on this computer and uploaded as a private draft. The original PDF stays off the hosted platform.' : 'Choose a prepared page ZIP. PDF preparation is available in the private local admin portal.'}</p>
+    <p>Local PDF limit: 100 MB and 200 pages. Prepared ZIP limit: 75 MB. Personalised downloads must fit within 45 MB.</p>
+    {storage && <p role="status">Recorded project storage: {(storage.total_bytes / 1_000_000).toFixed(1)} MB. Booklet files: {(storage.booklet_bytes / 1_000_000).toFixed(1)} MB, including {storage.personalised_copies} personalised copies. Reserved for pending copies: {(storage.reserved_bytes / 1_000_000).toFixed(1)} MB. Free-plan storage is shared with your other uploaded files; confirm the allowance in Supabase Billing.</p>}
     <label style={{ ...fieldStyle, margin: '18px 0' }}>{localPdf ? 'Magazine PDF or prepared ZIP' : 'Prepared page ZIP'}
       <input ref={fileInput} type="file" accept={localPdf ? '.pdf,application/pdf,.zip,application/zip' : '.zip,application/zip'} disabled={busy || checking} onChange={e => { setFile(e.target.files?.[0] || null); }} style={{ padding: 12, border: '1px dashed #cbd5e1', borderRadius: 10, width: '100%', minHeight: 44 }} />
     </label>
@@ -84,7 +101,8 @@ export function MagazineAdmin() {
     </div>
     {message && <p role={failed ? 'alert' : 'status'} style={{ overflowWrap: 'anywhere', lineHeight: 1.6, padding: 14, borderRadius: 10, background: failed ? '#fef2f2' : '#f8fafc', color: failed ? '#991b1b' : '#334155' }}>{message}</p>}
     <ul style={{ listStyle: 'none', padding: 0 }}>{items.map(item => <li key={item.slug} style={{ padding: 14, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-      <div><FileText size={16} aria-hidden="true" /> <strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'}</div>
+      <div><FileText size={16} aria-hidden="true" /> <strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'}{item.sale_ready && <> · Download checked ({((item.estimated_copy_bytes || 0) / 1_000_000).toFixed(1)} MB per copy)</>}</div>
+      {localPdf && <button className="ghost-button" disabled={busy || checking} onClick={() => void prepareSale(item)}>{item.sale_ready ? 'Recheck PDF download' : 'Prepare ₹49 download'}</button>}
       <button className="ghost-button" disabled={busy || checking} onClick={() => void publish(item)}>{item.published ? 'Unpublish' : 'Publish reviewed issue'}</button>
     </li>)}</ul>
   </section>;

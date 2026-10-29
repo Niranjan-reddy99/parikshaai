@@ -3,6 +3,8 @@ import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, CheckCircle2, Copy, Loc
 import type { AppUser } from '../types';
 import { captureMagazineInvite, clearMagazineInvite, magazineRequest, pendingMagazineInvite, readerHref, saveMagazineReturn, type Magazine, type MagazineAccess } from '../lib/magazines';
 import './magazines.css';
+import { MAGAZINE_SALES_ENABLED } from '../lib/magazinePurchases';
+import { BookletPurchaseCard } from '../components/study/BookletPurchaseCard';
 
 function Page({ issue, page, full, textMode, zoom }: { issue: Magazine; page: number; full: boolean; textMode: boolean; zoom: number }) {
   const [content, setContent] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
   const [textMode, setTextMode] = useState(false);
   const [zoom, setZoom] = useState(100);
   const issue = items.find(item => item.slug === selected) || items[0];
-  const full = Boolean(user && access?.unlocked);
+  const full = !MAGAZINE_SALES_ENABLED && Boolean(user && access?.unlocked);
   const pageLimit = issue ? (full ? issue.page_count : issue.sample_pages) : 0;
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
 
   useEffect(() => {
     setAccess(null); setNotice(''); setAccessError(''); setChecking(false);
-    if (!user || !issue) return;
+    if (MAGAZINE_SALES_ENABLED || !user || !issue) return;
     const controller = new AbortController();
     setChecking(true);
     void (async () => {
@@ -110,8 +112,8 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
         }}>{items.map(item => <option value={item.slug} key={item.slug}>{item.title}</option>)}</select></label>}
       </section>
       <div className="mag-reading-heading">
-        <div><h3>{full ? 'Your full magazine' : 'Start with the free preview'}</h3><p>{full ? 'All pages are unlocked for your account.' : `Read ${issue.sample_pages} pages free. Invite two friends to unlock all ${issue.page_count}.`}</p></div>
-        {!full && <a className="mag-access-link" href="#magazine-access"><LockKeyhole size={16} aria-hidden="true" /> Unlock full issue</a>}
+        <div><h3>{full ? 'Your full magazine' : 'Start with the free preview'}</h3><p>{full ? 'All pages are unlocked for your account.' : MAGAZINE_SALES_ENABLED ? `Read ${issue.sample_pages} pages free. Buy the complete personalised PDF for ₹49.` : `Read ${issue.sample_pages} pages free. Invite two friends to unlock all ${issue.page_count}.`}</p></div>
+        {!full && <a className="mag-access-link" href="#magazine-access"><LockKeyhole size={16} aria-hidden="true" />{MAGAZINE_SALES_ENABLED ? 'Buy booklet · ₹49' : 'Unlock full issue'}</a>}
       </div>
       <div className="mag-layout">
         <div className="mag-reading-column">
@@ -127,11 +129,11 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
               <label><span>Page</span><select aria-label="Go to page" value={Math.min(page, pageLimit)} onChange={e => setPage(Number(e.target.value))}>{Array.from({ length: pageLimit }, (_, n) => <option key={n+1}>{n+1}</option>)}</select></label>
               <button className="mag-secondary" aria-label="Next page" disabled={page>=pageLimit} onClick={() => setPage(n => n+1)}>Next <ChevronRight size={18} /></button></div>
           </section>
-          {!full && page >= pageLimit && <a className="mag-preview-end" href="#magazine-access"><LockKeyhole size={18} aria-hidden="true" /><span>That’s the preview. <strong>Unlock all {issue.page_count} pages</strong></span><ChevronRight size={18} aria-hidden="true" /></a>}
-          <p className="mag-footnote">Online reading only · For personal study</p>
+          {!full && page >= pageLimit && <a className="mag-preview-end" href="#magazine-access"><LockKeyhole size={18} aria-hidden="true" /><span>That’s the preview. <strong>{MAGAZINE_SALES_ENABLED ? 'Buy the complete PDF · ₹49' : `Unlock all ${issue.page_count} pages`}</strong></span><ChevronRight size={18} aria-hidden="true" /></a>}
+          <p className="mag-footnote">{MAGAZINE_SALES_ENABLED ? 'Free online preview · Personalised PDF after purchase' : 'Online reading only · For personal study'}</p>
         </div>
         <aside id="magazine-access" className="mag-access-card" aria-labelledby="mag-access-title" tabIndex={-1}>
-          {full ? <>
+          {MAGAZINE_SALES_ENABLED ? <BookletPurchaseCard key={`${user?.uid || 'guest'}:${issue.slug}`} issue={issue} user={user} onSignIn={onSignIn} /> : full ? <>
             <span className="mag-access-icon"><CheckCircle2 size={24} aria-hidden="true" /></span>
             <span className="mag-eyebrow">READY TO READ</span>
             <h3 id="mag-access-title">Full issue unlocked</h3>

@@ -308,9 +308,10 @@ class _VerifyPaymentBody(BaseModel):
     plan: str
 
 
-def _require_captured_payment(order_id, payment_id, amount):
+def _require_captured_payment(order_id, payment_id, amount, *, timeout=None):
     try:
-        payment = _razorpay_client().payment.fetch(payment_id)
+        options = {} if timeout is None else {'timeout': timeout}
+        payment = _razorpay_client().payment.fetch(payment_id, **options)
     except Exception as exc:
         raise HTTPException(502, "Payment confirmation is unavailable. Please retry.") from exc
     if payment.get("order_id") != order_id or payment.get("amount") != amount or payment.get("currency") != "INR":
@@ -410,6 +411,14 @@ async def razorpay_webhook(request: Request):
 
 
 def _process_payment_event(event, data):
+    # Booklet receipts activate only their own purchase row, never Premium.
+    entity = data.get('payload', {}).get('payment', {}).get('entity', {})
+    if ((entity.get('notes') or {}).get('product_type') == 'magazine'
+            or os.getenv('MAGAZINE_SALES_ENABLED', '').lower() == 'true'):
+        from routers.magazine_sales import process_payment_event
+        result = process_payment_event(event, data)
+        if result is not None:
+            return result
     if event == "payment.captured":
         try:
             payment = data["payload"]["payment"]["entity"]

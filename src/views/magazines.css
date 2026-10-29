@@ -79,6 +79,12 @@
 .mag-notice { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-alt); line-height: 1.7; overflow-wrap: anywhere; font-size: 13px; }
 .mag-notice button { margin: 8px 0 0 8px; }
 .mag-access-card .mag-notice { margin: 14px 0 0; font-size: 12px; }
+.mag-purchase-form { display: grid; gap: 14px; margin-top: 22px; }
+.mag-purchase-form label { display: grid; gap: 7px; font-size: 13px; font-weight: 650; }
+.mag-purchase-form input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; background: var(--bg-alt); color: var(--text); font: inherit; }
+.mag-purchase-form input:focus-visible { outline: 3px solid #14b8a6; outline-offset: 3px; }
+.mag-purchase-form p, .mag-personal-note { color: var(--text-sec); font-size: 12px; line-height: 1.7; }
+.mag-download-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 12px; border-radius: 10px; background: #0f766e; color: white; text-decoration: none; font-size: 13px; font-weight: 650; }
 @keyframes mag-reader-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 960px) {
   .mag-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }

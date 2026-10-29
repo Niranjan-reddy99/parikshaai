@@ -12,6 +12,7 @@ export interface RazorpayOptions {
   description: string;
   image?: string;
   order_id: string;
+  notes?: Record<string, string>;
   handler: (response: RazorpaySuccessResponse) => void;
   prefill?: { name?: string; email?: string; contact?: string };
   theme?: { color?: string };

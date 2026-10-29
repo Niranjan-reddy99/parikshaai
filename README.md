@@ -170,3 +170,10 @@ Images and text still reach the browser; this is not screenshot-proof DRM.
 - Per-UID rate limiting: 200 requests / 10 min — scraper detection logged to stdout
 - CORS: explicit `CORS_ORIGINS` allowlist (set per-environment via env var) plus a regex permitting any localhost/127.0.0.1 port for local dev
 - No secrets committed to git (see `.gitignore`)
+
+## Personalised booklet sales (staging)
+
+Optional ₹49 booklet purchases, free samples and private personalised PDF downloads
+are documented in [docs/booklet-sales.md](docs/booklet-sales.md). Sales default off
+until the dedicated migration and Razorpay test checkout are verified. This feature
+is independent of Premium membership; no live payment rollout is included.

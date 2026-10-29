@@ -151,3 +151,5 @@ it('waits for a linked magazine and respects another resource chosen while it lo
   expect(screen.getByRole('heading', { level: 2, name: /Biology/ })).toBeInTheDocument();
   expect(screen.queryByText('Loading magazine details…')).not.toBeInTheDocument();
 });
+
+vi.mock('../lib/magazinePurchases', async importOriginal => ({ ...await importOriginal<typeof import('../lib/magazinePurchases')>(), MAGAZINE_SALES_ENABLED: false }));

@@ -20,6 +20,7 @@ import { type AppUser, type View } from "../types";
 import { phCapture } from "../lib/posthog";
 import { MAGAZINES_ENABLED, readerHref, type Magazine } from '../lib/magazines';
 import { usePublishedMagazines } from '../hooks/usePublishedMagazines';
+import { MAGAZINE_SALES_ENABLED } from '../lib/magazinePurchases';
 import { MagazineCover } from '../components/study/MagazineCover';
 import { useAuth } from "../contexts/AuthContext";
 import { API_BASE } from "../lib/api";
@@ -689,14 +690,14 @@ function magazineMaterial(issue: Magazine): MaterialItem {
   return {
     id: `magazine-${issue.slug}`, readerSlug: issue.slug, samplePages: issue.sample_pages,
     title: issue.title, category: 'current-affairs', categoryLabel: 'Current Affairs Magazine',
-    categoryColor: '#0f766e', pages: issue.page_count, fileSize: 'Read online',
+    categoryColor: '#0f766e', pages: issue.page_count, fileSize: MAGAZINE_SALES_ENABLED ? 'Personalised PDF · ₹49' : 'Read online',
     coverImage: '/study-material/magazine-cover.svg', examTags: [], tagline: 'Read, revise and prepare together.',
-    description: issue.description || `A ${issue.page_count}-page current affairs issue for your revision library. Preview ${issue.sample_pages} pages free, then invite two new friends to unlock the complete issue.`,
+    description: issue.description || (MAGAZINE_SALES_ENABLED ? `Preview ${issue.sample_pages} pages free, then buy the complete ${issue.page_count}-page personalised PDF for ₹49 and read offline.` : `A ${issue.page_count}-page current affairs issue for your revision library. Preview ${issue.sample_pages} pages free, then invite two new friends to unlock the complete issue.`),
     status: 'available', chapters: [], previewImages: [],
     features: [
       { title: `${issue.sample_pages} Free Preview Pages`, desc: 'Start reading the sample without signing in.', icon: '📖' },
-      { title: `${issue.page_count}-Page Issue`, desc: 'Read the complete issue in the online reader.', icon: '📚' },
-      { title: 'Unlock with Two Friends', desc: 'Two new friends sign up through your link and verify their email.', icon: '🤝' },
+      { title: `${issue.page_count}-Page Issue`, desc: MAGAZINE_SALES_ENABLED ? 'Download your purchased PDF and read offline.' : 'Read the complete issue in the online reader.', icon: '📚' },
+      { title: MAGAZINE_SALES_ENABLED ? 'One-time Purchase · ₹49' : 'Unlock with Two Friends', desc: MAGAZINE_SALES_ENABLED ? 'Buy this booklet separately. No invitations or Premium membership required.' : 'Two new friends sign up through your link and verify their email.', icon: '📘' },
       { title: 'Your Personal Copy', desc: 'Full pages include your personalised watermark.', icon: '🔖' },
     ],
   };
@@ -774,7 +775,7 @@ export function StudyMaterialView({
   };
 
   const handleDownload = async (material: MaterialItem) => {
-    if (material.readerSlug) return; // Magazines never use the PDF download flow.
+    if (material.readerSlug) return; // Paid booklets use the separate verified-purchase download route.
     if (!user) {
       onOpenAuth();
       return;
@@ -1474,7 +1475,7 @@ export function StudyMaterialView({
                 }}
               >
                 {current.status === "available"
-                  ? `${current.pages} Pages • ${current.readerSlug ? "Online" : "PDF"}`
+                  ? `${current.pages} Pages • ${current.readerSlug && !MAGAZINE_SALES_ENABLED ? "Online" : "PDF"}`
                   : "COMING SOON"}
               </div>
 
@@ -1583,8 +1584,8 @@ export function StudyMaterialView({
 
             {/* Action CTA Button */}
             {current.readerSlug ? <div>
-              <a className="sn-cta-btn sn-cta-primary" href={readerHref(current.readerSlug)}><BookOpen size={18} /><span>Read magazine online</span><ArrowRight size={17} /></a>
-              <div className="sn-cta-subtext">Preview free. Invite two new friends who verify their email to unlock all {current.pages} pages.</div>
+              <a className="sn-cta-btn sn-cta-primary" href={readerHref(current.readerSlug)}><BookOpen size={18} /><span>{MAGAZINE_SALES_ENABLED ? 'Preview & buy PDF · ₹49' : 'Read magazine online'}</span><ArrowRight size={17} /></a>
+              <div className="sn-cta-subtext">{MAGAZINE_SALES_ENABLED ? 'Free sample, one-time purchase and your own watermarked PDF. No invitations needed.' : `Preview free. Invite two new friends who verify their email to unlock all ${current.pages} pages.`}</div>
             </div> : current.status === "available" ? (
               user ? (
                 <div>

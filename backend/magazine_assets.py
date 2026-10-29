@@ -68,7 +68,7 @@ def masked_email(value: str) -> str:
     return f'{local[:1]}***@{domain}' if domain else ''
 
 
-def watermark_page(data: bytes, label: str, *, max_width: int | None = None) -> bytes:
+def watermark_page(data: bytes, label: str, *, max_width: int | None = None, font_path: str | None = None) -> bytes:
     with Image.open(io.BytesIO(data)) as source:
         if source.width * source.height > 8_000_000:
             raise ValueError('Page exceeds pixel limit.')
@@ -77,51 +77,67 @@ def watermark_page(data: bytes, label: str, *, max_width: int | None = None) -> 
         page.thumbnail((max_width, max(1, round(page.height * max_width / page.width))), Image.Resampling.LANCZOS)
     def font_at(size):
         try:
-            return ImageFont.truetype('DejaVuSans.ttf', size)
+            return ImageFont.truetype(font_path or 'DejaVuSans.ttf', size)
         except OSError:
+            if font_path:
+                raise ValueError('Personalisation font unavailable')
             return ImageFont.load_default(size=size)
 
     clean = re.sub(r'[\x00-\x1f\x7f]', '', label)[:180]
-    line = clean.encode('ascii', 'replace').decode('ascii') or 'ParikshaGPT'
+    line = (clean if font_path else clean.encode('ascii', 'replace').decode('ascii')) or 'ParikshaGPT'
     padding = max(8, page.width // 70)
     available = max(1, page.width - 2 * padding)
     overlay = Image.new('RGBA', page.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
+    latin_fonts = {}
+    def runs(text, font):
+        if not font_path:
+            return [(text, font)]
+        from pathlib import Path
+        if font.size not in latin_fonts:
+            latin_fonts[font.size] = ImageFont.truetype(str(Path(font_path).with_name('NotoSans-Regular.ttf')), font.size)
+        return [(part, font if re.search(r'[\u0c00-\u0c7f]', part) else latin_fonts[font.size])
+                for part in re.findall(r'[\u0c00-\u0c7f\u200c\u200d]+|[^\u0c00-\u0c7f\u200c\u200d]+', text)]
+    def measure(text, font):
+        return sum(draw.textlength(part, font=face) for part, face in runs(text, font))
+    def paint(target, position, text, fill, font):
+        x, y = position
+        for part, face in runs(text, font):
+            target.text((x, y), part, fill=fill, font=face, anchor='lt')
+            x += draw.textlength(part, font=face)
 
     # Two faint baked-in marks discourage cropped sharing without a text grid
     # competing with the lesson. Keep the full identity in the footer below.
     body_line = ' | '.join(line.split(' | ')[:2])
     body_size = max(10, min(22, page.width // 64))
     font = font_at(body_size)
-    while draw.textlength(body_line, font=font) > available and body_size > 10:
+    while measure(body_line, font) > available and body_size > 10:
         body_size -= 1
         font = font_at(body_size)
-    while len(body_line) > 1 and draw.textlength(body_line, font=font) > available:
+    while len(body_line) > 1 and measure(body_line, font) > available:
         body_line = body_line[:-1]
-    width = draw.textlength(body_line, font=font)
+    width = measure(body_line, font)
     for fraction in (0.32, 0.72):
-        draw.text(((page.width - width) / 2, int(page.height * fraction)),
-                  body_line, fill=(55, 65, 81, 22), font=font, anchor='lt')
+        paint(draw, ((page.width - width) / 2, int(page.height * fraction)), body_line, (55, 65, 81, 22), font)
     page = Image.alpha_composite(page.convert('RGBA'), overlay).convert('RGB')
 
     # Append a separate footer; never paint over the original page's last lines.
     footer_font = font_at(max(10, min(16, page.width // 85)))
     lines, current = [], ''
     for character in line:
-        if current and draw.textlength(current + character, font=footer_font) > available:
+        if current and measure(current + character, footer_font) > available:
             lines.append(current.rstrip())
             current = ''
         current += character
     lines.append(current.rstrip())
-    box = footer_font.getbbox('Ag')
+    box = footer_font.getbbox('అగ' if font_path else 'Ag')
     line_height = box[3] - box[1] + 6
     result = Image.new('RGB', (page.width, page.height + padding * 2 + line_height * len(lines)), '#f8fafc')
     result.paste(page, (0, 0))
     footer = ImageDraw.Draw(result)
     footer.line((0, page.height, page.width, page.height), fill='#e2e8f0')
     for number, text in enumerate(lines):
-        footer.text((padding, page.height + padding + number * line_height),
-                    text, fill='#64748b', font=footer_font, anchor='lt')
+        paint(footer, (padding, page.height + padding + number * line_height), text, '#64748b', footer_font)
     output = io.BytesIO()
     result.save(output, 'WEBP', quality=85)
     return output.getvalue()

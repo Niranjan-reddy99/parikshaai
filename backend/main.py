@@ -189,6 +189,7 @@ from routers import current_affairs as _current_affairs_router
 from routers import notifications as _notifications_router
 from routers import ai_layer as _ai_layer_router
 from routers import magazines as _magazines_router
+from routers import magazine_sales as _magazine_sales_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
@@ -198,6 +199,7 @@ app.include_router(_current_affairs_router.router)
 app.include_router(_notifications_router.router)
 app.include_router(_ai_layer_router.router)
 app.include_router(_magazines_router.router)
+app.include_router(_magazine_sales_router.router)
 
 
 @app.on_event("startup")

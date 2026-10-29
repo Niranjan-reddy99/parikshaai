@@ -37,7 +37,7 @@ it('never sends source PDF bytes to a hosted backend', async () => {
   fireEvent.change(screen.getByLabelText('Magazine title'), { target: { value: 'Test issue' } });
   fireEvent.click(screen.getByRole('button', { name: 'Prepare PDF & import draft' }));
   await screen.findByRole('alert');
-  expect(state.request.mock.calls.every(([path]) => path === '/admin/magazines')).toBe(true);
+  expect(state.request.mock.calls.every(([path]) => ['/admin/magazines', '/admin/magazines/storage-usage'].includes(path))).toBe(true);
 });
 it('keeps confirmed import success when refreshing the list fails', async () => {
   render(<MagazineAdmin />); await screen.findByText(/Connected\. Choose/);
