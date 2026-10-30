@@ -106,12 +106,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     url: string,
     ms = META_FOREGROUND_TIMEOUT_MS,
     headers?: HeadersInit | (() => Promise<HeadersInit | undefined>),
+    auth: 'session' | 'none' = 'session',
   ): Promise<{ ok: boolean; status: number; data: T | null }> => {
     const ac = new AbortController();
     const timer = window.setTimeout(() => ac.abort(), ms);
     try {
       const resolvedHeaders = typeof headers === 'function' ? await runWithAbort(headers, ac.signal) : headers;
-      const response = await apiFetch(url, { signal: ac.signal, headers: resolvedHeaders });
+      const response = await apiFetch(url, { signal: ac.signal, headers: resolvedHeaders }, { auth });
       const data = response.ok ? await runWithAbort<T>(() => response.json(), ac.signal) : null;
       return { ok: response.ok, status: response.status, data };
     } finally {
@@ -133,6 +134,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           const res = await fetchJsonWithTimeout<CatalogSummary>(
             `${API_BASE}/meta/catalog`,
             background ? META_BACKGROUND_TIMEOUT_MS : META_FOREGROUND_TIMEOUT_MS,
+            // These endpoints are public. A stalled login refresh must not
+            // prevent an exam catalogue request from reaching the backend.
+            undefined, 'none',
           );
           if (!res.ok) return { ok: false as const, kind: "http" as const };
           const data = res.data;
@@ -270,6 +274,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         const res = await fetchJsonWithTimeout<CatalogCommissionDetail>(
           `${API_BASE}/meta/catalog/commission/${encodeURIComponent(key)}`,
           META_FOREGROUND_TIMEOUT_MS,
+          undefined, 'none',
         );
         if (!res.ok) return null;
         const data = res.data;
