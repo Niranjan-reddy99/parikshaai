@@ -16,6 +16,7 @@ lxml==5.3.0
 PyJWT==2.10.1
 cryptography==44.0.1
 razorpay==1.4.2
+boto3==1.40.6
 setuptools<82
 google-cloud-aiplatform
 google-cloud-discoveryengine

@@ -7,13 +7,16 @@ import re
 import secrets
 import tempfile
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, Query, UploadFile, File
 from pydantic import BaseModel, field_validator
 
 from auth import get_current_user, verify_admin
 from config import supabase
+from booklet_r2 import R2Booklets
 from magazine_downloads import DOWNLOAD_BUCKET, prepare_personalised_pdf
 from magazine_assets import BUCKET
 from routers import magazines as library
@@ -22,6 +25,28 @@ from routers import payments as gateway
 logger = logging.getLogger('magazine-sales')
 router = APIRouter(dependencies=[Depends(library.enabled)])
 _generation_slot = threading.BoundedSemaphore(1)
+
+
+def _delivery_kind():
+    kind = os.getenv('MAGAZINE_DELIVERY_MODE', 'r2')
+    if kind not in {'r2', 'personalised'}:
+        raise HTTPException(503, 'Booklet delivery is not configured.')
+    return kind
+
+
+def _r2_store():
+    try:
+        return R2Booklets()
+    except Exception as exc:
+        raise HTTPException(503, 'Private booklet storage is not configured. Please retry later.') from exc
+
+
+def _r2_asset(slug, required=True):
+    rows = _query(supabase.table('magazine_pdf_assets').select('*').eq('magazine_slug', slug)
+                  .eq('environment', os.getenv('APP_ENV')).limit(1)) or []
+    if not rows and required:
+        raise HTTPException(409, 'This PDF is being prepared. Your purchase, if any, is saved.')
+    return rows[0] if rows else None
 
 
 def sales_enabled():
@@ -75,21 +100,22 @@ def _owner(user):
 
 
 def _public_order(row):
-    return {key:row.get(key) for key in ('id','magazine_slug','buyer_name','buyer_phone','status','download_state')}
+    return {key:row.get(key) for key in ('id','magazine_slug','buyer_name','buyer_phone','status','download_state','delivery_kind')}
 
 
 class Buyer(BaseModel):
     name: str
-    phone: str
+    phone: str | None = None
     @field_validator('name')
     @classmethod
     def clean_name(cls,value):
         value = ' '.join(value.split())
-        if not 2 <= len(value) <= 80 or any(ord(c)<32 for c in value): raise ValueError('Enter the name to print on your copy (2–80 characters).')
+        if not 2 <= len(value) <= 80 or any(ord(c)<32 for c in value): raise ValueError('Enter your name (2–80 characters).')
         return value
     @field_validator('phone')
     @classmethod
     def clean_phone(cls,value):
+        if value is None or not value.strip(): return None
         digits = re.sub(r'[\s()+-]','',value)
         if digits.startswith('91') and len(digits)==12: digits=digits[2:]
         if not re.fullmatch('[6-9][0-9]{9}',digits): raise ValueError('Enter a valid 10-digit Indian mobile number.')
@@ -104,19 +130,29 @@ def purchase_status(slug: str,response: Response,user=Depends(get_current_user))
     paid = next((r for r in rows if r['status']=='paid'),None)
     current = paid or next((r for r in rows if r['status']=='created'),None)
     response.headers.update(library.PRIVATE_HEADERS)
-    return {'price_paise':4900,'currency':'INR','sale_ready':bool(issue.get('sale_ready')),'purchase':_public_order(current) if current else None}
+    kind = current.get('delivery_kind', 'personalised') if current else _delivery_kind()
+    ready = bool(_r2_asset(slug, required=False)) if kind == 'r2' else bool(issue.get('sale_ready'))
+    return {'price_paise':4900,'currency':'INR','sale_ready':ready,'delivery_mode':kind,'purchase':_public_order(current) if current else None}
 
 
 @router.post('/magazines/{slug}/purchase')
 def create_purchase(slug: str,body: Buyer,response: Response,user=Depends(get_current_user)):
     sales_enabled();mode=_gateway_mode();issue=library._issue(slug)
-    if not issue.get('sale_ready'):raise HTTPException(409,'This booklet download is being prepared. Free samples remain available.')
     owner=_owner(user)
-    try:
-        budget=int(os.getenv('MAGAZINE_STORAGE_BUDGET_MB','900'))*1024*1024
-        if budget<1:raise ValueError('Invalid storage budget')
-    except ValueError as exc:raise HTTPException(503,'Booklet storage budget is not configured.') from exc
-    row=_rpc('begin_magazine_purchase',{'p_slug':slug,'p_owner':owner,'p_name':body.name,'p_phone':body.phone,'p_mode':mode,'p_storage_budget':budget})
+    if _delivery_kind() == 'r2':
+        asset = _r2_asset(slug)
+        try: _r2_store().check(slug, asset)
+        except HTTPException: raise
+        except Exception as exc: raise HTTPException(503, 'This PDF is temporarily unavailable. Checkout has not started.') from exc
+        row = _rpc('begin_r2_magazine_purchase', {'p_slug':slug,'p_owner':owner,'p_name':body.name,'p_phone':body.phone,'p_mode':mode})
+    else:
+        if not body.phone: raise HTTPException(422, 'A mobile number is required for personalised copies.')
+        if not issue.get('sale_ready'):raise HTTPException(409,'This booklet download is being prepared. Free samples remain available.')
+        try:
+            budget=int(os.getenv('MAGAZINE_STORAGE_BUDGET_MB','900'))*1024*1024
+            if budget<1:raise ValueError('Invalid storage budget')
+        except ValueError as exc:raise HTTPException(503,'Booklet storage budget is not configured.') from exc
+        row=_rpc('begin_magazine_purchase',{'p_slug':slug,'p_owner':owner,'p_name':body.name,'p_phone':body.phone,'p_mode':mode,'p_storage_budget':budget})
     response.headers.update(library.PRIVATE_HEADERS)
     if row['status']=='paid':return {'paid':True,'purchase':_public_order(row)}
     if not row.get('razorpay_order_id'):
@@ -237,9 +273,15 @@ def _generate(row):
 def prepare_download(slug: str,tasks: BackgroundTasks,response: Response,retry: bool=Query(False),user=Depends(get_current_user)):
     library._issue(slug);owner=_owner(user)
     rows=_query(supabase.table('magazine_purchases').select('*').eq('magazine_slug',slug).eq('owner_id',owner).eq('status','paid').eq('gateway_mode',_delivery_mode()).order('paid_at').limit(1)) or []
-    if not rows:raise HTTPException(403,'Purchase this booklet to download your personalised copy.')
+    if not rows:raise HTTPException(403,'Purchase this booklet to download it.')
     response.headers.update(library.PRIVATE_HEADERS)
     row=rows[0]
+    if row.get('delivery_kind') == 'r2':
+        asset = _r2_asset(slug)
+        try: url = _r2_store().download_url(slug, asset)
+        except HTTPException: raise
+        except Exception as exc: raise HTTPException(503, 'Download is temporarily unavailable. Your purchase is saved; retry here, not checkout.') from exc
+        return {'state':'ready','url':url,'expires_in':120}
     if row.get('download_state')=='failed' and not retry:
         return {'state':'failed','message':'Your purchase is saved. PDF preparation failed; retry download. Do not pay again.'}
     if row.get('download_state')!='ready':
@@ -270,6 +312,8 @@ def storage_usage():
 
 @router.post('/admin/magazines/{slug}/prepare-sale',dependencies=[Depends(verify_admin),Depends(library._local_pdf_only)])
 def prepare_sale(slug: str):
+    if _delivery_kind() == 'r2':
+        raise HTTPException(409, 'Attach the original PDF with Upload download PDF. Personalised preparation is not needed.')
     issue=library._issue(slug,published=False);library._private_bucket()
     if not _generation_slot.acquire(blocking=False):raise HTTPException(409,'Another booklet is being prepared. Retry shortly.')
     try:
@@ -288,3 +332,53 @@ def prepare_sale(slug: str):
     except HTTPException:raise
     except Exception as exc:raise HTTPException(400,'The booklet could not be prepared within the 45 MB download limit. Optimise it before selling.') from exc
     finally:_generation_slot.release()
+
+
+@router.get('/admin/magazines/download-pdfs', dependencies=[Depends(verify_admin)])
+def list_download_pdfs():
+    return {'items': _query(supabase.table('magazine_pdf_assets')
+                           .select('magazine_slug,file_bytes,updated_at')
+                           .eq('environment', os.getenv('APP_ENV'))) or []}
+
+
+@router.post('/admin/magazines/{slug}/download-pdf', dependencies=[Depends(verify_admin), Depends(library._local_pdf_only)])
+def upload_download_pdf(slug: str, file: UploadFile = File(...)):
+    """The reviewed original is uploaded once from the private local admin."""
+    import fitz
+    issue = library._issue(slug, published=False)
+    store = _r2_store()
+    if not _generation_slot.acquire(blocking=False):
+        raise HTTPException(409, 'Another booklet upload is running. Retry shortly.')
+    try:
+        with tempfile.TemporaryDirectory(prefix='booklet-r2-') as folder:
+            path = Path(folder) / 'original.pdf'
+            digest = hashlib.sha256(); size = 0
+            with path.open('wb') as output:
+                while chunk := file.file.read(256 * 1024):
+                    size += len(chunk)
+                    if size > library.MAX_PDF_BYTES:
+                        raise HTTPException(413, 'PDF limit is 100 MB.')
+                    digest.update(chunk); output.write(chunk)
+            try:
+                with fitz.open(path) as document:
+                    if (not document.is_pdf or document.needs_pass or document.page_count != issue['page_count']
+                            or not 1 <= document.page_count <= 200):
+                        raise ValueError('PDF does not match the reviewed issue')
+            except Exception as exc:
+                raise HTTPException(400, 'Choose an unlocked PDF with the same page count as this issue (maximum 200 pages).') from exc
+            key = f'{store.environment}/booklets/{slug}/{uuid4().hex}.pdf'
+            store.upload(slug, key, path, digest.hexdigest())
+            asset = {'magazine_slug':slug,'environment':store.environment,'object_key':key,
+                     'file_bytes':size,'sha256':digest.hexdigest(),'updated_at':datetime.now(timezone.utc).isoformat()}
+            store.check(slug, asset)
+            saved = _query(supabase.table('magazine_pdf_assets').upsert(asset, on_conflict='magazine_slug,environment'))
+            if not saved: raise HTTPException(503, 'Upload could not be recorded. Refresh download files before retrying.')
+        # Keep immutable old versions: outstanding signed links remain valid for
+        # at most two minutes. Never delete after an ambiguous database response.
+        return {'ready':True,'file_bytes':size}
+    except HTTPException: raise
+    except Exception as exc:
+        logger.error('Private PDF upload failed: %s', type(exc).__name__)
+        raise HTTPException(503, 'Private PDF upload failed. Refresh download files before retrying.') from exc
+    finally:
+        file.file.close(); _generation_slot.release()

@@ -18,6 +18,7 @@ export function MagazineAdmin() {
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const [storage, setStorage] = useState<{ total_bytes: number; booklet_bytes: number; personalised_copies: number; reserved_bytes: number } | null>(null);
+  const [downloadPdfs, setDownloadPdfs] = useState<Record<string, number> | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const localPdf = supportsLocalPdf(API_BASE);
   const isPdf = Boolean(file && (/\.pdf$/i.test(file.name) || file.type === 'application/pdf'));
@@ -25,6 +26,10 @@ export function MagazineAdmin() {
   async function refresh() {
     const data = await magazineAdminRequest('/admin/magazines');
     setItems((data.items || []) as Draft[]);
+    void magazineAdminRequest('/admin/magazines/download-pdfs', {}, 10000).then(data => {
+      const assets = (data.items || []) as { magazine_slug: string; file_bytes: number }[];
+      setDownloadPdfs(Object.fromEntries(assets.map(asset => [asset.magazine_slug, asset.file_bytes])));
+    }).catch(() => setDownloadPdfs(null));
     // Storage visibility is optional until the purchase migration is installed.
     void magazineAdminRequest('/admin/magazines/storage-usage', {}, 10000).then(data => {
       const value = data as unknown as NonNullable<typeof storage>;
@@ -71,20 +76,24 @@ export function MagazineAdmin() {
     finally { setBusy(false); }
   }
 
-  async function prepareSale(item: Draft) {
-    setBusy(true); setFailed(false); setMessage('Checking the complete personalised PDF on this computer. Keep this tab and terminal open.');
+  async function attachDownload(item: Draft, pdf: File) {
+    if (pdf.size > 100 * 1024 * 1024) { setFailed(true); setMessage('The download PDF must be 100 MB or smaller.'); return; }
+    if (!window.confirm(`Attach ${pdf.name} as the complete downloadable PDF for ${item.title}? Confirm the contents match the preview and you have distribution rights. Buyers will receive this original without a watermark.`)) return;
+    setBusy(true); setFailed(false); setMessage('Uploading the original PDF once to private Cloudflare R2 storage. Keep this tab and terminal open.');
     try {
-      await magazineAdminRequest(`/admin/magazines/${item.slug}/prepare-sale`, { method: 'POST' }, 300000);
-      await refresh(); setMessage('Download checked. This booklet is ready for ₹49 test purchases when checkout is enabled.');
+      const body = new FormData(); body.append('file', pdf);
+      await magazineAdminRequest(`/admin/magazines/${item.slug}/download-pdf`, { method: 'POST', body }, 300000);
+      try { await refresh(); } catch { /* The confirmed upload remains recorded. */ }
+      setMessage('Original PDF attached in private R2 storage. Checkout stays controlled by the sales flag; test payment before enabling sales.');
     } catch (e) { setFailed(true); setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
 
   return <section className="panel" style={{ marginBottom: 24 }}>
     <div className="section-header"><div><div className="section-kicker">Booklet library</div><h2>Monthly magazines</h2></div></div>
-    <p>{localPdf ? 'Choose your PDF. Pages are prepared on this computer and uploaded as a private draft. The original PDF stays off the hosted platform.' : 'Choose a prepared page ZIP. PDF preparation is available in the private local admin portal.'}</p>
-    <p>Local PDF limit: 100 MB and 200 pages. Prepared ZIP limit: 75 MB. Personalised downloads must fit within 45 MB.</p>
-    {storage && <p role="status">Recorded project storage: {(storage.total_bytes / 1_000_000).toFixed(1)} MB. Booklet files: {(storage.booklet_bytes / 1_000_000).toFixed(1)} MB, including {storage.personalised_copies} personalised copies. Reserved for pending copies: {(storage.reserved_bytes / 1_000_000).toFixed(1)} MB. Free-plan storage is shared with your other uploaded files; confirm the allowance in Supabase Billing.</p>}
+    <p>{localPdf ? 'First import the PDF to prepare its web preview. Then attach the original to the matching issue below for paid downloads from private Cloudflare R2 storage.' : 'Choose a prepared page ZIP. Use the private local admin portal to attach the original PDF for paid downloads.'}</p>
+    <p>PDF limit: 100 MB and 200 pages. Prepared preview ZIP limit: 75 MB. Buyers download the original PDF without a personalised watermark.</p>
+    {storage && <p role="status">Recorded Supabase storage: {(storage.total_bytes / 1_000_000).toFixed(1)} MB. This includes preview pages and any older personalised copies, not Cloudflare R2 files. Check R2 usage in Cloudflare; check the shared Supabase allowance in Supabase Billing.</p>}
     <label style={{ ...fieldStyle, margin: '18px 0' }}>{localPdf ? 'Magazine PDF or prepared ZIP' : 'Prepared page ZIP'}
       <input ref={fileInput} type="file" accept={localPdf ? '.pdf,application/pdf,.zip,application/zip' : '.zip,application/zip'} disabled={busy || checking} onChange={e => { setFile(e.target.files?.[0] || null); }} style={{ padding: 12, border: '1px dashed #cbd5e1', borderRadius: 10, width: '100%', minHeight: 44 }} />
     </label>
@@ -101,8 +110,8 @@ export function MagazineAdmin() {
     </div>
     {message && <p role={failed ? 'alert' : 'status'} style={{ overflowWrap: 'anywhere', lineHeight: 1.6, padding: 14, borderRadius: 10, background: failed ? '#fef2f2' : '#f8fafc', color: failed ? '#991b1b' : '#334155' }}>{message}</p>}
     <ul style={{ listStyle: 'none', padding: 0 }}>{items.map(item => <li key={item.slug} style={{ padding: 14, borderTop: '1px solid #e2e8f0', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-      <div><FileText size={16} aria-hidden="true" /> <strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'}{item.sale_ready && <> · Download checked ({((item.estimated_copy_bytes || 0) / 1_000_000).toFixed(1)} MB per copy)</>}</div>
-      {localPdf && <button className="ghost-button" disabled={busy || checking} onClick={() => void prepareSale(item)}>{item.sale_ready ? 'Recheck PDF download' : 'Prepare ₹49 download'}</button>}
+      <div><FileText size={16} aria-hidden="true" /> <strong>{item.title}</strong> · {item.page_count} pages · {item.published ? 'Published' : 'Draft'}{downloadPdfs?.[item.slug] ? <> · R2 download attached ({(downloadPdfs[item.slug] / 1_000_000).toFixed(1)} MB)</> : downloadPdfs === null ? <> · Download status unavailable — refresh issues</> : <> · Download PDF not attached</>}</div>
+      {localPdf && <label style={fieldStyle}>{downloadPdfs?.[item.slug] ? 'Replace original download PDF' : 'Attach original PDF for ₹49 download'}<input aria-label={`Download PDF for ${item.title}`} type="file" accept=".pdf,application/pdf" disabled={busy || checking || downloadPdfs === null} onChange={e => { const pdf = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (pdf) void attachDownload(item, pdf); }} style={{ minHeight: 44, maxWidth: '100%' }} /></label>}
       <button className="ghost-button" disabled={busy || checking} onClick={() => void publish(item)}>{item.published ? 'Unpublish' : 'Publish reviewed issue'}</button>
     </li>)}</ul>
   </section>;

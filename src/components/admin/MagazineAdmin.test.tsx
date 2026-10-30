@@ -37,7 +37,7 @@ it('never sends source PDF bytes to a hosted backend', async () => {
   fireEvent.change(screen.getByLabelText('Magazine title'), { target: { value: 'Test issue' } });
   fireEvent.click(screen.getByRole('button', { name: 'Prepare PDF & import draft' }));
   await screen.findByRole('alert');
-  expect(state.request.mock.calls.every(([path]) => ['/admin/magazines', '/admin/magazines/storage-usage'].includes(path))).toBe(true);
+  expect(state.request.mock.calls.every(([path]) => ['/admin/magazines', '/admin/magazines/storage-usage', '/admin/magazines/download-pdfs'].includes(path))).toBe(true);
 });
 it('keeps confirmed import success when refreshing the list fails', async () => {
   render(<MagazineAdmin />); await screen.findByText(/Connected\. Choose/);
@@ -53,4 +53,23 @@ it('surfaces the backend recovery message and offers refresh', async () => {
   render(<MagazineAdmin />);
   await screen.findByRole('alert');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh issues' })).toBeEnabled());
+});
+
+it('attaches the original to the existing issue without reimporting its preview', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  state.request.mockImplementation((path: string) => Promise.resolve(path === '/admin/magazines' ? { items: [{ slug: 'october-2026', title: 'October issue', page_count: 44, published: true }] } : { items: [], ready: true }));
+  render(<MagazineAdmin />); await screen.findByText(/Connected\. Choose/);
+  const pdf = new File(['%PDF-original'], 'original.pdf', { type: 'application/pdf' });
+  fireEvent.change(screen.getByLabelText('Download PDF for October issue'), { target: { files: [pdf] } });
+  await screen.findByText(/Original PDF attached in private R2 storage/);
+  const upload = state.request.mock.calls.find(([path]) => path.endsWith('/download-pdf'))!;
+  expect(upload[1].body.get('file')).toBe(pdf);
+  expect(state.request.mock.calls.some(([path]) => path.includes('/import') || path.includes('/prepare-sale'))).toBe(false);
+});
+it('does not upload a replacement after the operator cancels review', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(false);
+  state.request.mockImplementation((path: string) => Promise.resolve(path === '/admin/magazines' ? { items: [{ slug: 'october-2026', title: 'October issue', page_count: 44, published: true }] } : { items: [] }));
+  render(<MagazineAdmin />); await screen.findByText(/Connected\. Choose/);
+  fireEvent.change(screen.getByLabelText('Download PDF for October issue'), { target: { files: [new File(['%PDF'], 'original.pdf')] } });
+  expect(state.request.mock.calls.some(([path]) => path.endsWith('/download-pdf'))).toBe(false);
 });

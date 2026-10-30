@@ -112,7 +112,7 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
         }}>{items.map(item => <option value={item.slug} key={item.slug}>{item.title}</option>)}</select></label>}
       </section>
       <div className="mag-reading-heading">
-        <div><h3>{full ? 'Your full magazine' : 'Start with the free preview'}</h3><p>{full ? 'All pages are unlocked for your account.' : MAGAZINE_SALES_ENABLED ? `Read ${issue.sample_pages} pages free. Buy the complete personalised PDF for ₹49.` : `Read ${issue.sample_pages} pages free. Invite two friends to unlock all ${issue.page_count}.`}</p></div>
+        <div><h3>{full ? 'Your full magazine' : 'Start with the free preview'}</h3><p>{full ? 'All pages are unlocked for your account.' : MAGAZINE_SALES_ENABLED ? `Read ${issue.sample_pages} pages free. Buy the complete PDF for ₹49.` : `Read ${issue.sample_pages} pages free. Invite two friends to unlock all ${issue.page_count}.`}</p></div>
         {!full && <a className="mag-access-link" href="#magazine-access"><LockKeyhole size={16} aria-hidden="true" />{MAGAZINE_SALES_ENABLED ? 'Buy booklet · ₹49' : 'Unlock full issue'}</a>}
       </div>
       <div className="mag-layout">
@@ -130,7 +130,7 @@ export function MagazinesView({ user, onSignIn }: { user: AppUser | null; onSign
               <button className="mag-secondary" aria-label="Next page" disabled={page>=pageLimit} onClick={() => setPage(n => n+1)}>Next <ChevronRight size={18} /></button></div>
           </section>
           {!full && page >= pageLimit && <a className="mag-preview-end" href="#magazine-access"><LockKeyhole size={18} aria-hidden="true" /><span>That’s the preview. <strong>{MAGAZINE_SALES_ENABLED ? 'Buy the complete PDF · ₹49' : `Unlock all ${issue.page_count} pages`}</strong></span><ChevronRight size={18} aria-hidden="true" /></a>}
-          <p className="mag-footnote">{MAGAZINE_SALES_ENABLED ? 'Free online preview · Personalised PDF after purchase' : 'Online reading only · For personal study'}</p>
+          <p className="mag-footnote">{MAGAZINE_SALES_ENABLED ? 'Free online preview · PDF after purchase' : 'Online reading only · For personal study'}</p>
         </div>
         <aside id="magazine-access" className="mag-access-card" aria-labelledby="mag-access-title" tabIndex={-1}>
           {MAGAZINE_SALES_ENABLED ? <BookletPurchaseCard key={`${user?.uid || 'guest'}:${issue.slug}`} issue={issue} user={user} onSignIn={onSignIn} /> : full ? <>

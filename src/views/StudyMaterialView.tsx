@@ -690,15 +690,15 @@ function magazineMaterial(issue: Magazine): MaterialItem {
   return {
     id: `magazine-${issue.slug}`, readerSlug: issue.slug, samplePages: issue.sample_pages,
     title: issue.title, category: 'current-affairs', categoryLabel: 'Current Affairs Magazine',
-    categoryColor: '#0f766e', pages: issue.page_count, fileSize: MAGAZINE_SALES_ENABLED ? 'Personalised PDF · ₹49' : 'Read online',
+    categoryColor: '#0f766e', pages: issue.page_count, fileSize: MAGAZINE_SALES_ENABLED ? 'PDF · ₹49' : 'Read online',
     coverImage: '/study-material/magazine-cover.svg', examTags: [], tagline: 'Read, revise and prepare together.',
-    description: issue.description || (MAGAZINE_SALES_ENABLED ? `Preview ${issue.sample_pages} pages free, then buy the complete ${issue.page_count}-page personalised PDF for ₹49 and read offline.` : `A ${issue.page_count}-page current affairs issue for your revision library. Preview ${issue.sample_pages} pages free, then invite two new friends to unlock the complete issue.`),
+    description: issue.description || (MAGAZINE_SALES_ENABLED ? `Preview ${issue.sample_pages} pages free, then buy the complete ${issue.page_count}-page PDF for ₹49 and read offline.` : `A ${issue.page_count}-page current affairs issue for your revision library. Preview ${issue.sample_pages} pages free, then invite two new friends to unlock the complete issue.`),
     status: 'available', chapters: [], previewImages: [],
     features: [
       { title: `${issue.sample_pages} Free Preview Pages`, desc: 'Start reading the sample without signing in.', icon: '📖' },
       { title: `${issue.page_count}-Page Issue`, desc: MAGAZINE_SALES_ENABLED ? 'Download your purchased PDF and read offline.' : 'Read the complete issue in the online reader.', icon: '📚' },
       { title: MAGAZINE_SALES_ENABLED ? 'One-time Purchase · ₹49' : 'Unlock with Two Friends', desc: MAGAZINE_SALES_ENABLED ? 'Buy this booklet separately. No invitations or Premium membership required.' : 'Two new friends sign up through your link and verify their email.', icon: '📘' },
-      { title: 'Your Personal Copy', desc: 'Full pages include your personalised watermark.', icon: '🔖' },
+      { title: MAGAZINE_SALES_ENABLED ? 'Read Offline' : 'Your Personal Copy', desc: MAGAZINE_SALES_ENABLED ? 'Return to this booklet while signed in to download your purchased PDF again.' : 'Full pages include your personalised watermark.', icon: '🔖' },
     ],
   };
 }

@@ -38,6 +38,11 @@ _set_test_env("ADMIN_API_KEY", "ci-placeholder-admin-key")
 _set_test_env("ADMIN_EMAILS", "admin@example.com")
 _set_test_env("GOOGLE_CLOUD_PROJECT", "ci-placeholder-gcp-project")
 _set_test_env("GOOGLE_CLOUD_LOCATION", "us-central1")
+# Isolate R2 just like Supabase: no test may inherit a live object-store credential.
+_set_test_env("R2_ACCOUNT_ID", "0" * 32)
+_set_test_env("R2_BOOKLET_BUCKET", "ci-private-booklets")
+_set_test_env("R2_ACCESS_KEY_ID", "inert-r2-access")
+_set_test_env("R2_SECRET_ACCESS_KEY", "inert-r2-secret")
 # Keep /admin/* routes registered so the wiring test + admin-router tests can hit them.
 _set_test_env("APP_ROLE", "both")
 

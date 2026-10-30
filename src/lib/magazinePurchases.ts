@@ -2,8 +2,8 @@ import { magazineRequest } from './magazines';
 import type { RazorpaySuccessResponse } from './razorpay';
 
 export const MAGAZINE_SALES_ENABLED = import.meta.env.VITE_MAGAZINE_SALES_ENABLED === 'true';
-export interface BookletPurchase { id: string; magazine_slug: string; buyer_name: string; buyer_phone: string; status: string; download_state: string }
-export interface PurchaseStatus { price_paise: number; currency: string; sale_ready: boolean; purchase: BookletPurchase | null }
+export interface BookletPurchase { id: string; magazine_slug: string; buyer_name: string; buyer_phone: string | null; delivery_kind?: 'r2' | 'personalised'; status: string; download_state: string }
+export interface PurchaseStatus { price_paise: number; currency: string; sale_ready: boolean; delivery_mode?: 'r2' | 'personalised'; purchase: BookletPurchase | null }
 export type BookletReceipt = RazorpaySuccessResponse;
 const key = (uid: string, slug: string) => `booklet-payment-v1:${uid}:${slug}`;
 export function savedBookletReceipt(uid: string, slug: string): BookletReceipt | null {

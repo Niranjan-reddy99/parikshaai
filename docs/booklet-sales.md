@@ -1,130 +1,132 @@
-# ₹49 booklet purchases and personalised PDF delivery
+# ₹49 booklets: private R2 PDFs without buyer watermarks
 
-Booklets use separate purchase records. They do not grant, revoke or renew
-Premium. Existing subscriptions, membership payments and the Premium checkout
-routes are unchanged. The shared signed webhook dispatches recognised booklet
-orders to their own confirmation transaction; an optional booklet lookup failure
-must not intercept a Premium event.
+The current launch plan is a one-time ₹49 purchase per book, followed by a download
+of the original PDF without a buyer watermark. Existing study-note cards,
+free downloads, Premium memberships and referral records are preserved.
+Sales stay disabled by default. This is source functionality, not confirmation
+that the hosted frontend, database migration or payment provider is ready.
 
 ```mermaid
 flowchart LR
-  A[Free sample in Study Notes] --> B[Signed-in buyer enters name and phone]
-  B --> C[Server reserves storage and creates ₹49 Razorpay order]
-  C --> D[Captured payment verified by server]
-  D --> E[Booklet purchase recorded atomically]
-  E --> F[Render generates watermarked page images into PDF once]
-  F --> G[Private Supabase personalised copy]
-  G --> H[Short-lived download link for the buyer]
-  H --> I[Offline reading: no further API requests]
+  A[Free sample in existing Study Notes] --> B[Sign in and confirm buyer name]
+  B --> C[Server checks private R2 file and creates INR49 order]
+  C --> D[Captured payment verified and purchase recorded in Supabase]
+  D --> E[Buyer requests download]
+  E --> F[Backend checks account, book, purchase and publication]
+  F --> G[Two-minute signed R2 attachment link]
+  G --> H[Original PDF downloaded directly from R2]
 ```
 
-## What uses which resource
+## Resource use and limitations
 
-- Supabase **database/compute**: account, purchase, delivery state and metadata
-  queries. PDFs are not stored in database rows.
-- Supabase **file storage**: prepared source page images plus each buyer's saved
-  personalised PDF. These share the project's allowance with other uploads.
-- Supabase **egress**: source images fetched by Render during generation and PDFs
-  downloaded by buyers. Offline rereading uses no platform bandwidth.
-- Render **CPU/memory**: payment handling and PDF generation, bounded to one local
-  generation at a time. Repeat downloads of a ready copy use a signed Storage
-  link; Render does not stream the full file or regenerate it.
+- Supabase continues handling login, per-book purchases and free-preview WebP pages.
+  The downloadable original is in R2, not a database row or Supabase Storage.
+- Render checks ownership/payment and signs download links. It does not rasterise,
+  watermark, store or stream a separate PDF for each new R2 buyer.
+- Download bandwidth comes directly from R2. Each checkout/download also makes a
+  small R2 metadata request to check size, MIME type and the recorded SHA256 tag.
+- One 25 MB original uses 25 MB of R2 storage regardless of buyer count. Replacing
+  it creates an immutable new version; old versions are not automatically deleted.
+  A failed upload acknowledgement may leave an unreferenced object. Reconcile such
+  objects manually; never delete a file on an ambiguous database acknowledgement.
+- Free-preview pages still use the existing Supabase/Render reading path. Moving
+  paid downloads to R2 does not move all website traffic there.
+- A signed link is a temporary bearer link, not a login-protected URL once issued.
+  Anyone who obtains it can use it until expiry. It is reusable for two minutes;
+  expiry does not remove an already-downloaded copy or necessarily interrupt a
+  transfer that has already started. Unwatermarked PDFs can be forwarded.
+- No new dedicated My purchases page is introduced: revisit the purchased book
+  in Study Notes while signed in to get another download link.
 
-The account owner confirmed a Free plan, but current usage and billing quotas
-were unavailable to this session. The pricing page could not be fetched from the
-execution network. Check [Supabase pricing](https://supabase.com/pricing) and the
-project's Billing/Usage screens before a campaign. Do not treat example budgets
-as a live remaining-space measurement or a guarantee of free hosting.
+## Staging configuration
 
-A local trial of the supplied 44-page issue produced **17,653,757 bytes**, about
-16.8 MiB, in roughly 13 seconds. It used fictional reader details and is not a
-live service benchmark. The prepared sources are roughly 9 MB. A completely empty
-1 GB allowance would therefore hold only around 50–60 personalised copies of
-this issue, after allowing for its source files and some headroom. Existing files
-and multiple titles reduce capacity. One hundred 17.7 MB downloads transfer about
-1.77 GB just for the delivered files; source-page fetches add traffic.
+1. In Cloudflare, activate R2 only after reviewing billing. Create a **Standard**
+   private staging bucket, for example `pariksha-booklets-staging`. Keep both
+   **Public Development URL / r2.dev** and **public custom domains disabled**.
+   Do not make the bucket public or add public download URLs to website source.
+   The S3 API client cannot audit these Cloudflare dashboard settings: verify
+   them manually and test anonymous access before launching.
+2. Create bucket-scoped R2 credentials. The local admin needs Object Read & Write;
+   the hosted backend needs only Object Read. Use separate credentials if
+   available. Never put keys into `VITE_*`, commit them or paste them into chat.
+3. Set these **backend-only** settings in staging Render and the local ignored
+   `.env.staging.local` file (the local admin uses the staging configuration):
 
-The admin portal displays recorded project bytes, booklet bytes, copy count and
-space reserved for pending copies. The default sales budget is a conservative
-**900 MiB**, configurable through `MAGAZINE_STORAGE_BUDGET_MB`. This is an internal
-budget, not an assertion of the account's actual quota. Before checkout, a
-transaction reserves the estimated copy size plus 1 MiB. Concurrent buyers cannot
-reserve the same remaining space. Existing pending orders are reused, including
-failed payment attempts that can still be retried at Razorpay. Such reservations
-remain until delivery; they can pause sales earlier than actual disk usage alone.
-Other uploads can still consume project space; compare this budget with Billing.
-Do not delete paid purchases to release capacity. Expand storage when necessary.
-No automatic paid-copy deletion or retention expiry is introduced.
+   ```dotenv
+   APP_ENV=staging
+   MAGAZINES_ENABLED=true
+   MAGAZINE_DELIVERY_MODE=r2
+   MAGAZINE_SALES_ENABLED=false
+   R2_ACCOUNT_ID=<Cloudflare account ID, 32 lowercase hex characters>
+   R2_BOOKLET_BUCKET=pariksha-booklets-staging
+   R2_ACCESS_KEY_ID=<bucket-scoped S3 access key>
+   R2_SECRET_ACCESS_KEY=<S3 secret access key>
+   ```
 
-## Staging setup
+   Install the updated backend requirements, including `boto3==1.40.6`, in the
+   local Python environment and Render. No new frontend dependency is required.
+4. Apply migrations **to staging only**, in order:
+   - `20261028_magazine_reader.sql`
+   - `20261028_magazine_storage_guard.sql`
+   - `20261029_magazine_purchases.sql`
+   - `20261030_magazine_r2_downloads.sql`
 
-1. Apply `backend/migrations/20261029_magazine_purchases.sql` to **staging only**,
-   after the existing magazine reader/storage migrations. It is additive and
-   service-only. It creates a private `magazine-downloads` bucket and a restrictive
-   read policy alongside any broader existing storage policy.
-2. Backend: keep `MAGAZINES_ENABLED=true`, set `APP_ENV=staging`,
-   `MAGAZINE_SALES_ENABLED=true`, `MAGAZINE_STORAGE_BUDGET_MB=900`, and configure
-   **Razorpay test** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and
-   `RAZORPAY_WEBHOOK_SECRET`. Staging rejects live keys. The existing webhook
-   URL `/payment/webhook` handles captured/failed events. Never replace production
-   keys or webhook settings to test this feature.
-3. In the private local admin portal, import the booklet if needed, then choose
-   **Prepare ₹49 download**. This checks every page and a complete personalised
-   PDF locally before marking the issue sale-ready. Existing imported pages do
-   not need re-uploading. A checked copy must stay below 44 MiB, leaving room under
-   the 45 MiB delivery cap. The original PDF stays local.
-4. Set repository variable `STAGING_MAGAZINE_SALES_ENABLED=true` and publish the
-   staging frontend. Local builds use `VITE_MAGAZINE_SALES_ENABLED=true` alongside
-   `VITE_MAGAZINES_ENABLED=true`. The workflow defaults sales **off** until setup.
-5. Verify hosted `release.json`, then perform test checkout, close-before-callback
-   recovery, webhook-first confirmation, wrong-account rejection, generation
-   failure/retry, and a second download of the same copy. Check private raw-object
-   reads with real anonymous and signed-in credentials. These live checks cannot
-   be replaced by local mocks.
+   The new migration adds a service-only asset table, optional buyer phone and
+   an isolated R2 purchase RPC. Existing personalised delivery remains supported
+   for older purchase records; new R2 orders reserve no per-buyer Supabase storage.
+5. Start the updated private admin. If the issue is already imported, do not
+   import it again. Use **Attach original PDF for ₹49 download** beside the issue.
+   Confirm that its contents match the free preview and you have distribution
+   rights. The original is uploaded once to R2, unchanged, and must have the same
+   page count as the imported issue. Limits: 100 MiB and 200 pages. Password-locked,
+   invalid, mismatched or oversized PDFs are rejected. PDF attachment requires
+   an authenticated admin on the actual loopback-only admin backend.
+6. Publish the reviewed preview issue if not already published. Use Razorpay
+   **test keys** and the existing signed webhook `/payment/webhook`. Only when
+   configuration/file checks pass, set `MAGAZINE_SALES_ENABLED=true` for staging
+   test checkout and repository variable `STAGING_MAGAZINE_SALES_ENABLED=true`.
+   Local frontend builds use `VITE_MAGAZINE_SALES_ENABLED=true` with
+   `VITE_MAGAZINES_ENABLED=true`. Verify the hosted `release.json` matches the
+   intended staging commit; a successful source push is not a hosted deployment.
+7. Verify test payment, callback failure/recovery, signed webhook confirmation,
+   direct R2 download, a later repeated download, unpaid/other-account rejection,
+   expired link rejection and an anonymous request without a signature. Check
+   both 360px mobile and desktop. Check actual PDF bytes contain no buyer marks.
 
-No live payment processing or production rollout is enabled by these changes.
-`MAGAZINE_ALLOW_LIVE_PAYMENTS` defaults false. A separate production review and
-schema/provider verification are required before enabling live payments.
+No bucket, secrets, database migration or live payment is configured automatically.
+The test gateway must not issue live payments: staging rejects live keys.
+Production remains a separate rollout after schema/provider verification and user
+approval. `MAGAZINE_ALLOW_LIVE_PAYMENTS` remains false by default.
 
-To pause new sales, set backend `MAGAZINE_SALES_ENABLED=false`; already-paid
-confirmation and download routes remain available while `MAGAZINES_ENABLED`
-remains true. Keep the sales UI enabled so buyers can reach their downloads.
-Before launch only, leave the frontend sales flag false to retain the old reader.
-Old invitation records are preserved for rollback; new claims are stopped when
-sales are enabled. Previously earned online-reader access is not deleted.
+## Buyer details and payments
 
-## Payment and delivery guarantees
+Checkout uses the existing verified account email, prefilled buyer name and an
+optional Indian mobile number for gateway prefill/payment support. It does not
+require an address or save card/UPI credentials. There is no phone OTP verification.
+Buyer-entered name/phone snapshots remain private to the service role and buyer's
+own status response. If a payment provider requires contact details, its checkout
+may still request them. No extra convenience fee is added by this booklet code;
+provider-account fees and taxes must be checked separately.
 
-- Price is 4,900 paise in INR, checked on the server and in SQL. Browser prices,
-  product notes, names and phone fields cannot authorise payment or Premium.
-- Purchase ownership uses the existing canonical account mapping and verified
-  email lookup. Buyer-entered name/mobile are immutable snapshots for that order;
-  a phone OTP flow is not implemented and the phone is not described as verified.
-- Only a captured payment with matching order, amount and currency can confirm a
-  purchase. Duplicate webhooks/callbacks are idempotent; one gateway payment ID
-  cannot buy another order. Late capture after a failed attempt is recoverable.
-- Browser receipt recovery uses separate account/book keys from Premium. An
-  authenticated recovery endpoint also checks Razorpay when the browser receipt
-  was lost. Confirmation failures instruct the buyer not to pay again.
-- PDF generation uses a database lease plus a bounded worker slot. A restart can
-  be retried after the lease expires (10 minutes); payment remains saved. The
-  client stops polling after three minutes and offers a later retry. A failed
-  generation is not repeatedly regenerated by polling.
-- Watermarked images are embedded in the PDF: there is no separate editable
-  watermark/text layer. Name, mobile and purchase ID are repeated across the page
-  and printed in an appended footer. Telugu/Latin fonts are bundled under OFL;
-  no new Python/npm dependencies or paid watermark service is added.
-- A determined recipient can still edit images or use OCR. Flattening discourages
-  simple watermark deletion; it is not DRM. The delivered image PDF has no text
-  search/copy layer. The free preview retains its accessible text view.
-- Personalised copies are private. A fresh owner/payment/publication check precedes
-  each 120-second signed download link. A ready copy remains downloadable without
-  contacting Razorpay again. No original PDF URL is exposed.
-- Private-copy storage requires capacity planning. A quota error leaves the
-  purchase paid and the delivery retryable; it never asks for another payment.
+Price remains server-owned at 4,900 paise INR. Existing signed callback and webhook
+verification, captured amount/currency/order checks, concurrent-order reuse,
+idempotent confirmation and browser/server recovery are unchanged. Booklet access
+never activates Premium. File failures keep a paid purchase intact and retryable,
+without asking for another payment. The buyer must request a fresh link after
+expiry; no link is saved in localStorage or purchase records.
 
-The local source PDF limit is now 100 MiB / 200 pages, one conversion at a time.
-The local launcher allows 105 MiB request envelopes for multipart overhead.
-Prepared ZIPs remain limited to 75 MiB; delivery PDFs to 45 MiB. Scanned pages
-still need text alternatives. No promise is made that every 100 MiB source will
-compress into the delivery limit; the prepare-sale check must pass before sale.
+## Flags and rollback
+
+- `MAGAZINE_SALES_ENABLED=false`: pause new orders. Keep the frontend sales UI on
+  and `MAGAZINES_ENABLED=true` so existing buyers can download/recover payments.
+- `VITE_MAGAZINE_SALES_ENABLED=false`: retain the original referral reader UI;
+  use before launch, not to hide purchases from existing paid buyers.
+- `MAGAZINE_DELIVERY_MODE=r2` (default): new unwatermarked original-PDF sales.
+- `MAGAZINE_DELIVERY_MODE=personalised`: explicitly opt into the older generator
+  for new orders. Existing purchase `delivery_kind` determines download handling,
+  so changing a flag cannot silently replace an older buyer's personalised copy.
+
+Historical generator details are retained in
+[booklet-personalised-legacy.md](booklet-personalised-legacy.md). They are not
+capacity estimates for the current R2 plan. The old Supabase storage-usage panel
+excludes R2 objects; consult each provider's actual account usage separately.

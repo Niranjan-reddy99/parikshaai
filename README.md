@@ -171,9 +171,9 @@ Images and text still reach the browser; this is not screenshot-proof DRM.
 - CORS: explicit `CORS_ORIGINS` allowlist (set per-environment via env var) plus a regex permitting any localhost/127.0.0.1 port for local dev
 - No secrets committed to git (see `.gitignore`)
 
-## Personalised booklet sales (staging)
+## Booklet sales through private Cloudflare R2 (staging)
 
-Optional ₹49 booklet purchases, free samples and private personalised PDF downloads
+Optional ₹49 booklet purchases, free samples and private original-PDF downloads without buyer watermarks
 are documented in [docs/booklet-sales.md](docs/booklet-sales.md). Sales default off
 until the dedicated migration and Razorpay test checkout are verified. This feature
 is independent of Premium membership; no live payment rollout is included.

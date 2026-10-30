@@ -23,7 +23,7 @@ SIG=hmac.new(b'fixture-secret',b'order_book|pay_book',hashlib.sha256).hexdigest(
 CONF={'order_id':'order_book','payment_id':'pay_book','signature':SIG}
 @pytest.fixture
 def client(monkeypatch,fake_db):
-    for k,v in [('MAGAZINES_ENABLED','true'),('MAGAZINE_SALES_ENABLED','true'),('APP_ENV','staging')]:monkeypatch.setenv(k,v)
+    for k,v in [('MAGAZINES_ENABLED','true'),('MAGAZINE_SALES_ENABLED','true'),('APP_ENV','staging'),('MAGAZINE_DELIVERY_MODE','personalised')]:monkeypatch.setenv(k,v)
     monkeypatch.setattr(sales,'supabase',fake_db);monkeypatch.setattr(sales,'_owner',lambda user:user['uid'])
     monkeypatch.setattr(sales.library,'_issue',lambda *a,**k:dict(slug='october-2026',page_count=1,sale_ready=True,published=True))
     monkeypatch.setattr(sales.library,'_private_bucket',lambda:None);monkeypatch.setattr(sales,'_generation_slot',threading.BoundedSemaphore(1))
