@@ -11,7 +11,7 @@ it("shows a thumbnail and creates the player only after an explicit play request
   expect(container.querySelector("iframe")).toBeNull();
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Play ParikshaGPT product walkthrough",
+      name: /Watch ParikshaGPT in action/,
     }),
   );
   expect(container.querySelector("iframe")).toHaveAttribute(
@@ -44,7 +44,7 @@ it("falls back to a local product preview when external thumbnails cannot load",
   fireEvent.error(screen.getByRole("img"));
   expect(
     screen.getByRole("button", {
-      name: "Play ParikshaGPT product walkthrough",
+      name: /Watch ParikshaGPT in action/,
     }),
   ).toBeVisible();
   expect(screen.queryByRole("img")).not.toBeInTheDocument();

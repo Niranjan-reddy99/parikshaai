@@ -66,6 +66,12 @@ away from; no leftover config for either remains in this repo.
 
 ---
 
+## Public website
+
+The public landing page uses `src/views/public-website.css` with the isolated `pw-` prefix. Its original interactive concept sample runs locally without AI requests; exam links, study material, sign-in and membership actions use the existing application flows. Magazine cards load when the resource section approaches the viewport, respect the existing magazine feature flags, and do not block static notes if the API fails. Motion respects reduced-motion preferences.
+
+See [the November public website review](docs/reviews/public-website-redesign-2026-11-02.md) for scope, verification and staging publication status.
+
 ## Local Development
 
 ### Prerequisites

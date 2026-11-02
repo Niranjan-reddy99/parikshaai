@@ -162,7 +162,7 @@ html.capacitor-native .attempt-history-error button {
   height: 36px;
   border: 0;
   border-radius: 10px;
-  background: var(--brand-teal, #0f9f8c);
+  background: #0f766e;
   color: #fff;
   font: 700 12.5px var(--font-sans, system-ui);
   white-space: nowrap;

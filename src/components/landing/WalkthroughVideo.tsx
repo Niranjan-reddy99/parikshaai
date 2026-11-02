@@ -36,7 +36,6 @@ export function WalkthroughVideo() {
             type="button"
             className="lp-video-preview"
             onClick={() => setPlaying(true)}
-            aria-label="Play ParikshaGPT product walkthrough"
           >
             {poster < POSTERS.length ? (
               <img

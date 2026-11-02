@@ -8224,7 +8224,7 @@ html[data-theme="dark"] .mock-bottom-dock {
   padding: 0 18px;
   border: none;
   border-radius: 999px;
-  background: #0f9f8c;
+  background: #0f766e;
   color: #ffffff;
   font: 700 13px var(--font-sans, system-ui);
   white-space: nowrap;
@@ -8235,7 +8235,7 @@ html[data-theme="dark"] .mock-bottom-dock {
 }
 
 .pwa-install-banner-btn:hover {
-  background: #0db39d;
+  background: #115e59;
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(15, 159, 140, 0.5);
 }
