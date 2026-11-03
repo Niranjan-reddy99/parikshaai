@@ -1,0 +1,73 @@
+name: Render video review drafts
+
+on:
+  workflow_dispatch:
+    inputs:
+      lesson:
+        description: Original lesson to preview (no narration or publishing)
+        required: true
+        default: inflation
+        type: choice
+        options:
+          - inflation
+          - percentages
+      aspect:
+        description: Export format
+        required: true
+        default: portrait
+        type: choice
+        options:
+          - portrait
+          - landscape
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/staging-redesign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HYPERFRAMES_TELEMETRY_DISABLED: '1'
+      HYPERFRAMES_CONFIG_DIR: ${{ runner.temp }}/hyperframes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check video pipeline
+        run: python -m unittest discover -s tools/video-studio/tests -v
+      - name: Prepare renderer
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          command -v google-chrome
+          echo "HYPERFRAMES_BROWSER_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Build and render silent visual review
+        env:
+          SELECTED_LESSON: ${{ inputs.lesson }}
+          SELECTED_ASPECT: ${{ inputs.aspect }}
+        run: |
+          case "$SELECTED_LESSON" in inflation|percentages) ;; *) exit 1 ;; esac
+          case "$SELECTED_ASPECT" in portrait|landscape) ;; *) exit 1 ;; esac
+          python tools/video-studio/studio.py build \
+            "tools/video-studio/examples/$SELECTED_LESSON.te.json" \
+            --out "$RUNNER_TEMP/video-review" \
+            --aspect "$SELECTED_ASPECT" --preview --render
+      - name: Upload review files
+        uses: actions/upload-artifact@v4
+        with:
+          name: parikshagpt-silent-video-review
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/video-review/review.mp4
+            ${{ runner.temp }}/video-review/job.json
+            ${{ runner.temp }}/video-review/post.txt

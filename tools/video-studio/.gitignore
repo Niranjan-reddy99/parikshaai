@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+generated/
+renders/
+.hyperframes/
+.env
+audio/

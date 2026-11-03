@@ -1,0 +1,166 @@
+{
+  "id": "inflation-vs-prices",
+  "title": "Inflation fell. Why is the bill still higher?",
+  "language": "te",
+  "provenance": "original_practice",
+  "source_note": "Original theoretical example. Constant illustrative basket with price index 100, 110, 115.5. Changes are exactly +10% then +5%. Not actual Indian inflation data; editorial fact/language approval pending.",
+  "review": {
+    "status": "draft",
+    "reviewer": "",
+    "reviewed_at": "",
+    "facts_checked": false,
+    "language_checked": false
+  },
+  "post_caption": "Inflation rate and the price level are different. In this illustrative example the rate falls from 10% to 5%, while the price index rises from 110 to 115.5. Original concept practice, not an official PYQ.",
+  "scenes": [
+    {
+      "id": "hook",
+      "kind": "receipt",
+      "label": "ECONOMY / THE EVERYDAY QUESTION",
+      "title": "Inflation fell. Your bill didn't.",
+      "visual": {
+        "items": [
+          {
+            "label": "Year 0",
+            "value": "100"
+          },
+          {
+            "label": "Year 1",
+            "value": "110"
+          },
+          {
+            "label": "Year 2",
+            "value": "115.5"
+          }
+        ]
+      },
+      "lines": [
+        {
+          "id": "hook-1",
+          "text": "Inflation పది శాతం నుంచి ఐదు శాతానికి తగ్గింది."
+        },
+        {
+          "id": "hook-2",
+          "text": "అయినా ధరలు ఎందుకు పెరుగుతాయి? చిన్న ఉదాహరణతో చూద్దాం."
+        }
+      ],
+      "preview_seconds": 8
+    },
+    {
+      "id": "price-level",
+      "kind": "chart",
+      "label": "FOLLOW THE PRICE LEVEL",
+      "title": "The price level is still rising.",
+      "visual": {
+        "values": [100, 110, 115.5],
+        "labels": ["Year 0", "Year 1", "Year 2"],
+        "baseline": 100,
+        "chart_type": "line",
+        "unit": "ILLUSTRATIVE PRICE INDEX",
+        "data_note": "Illustrative index; axis starts at 100. Not current data."
+      },
+      "lines": [
+        {
+          "id": "price-level-1",
+          "text": "అదే వస్తువుల basket ధర మొదట వంద, తర్వాత నూట పది అనుకుందాం."
+        },
+        {
+          "id": "price-level-2",
+          "text": "మొదటి పెరుగుదల పది శాతం. ఇప్పుడు ఐదు శాతం Inflation ఉంటే?"
+        }
+      ],
+      "preview_seconds": 8
+    },
+    {
+      "id": "worked-example",
+      "kind": "equation",
+      "label": "LOOK AT THE BASE",
+      "title": "5% is still an increase.",
+      "visual": {
+        "equations": ["100 × 1.10 = 110", "110 × 1.05 = 115.5"],
+        "note": "A smaller increase is still an increase."
+      },
+      "lines": [
+        {
+          "id": "worked-example-1",
+          "text": "నూట పదిపై ఐదు శాతం అంటే ఐదున్నర. కొత్త ధర నూట పదిహేను పాయింట్ ఐదు."
+        },
+        {
+          "id": "worked-example-2",
+          "text": "ధర పెరుగుతూనే ఉంది. పెరుగుదల వేగం మాత్రమే తగ్గింది."
+        }
+      ],
+      "preview_seconds": 8
+    },
+    {
+      "id": "rate",
+      "kind": "chart",
+      "label": "NOW COMPARE THE RATE",
+      "title": "The rate fell. The level didn't.",
+      "visual": {
+        "values": [10, 5],
+        "labels": ["Year 1", "Year 2"],
+        "baseline": 0,
+        "chart_type": "bar",
+        "unit": "ILLUSTRATIVE INFLATION RATE (%)",
+        "data_note": "Rate of change, not the price level. Illustrative figures."
+      },
+      "lines": [
+        {
+          "id": "rate-1",
+          "text": "ఇక్కడ తగ్గింది Inflation rate. ధరల స్థాయి కాదు."
+        },
+        {
+          "id": "rate-2",
+          "text": "Positive Inflation తక్కువైనా ధరల స్థాయి పెరగవచ్చు."
+        }
+      ],
+      "preview_seconds": 8
+    },
+    {
+      "id": "check",
+      "kind": "question",
+      "label": "TRY THE EXAM REASONING",
+      "title": "Which statement is correct?",
+      "visual": {
+        "options": [
+          "The price level fell.",
+          "The price level rose more slowly."
+        ],
+        "correct": 1
+      },
+      "lines": [
+        {
+          "id": "check-1",
+          "text": "ఈ ఉదాహరణలో సరైన సమాధానం ఏది?"
+        },
+        {
+          "id": "check-2",
+          "text": "ధరలు తగ్గాయి అనేది కాదు. ధరలు నెమ్మదిగా పెరిగాయి అనేది సరైనది."
+        }
+      ],
+      "preview_seconds": 8
+    },
+    {
+      "id": "takeaway",
+      "kind": "takeaway",
+      "label": "ONE TERM TO REMEMBER",
+      "title": "Slower inflation has a name.",
+      "visual": {
+        "term": "Disinflation",
+        "meaning": "Inflation slows. The price level can still rise."
+      },
+      "lines": [
+        {
+          "id": "takeaway-1",
+          "text": "దీనిని Disinflation అంటారు. ధరల స్థాయి తగ్గే Deflation‌తో కలపవద్దు."
+        },
+        {
+          "id": "takeaway-2",
+          "text": "ఇలాంటి concepts‌ను ప్రశ్నలతో practice చేయడానికి ParikshaGPT profile link చూడండి."
+        }
+      ],
+      "preview_seconds": 8
+    }
+  ]
+}

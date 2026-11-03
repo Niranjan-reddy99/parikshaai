@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width={{WIDTH}},height={{HEIGHT}}">
+  <title>{{TITLE}}</title>
+  <link rel="stylesheet" href="studio.css">
+  <script src="assets/gsap.min.js"></script>
+</head>
+<body class="{{ASPECT}}" style="--stage-width:{{WIDTH}}px;--stage-height:{{HEIGHT}}px">
+  <div id="root" class="clip" data-composition-id="main" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-start="0" data-duration="{{DURATION}}" data-fps="30">
+    {{SECTIONS}}
+    {{CAPTIONS}}
+    {{AUDIO}}
+  </div>
+  <script>window.LESSON_TIMING={{CONFIG}};</script>
+  <script src="timeline.js"></script>
+</body>
+</html>

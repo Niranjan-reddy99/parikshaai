@@ -1,0 +1,128 @@
+{
+  "id": "percentage-base-change",
+  "title": "A 20% rise and 20% fall: why the answer is 96",
+  "language": "te",
+  "provenance": "original_practice",
+  "source_note": "Original arithmetic example: 100 × 1.2 × 0.8 = 96. This is a 4% overall decrease, not a copied or claimed official PYQ. Editorial language approval pending.",
+  "review": {
+    "status": "draft",
+    "reviewer": "",
+    "reviewed_at": "",
+    "facts_checked": false,
+    "language_checked": false
+  },
+  "scenes": [
+    {
+      "id": "question",
+      "kind": "question",
+      "label": "QUANTITATIVE APTITUDE / A CHANGED BASE",
+      "title": "Up 20%. Down 20%. Back to 100?",
+      "visual": {
+        "options": [
+          "Yes. The percentages cancel.",
+          "No. The final value is 96."
+        ],
+        "correct": 1
+      },
+      "lines": [
+        {
+          "id": "question-1",
+          "text": "వంద ఇరవై శాతం పెరిగి, తర్వాత ఇరవై శాతం తగ్గితే మళ్లీ వంద అవుతుందా?"
+        },
+        {
+          "id": "question-2",
+          "text": "శాతం లెక్కించే ఆధారాన్ని ఒకసారి చూడండి."
+        }
+      ],
+      "preview_seconds": 7
+    },
+    {
+      "id": "increase",
+      "kind": "equation",
+      "label": "FIRST CHANGE / ORIGINAL BASE",
+      "title": "First, add 20% of 100.",
+      "visual": {
+        "equations": ["20% of 100 = 20", "100 + 20 = 120"],
+        "note": "The original base is 100."
+      },
+      "lines": [
+        {
+          "id": "increase-1",
+          "text": "వందలో ఇరవై శాతం అంటే ఇరవై."
+        },
+        {
+          "id": "increase-2",
+          "text": "దానిని కలిపితే కొత్త విలువ నూట ఇరవై."
+        }
+      ],
+      "preview_seconds": 7
+    },
+    {
+      "id": "decrease",
+      "kind": "equation",
+      "label": "SECOND CHANGE / NEW BASE",
+      "title": "Now subtract 20% of 120.",
+      "visual": {
+        "equations": ["20% of 120 = 24", "120 - 24 = 96"],
+        "note": "The second change uses the new base."
+      },
+      "lines": [
+        {
+          "id": "decrease-1",
+          "text": "ఇప్పుడు ఇరవై శాతం తీసేయాల్సింది నూట ఇరవై నుంచి."
+        },
+        {
+          "id": "decrease-2",
+          "text": "దానిలో ఇరవై శాతం ఇరవై నాలుగు. తీసేస్తే తొంభై ఆరు."
+        }
+      ],
+      "preview_seconds": 7
+    },
+    {
+      "id": "path",
+      "kind": "chart",
+      "label": "WATCH THE VALUE",
+      "title": "The two changes do not cancel.",
+      "visual": {
+        "values": [100, 120, 96],
+        "labels": ["Start", "Up 20%", "Down 20%"],
+        "baseline": 90,
+        "chart_type": "line",
+        "unit": "ILLUSTRATIVE VALUE",
+        "data_note": "Original worked example. The bases differ."
+      },
+      "lines": [
+        {
+          "id": "path-1",
+          "text": "వంద నుంచి నూట ఇరవైకి, అక్కడి నుంచి తొంభై ఆరుకు వచ్చాం."
+        },
+        {
+          "id": "path-2",
+          "text": "మొత్తంగా నాలుగు శాతం తగ్గింది."
+        }
+      ],
+      "preview_seconds": 7
+    },
+    {
+      "id": "rule",
+      "kind": "takeaway",
+      "label": "THE EXAM TAKEAWAY",
+      "title": "Check the base every time.",
+      "visual": {
+        "term": "Different bases.",
+        "meaning": "The same percentage can represent different amounts."
+      },
+      "lines": [
+        {
+          "id": "rule-1",
+          "text": "శాతం ఒకటే అయినా, ఆధారం మారితే మొత్తం కూడా మారుతుంది."
+        },
+        {
+          "id": "rule-2",
+          "text": "మరిన్ని ప్రశ్నలతో practice చేయడానికి ParikshaGPT profile link చూడండి."
+        }
+      ],
+      "preview_seconds": 7
+    }
+  ]
+}

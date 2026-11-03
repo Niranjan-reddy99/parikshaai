@@ -1,0 +1,15 @@
+{
+  "provider": "explicitly-configured-telugu-provider",
+  "configured": false,
+  "languages": ["te"],
+  "cache_version": "1",
+  "command": [
+    "node",
+    "/absolute/path/to/authorised/heygen-tts.mjs",
+    "{text_file}",
+    "--lang",
+    "{language}",
+    "--output",
+    "{output}"
+  ]
+}

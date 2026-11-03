@@ -72,6 +72,10 @@ The public landing page uses `src/views/public-website.css` with the isolated `p
 
 See [the November public website review](docs/reviews/public-website-redesign-2026-11-02.md) for scope, verification and staging publication status.
 
+## Editorial video automation
+
+[The standalone video studio](tools/video-studio/README.md) assembles original concept/question explainers with animated diagrams, Telugu/English narration inputs, measured captions and batch exports. It has no social publishing connection and does not change the learner application. Silent previews and unreviewed content cannot become production-ready exports.
+
 ## Local Development
 
 ### Prerequisites

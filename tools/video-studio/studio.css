@@ -1,0 +1,417 @@
+@font-face {
+  font-family: Manrope;
+  src: url("assets/manrope-regular.woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: Manrope;
+  src: url("assets/manrope-bold.woff2");
+  font-weight: 800;
+}
+@font-face {
+  font-family: "Noto Serif Telugu";
+  src: url("assets/telugu-regular.ttf");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Noto Serif Telugu";
+  src: url("assets/telugu-bold.ttf");
+  font-weight: 700;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #eff7f5;
+  color: #142e3d;
+  font-family: Manrope, sans-serif;
+}
+body,
+#root,
+.scene {
+  width: var(--stage-width);
+  height: var(--stage-height);
+}
+#root {
+  position: relative;
+  overflow: hidden;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  background: #eff7f5;
+}
+.scene:not(:first-child) {
+  opacity: 0;
+}
+.scene-content {
+  width: 100%;
+  height: 100%;
+  padding: 120px 110px 180px 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 60px;
+  font-size: 35px;
+  font-weight: 800;
+  letter-spacing: -1.4px;
+}
+.brand-mark {
+  width: 58px;
+  height: 58px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  background: url(assets/pariksha-logo.png) center/contain no-repeat;
+}
+.brand > span:not(.brand-mark) {
+  margin-left: auto;
+  letter-spacing: 2px;
+  font-size: 28px;
+}
+.editorial-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 35px;
+  justify-content: center;
+}
+.claim {
+  flex-shrink: 0;
+}
+.eyebrow {
+  font-size: 28px;
+  color: #0f766e;
+  font-weight: 800;
+  letter-spacing: 2.4px;
+  margin: 0 0 20px;
+  line-height: 1.5;
+}
+h1 {
+  font-size: 82px;
+  line-height: 1.15;
+  letter-spacing: -3.9px;
+  margin: 0;
+  font-weight: 800;
+  max-width: 880px;
+}
+.visual-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 330px;
+  max-height: 640px;
+  flex: 1;
+}
+.receipt {
+  width: 94%;
+  background: #fff;
+  padding: 38px 42px 50px;
+  border: 2px solid #b8ccca;
+  box-shadow: 16px 20px 0 #d9e9e3;
+  transform: rotate(-1deg);
+}
+.receipt-title {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  padding-bottom: 25px;
+  border-bottom: 2px dashed #b8ccca;
+}
+.receipt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  padding: 25px 0;
+  border-bottom: 1px solid #dce5e8;
+}
+.receipt-row span {
+  font-size: 35px;
+  color: #405a66;
+}
+.receipt-row strong {
+  font-size: 64px;
+  color: #0f766e;
+  letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-stamp {
+  font-size: 28px;
+  font-weight: 800;
+  color: #526d76;
+  letter-spacing: 1.8px;
+  margin-top: 28px;
+  line-height: 1.5;
+}
+.diagram-card {
+  width: 100%;
+  background: white;
+  border: 2px solid #c3d5d1;
+  padding: 30px 30px 24px;
+  border-radius: 5px;
+}
+.diagram-label {
+  font-size: 30px;
+  font-weight: 800;
+}
+.chart {
+  display: block;
+  width: 100%;
+  max-height: 440px;
+  overflow: visible;
+}
+.axis-label {
+  font-size: 32px;
+  fill: #405a66;
+  font-family: Manrope, sans-serif;
+}
+.value-label {
+  font-size: 36px;
+  font-weight: 800;
+  fill: #0f766e;
+  font-family: Manrope, sans-serif;
+}
+.chart-bar,
+.point {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.point {
+  transform-origin: center;
+}
+.data-note {
+  font-size: 28px;
+  color: #405a66;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+.equation-card {
+  width: 100%;
+  padding: 35px 25px;
+  display: flex;
+  flex-direction: column;
+  gap: 35px;
+}
+.equation {
+  position: relative;
+  align-self: flex-start;
+  font-size: 69px;
+  letter-spacing: -2.5px;
+  line-height: 1.45;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.equation > span:last-child {
+  position: relative;
+  z-index: 1;
+}
+.marker {
+  position: absolute;
+  inset: 12% -6px 4%;
+  background: #bce3d8;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+.equation-card p {
+  font-size: 35px;
+  line-height: 1.65;
+  color: #405a66;
+  margin: 0;
+}
+.options {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  border: 2px solid #afc7c2;
+  background: white;
+  padding: 30px;
+  border-radius: 5px;
+  font-size: 36px;
+  line-height: 1.5;
+  min-height: 125px;
+}
+.option > b {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 50px;
+  height: 55px;
+  background: #e4efeb;
+  color: #0f766e;
+  font-size: 29px;
+}
+.takeaway {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  background: #142e3d;
+  color: #fff;
+  padding: 45px 38px;
+}
+.takeaway > strong {
+  font-size: 82px;
+  letter-spacing: -3px;
+  line-height: 1.15;
+}
+.marker-rule {
+  height: 8px;
+  width: 150px;
+  background: #63d9c0;
+  transform-origin: left center;
+}
+.takeaway > p {
+  font-size: 39px;
+  line-height: 1.6;
+  margin: 0;
+}
+.cta {
+  font-size: 32px;
+  font-weight: 800;
+  border-top: 1px solid #627985;
+  padding-top: 25px;
+}
+.takeaway > span {
+  font-size: 28px;
+  color: #d8e5e9;
+}
+.caption-slot {
+  height: 220px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-caption {
+  font-family: "Noto Serif Telugu", serif;
+  font-size: 38px;
+  line-height: 1.75;
+  color: #142e3d;
+  text-align: center;
+  padding: 14px 20px;
+  border-top: 2px solid #b8ccca;
+  max-width: 100%;
+}
+.caption {
+  position: absolute;
+  z-index: 20;
+  left: 88px;
+  right: 110px;
+  bottom: 255px;
+  min-height: 200px;
+  max-height: 230px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 24px;
+  background: #142e3d;
+  color: white;
+  border-radius: 7px;
+  font-family: "Noto Serif Telugu", serif;
+  font-size: 38px;
+  line-height: 1.75;
+  text-align: center;
+  opacity: 0;
+}
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 45px;
+  font-size: 28px;
+  color: #405a66;
+  line-height: 1.5;
+}
+.landscape .scene-content {
+  padding: 65px 90px;
+  gap: 22px;
+}
+.landscape .brand {
+  font-size: 32px;
+  min-height: 58px;
+}
+.landscape .editorial-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: 65px;
+  align-items: center;
+}
+.landscape h1 {
+  font-size: 83px;
+  max-width: 700px;
+}
+.landscape .visual-stage {
+  min-height: 0;
+  height: 100%;
+  max-height: 550px;
+}
+.landscape .caption-slot {
+  height: 145px;
+}
+.landscape .caption {
+  left: 150px;
+  right: 150px;
+  bottom: 126px;
+  min-height: 130px;
+  max-height: 165px;
+  font-size: 34px;
+}
+.landscape .preview-caption {
+  font-size: 34px;
+}
+.landscape .receipt {
+  width: 92%;
+  padding: 25px 38px;
+}
+.landscape .receipt-row {
+  padding: 15px 0;
+}
+.landscape .receipt-row strong {
+  font-size: 57px;
+}
+.landscape .chart {
+  max-height: 365px;
+}
+.landscape .equation {
+  font-size: 73px;
+}
+.landscape .diagram-card {
+  padding: 22px;
+}
+.landscape .takeaway {
+  padding: 35px;
+  gap: 23px;
+}
+.landscape .takeaway > strong {
+  font-size: 72px;
+}
+.landscape .takeaway > p {
+  font-size: 34px;
+}
+.landscape footer {
+  font-size: 28px;
+  min-height: 34px;
+}
+
+.landscape .axis-label {
+  font-size: 38px;
+}
+.landscape .value-label {
+  font-size: 40px;
+}
