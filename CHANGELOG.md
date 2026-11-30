@@ -7,6 +7,10 @@ is organized — not every commit.
 ## 2026-11-30 — on branch `staging`
 
 ### Fixed
+- Every push to `staging` showed a failed "video review drafts" check, because that
+  manual-only workflow used a setting GitHub does not allow at that level, so GitHub
+  rejected the whole file. The setting now lives inside the job's steps, and the
+  workflow still renders review videos the same way when run by hand.
 - Staging website deploys had failed since 28 October because one automated test
   built a fake file object that the test runner could not read. The test now uses
   plain text, so staging can publish again.

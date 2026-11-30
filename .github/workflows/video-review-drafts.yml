@@ -34,8 +34,10 @@ jobs:
     timeout-minutes: 15
     env:
       HYPERFRAMES_TELEMETRY_DISABLED: '1'
-      HYPERFRAMES_CONFIG_DIR: ${{ runner.temp }}/hyperframes
     steps:
+      # The runner context is not allowed in job-level env, so set the config dir here.
+      - name: Set renderer config dir
+        run: echo "HYPERFRAMES_CONFIG_DIR=$RUNNER_TEMP/hyperframes" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
