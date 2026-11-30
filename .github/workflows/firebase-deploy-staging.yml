@@ -50,7 +50,11 @@ jobs:
           for (const name of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_API_URL', 'FIREBASE_TOKEN']) {
             if (!process.env[name]) throw new Error(`Missing staging setting: ${name}`);
           }
-          if (new URL(process.env.VITE_API_URL).origin !== 'https://parikshagpt-backend-staging.onrender.com') {
+          const stagingBackends = [
+            'https://parikshagpt-api-staging-578516808243.asia-northeast1.run.app',
+            'https://parikshagpt-backend-staging.onrender.com',
+          ];
+          if (!stagingBackends.includes(new URL(process.env.VITE_API_URL).origin)) {
             throw new Error('Staging must use the staging backend.');
           }
           if (!new URL(process.env.VITE_SUPABASE_URL).hostname.endsWith('.supabase.co')) {

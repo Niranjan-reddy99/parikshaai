@@ -63,3 +63,6 @@ backend/secrets/
 backend/backups/
 *.service-account.json
 firebase-service-account.json
+
+# Cloud Run env files converted from Render (contain secrets)
+deploy/cloudrun/local/

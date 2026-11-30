@@ -12,7 +12,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it.each([
   ['/magazines', 'json', { items: [] }],
-  ['/magazines/october-2026/sample/1', 'blob', new Blob(['page'])],
+  ['/magazines/october-2026/sample/1', 'blob', 'page'],
   ['/magazines/october-2026/sample/2?text=true', 'text', 'Sample text'],
 ] as const)('loads public %s while session restoration is stalled', async (path, kind, expected) => {
   const body = kind === 'json' ? JSON.stringify(expected) : expected as string | Blob;

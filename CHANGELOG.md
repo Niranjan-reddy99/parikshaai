@@ -4,6 +4,18 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-11-30 — on branch `staging`
+
+### Fixed
+- Staging website deploys had failed since 28 October because one automated test
+  built a fake file object that the test runner could not read. The test now uses
+  plain text, so staging can publish again.
+
+### Changed
+- The staging website may now use the new Google Cloud Run staging backend as well
+  as the old Render one, and the staging backend deploys to Cloud Run automatically
+  on every push to `staging`.
+
 ## Unreleased — on branch `feature/current-affairs-demo`
 
 ### Added

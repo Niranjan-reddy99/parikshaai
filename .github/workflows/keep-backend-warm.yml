@@ -1,4 +1,9 @@
-name: Wake Render Backend
+name: Keep backend warm
+
+# Pings the production API every 10 minutes so learners rarely hit a cold
+# start. Works for Render and for Cloud Run alike, because it calls the public
+# domain. On Cloud Run each ping is a few milliseconds of billed time, far
+# inside the free tier. Staging is left to sleep on purpose.
 
 on:
   schedule:
