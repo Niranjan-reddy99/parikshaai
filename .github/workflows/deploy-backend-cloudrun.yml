@@ -76,11 +76,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Check Google Cloud is set up
+        env:
+          WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+        run: |
+          if [ -z "$WIF_PROVIDER" ]; then
+            echo "::notice::GCP_WIF_PROVIDER secret not set yet; skipping deploy. Run deploy/cloudrun/setup.sh first."
+            echo "SKIP_DEPLOY=1" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/checkout@v4
+        if: env.SKIP_DEPLOY != '1'
         with:
           ref: ${{ env.SOURCE_REF }}
 
       - name: Load deploy settings
+        if: env.SKIP_DEPLOY != '1'
         run: |
           source deploy/cloudrun/config.sh
           select_target "$TARGET"
@@ -96,20 +107,24 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Log in to Google Cloud (keyless)
+        if: env.SKIP_DEPLOY != '1'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ env.DEPLOYER_SA }}
 
       - uses: google-github-actions/setup-gcloud@v2
+        if: env.SKIP_DEPLOY != '1'
 
       - name: Build and push image
+        if: env.SKIP_DEPLOY != '1'
         run: |
           gcloud auth configure-docker "${AR_LOCATION}-docker.pkg.dev" --quiet
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
 
       - name: Deploy new revision
+        if: env.SKIP_DEPLOY != '1'
         run: |
           if ! gcloud run services describe "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" >/dev/null 2>&1; then
             echo "Service $SERVICE does not exist yet. Image pushed and tagged $TARGET-latest."
@@ -131,7 +146,7 @@ jobs:
             --to-latest --quiet
 
       - name: Health check (roll back on failure)
-        if: env.FIRST_IMAGE_ONLY != '1'
+        if: env.SKIP_DEPLOY != '1' && env.FIRST_IMAGE_ONLY != '1'
         run: |
           URL="$(gcloud run services describe "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" --format='value(status.url)')"
           if curl --fail --silent --show-error --max-time 60 --retry 4 --retry-delay 10 --retry-all-errors "$URL/readyz"; then
