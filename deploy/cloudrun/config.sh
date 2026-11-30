@@ -5,9 +5,9 @@
 # Override any value by exporting it before running a script, e.g.
 #   GCP_PROJECT=my-other-project ./deploy/cloudrun/setup.sh
 
-# GCP project that hosts Cloud Run + Artifact Registry. Defaults to the
-# Firebase project the frontend already deploys to.
-GCP_PROJECT="${GCP_PROJECT:-gen-lang-client-0575996387}"
+# GCP project that hosts Cloud Run + Artifact Registry: the billed project
+# that already runs Vertex AI for the backend.
+GCP_PROJECT="${GCP_PROJECT:-gen-lang-client-0116070427}"
 
 # GitHub repository allowed to deploy (Workload Identity Federation filter).
 GITHUB_REPO="${GITHUB_REPO:-Niranjan-reddy99/parikshaai}"
