@@ -93,22 +93,25 @@ Do these on your own computer with `gcloud` installed. Keep Render running until
 
 7. **Switch `api.parikshagpt.in` to Cloud Run.** Keep the same domain so the web app,
    the installed Android app and the Razorpay webhook keep working without changes.
-   - Option A, direct mapping:
-     ```bash
-     gcloud beta run domain-mappings create --service=parikshagpt-api --domain=api.parikshagpt.in --region=asia-northeast3
-     ```
-     Then replace the DNS record it prints (in Cloudflare, set the record to "DNS only").
-     If the command says domain mapping isn't available in this region, use option B.
-   - Option B, through Firebase Hosting (works in any region): add a hosting site
-     `parikshagpt-api`, give it a target whose rewrite is
-     `{"source": "**", "run": {"serviceId": "parikshagpt-api", "region": "asia-northeast3"}}`,
-     deploy it with `--only hosting:api`, and connect `api.parikshagpt.in` to that site.
-     Firebase Hosting limits each request to 60 seconds.
-   - Wait for the HTTPS certificate, then confirm `https://api.parikshagpt.in/readyz`
-     answers from Cloud Run (`gcloud run services logs read parikshagpt-api --region=asia-northeast3`).
+   Cloud Run's built-in domain mapping is not offered in Seoul (`asia-northeast3`), and
+   Firebase Hosting can only route to Cloud Run in its own project, so use a Cloudflare
+   Worker (the domain's DNS is already on Cloudflare; the free plan covers 100,000
+   requests a day):
+   ```js
+   export default {
+     async fetch(request) {
+       const url = new URL(request.url);
+       url.hostname = "parikshagpt-api-578516808243.asia-northeast3.run.app";
+       return fetch(new Request(url, request));
+     },
+   };
+   ```
+   Add a route `api.parikshagpt.in/*` for the Worker, and make sure the `api` DNS record
+   is proxied (orange cloud). Confirm `https://api.parikshagpt.in/readyz` is answered by
+   Cloud Run (`gcloud run services logs read parikshagpt-api --region=asia-northeast3`).
+   To undo, remove the Worker route; traffic goes back to Render.
 
-8. **Watch for a week, then cancel Render.** To roll back, point the DNS record at
-   Render again. After cancelling, remove the Render references in the main README.
+8. **Watch for a week, then cancel Render.** To roll back, remove the Worker route. After cancelling, remove the Render references in the main README.
 
 ## Staging branch
 
