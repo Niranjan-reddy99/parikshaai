@@ -104,6 +104,8 @@ uvicorn main:app --reload --port 8000
 | Staging frontend | Firebase Hosting (2nd site, same project) | parikshagpt-staging.web.app | `.github/workflows/firebase-deploy-staging.yml` on push to `staging` |
 | Staging backend | Render.com (separate "Staging" environment) | parikshagpt-backend-staging.onrender.com | Same root `Dockerfile`, tracks `staging` branch |
 
+The backend is moving from Render to Google Cloud Run (production and staging). Setup, the cutover steps and the day-to-day commands are in [`deploy/cloudrun/README.md`](deploy/cloudrun/README.md). Render stays live until the domain switch is verified.
+
 Staging uses a **separate Supabase project** — isolated from prod's real user/payment data, seeded with a copy of the real question/paper content so it's realistic to test against.
 
 ### Firebase Hosting build-time env vars (GitHub Secrets, consumed by the workflow)

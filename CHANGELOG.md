@@ -4,6 +4,21 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-11-30 — on branch `claude/vigilant-goldberg-naiesa` (not deployed yet)
+
+### Added
+- Everything needed to move the backend from Render to Google Cloud Run, for both
+  production and staging: a one-time Google Cloud setup script, a script that copies
+  each Render service's settings into Cloud Run, and an automatic GitHub deploy that
+  runs the backend tests, ships the new version and switches back to the previous
+  version if the health check fails. At current traffic this should cost close to
+  nothing instead of about ₹700 a month. Render stays live until the domain switch
+  is checked; the steps are in `deploy/cloudrun/README.md`.
+
+### Changed
+- The "wake Render" job that pings the API every 10 minutes is now a general
+  "keep backend warm" job, so it keeps working after the move to Cloud Run.
+
 ## Unreleased — on branch `main`
 
 ### Fixed

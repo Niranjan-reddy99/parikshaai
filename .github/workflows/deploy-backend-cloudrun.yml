@@ -1,0 +1,149 @@
+name: Deploy backend to Cloud Run
+
+# main -> production service, staging -> staging service.
+# This file must exist on each branch that should deploy (main and staging
+# have separate histories, so copy it to staging as well).
+#
+# Builds the backend image on GitHub's runners (no Cloud Build needed), pushes
+# it to Artifact Registry, and swaps the service onto it. Environment variables
+# and sizing stay as deploy/cloudrun/configure.sh set them. If the new revision
+# fails its health check, traffic goes back to the previous revision.
+
+on:
+  push:
+    branches: [main, staging]
+    paths:
+      - 'backend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'deploy/cloudrun/**'
+      - '.github/workflows/deploy-backend-cloudrun.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which backend to deploy
+        type: choice
+        options: [production, staging]
+        default: production
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloudrun-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'staging') }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'staging') }}
+  SOURCE_REF: ${{ github.event_name == 'workflow_dispatch' && (inputs.target == 'staging' && 'staging' || 'main') || github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Verify backend imports cleanly
+        env:
+          SUPABASE_URL: https://ci-placeholder.supabase.co
+          SUPABASE_SERVICE_KEY: eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJyb2xlIjogInNlcnZpY2Vfcm9sZSIsICJpc3MiOiAic3VwYWJhc2UtY2ktcGxhY2Vob2xkZXIifQ.placeholder-signature
+          FIREBASE_PROJECT_ID: ci-placeholder-project
+          ADMIN_API_KEY: ci-placeholder-admin-key
+          GOOGLE_CLOUD_PROJECT: ci-placeholder-gcp-project
+          GOOGLE_CLOUD_LOCATION: us-central1
+        run: python -c "import main"
+
+      - name: Run backend tests
+        run: pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_REF }}
+
+      - name: Load deploy settings
+        run: |
+          source deploy/cloudrun/config.sh
+          select_target "$TARGET"
+          COMMIT="$(git rev-parse HEAD)"
+          {
+            echo "GCP_PROJECT=$GCP_PROJECT"
+            echo "AR_LOCATION=$AR_LOCATION"
+            echo "SERVICE=$SERVICE"
+            echo "REGION=$REGION"
+            echo "DEPLOYER_SA=$DEPLOYER_SA"
+            echo "IMAGE=$IMAGE_BASE:$COMMIT"
+            echo "LATEST=$IMAGE_BASE:$TARGET-latest"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker "${AR_LOCATION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy new revision
+        run: |
+          if ! gcloud run services describe "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" >/dev/null 2>&1; then
+            echo "Service $SERVICE does not exist yet. Image pushed and tagged $TARGET-latest."
+            echo "Create the service with: ./deploy/cloudrun/configure.sh $TARGET <env-file>"
+            gcloud artifacts docker tags add "$IMAGE" "$LATEST" --quiet
+            echo "FIRST_IMAGE_ONLY=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          PREVIOUS="$(gcloud run services describe "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" \
+            --format='value(status.latestReadyRevisionName)')"
+          echo "PREVIOUS_REVISION=$PREVIOUS" >> "$GITHUB_ENV"
+          gcloud run deploy "$SERVICE" \
+            --image="$IMAGE" \
+            --region="$REGION" \
+            --project="$GCP_PROJECT" \
+            --quiet
+          # A previous rollback pins traffic to one revision; send it back to the newest.
+          gcloud run services update-traffic "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" \
+            --to-latest --quiet
+
+      - name: Health check (roll back on failure)
+        if: env.FIRST_IMAGE_ONLY != '1'
+        run: |
+          URL="$(gcloud run services describe "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" --format='value(status.url)')"
+          if curl --fail --silent --show-error --max-time 60 --retry 4 --retry-delay 10 --retry-all-errors "$URL/readyz"; then
+            echo
+            gcloud artifacts docker tags add "$IMAGE" "$LATEST" --quiet
+            echo "Deployed $IMAGE to $SERVICE ($URL)"
+            exit 0
+          fi
+          echo "::error::$URL/readyz failed after deploy"
+          if [ -n "${PREVIOUS_REVISION:-}" ]; then
+            gcloud run services update-traffic "$SERVICE" --region="$REGION" --project="$GCP_PROJECT" \
+              --to-revisions="${PREVIOUS_REVISION}=100" --quiet
+            echo "::error::Traffic returned to $PREVIOUS_REVISION"
+          fi
+          exit 1
