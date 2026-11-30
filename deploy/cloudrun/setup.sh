@@ -71,6 +71,10 @@ for role in roles/run.developer roles/artifactregistry.writer; do
   gcloud projects add-iam-policy-binding "$GCP_PROJECT" \
     --member="serviceAccount:$DEPLOYER_SA" --role="$role" --condition=None >/dev/null
 done
+# Moving the *-latest tags onto a new image deletes the old tag, which needs
+# repository admin; scope it to this one repository only.
+gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" --location="$AR_LOCATION" \
+  --member="serviceAccount:$DEPLOYER_SA" --role=roles/artifactregistry.repoAdmin >/dev/null
 for runtime in "$PROD_RUNTIME_SA" "$STAGING_RUNTIME_SA"; do
   gcloud iam service-accounts add-iam-policy-binding "$runtime" \
     --member="serviceAccount:$DEPLOYER_SA" --role=roles/iam.serviceAccountUser >/dev/null
