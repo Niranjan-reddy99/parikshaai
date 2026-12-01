@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-01 — on branch `main`
+
+### Changed
+- The job that pings the backend every 10 minutes, so students rarely wait for it to
+  start up, now runs on Cloudflare instead of GitHub. On GitHub it would have used
+  more than the free monthly allowance once the repository is made private. The
+  backend now runs only on Google Cloud Run, and the Render services are deleted.
+
 ## 2026-11-30 — on branch `claude/vigilant-goldberg-naiesa` (not deployed yet)
 
 ### Added

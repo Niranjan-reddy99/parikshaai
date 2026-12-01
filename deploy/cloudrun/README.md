@@ -10,7 +10,7 @@ Auth and Vertex AI do not change.
 | `setup.sh` | One-time GCP setup: APIs, image repository, service accounts, keyless GitHub login. |
 | `configure.sh` | Creates or reconfigures a service from an env file copied out of Render. |
 | `../../.github/workflows/deploy-backend-cloudrun.yml` | On push to `main` or `staging`: test, build, deploy, health-check, roll back on failure. |
-| `../../.github/workflows/keep-backend-warm.yml` | Pings `api.parikshagpt.in/readyz` every 10 minutes. |
+| Cloudflare Worker `parikshagpt-warm` (not in this repo) | Pings the production Cloud Run `/readyz` every 10 minutes. See "Warm ping" below. |
 
 ## Render vs Cloud Run
 
@@ -113,6 +113,25 @@ Do these on your own computer with `gcloud` installed. Keep Render running until
 
 8. **Watch for a week, then cancel Render.** To roll back, remove the Worker route. After cancelling, remove the Render references in the main README.
 
+## Warm ping
+
+The warm ping runs as a separate Cloudflare Worker named `parikshagpt-warm`, with the
+Cron Trigger `*/10 * * * *`. It used to be a scheduled GitHub Actions job, but on a
+private repository that job alone would use about 4,300 of the 2,000 free Actions
+minutes each month. The Worker calls the `run.app` URL directly, not
+`api.parikshagpt.in`, because a Worker's request to a hostname on its own zone does not
+pass through that zone's other Worker routes.
+
+```js
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      fetch("https://parikshagpt-api-578516808243.asia-northeast3.run.app/readyz")
+    );
+  },
+};
+```
+
 ## Staging branch
 
 `main` and `staging` have separate histories, so the workflow only deploys staging
@@ -120,7 +139,7 @@ once these files exist on `staging` too. After this setup is merged into `main`:
 
 ```bash
 git checkout staging
-git checkout main -- .github/workflows/deploy-backend-cloudrun.yml .github/workflows/keep-backend-warm.yml deploy/cloudrun .gitignore
+git checkout main -- .github/workflows/deploy-backend-cloudrun.yml deploy/cloudrun .gitignore
 git rm .github/workflows/wake-render.yml
 git commit -m "ci: deploy staging backend to Cloud Run"
 git push
