@@ -147,7 +147,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
   '/upsc-pyq': {
     path: '/upsc-pyq',
     badge: 'UPSC CSE Prelims · CDS · CAPF · NDA · Official PYQ Practice',
-    h1: 'UPSC Previous Year Questions (PYQ) Practice with AI Explanations',
+    h1: 'UPSC Prelims Previous Year Questions (PYQ) with Answers and AI Explanations',
     directAnswer:
       'Master the Union Public Service Commission (UPSC) Civil Services Preliminary Examination with official previous year questions from CSE GS Paper 1, CDS, CAPF, and NDA. ParikshaGPT provides authentic exam simulation, negative marking analysis, statement-trap detection, and comprehensive AI explanations for every question.',
     ctaPrimaryText: 'Practice Free UPSC Paper',
@@ -265,7 +265,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
   '/appsc-pyq': {
     path: '/appsc-pyq',
     badge: 'APPSC Group 1 · Group 2 · AEE · Official PYQ Practice',
-    h1: 'APPSC Group 1, Group 2 & AEE Previous Year Questions Practice',
+    h1: 'APPSC Group 1, Group 2 & AEE Previous Year Question Papers with Answers',
     directAnswer:
       'Prepare for Andhra Pradesh Public Service Commission (APPSC) competitive examinations including Group 1 Services Screening Test, Group 2 Services General Studies, and Assistant Executive Engineers (AEE). ParikshaGPT offers verified APPSC previous year question papers with timed test simulation, Andhra Pradesh state-specific topic analysis, and AI-powered explanations.',
     ctaPrimaryText: 'Practice Free APPSC Paper',
@@ -362,7 +362,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
   '/tspsc-pyq': {
     path: '/tspsc-pyq',
     badge: 'TSPSC Group 1 · Group 2 · DAO · AEE · Official PYQ Practice',
-    h1: 'TSPSC Group 1, Group 2 & DAO Previous Year Questions Practice',
+    h1: 'TSPSC Group 1, Group 2 & DAO Previous Year Question Papers with Answers',
     directAnswer:
       'Crack Telangana State Public Service Commission (TSPSC) recruitment examinations with official previous year question papers. ParikshaGPT provides comprehensive practice for TSPSC Group 1 Prelims, Group 2 Paper 1, Divisional Accounts Officer (DAO), and AEE General Studies with dedicated coverage of the Telangana Movement, state policies, culture, and timed mock simulation.',
     ctaPrimaryText: 'Practice Free TSPSC Paper',
@@ -468,7 +468,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
   '/police-si-pyq': {
     path: '/police-si-pyq',
     badge: 'APSLPRB · TSLPRB · Police SI Prelims & Mains · Official PYQ Practice',
-    h1: 'Police Sub-Inspector (SI) Previous Year Papers Practice for AP & TS',
+    h1: 'Telangana & AP Police SI Previous Year Question Papers (TSLPRB & APSLPRB)',
     directAnswer:
       'Ace the Andhra Pradesh (APSLPRB) and Telangana (TSLPRB) Police Sub-Inspector (SCT SI Civil / AR / APSP / TSSP) recruitment exams. ParikshaGPT provides authentic previous year question papers for both Preliminary and Final Written Examinations (Mains), covering Arithmetic, Reasoning, and General Studies with timed test simulation and step-by-step AI solutions.',
     ctaPrimaryText: 'Practice Free Police SI Paper',

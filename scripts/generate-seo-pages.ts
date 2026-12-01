@@ -739,19 +739,50 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
   return `    <script type="application/ld+json">\n${JSON.stringify(jsonLd, null, 2)}\n    </script>`;
 }
 
+// Browsers that run JavaScript get the `seo-boot` class before the body is parsed,
+// so they show the branded loader instead of flashing the plain semantic page
+// while the app bundle downloads. Crawlers and no-JS browsers still get the full
+// semantic page. If the app has not replaced #root after 8 seconds (a failed or
+// very slow bundle), the class is removed again so the page text becomes visible.
+const BOOT_HEAD = `
+    <style id="seo-boot-styles">
+      .seo-boot-loader { display: none; }
+      html.seo-boot .seo-boot-loader { display: block; }
+      html.seo-boot .prerender-page { display: none; }
+    </style>
+    <script id="seo-boot-script">
+      (function () {
+        var root = document.documentElement;
+        root.classList.add('seo-boot');
+        window.setTimeout(function () {
+          var app = document.getElementById('root');
+          if (app && app.querySelector('.prerender-page')) root.classList.remove('seo-boot');
+        }, 8000);
+      })();
+    </script>`;
+
 function injectPrerenderIntoHtml(html: string, path: PublicLandingPath): string {
-  // 1. Inject prerender CSS before </head> if not already present
+  // 1. Inject prerender CSS and the boot switch before </head> if not already present
   if (!html.includes('id="prerender-styles"')) {
-    html = html.replace('</head>', `${PRERENDER_CSS}\n  </head>`);
+    html = html.replace('</head>', `${PRERENDER_CSS}\n${BOOT_HEAD}\n  </head>`);
   }
 
-  // 2. Replace root element body with prerendered semantic body
+  // 2. Replace root element body with the original boot loader (shown to JS browsers)
+  //    plus the prerendered semantic body (shown to crawlers and no-JS browsers)
   const bodyHtml = renderPrerenderBody(path);
-  const rootPattern = /(<div id="root"[^>]*>)[\s\S]*?(<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<noscript>)/;
-  if (!rootPattern.test(html)) {
+  const rootPattern = /(<div id="root"[^>]*>)([\s\S]*?)(<\/div>\s*(?:<!--[\s\S]*?-->\s*)?<noscript>)/;
+  const rootMatch = html.match(rootPattern);
+  if (!rootMatch) {
     throw new Error(`generate-seo-pages: could not find root element and noscript tag in HTML for ${path}`);
   }
-  html = html.replace(rootPattern, `$1\n${bodyHtml}\n    $2`);
+  if (!rootMatch[2].includes('initial-loader-wrapper')) {
+    throw new Error(`generate-seo-pages: boot loader markup missing from #root in HTML for ${path}`);
+  }
+  html = html.replace(
+    rootPattern,
+    (_m, open: string, loader: string, close: string) =>
+      `${open}\n    <div class="seo-boot-loader">${loader}</div>\n${bodyHtml}\n    ${close}`,
+  );
 
   // 3. Inject route-specific JSON-LD schema
   const routeJsonLd = buildJsonLdForRoute(path);

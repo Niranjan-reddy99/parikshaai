@@ -7,10 +7,20 @@ is organized — not every commit.
 ## 2026-12-01 — on branch `main`
 
 ### Changed
+- Search results for the UPSC, APPSC, TSPSC and Police SI pages now use the words
+  students actually type in Google, such as "previous year question papers with
+  answers" and "Telangana & AP Police SI". Search Console showed about 120 searches
+  over three months for Telangana Police SI papers and mock tests, with almost no clicks.
 - The job that pings the backend every 10 minutes, so students rarely wait for it to
   start up, now runs on Cloudflare instead of GitHub. On GitHub it would have used
   more than the free monthly allowance once the repository is made private. The
   backend now runs only on Google Cloud Run, and the Render services are deleted.
+
+### Fixed
+- Refreshing the website no longer flashes a plain text version of the page before the
+  app appears. Visitors now see the ParikshaGPT loading card for that moment, while
+  Google still reads the full page text. If the app fails to load within 8 seconds,
+  the text page is shown so the visitor is never stuck.
 
 ## 2026-11-30 — on branch `claude/vigilant-goldberg-naiesa` (not deployed yet)
 
