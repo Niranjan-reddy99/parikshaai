@@ -115,3 +115,47 @@ export function getPracticeSessionStats(sessionAnswers: (null | { selected: stri
 
   return { correct, incorrect, answered, accuracy, xpEarned };
 }
+
+export interface SubjectResult {
+  subject: string;
+  correct: number;
+  total: number;
+  accuracy: number;
+}
+
+/**
+ * Per-subject results for a finished practice session, weakest first (lowest
+ * accuracy, then most questions), so the summary can name the subject to revise next.
+ * Questions deleted in the official key (`ignored`) and unanswered ones are left out.
+ */
+export function getSubjectResults(
+  questions: Pick<Question, 'subject'>[],
+  sessionAnswers: (null | { selected: string; correct: boolean; ignored?: boolean })[],
+): SubjectResult[] {
+  const bySubject = new Map<string, { correct: number; total: number }>();
+  questions.forEach((question, index) => {
+    const answer = sessionAnswers[index];
+    if (!answer || answer.ignored) return;
+    const subject = (question.subject || '').trim() || 'General';
+    const entry = bySubject.get(subject) ?? { correct: 0, total: 0 };
+    entry.total += 1;
+    if (answer.correct) entry.correct += 1;
+    bySubject.set(subject, entry);
+  });
+  return [...bySubject.entries()]
+    .map(([subject, { correct, total }]) => ({ subject, correct, total, accuracy: Math.round((correct / total) * 100) }))
+    .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total || a.subject.localeCompare(b.subject));
+}
+
+/** True once every question in a fixed-size session has an answer and nothing more is loading. */
+export function isPracticeSessionComplete(
+  queueLength: number,
+  sessionAnswers: (null | { selected: string; correct: boolean; ignored?: boolean })[],
+  hasMoreQuestions: boolean,
+): boolean {
+  if (queueLength === 0 || hasMoreQuestions) return false;
+  for (let i = 0; i < queueLength; i += 1) {
+    if (!sessionAnswers[i]) return false;
+  }
+  return true;
+}

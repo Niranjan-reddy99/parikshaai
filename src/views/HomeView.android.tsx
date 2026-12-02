@@ -137,7 +137,7 @@ export function HomeView({
   }), [commissionMap]);
 
   const [showSettings, setShowSettings] = useState(false);
-  const celebrateOpen = useDailyOpenCelebration(userId);
+  const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
   const [dailyGoal, setDailyGoal] = useState(() => Number(localStorage.getItem(`pyq_dailygoal_${userId}`)) || 20);
   const [targetCommission, setTargetCommission] = useState(() => localStorage.getItem(`pyq_targetcommission_${userId}`) || '');
 

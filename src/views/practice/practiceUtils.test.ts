@@ -144,3 +144,33 @@ describe('getPracticeSessionStats', () => {
     expect(getPracticeSessionStats([])).toEqual({ correct: 0, incorrect: 0, answered: 0, accuracy: 0, xpEarned: 0 });
   });
 });
+
+describe('getSubjectResults', () => {
+  it('groups answers by subject, weakest first, skipping unanswered and deleted questions', async () => {
+    const { getSubjectResults } = await import('./practiceUtils');
+    const questions = [
+      { subject: 'Polity' }, { subject: 'Polity' }, { subject: 'Economy' },
+      { subject: 'Economy' }, { subject: 'History' }, { subject: '' },
+    ];
+    const answers = [
+      { selected: 'A', correct: true }, { selected: 'B', correct: true },
+      { selected: 'A', correct: false }, { selected: 'C', correct: true },
+      null, { selected: 'D', correct: false, ignored: true },
+    ];
+    expect(getSubjectResults(questions, answers)).toEqual([
+      { subject: 'Economy', correct: 1, total: 2, accuracy: 50 },
+      { subject: 'Polity', correct: 2, total: 2, accuracy: 100 },
+    ]);
+  });
+});
+
+describe('isPracticeSessionComplete', () => {
+  it('is complete only when every loaded question is answered and nothing more can load', async () => {
+    const { isPracticeSessionComplete } = await import('./practiceUtils');
+    const done = [{ selected: 'A', correct: true }, { selected: 'B', correct: false }];
+    expect(isPracticeSessionComplete(2, done, false)).toBe(true);
+    expect(isPracticeSessionComplete(2, done, true)).toBe(false);
+    expect(isPracticeSessionComplete(2, [done[0], null], false)).toBe(false);
+    expect(isPracticeSessionComplete(0, [], false)).toBe(false);
+  });
+});

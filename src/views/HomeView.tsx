@@ -159,7 +159,7 @@ export function HomeView({
   const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
   const [hoveredSubject, setHoveredSubject] = useState<number | null>(null);
   const [showGoals, setShowGoals] = useState(false);
-  const celebrateOpen = useDailyOpenCelebration(userId);
+  const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
 
   const firstName = userDisplayName?.split(' ')[0] || 'Aspirant';
 

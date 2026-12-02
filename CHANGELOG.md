@@ -6,6 +6,20 @@ is organized — not every commit.
 
 ## 2026-12-02 — on branch `main`
 
+### Added
+- A new first screen for brand-new students. Instead of three slides of marketing text,
+  it asks "Which exam are you preparing for?" (APPSC, TSPSC, Telangana Police, AP Police,
+  UPSC or other AP Govt exams, with real question counts), then offers a 10-question quick
+  test from that board's real papers. Only students who have not answered any question
+  yet see it, and they can skip it. The chosen exam now carries through to the home screen
+  on both phone and laptop, which previously defaulted to different exams.
+- A results screen at the end of every practice session: score, each subject from weakest
+  to strongest, the subject to focus on next, the streak, and buttons to practise 20 more,
+  review answers or go home. Before, the last question just greyed out the Next button.
+  Finishing the first quick test, or scoring 80% or more, gets a short confetti moment.
+- Previous / Next buttons under the question on laptops. Laptop students previously could
+  only move on by clicking numbers in the question grid.
+
 ### Fixed
 - New students no longer get three overlays at once on their first screen. Before, the
   welcome tour, a full-screen "70% off" sales pop-up and an "Install app" banner all
@@ -25,10 +39,13 @@ is organized — not every commit.
   "1 days" now reads "1 day".
 
 ### Changed
+- The once-a-day "welcome" confetti on the home screen is now only for students who have
+  practised before, so it no longer covers a new student's first screen.
 - On phones, the floating "Ask Pariksha AI · PRO" pill, which covered headings and links,
   is now a small round button.
 
 ### Removed
+- The old three-slide onboarding windows for phone and laptop.
 - The greyed-out "Pattern Practice · SOON" item from the laptop menu.
 
 ## 2026-12-01 — on branch `main`

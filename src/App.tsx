@@ -33,8 +33,7 @@ import { ProgressPageSkeleton } from "./components/skeletons/ProgressPageSkeleto
 import { LeaderboardSkeleton } from "./components/skeletons/LeaderboardSkeleton";
 import { Navbar } from "./components/Navbar";
 import { Navbar as AndroidNavbar } from "./components/Navbar.android";
-import { OnboardingModal } from "./components/OnboardingModal";
-import { OnboardingModal as AndroidOnboardingModal } from "./components/OnboardingModal.android";
+import { FirstRunFlow, QUICK_TEST_SIZE } from "./components/FirstRunFlow";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
@@ -46,10 +45,10 @@ import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
+import type { PracticeSessionKind } from "./views/practice/PracticeSessionSummary";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
-const PlatformOnboardingModal = isMobileUI ? AndroidOnboardingModal : OnboardingModal;
 const PlatformPremiumGateModal = isMobileUI ? AndroidPremiumGateModal : PremiumGateModal;
 
 const AICopilotView = lazy(() =>
@@ -195,7 +194,9 @@ const PUBLIC_LANDING_PATHS = new Set([
   "/study-material",
 ]);
 
-const ONBOARDING_VERSION = "v2";
+// First-run flow (exam picker + quick test). Marked done when the student starts the
+// quick test or chooses to explore; shown only to students who have not answered yet.
+const FIRST_RUN_KEY = (uid: string) => `pyq_firstrun_v1_${uid}`;
 
 
 export default function App() {
@@ -536,6 +537,14 @@ function AppContent() {
 
   // ── Onboarding ───────────────────────────────────────────────────────────────
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // Bumped to remount the home screen after the first-run flow saves an exam choice,
+  // because both home screens read the chosen exam once when they mount.
+  const [homeRefreshKey, setHomeRefreshKey] = useState(0);
+  // What kind of practice session is running, and for which exam board, so the
+  // end-of-session summary can word itself and offer "practise more" correctly.
+  const [practiceSessionMeta, setPracticeSessionMeta] = useState<{ kind: PracticeSessionKind; commission: string | null }>(
+    { kind: "standard", commission: null },
+  );
 
   const [currentAttemptId, setCurrentAttemptId] = useState("");
   useEffect(() => {
@@ -598,11 +607,11 @@ function AppContent() {
 
     const localStats = getStats(user.uid);
     setUserStats(localStats);
-    const key = `pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`;
-    if (!localStorage.getItem(key)) {
-      // Mark as seen immediately — so closing the browser mid-onboarding
-      // doesn't cause it to show again on the next login.
-      try { localStorage.setItem(key, "1"); } catch { /* quota */ }
+    let firstRunDone = false;
+    try { firstRunDone = Boolean(localStorage.getItem(FIRST_RUN_KEY(user.uid))); } catch { /* storage blocked */ }
+    // Students who already practise never see it; new students see it until they
+    // either start the quick test or choose to explore on their own.
+    if (!firstRunDone && (localStats.totalAnswered || 0) === 0) {
       setShowOnboarding(true);
     }
 
@@ -1244,6 +1253,7 @@ function AppContent() {
     subject = "All",
     topic = "All"
   ) => {
+    setPracticeSessionMeta({ kind: "standard", commission: null });
     const parsed = parseExamName(examName);
     if (isLocked(examName, year, parsed.commission || selectedCommission)) {
       setView("premium");
@@ -1424,6 +1434,7 @@ function AppContent() {
   };
 
   const startTopicPractice = async (subject: string, topic: string) => {
+    setPracticeSessionMeta({ kind: "standard", commission: null });
     const requestId = ++topicPracticeRequestRef.current;
     const queueLabel = `${subject} :: ${topic}`;
     const initialPageSize = 20;
@@ -1566,9 +1577,15 @@ function AppContent() {
     }
   };
 
-  const startCommissionPractice = async (commission: string, count: number) => {
+  const startCommissionPractice = async (
+    commission: string,
+    count: number,
+    options: { kind?: PracticeSessionKind } = {},
+  ) => {
     const requestId = ++topicPracticeRequestRef.current;
-    const queueLabel = `${commission} Daily Target Practice`;
+    const kind = options.kind ?? "standard";
+    setPracticeSessionMeta({ kind, commission });
+    const queueLabel = kind === "quick-test" ? `${commission} Quick Test` : `${commission} Daily Target Practice`;
 
     // ── Shared state reset ──────────────────────────────────────────────────
     setSelectedExamName(queueLabel);
@@ -1676,6 +1693,7 @@ function AppContent() {
   const startBookmarksPractice = () => {
     const questions = Object.values(bookmarkMap);
     if (!questions.length) return;
+    setPracticeSessionMeta({ kind: "standard", commission: null });
     setPracticeQueue(questions);
     setPracticeIndex(0);
     setPracticeAnswered(false);
@@ -2710,15 +2728,35 @@ function AppContent() {
         )}
 
         {showOnboarding && user && (
-          <PlatformOnboardingModal
-            userName={user.displayName ?? "Aspirant"}
-            onComplete={() => {
+          <FirstRunFlow
+            firstName={(user.displayName ?? "").trim().split(/\s+/)[0] || "there"}
+            catalog={catalogSummary?.commissions}
+            fallbackCommissions={Object.keys(commissionMap)}
+            initialCommission={(() => {
               try {
-                if (user?.uid) {
-                  localStorage.setItem(`pyq_onboarded_${ONBOARDING_VERSION}_${user.uid}`, "1");
-                }
-              } catch { /* ignore quota errors */ }
+                return localStorage.getItem(`pyq_targetcommission_selected_${user.uid}`) === "true"
+                  ? localStorage.getItem(`pyq_targetcommission_${user.uid}`)
+                  : null;
+              } catch { return null; }
+            })()}
+            onChooseBoard={(commission) => {
+              try {
+                localStorage.setItem(`pyq_targetcommission_${user.uid}`, commission);
+                localStorage.setItem(`pyq_targetcommission_selected_${user.uid}`, "true");
+              } catch { /* storage blocked */ }
+              phCapture("first_run_board_selected", { commission });
+            }}
+            onStartQuickTest={(commission) => {
+              try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "quick-test"); } catch { /* storage blocked */ }
               setShowOnboarding(false);
+              phCapture("quick_test_started", { commission });
+              void startCommissionPractice(commission, QUICK_TEST_SIZE, { kind: "quick-test" });
+            }}
+            onExplore={() => {
+              try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "explore"); } catch { /* storage blocked */ }
+              setShowOnboarding(false);
+              setHomeRefreshKey((k) => k + 1);
+              phCapture("first_run_explore");
             }}
           />
         )}
@@ -3039,6 +3077,7 @@ function AppContent() {
                   {view === "home" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
                       <HomeView
+                        key={homeRefreshKey}
                         catalogSummary={catalogSummary}
                         commissionMap={commissionMap}
                         openCommission={openCommission}
@@ -3148,6 +3187,11 @@ function AppContent() {
                         backView={practiceBackView}
                         bookmarkedIds={bookmarkIdsRef.current}
                         onToggleBookmark={toggleBookmarkQ}
+                        sessionKind={practiceSessionMeta.kind}
+                        streak={userStats.streak}
+                        onPracticeMore={practiceSessionMeta.commission
+                          ? () => { void startCommissionPractice(practiceSessionMeta.commission as string, 20); }
+                          : undefined}
                       />
                     </Suspense>
                   )}

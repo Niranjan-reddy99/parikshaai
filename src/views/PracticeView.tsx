@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Trophy } from 'lucide-react';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { Spinner } from '../components/ui/Spinner';
 import { C } from '../lib/tokens';
@@ -8,10 +8,12 @@ import { PracticeBottomDock } from './practice/PracticeBottomDock';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
 import { PracticeQuestionCard } from './practice/PracticeQuestionCard';
 import { PracticeSessionSidebar } from './practice/PracticeSessionSidebar';
+import { PracticeSessionSummary, type PracticeSessionKind } from './practice/PracticeSessionSummary';
 import {
   getAvailablePracticeSubjects,
   getAvailablePracticeTopics,
   getPracticeProgress,
+  isPracticeSessionComplete,
 } from './practice/practiceUtils';
 
 interface PracticeViewProps {
@@ -46,6 +48,12 @@ interface PracticeViewProps {
   bookmarkedIds: Set<string>;
   onToggleBookmark: (q: Question) => void;
   backView: View;
+  /** 'quick-test' changes the summary wording for a new student's first set. */
+  sessionKind?: PracticeSessionKind;
+  /** Current practice streak in days, shown on the end-of-session summary. */
+  streak?: number;
+  /** Starts another fixed set from the same exam; omitted when that isn't possible. */
+  onPracticeMore?: () => void;
 }
 
 export function PracticeView({
@@ -58,6 +66,7 @@ export function PracticeView({
   jumpToPracticeQuestion, startPractice, setView, onFlagQuestion, backView,
   retryLoadMore, hasMoreQuestions, loadingMoreQuestions, loadMoreError,
   bookmarkedIds, onToggleBookmark,
+  sessionKind = 'standard', streak = 0, onPracticeMore,
 }: PracticeViewProps) {
   // =========================
   // SECTION: State Management
@@ -67,9 +76,19 @@ export function PracticeView({
   const [showBottomDock, setShowBottomDock] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 1100 : false
   );
+  const [showSummary, setShowSummary] = useState(false);
+  const sessionComplete = isPracticeSessionComplete(
+    practiceQueue.length,
+    sessionAnswers,
+    hasMoreQuestions || loadingMoreQuestions,
+  );
+  const atLastQuestion = practiceQueue.length > 0 && practiceIndex >= practiceQueue.length - 1;
+  const canFinish = sessionComplete && atLastQuestion && practiceAnswered;
+
   const goNext = () => {
     if (practiceIndex < practiceQueue.length - 1) { nextPracticeQuestion(); return; }
-    if (hasMoreQuestions && !loadingMoreQuestions) retryLoadMore();
+    if (hasMoreQuestions && !loadingMoreQuestions) { retryLoadMore(); return; }
+    if (sessionComplete) setShowSummary(true);
   };
 
   // =========================
@@ -85,6 +104,15 @@ export function PracticeView({
   useEffect(() => {
     activeQRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [practiceIndex]);
+
+  // A new session (new queue) always starts on the questions, not on an old summary.
+  useEffect(() => {
+    setShowSummary(false);
+  }, [practiceQueue]);
+
+  useEffect(() => {
+    if (showSummary) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [showSummary]);
 
   // =========================
   // SECTION: Render Loading States
@@ -150,6 +178,23 @@ export function PracticeView({
   };
 
 
+  if (showSummary) return (
+    <div className="practice-layout practice-layout-summary">
+      <div className="practice-main-column">
+        <PracticeSessionSummary
+          kind={sessionKind}
+          questions={practiceQueue}
+          sessionAnswers={sessionAnswers}
+          streak={streak}
+          onPracticeMore={onPracticeMore}
+          onReview={() => { setShowSummary(false); jumpToPracticeQuestion(0); }}
+          onDone={() => setView(backView)}
+          doneLabel={backView === 'home' ? 'Back to home' : 'Done'}
+        />
+      </div>
+    </div>
+  );
+
   // =========================
   // SECTION: Render Practice UI
   // =========================
@@ -190,6 +235,34 @@ export function PracticeView({
           selectedExamName={selectedExamName}
           selectedYear={selectedYear}
         />
+      {!showBottomDock && (
+        <div className="practice-inline-nav">
+          <button type="button" onClick={prevPracticeQuestion} disabled={practiceIndex === 0}>
+            <ArrowLeft size={16} aria-hidden="true" /> Previous
+          </button>
+          {canFinish ? (
+            <button type="button" className="is-primary" onClick={() => setShowSummary(true)}>
+              <Trophy size={16} aria-hidden="true" /> See results
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={practiceAnswered ? 'is-primary' : undefined}
+              onClick={goNext}
+              disabled={atLastQuestion && !hasMoreQuestions && !sessionComplete}
+            >
+              {atLastQuestion && hasMoreQuestions ? 'Load more' : 'Next'} <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+      {showBottomDock && canFinish && (
+        <div className="practice-inline-nav" style={{ justifyContent: 'center' }}>
+          <button type="button" className="is-primary" onClick={() => setShowSummary(true)}>
+            <Trophy size={16} aria-hidden="true" /> See results
+          </button>
+        </div>
+      )}
       {loadMoreError && (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.warn}40`, background: C.warnDim, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ fontSize: 12, color: C.textSec }}>Could not load the next question batch.</div>
@@ -232,6 +305,7 @@ export function PracticeView({
           loadingMoreQuestions={loadingMoreQuestions}
           onPrevious={prevPracticeQuestion}
           onNext={goNext}
+          canFinish={sessionComplete}
           onToggleNavigator={() => setShowNavigator(prev => !prev)}
         />
       )}
