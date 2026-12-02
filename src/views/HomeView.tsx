@@ -5,6 +5,7 @@ import { type UserStats, localDateStr } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
+import { useDailyTen } from '../lib/daily';
 
 interface HomeViewProps {
   catalogSummary: CatalogSummary | null;
@@ -13,6 +14,8 @@ interface HomeViewProps {
   openExam: (examName: string, commission: string, examType: string, preferredYear?: number) => void;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
   startCommissionPractice?: (commission: string, count: number) => void;
+  /** Starts (or continues) today's 10 for the given exam board. */
+  startDailyPractice?: (commission: string) => void;
   setView: (v: View) => void;
   openQuestionBankHome: () => void;
   openFeedWithSubject?: (subject: string) => void;
@@ -152,7 +155,7 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
 
 export function HomeView({
   catalogSummary, commissionMap, openCommission,
-  startPractice, startCommissionPractice, openExam,
+  startPractice, startCommissionPractice, startDailyPractice, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
   stats, userDisplayName, userId,
 }: HomeViewProps) {
@@ -226,8 +229,34 @@ export function HomeView({
     return { commission: c, totalQs, yearCount: allYears.length, papers, meta: COMMISSION_META[c], label: COMMISSION_META[c]?.label || c };
   });
 
-  // Next step card content
-  const nextStep = (() => {
+  // Next step card content: today's 10 when it has loaded, else the older daily-target card.
+  const dailyTen = useDailyTen(targetCommission, Boolean(startDailyPractice && userId));
+  const daily = dailyTen.summary;
+  const dailyStep = daily && startDailyPractice ? (daily.completed ? {
+    done: true,
+    chip: 'Done',
+    heading: "Today's 10 done",
+    sub: daily.streak > 0
+      ? `🔥 ${daily.streak}-day streak. A new set of 10 unlocks tomorrow. Want more today? Practise extra ${targetCommission} questions.`
+      : `A new set of 10 unlocks tomorrow. Want more today? Practise extra ${targetCommission} questions.`,
+    primaryLabel: 'Practise 20 more',
+    primaryAction: () => startCommissionPractice?.(targetCommission, 20),
+    secondaryLabel: `${daily.size}/${daily.size} answered`,
+    secondaryAction: null,
+  } : {
+    done: false,
+    chip: daily.answered > 0 ? `${daily.answered}/${daily.size}` : "Today's 10",
+    heading: `Today's 10 · ${targetCommission}`,
+    sub: daily.answered > 0
+      ? `${daily.remaining} question${daily.remaining === 1 ? '' : 's'} left. Finish them to keep your streak going.`
+      : `10 questions picked for you from real ${targetCommission} papers, including revision of questions you got wrong before. About 8 minutes.`,
+    primaryLabel: daily.answered > 0 ? `Continue (${daily.remaining} left)` : "Start today's 10",
+    primaryAction: () => startDailyPractice(targetCommission),
+    secondaryLabel: daily.streak > 0 ? `🔥 ${daily.streak}-day streak` : 'Start your streak today',
+    secondaryAction: null,
+  }) : null;
+
+  const nextStep: { done?: boolean; chip: string; heading: string; sub: string; primaryLabel: string; primaryAction: () => void; secondaryLabel: string; secondaryAction: null } = dailyStep ?? (() => {
     if (goalPct >= 100) {
       return {
         chip: 'Well done',
@@ -328,9 +357,9 @@ export function HomeView({
               </div>
               <div style={{
                 padding: '3px 10px', borderRadius: 20,
-                background: goalPct >= 100 ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.1)',
-                border: `1px solid ${goalPct >= 100 ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.15)'}`,
-                fontSize: 11, fontWeight: 700, color: goalPct >= 100 ? '#34d399' : 'rgba(255,255,255,0.7)',
+                background: (nextStep.done ?? goalPct >= 100) ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.1)',
+                border: `1px solid ${(nextStep.done ?? goalPct >= 100) ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.15)'}`,
+                fontSize: 11, fontWeight: 700, color: (nextStep.done ?? goalPct >= 100) ? '#34d399' : 'rgba(255,255,255,0.7)',
               }}>
                 {nextStep.chip}
               </div>

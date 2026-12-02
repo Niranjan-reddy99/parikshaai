@@ -25,6 +25,7 @@ from subscriptions import (
     _get_free_papers_set,
 )
 from papers import normalize_exam_name, refresh_paper_publish_state, latest_live_paper_ids
+from routers.daily import question_in_recent_daily_set
 from public_metadata_helpers import build_exam_outline, safe_cursor_to_index
 from meta_cache import (
     _apply_public_question_filter,
@@ -239,6 +240,20 @@ async def ingest_pattern_book_from_cache(
 _ANSWER_FIELDS = ("correct_answer", "correct_answers")
 
 
+def _require_exam_access_or_daily(user: dict, exam_name, exam_year, question_id: str) -> None:
+    """Premium gating, except for questions in the student's own Daily 10.
+
+    Daily 10 draws from every paper of an exam board, so a free student can get a
+    question from a premium paper; they may see that one question's answer and
+    explanation, nothing else from the paper.
+    """
+    try:
+        _require_exam_access(user, exam_name, exam_year)
+    except HTTPException as exc:
+        if exc.status_code != 403 or not question_in_recent_daily_set(user, question_id):
+            raise
+
+
 def _strip_answer_fields(questions: list[dict]) -> list[dict]:
     """Remove correct_answer / correct_answers from public bulk responses."""
     if not questions:
@@ -433,8 +448,8 @@ async def get_question_with_answer(question_id: str, _current_user: dict = Depen
         if not r.data:
             raise HTTPException(404, "Question not found")
 
-        # Enforce premium access gating
-        _require_exam_access(_current_user, r.data.get("exam_name"), r.data.get("exam_year"))
+        # Enforce premium access gating (a question in the student's own Daily 10 is allowed)
+        _require_exam_access_or_daily(_current_user, r.data.get("exam_name"), r.data.get("exam_year"), question_id)
 
         if not _row_is_public(r.data, supported_cols):
             raise HTTPException(404, "Question not found")
@@ -532,8 +547,8 @@ async def get_explanation(question_id: str, _current_user: dict = Depends(get_cu
         if not qr.data:
             raise HTTPException(404, "Question not found")
 
-        # Enforce premium access gating
-        _require_exam_access(_current_user, qr.data.get("exam_name"), qr.data.get("exam_year"))
+        # Enforce premium access gating (a question in the student's own Daily 10 is allowed)
+        _require_exam_access_or_daily(_current_user, qr.data.get("exam_name"), qr.data.get("exam_year"), question_id)
 
         if not _row_is_public(qr.data, supported_cols):
             raise HTTPException(404, "Question not found")

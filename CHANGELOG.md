@@ -7,6 +7,14 @@ is organized — not every commit.
 ## 2026-12-02 — on branch `main`
 
 ### Added
+- **Today's 10**: every day each student gets 10 questions for their chosen exam, the
+  same set on every device until midnight (Indian time). Up to 3 are questions they got
+  wrong before and have not yet answered correctly; the rest come from all papers of the
+  exam, including premium ones, so free students also get a daily taste of the full bank
+  (only the answers to those 10 questions are unlocked, nothing else from those papers).
+  It replaces the "practice 20 random questions" card on the laptop home and is the main
+  card on the phone home for students who have started. Finishing it shows the results
+  screen with the streak from the server, so it is the same on every device.
 - A caution next to answers that were not checked against an official key. About 2,000
   Telangana Police (TSLPRB) answers came from an unofficial website, and students had
   reported some of them as wrong. They now carry a note saying the answer is from an
@@ -25,6 +33,12 @@ is organized — not every commit.
   only move on by clicking numbers in the question grid.
 
 ### Fixed
+- On phones, a student's chosen exam could be silently reset (for example from APPSC to
+  UPSC) while the exam list was still loading one board at a time. An explicit choice is
+  now never overwritten.
+- The end-of-session results screen could close by itself when a late explanation
+  arrived for an already answered question.
+- The server worked out "today" for streaks in UTC; it now uses Indian time.
 - Server-side practice streaks were stuck at 1 (or 0) for every student, because a
   database fix written in August had never been applied, and days were counted in UTC
   instead of Indian time. The fix is now live on staging and production, and existing

@@ -46,6 +46,7 @@ import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import type { PracticeSessionKind } from "./views/practice/PracticeSessionSummary";
+import { fetchDailyTen } from "./lib/daily";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
@@ -1577,18 +1578,29 @@ function AppContent() {
     }
   };
 
-  const startCommissionPractice = async (
-    commission: string,
-    count: number,
-    options: { kind?: PracticeSessionKind } = {},
-  ) => {
+  // Loads a fixed set of questions (quick test, daily target practice, Daily 10) into
+  // the practice screen. `loadQuestions` returns raw backend rows; an empty result is
+  // reported with `emptyMessage`.
+  const startFixedSetPractice = async ({
+    commission,
+    kind,
+    label,
+    loadingMessage,
+    emptyMessage,
+    loadQuestions,
+  }: {
+    commission: string;
+    kind: PracticeSessionKind;
+    label: string;
+    loadingMessage: string;
+    emptyMessage: string;
+    loadQuestions: () => Promise<any[]>;
+  }) => {
     const requestId = ++topicPracticeRequestRef.current;
-    const kind = options.kind ?? "standard";
     setPracticeSessionMeta({ kind, commission });
-    const queueLabel = kind === "quick-test" ? `${commission} Quick Test` : `${commission} Daily Target Practice`;
 
     // ── Shared state reset ──────────────────────────────────────────────────
-    setSelectedExamName(queueLabel);
+    setSelectedExamName(label);
     setSelectedYear(0);
     setPracticeSubject("All");
     setPracticeTopic("All");
@@ -1608,33 +1620,16 @@ function AppContent() {
     setView("practice");
 
     setPracticeInitLoading(true);
-    setPracticeInitMessage("Loading target practice questions...");
+    setPracticeInitMessage(loadingMessage);
 
     try {
-      let token = await getApiToken();
-      const params = new URLSearchParams({
-        commission,
-        count: String(count),
-      });
-      let res = await fetch(`${API_BASE}/practice?${params}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (res.status === 401) {
-        try { token = await getApiToken(); } catch { token = null; }
-        res = await fetch(`${API_BASE}/practice?${params}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-      }
-      if (!res.ok) {
-        throw new Error(studentErrorMessage(res.status, "practice questions"));
-      }
-      const data = await res.json();
-      const mapped = (data.questions || []).map(mapQuestion);
+      const rows = await loadQuestions();
+      const mapped = rows.map(mapQuestion);
 
       if (topicPracticeRequestRef.current !== requestId) return;
 
       if (mapped.length === 0) {
-        throw new Error(`No questions found for ${commission}`);
+        throw new Error(emptyMessage);
       }
 
       setPracticeQueue(mapped);
@@ -1656,6 +1651,56 @@ function AppContent() {
     }
   };
 
+  const startCommissionPractice = async (
+    commission: string,
+    count: number,
+    options: { kind?: PracticeSessionKind } = {},
+  ) => {
+    const kind = options.kind ?? "standard";
+    await startFixedSetPractice({
+      commission,
+      kind,
+      label: kind === "quick-test" ? `${commission} Quick Test` : `${commission} Daily Target Practice`,
+      loadingMessage: "Loading target practice questions...",
+      emptyMessage: `No questions found for ${commission}`,
+      loadQuestions: async () => {
+        let token = await getApiToken();
+        const params = new URLSearchParams({ commission, count: String(count) });
+        let res = await fetch(`${API_BASE}/practice?${params}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.status === 401) {
+          try { token = await getApiToken(); } catch { token = null; }
+          res = await fetch(`${API_BASE}/practice?${params}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+        }
+        if (!res.ok) {
+          throw new Error(studentErrorMessage(res.status, "practice questions"));
+        }
+        const data = await res.json();
+        return data.questions || [];
+      },
+    });
+  };
+
+  // Today's 10 for the student's exam. Questions already answered today are left
+  // out, so "Continue" picks up where the student stopped (on any device).
+  const startDailyPractice = async (commission: string) => {
+    await startFixedSetPractice({
+      commission,
+      kind: "daily",
+      label: `${commission} · Today's 10`,
+      loadingMessage: "Loading today's 10 questions...",
+      emptyMessage: "You've finished today's 10. Come back tomorrow for a new set.",
+      loadQuestions: async () => {
+        const daily = await fetchDailyTen(commission);
+        const done = new Set(daily.answered_ids);
+        return daily.questions.filter((q) => !done.has(String(q.id)));
+      },
+    });
+    phCapture("daily_ten_started", { commission });
+  };
 
   // ── Bookmark actions ────────────────────────────────────────────────────────
   const uid = () => user?.uid ?? "";
@@ -3084,6 +3129,7 @@ function AppContent() {
                         openExam={openExam}
                         startPractice={startPractice}
                         startCommissionPractice={startCommissionPractice}
+                        startDailyPractice={startDailyPractice}
                         setView={setView}
                         openQuestionBankHome={openQuestionBankHome}
                         openFeedWithSubject={openFeed}

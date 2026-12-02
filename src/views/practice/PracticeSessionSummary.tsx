@@ -4,10 +4,11 @@ import { markCelebratedToday } from '../../lib/useDailyOpenCelebration';
 import { ArrowRight, Flame, RotateCcw, Home, Target } from 'lucide-react';
 import { type Question } from '../../types';
 import { phCapture } from '../../lib/posthog';
+import { completeDailyTen } from '../../lib/daily';
 import { getPracticeSessionStats, getSubjectResults } from './practiceUtils';
 import './practice-summary.css';
 
-export type PracticeSessionKind = 'standard' | 'quick-test';
+export type PracticeSessionKind = 'standard' | 'quick-test' | 'daily';
 
 interface PracticeSessionSummaryProps {
   kind: PracticeSessionKind;
@@ -21,6 +22,11 @@ interface PracticeSessionSummaryProps {
 }
 
 function headline(accuracy: number, kind: PracticeSessionKind) {
+  if (kind === 'daily') {
+    if (accuracy >= 80) return "Today's 10 done, and done well.";
+    if (accuracy >= 50) return "Today's 10 done. Nice and steady.";
+    return "Today's 10 done. These mistakes come back for revision.";
+  }
   if (accuracy >= 80) return kind === 'quick-test' ? 'Strong start. You already know a lot.' : 'Excellent session.';
   if (accuracy >= 50) return kind === 'quick-test' ? 'A solid base to build on.' : 'Good work. Keep going.';
   return kind === 'quick-test'
@@ -42,9 +48,23 @@ export function PracticeSessionSummary({
   const subjects = getSubjectResults(questions, sessionAnswers);
   const weakest = subjects.find((s) => s.accuracy < 100) ?? null;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // Finishing the very first quick test is an achievement whatever the score;
-  // other sessions earn it with 80% or more.
-  const [celebrate, setCelebrate] = useState(kind === 'quick-test' || (stats.answered >= 5 && stats.accuracy >= 80));
+  // Finishing the first quick test or today's 10 is an achievement whatever the
+  // score; other sessions earn it with 80% or more.
+  const [celebrate, setCelebrate] = useState(
+    kind === 'quick-test' || kind === 'daily' || (stats.answered >= 5 && stats.accuracy >= 80),
+  );
+  // For Daily 10 the server's streak is the one that counts (same on every device).
+  const [serverStreak, setServerStreak] = useState<number | null>(null);
+  const shownStreak = serverStreak ?? streak;
+
+  useEffect(() => {
+    if (kind !== 'daily') return;
+    let cancelled = false;
+    completeDailyTen()
+      .then((result) => { if (!cancelled) setServerStreak(result.streak); })
+      .catch(() => { /* keep the local streak if the server is unreachable */ });
+    return () => { cancelled = true; };
+  }, [kind]);
 
   // Move focus to the result so keyboard and screen-reader users land on it, and
   // record the completion once so first-session activation can be measured.
@@ -66,7 +86,7 @@ export function PracticeSessionSummary({
       {celebrate && <Confetti onDone={() => setCelebrate(false)} />}
       <div className="practice-summary-card">
         <p className="practice-summary-eyebrow">
-          {kind === 'quick-test' ? 'Your starting point' : 'Session complete'}
+          {kind === 'quick-test' ? 'Your starting point' : kind === 'daily' ? "Today's 10 complete" : 'Session complete'}
         </p>
 
         <div className="practice-summary-score">
@@ -123,8 +143,8 @@ export function PracticeSessionSummary({
         <div className="practice-summary-streak">
           <Flame size={18} aria-hidden="true" />
           <p>
-            {streak > 1
-              ? <><strong>{streak}-day streak.</strong> Come back tomorrow to keep it going.</>
+            {shownStreak > 1
+              ? <><strong>{shownStreak}-day streak.</strong> Come back tomorrow to keep it going.</>
               : <><strong>Your streak starts today.</strong> A few questions each day adds up fast.</>}
           </p>
         </div>

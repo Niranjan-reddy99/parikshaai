@@ -105,10 +105,13 @@ export function PracticeView({
     activeQRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [practiceIndex]);
 
-  // A new session (new queue) always starts on the questions, not on an old summary.
+  // A new session always starts on the questions, not on an old summary. The queue
+  // array itself also changes when an answer or a late explanation is merged into a
+  // question, so key on the session's identity (first question + size) instead.
+  const sessionKey = practiceQueue.length ? `${practiceQueue[0]?.id ?? ''}:${practiceQueue.length}` : '';
   useEffect(() => {
     setShowSummary(false);
-  }, [practiceQueue]);
+  }, [sessionKey]);
 
   useEffect(() => {
     if (showSummary) window.scrollTo({ top: 0, behavior: 'smooth' });

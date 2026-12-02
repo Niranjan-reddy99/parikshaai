@@ -5,6 +5,7 @@ import { type UserStats, localDateStr } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
+import { useDailyTen } from '../lib/daily';
 
 interface HomeViewProps {
   catalogSummary?: CatalogSummary | null;
@@ -13,6 +14,8 @@ interface HomeViewProps {
   openExam: (examName: string, commission: string, examType: string, preferredYear?: number) => void;
   startPractice: (examName: string, year: number, subject?: string, topic?: string) => void;
   startCommissionPractice?: (commission: string, count: number) => void;
+  /** Starts (or continues) today's 10 for the given exam board. */
+  startDailyPractice?: (commission: string) => void;
   setView: (view: View) => void;
   openQuestionBankHome: () => void;
   openFeedWithSubject?: (subject: string) => void;
@@ -115,6 +118,7 @@ export function HomeView({
   openExam,
   startPractice,
   startCommissionPractice,
+  startDailyPractice,
   setView,
   openQuestionBankHome,
   openFeedWithSubject,
@@ -144,8 +148,11 @@ export function HomeView({
   useEffect(() => {
     if (!commissions.length) return;
     const wasExplicitlySelected = localStorage.getItem(`pyq_targetcommission_selected_${userId}`) === 'true';
+    // The catalog loads one board at a time, so a board the student chose can be
+    // missing for a moment. Never overwrite an explicit choice because of that.
+    if (wasExplicitlySelected && targetCommission) return;
     const sensibleFirstChoice = PRIMARY_COMMISSIONS.includes(targetCommission);
-    if (commissions.includes(targetCommission) && (wasExplicitlySelected || sensibleFirstChoice)) return;
+    if (commissions.includes(targetCommission) && sensibleFirstChoice) return;
     const fallback = defaultCommission(commissions);
     setTargetCommission(fallback);
     localStorage.setItem(`pyq_targetcommission_${userId}`, fallback);
@@ -195,9 +202,23 @@ export function HomeView({
     setShowSettings(false);
   };
 
+  // Students who have started see today's 10 as the main card; new students keep
+  // the free-paper card. Falls back to the older daily-target practice if today's
+  // set could not be loaded.
+  // Wait until the chosen board has loaded, so today's set is never built for a
+  // placeholder board.
+  const dailyCommission = commissions.includes(targetCommission) ? targetCommission : null;
+  const dailyTen = useDailyTen(dailyCommission, Boolean(startDailyPractice && userId && hasStarted));
+  const daily = hasStarted && startDailyPractice ? dailyTen.summary : null;
+
   const startMainAction = () => {
     if (!hasStarted && freePaper) {
       startPractice(freePaper.examName, freePaper.year);
+      return;
+    }
+    if (daily && startDailyPractice) {
+      if (daily.completed) startCommissionPractice?.(activeCommission, 20);
+      else startDailyPractice(activeCommission);
       return;
     }
     startCommissionPractice?.(activeCommission, dailyGoal);
@@ -260,9 +281,17 @@ export function HomeView({
 
         <div className="home-start-content">
           <div>
-            <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
-            <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
-            <p>{hasStarted
+            <span className="home-eyebrow">{daily ? 'TODAY’S 10' : hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
+            <h2>{daily
+              ? (daily.completed ? 'Today’s 10 done' : daily.answered > 0 ? `${daily.answered}/${daily.size} done today` : `10 questions ready for you`)
+              : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
+            <p>{daily
+              ? (daily.completed
+                  ? (daily.streak > 0 ? `🔥 ${daily.streak}-day streak. A new set unlocks tomorrow.` : 'A new set unlocks tomorrow.')
+                  : daily.streak > 0
+                    ? `🔥 ${daily.streak}-day streak. Finish today’s 10 to keep it going.`
+                    : `From real ${activeCommission} papers, with revision of past mistakes. About 8 minutes.`)
+              : hasStarted
               ? `Daily target: ${todayCount}/${dailyGoal} completed${bankLabel ? ` · Access ${bankLabel} verified PYQs.` : '.'}`
               : freePaper
                 ? `${freePaper.count} official questions with AI explanations${bankLabel ? ` · ${bankLabel} total question bank.` : '.'}`
@@ -272,7 +301,9 @@ export function HomeView({
 
         <button type="button" className="home-start-button" onClick={startMainAction}>
           <Play size={17} fill="currentColor" />
-          {hasStarted ? 'Continue practice' : 'Start free paper'}
+          {daily
+            ? (daily.completed ? 'Practise 20 more' : daily.answered > 0 ? `Continue (${daily.remaining} left)` : 'Start today’s 10')
+            : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>
       </section>

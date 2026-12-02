@@ -9,7 +9,8 @@ code carried over from the main.py split, not something this test suite
 should pin down as if it were live behavior.
 """
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -17,6 +18,11 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import ExecuteResult
 from routers import engagement as router_mod
+
+
+def _ist_today() -> date:
+    """Streaks are counted on Indian dates, so tests build activity keys the same way."""
+    return datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
 
 
 @pytest.fixture
@@ -108,12 +114,12 @@ def test_compute_streak_empty_activity_is_zero():
 
 
 def test_compute_streak_broken_when_last_active_before_yesterday():
-    stale_day = (date.today() - timedelta(days=5)).isoformat()
+    stale_day = (_ist_today() - timedelta(days=5)).isoformat()
     assert router_mod._compute_streak({stale_day: 3}) == 0
 
 
 def test_compute_streak_counts_consecutive_days_from_today():
-    today = date.today()
+    today = _ist_today()
     activity = {
         today.isoformat(): 2,
         (today - timedelta(days=1)).isoformat(): 1,
@@ -124,7 +130,7 @@ def test_compute_streak_counts_consecutive_days_from_today():
 
 
 def test_compute_streak_counts_from_yesterday_when_today_has_no_activity():
-    today = date.today()
+    today = _ist_today()
     activity = {
         (today - timedelta(days=1)).isoformat(): 1,
         (today - timedelta(days=2)).isoformat(): 1,
@@ -483,7 +489,7 @@ def test_get_user_stats_fetches_fresh_when_not_cached(app, client, monkeypatch, 
     cache_row = {
         "streak": 0, "xp": 20, "last_active": "2024-01-02", "total_answered": 4,
         "by_subject": {"Polity": {"correct": 3, "total": 4}},
-        "daily_activity": {date.today().isoformat(): 1},
+        "daily_activity": {_ist_today().isoformat(): 1},
     }
     attempt_row = {
         "is_correct": True, "time_taken_s": 75, "subject": "Polity", "topic": "T1",

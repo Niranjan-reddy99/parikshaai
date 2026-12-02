@@ -805,7 +805,10 @@ def _compute_streak(daily_activity: dict) -> int:
     if not daily_activity:
         return 0
     from datetime import date, timedelta
-    today = date.today()
+    from zoneinfo import ZoneInfo
+    # Activity keys are Indian dates (see the on_user_attempt_insert trigger), so
+    # "today" must be the Indian date too; the server clock runs on UTC.
+    today = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kolkata")).date()
     days = sorted({date.fromisoformat(d) for d in daily_activity if d}, reverse=True)
     if not days or days[0] < today - timedelta(days=1):
         return 0
