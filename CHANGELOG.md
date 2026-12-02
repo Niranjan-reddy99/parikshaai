@@ -25,6 +25,11 @@ is organized — not every commit.
   only move on by clicking numbers in the question grid.
 
 ### Fixed
+- Server-side practice streaks were stuck at 1 (or 0) for every student, because a
+  database fix written in August had never been applied, and days were counted in UTC
+  instead of Indian time. The fix is now live on staging and production, and existing
+  streaks were rebuilt from each student's practice history (one student's real 10-day
+  streak had been showing as 1). Database change only; tested first on staging.
 - New students no longer get three overlays at once on their first screen. Before, the
   welcome tour, a full-screen "70% off" sales pop-up and an "Install app" banner all
   appeared within 1.5 seconds of the first login. Now the sales pop-up waits until a
