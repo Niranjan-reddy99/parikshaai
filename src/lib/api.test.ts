@@ -148,3 +148,25 @@ describe('apiFetch', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://127.0.0.1:8000/questions', expect.anything());
   });
 });
+
+describe('studentErrorMessage', () => {
+  it('never shows a bare status code for sign-in, missing, rate-limit or network failures', async () => {
+    const { studentErrorMessage } = await import('./api');
+    for (const status of [0, 400, 401, 403, 404, 429]) {
+      expect(studentErrorMessage(status, 'questions')).not.toMatch(/\(\d{3}\)|\b\d{3}\b/);
+    }
+  });
+
+  it('tells the student to sign in again when the session has expired', async () => {
+    const { studentErrorMessage } = await import('./api');
+    expect(studentErrorMessage(401, 'questions')).toContain('sign in again');
+    expect(studentErrorMessage(403, 'practice questions')).toContain('sign in again');
+  });
+
+  it('keeps a short reference code only for server errors', async () => {
+    const { studentErrorMessage } = await import('./api');
+    expect(studentErrorMessage(503, 'questions')).toBe(
+      "Our server is busy, so questions didn't load. Please try again in a moment. (Ref 503)",
+    );
+  });
+});

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useRef, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { useCatalog } from './CatalogContext';
-import { API_BASE } from '../lib/api';
+import { API_BASE, studentErrorMessage } from '../lib/api';
 import {
   getCachedExamManifest,
   getCachedExamOutline,
@@ -374,7 +374,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         return fallback;
       }
       if (!res.ok) {
-        throw new Error(`Failed to load exam papers (${res.status})`);
+        throw new Error(studentErrorMessage(res.status, 'exam papers'));
       }
       const data: ExamPaperManifest = await res.json();
       setExamPaperManifestCache((prev) => ({ ...prev, [key]: data }));
@@ -480,7 +480,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
         15000,
         'The exam outline took too long to load.'
       );
-      if (!res.ok) throw new Error(`Failed to load exam outline (${res.status})`);
+      if (!res.ok) throw new Error(studentErrorMessage(res.status, 'paper details'));
       const data: ExamOutline = await res.json();
       setExamOutlineCache((prev) => ({ ...prev, [key]: data }));
       setCachedExamOutline(key, data);
@@ -612,7 +612,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
           'The server took too long to load questions. Please try again.'
         );
       }
-      if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
+      if (!res.ok) throw new Error(studentErrorMessage(res.status, 'questions'));
       const data: any = await res.json();
       const batch = (data.questions || []).map(mapQuestion);
       const merged = mergeExamQuestions(key, batch, reset);
@@ -830,7 +830,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
           'The server took too long to load questions. Please try again.'
         );
       }
-      if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
+      if (!res.ok) throw new Error(studentErrorMessage(res.status, 'questions'));
       const data: any = await res.json();
       return {
         rows: (data.questions || []).map(mapQuestion),
@@ -891,7 +891,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       });
     }
     if (!res.ok) {
-      throw new Error(`Failed to load topic questions (${res.status})`);
+      throw new Error(studentErrorMessage(res.status, 'topic questions'));
     }
     const data: any = await res.json();
     return {

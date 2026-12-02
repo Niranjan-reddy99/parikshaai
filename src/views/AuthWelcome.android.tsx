@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { BookOpenCheck, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
-import { PWAInstallBanner } from "../components/PWAInstallBanner";
 import { Spinner } from "../components/ui/Spinner";
 
 interface AuthWelcomeAndroidProps {
@@ -91,7 +90,6 @@ export function AuthWelcomeAndroid({ onGoogleSignIn, onOpenLegal }: AuthWelcomeA
           <button type="button" onClick={onOpenLegal}>Privacy Policy</button>.
         </p>
       </section>
-      <PWAInstallBanner />
     </main>
   );
 }

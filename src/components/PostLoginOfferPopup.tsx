@@ -5,6 +5,19 @@ import { X } from 'lucide-react';
 // PWAInstallBanner / LaunchOfferPopup — stamped when shown, not when dismissed.
 const LAST_SHOWN_KEY = 'post_login_offer_last_shown_date';
 const SHOW_DELAY_MS = 900;
+// A sales overlay on a student's very first screen drives people away before they
+// have tried anything. The parent only enables it once the student has practised
+// enough to see the value (and is on the home screen), and then it appears at most
+// once every SHOW_EVERY_DAYS days.
+const SHOW_EVERY_DAYS = 3;
+
+function daysSince(dateStr: string | null): number {
+  if (!dateStr) return Infinity;
+  const then = new Date(`${dateStr}T00:00:00`);
+  const now = new Date(`${localDateStr()}T00:00:00`);
+  const diff = Math.round((now.getTime() - then.getTime()) / 86_400_000);
+  return Number.isFinite(diff) ? diff : Infinity;
+}
 
 function localDateStr(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -12,24 +25,26 @@ function localDateStr(d = new Date()): string {
 
 interface PostLoginOfferPopupProps {
   isPremium: boolean;
+  enabled: boolean;
   onOpenPremium: () => void;
 }
 
-export function PostLoginOfferPopup({ isPremium, onOpenPremium }: PostLoginOfferPopupProps) {
+export function PostLoginOfferPopup({ isPremium, enabled, onOpenPremium }: PostLoginOfferPopupProps) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (isPremium) return;
-    const today = localDateStr();
-    if (localStorage.getItem(LAST_SHOWN_KEY) === today) return;
+    if (isPremium || !enabled) return;
+    let lastShown: string | null = null;
+    try { lastShown = localStorage.getItem(LAST_SHOWN_KEY); } catch { /* storage blocked */ }
+    if (daysSince(lastShown) < SHOW_EVERY_DAYS) return;
 
     const timer = setTimeout(() => {
       setVisible(true);
-      localStorage.setItem(LAST_SHOWN_KEY, today);
+      try { localStorage.setItem(LAST_SHOWN_KEY, localDateStr()); } catch { /* storage blocked */ }
     }, SHOW_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [isPremium]);
+  }, [isPremium, enabled]);
 
   useEffect(() => {
     if (!visible) return;

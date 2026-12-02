@@ -87,21 +87,39 @@ function _writeNameCache(uid: string, name: string) {
   try { localStorage.setItem(_nameCacheKey(uid), name); } catch {}
 }
 
+/**
+ * Choose the name to greet a student with. A stored name the student set
+ * themselves always wins. Most stored names are just the email handle (the
+ * backend's default when the profile was created), so in that case, or when
+ * nothing is stored yet, the Google account name is used instead, which reads
+ * far better ("Ravi Kumar" rather than "ravikumar1047").
+ */
+export function pickDisplayName(
+  stored: string | null | undefined,
+  email: string | null | undefined,
+  providerName: string | null | undefined,
+): string | null {
+  const handle = (email ?? '').split('@')[0].trim();
+  const storedName = (stored ?? '').trim();
+  const provider = (providerName ?? '').trim();
+  if (storedName && storedName.toLowerCase() !== handle.toLowerCase()) return storedName;
+  if (provider) return provider;
+  return storedName || handle || null;
+}
+
 // ── Adapt Supabase session → AppUser ────────────────────────────────────────
 function _adaptSupabaseUser(session: Session): AppUser {
   const u = session.user;
   const meta = u.user_metadata || {};
-  // Default is the last-known name from a previous fetch of `user_profiles.display_name`
-  // (cached locally so a page reload doesn't flash back to the email handle while the
-  // real value re-fetches), then the email handle itself, then the OAuth provider's
-  // name as a last resort. Google re-syncs its own name into user_metadata on every
-  // login, so it's never a stable source of truth — the real source of truth is
-  // `user_profiles.display_name`, fetched and applied on top of this in AuthProvider.
+  // Start from the last-known `user_profiles.display_name` (cached locally so a reload
+  // doesn't flash a different name while the real value re-fetches). pickDisplayName
+  // keeps it when the student chose it, and falls back to the Google name when the
+  // stored value is only the email handle or is missing.
   const cachedName = _readNameCache(u.id);
   return {
     uid: u.id,
     email: u.email ?? null,
-    displayName: cachedName ?? u.email?.split('@')[0] ?? meta.full_name ?? meta.name ?? null,
+    displayName: pickDisplayName(cachedName, u.email, meta.full_name ?? meta.name ?? null),
     photoURL: meta.avatar_url ?? meta.picture ?? null,
     emailVerified: !!u.email_confirmed_at,
     isAnonymous: false,
@@ -169,7 +187,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       if (data.display_name) {
         _writeNameCache(uid, data.display_name);
-        setUser(prev => (prev && prev.uid === uid) ? { ...prev, displayName: data.display_name } : prev);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const sessionUser = sessionData.session?.user;
+        const meta = sessionUser?.user_metadata || {};
+        const name = pickDisplayName(data.display_name, sessionUser?.email, meta.full_name ?? meta.name ?? null);
+        setUser(prev => (prev && prev.uid === uid) ? { ...prev, displayName: name } : prev);
       }
     } catch { /* non-fatal — falls back to the email-handle default already shown */ }
   };

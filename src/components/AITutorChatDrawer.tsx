@@ -466,6 +466,7 @@ export function AITutorChatDrawer({
             <span className="pat-mobile-ask-text">Ask Pariksha AI</span>
             {!isPremium && (
               <span
+                className="pat-capsule-pro"
                 style={{
                   fontSize: '0.625rem',
                   fontWeight: 800,

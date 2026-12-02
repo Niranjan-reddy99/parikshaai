@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
-import { type UserStats } from '../lib/stats';
+import { type UserStats, localDateStr } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
@@ -121,7 +121,12 @@ export function HomeView({
   stats,
   userDisplayName,
   userId,
+  catalogSummary,
 }: HomeViewProps) {
+  // Live size of the question bank, rounded down to the nearest hundred ("11,800+").
+  // Left out entirely until the catalog has loaded, so no stale number is ever shown.
+  const liveTotal = catalogSummary?.total_questions ?? 0;
+  const bankLabel = liveTotal >= 100 ? `${(Math.floor(liveTotal / 100) * 100).toLocaleString('en-IN')}+` : null;
   const commissions = useMemo(() => Object.keys(commissionMap).sort((a, b) => {
     const ai = COMMISSION_ORDER.indexOf(a);
     const bi = COMMISSION_ORDER.indexOf(b);
@@ -148,7 +153,7 @@ export function HomeView({
 
   const activeCommission = commissions.includes(targetCommission) ? targetCommission : defaultCommission(commissions);
   const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
   const totals = Object.values(stats.bySubject || {}).reduce(
     (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
@@ -258,8 +263,10 @@ export function HomeView({
             <span className="home-eyebrow">{hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
             <h2>{hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{hasStarted
-              ? `Daily target: ${todayCount}/${dailyGoal} completed · Access 9,400+ verified PYQs.`
-              : freePaper ? `${freePaper.count} official questions with AI explanations · 9,400+ total question bank.` : 'Choose an official paper from 9,400+ question bank.'}</p>
+              ? `Daily target: ${todayCount}/${dailyGoal} completed${bankLabel ? ` · Access ${bankLabel} verified PYQs.` : '.'}`
+              : freePaper
+                ? `${freePaper.count} official questions with AI explanations${bankLabel ? ` · ${bankLabel} total question bank.` : '.'}`
+                : `Choose an official paper from ${bankLabel ? `our ${bankLabel} question bank` : 'our question bank'}.`}</p>
           </div>
         </div>
 
@@ -282,7 +289,7 @@ export function HomeView({
           </button>
           <button type="button" onClick={() => setView('dashboard')}>
             <span>Streak</span>
-            <strong>{stats.streak || 0} days</strong>
+            <strong>{stats.streak || 0} {(stats.streak || 0) === 1 ? 'day' : 'days'}</strong>
           </button>
           <button type="button" className="home-progress-link" onClick={() => setView('dashboard')} aria-label="Open progress">
             <ChevronRight size={19} />

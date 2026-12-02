@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
-import { type UserStats } from '../lib/stats';
+import { type UserStats, localDateStr } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
@@ -51,7 +51,7 @@ const CANONICAL_SUBJECTS = [
 function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(Date.now() - (6 - i) * 86_400_000);
-    const key = d.toISOString().split('T')[0];
+    const key = localDateStr(d);
     const label = d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 1);
     return { key, label, count: dailyActivity[key] || 0, isToday: i === 6 };
   });
@@ -170,7 +170,7 @@ export function HomeView({
     localStorage.getItem(`pyq_targetcommission_${userId}`) || 'UPSC'
   );
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
   const goalPct = Math.min(100, Math.round((todayCount / dailyGoal) * 100));
   const remainingToday = Math.max(dailyGoal - todayCount, 0);
@@ -296,7 +296,7 @@ export function HomeView({
               {dateLabel}
             </div>
             <h1 style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.03em', lineHeight: 1.15 }}>
-              Welcome back, {firstName}
+              {totals.total > 0 ? `Welcome back, ${firstName}` : `Welcome, ${firstName}`}
             </h1>
             <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: '6px 0 0', lineHeight: 1.6 }}>
               Your daily progress, bookmarked sessions, and recommended next step — all in one place.

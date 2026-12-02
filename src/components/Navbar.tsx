@@ -279,12 +279,6 @@ export function Navbar({
       badge: { text: 'FREE', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' },
       onClick: () => setView('study-material'),
     },
-    {
-      id: 'pattern', icon: 'pulse', label: 'Pattern Practice', isActive: false,
-      badge: { text: 'SOON', color: '#9ca3af', bg: 'rgba(156,163,175,0.12)' },
-      onClick: () => onComingSoon(),
-      locked: true,
-    },
   ];
 
   const trackItems: NavItemDef[] = [

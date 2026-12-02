@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { ArrowRight, CheckCircle2, Clock3, Flame, Target, TrendingUp, XCircle } from 'lucide-react';
 import { type CommissionMap, type View } from '../types/index';
-import { type UserStats } from '../lib/stats';
+import { type UserStats, localDateStr } from '../lib/stats';
 
 interface DashboardViewProps {
   user: { displayName: string | null; uid: string };
@@ -91,7 +91,7 @@ export function DashboardView({
 
   const lastSevenDays = useMemo(() => Array.from({ length: 7 }, (_, index) => {
     const date = new Date(Date.now() - (6 - index) * 86_400_000);
-    const key = date.toISOString().split('T')[0];
+    const key = localDateStr(date);
     return {
       key,
       label: date.toLocaleDateString('en', { weekday: 'short' }).slice(0, 1),
@@ -160,7 +160,7 @@ export function DashboardView({
         </div>
         <div className="progress-quick-metrics">
           <div><Target size={17} /><span>Answered<strong>{totalAnswered.toLocaleString('en-IN')}</strong></span></div>
-          <div><Flame size={17} /><span>Streak<strong>{stats.streak || 0} days</strong></span></div>
+          <div><Flame size={17} /><span>Streak<strong>{stats.streak || 0} {(stats.streak || 0) === 1 ? 'day' : 'days'}</strong></span></div>
           <div><Clock3 size={17} /><span>Avg. pace<strong>{paceLabel(averagePace)}</strong></span></div>
         </div>
       </section>

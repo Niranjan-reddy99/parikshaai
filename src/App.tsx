@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
-import { API_BASE, apiFetch, readApiError } from "./lib/api";
+import { API_BASE, apiFetch, readApiError, studentErrorMessage } from "./lib/api";
 import { withTimeout, syncThemeColorMeta } from "./lib/utils";
 import {
   getAcceptedAnswers,
@@ -1609,7 +1609,7 @@ function AppContent() {
         });
       }
       if (!res.ok) {
-        throw new Error(`Failed to load practice questions (${res.status})`);
+        throw new Error(studentErrorMessage(res.status, "practice questions"));
       }
       const data = await res.json();
       const mapped = (data.questions || []).map(mapQuestion);
@@ -2465,7 +2465,6 @@ function AppContent() {
             />
           )}
         </AnimatePresence>
-        {!isNativeRuntime && <PWAInstallBanner />}
       </>
     );
 
@@ -2624,7 +2623,6 @@ function AppContent() {
             />
           )}
         </AnimatePresence>
-        {!isNativeRuntime && <PWAInstallBanner />}
       </>
     );
 
@@ -2678,6 +2676,12 @@ function AppContent() {
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
   const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !copilotFocusMode && !showOnboarding;
+  // Promotional overlays (install banner, launch offer) wait until the student has
+  // finished onboarding, is not in the middle of practice, an exam or the AI copilot,
+  // has no other dialog open, and has already answered some questions.
+  const promotionsAllowed = Boolean(user) && !showOnboarding && !showPremiumModal
+    && !examFocusMode && !practiceFocusMode && !copilotFocusMode;
+  const promptAnswered = userStats.totalAnswered || 0;
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
@@ -3397,8 +3401,12 @@ function AppContent() {
             onClose={() => setShowPremiumModal(false)}
           />
         )}
-        {!isNativeRuntime && <PWAInstallBanner />}
-        <PostLoginOfferPopup isPremium={realIsPremium} onOpenPremium={() => setView("premium")} />
+        {!isNativeRuntime && <PWAInstallBanner enabled={promotionsAllowed && promptAnswered >= 10} />}
+        <PostLoginOfferPopup
+          isPremium={realIsPremium}
+          enabled={promotionsAllowed && view === "home" && promptAnswered >= 20}
+          onOpenPremium={() => setView("premium")}
+        />
         <AITutorChatDrawer
           isPremium={realIsPremium}
           onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}

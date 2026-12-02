@@ -4,6 +4,33 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-02 — on branch `main`
+
+### Fixed
+- New students no longer get three overlays at once on their first screen. Before, the
+  welcome tour, a full-screen "70% off" sales pop-up and an "Install app" banner all
+  appeared within 1.5 seconds of the first login. Now the sales pop-up waits until a
+  student has answered 20 questions and is on the home screen, the install banner waits
+  until 10 answers and never shows on the sign-in or landing pages, neither appears during
+  practice or an exam, both show at most once every 3 days, and never on the same day.
+- Students are greeted by their Google name ("Hi Ravi") instead of their email handle
+  ("Hi ravikumar1047"), which is what about 65% of students were seeing. A name the
+  student set on their profile still takes priority. Brand-new students on a laptop are
+  welcomed with "Welcome" instead of "Welcome back".
+- Error messages no longer show raw codes such as "Failed to load questions (401)". They
+  now say what happened in plain words, for example that the sign-in has expired.
+- The daily goal and the 7-day activity row counted the day in UTC, so between midnight and
+  5:30 AM in India they showed the previous day's numbers. They now use Indian local time.
+- The phone home screen showed an outdated "9,400+ questions"; it now shows the live count.
+  "1 days" now reads "1 day".
+
+### Changed
+- On phones, the floating "Ask Pariksha AI · PRO" pill, which covered headings and links,
+  is now a small round button.
+
+### Removed
+- The greyed-out "Pattern Practice · SOON" item from the laptop menu.
+
 ## 2026-12-01 — on branch `main`
 
 ### Changed

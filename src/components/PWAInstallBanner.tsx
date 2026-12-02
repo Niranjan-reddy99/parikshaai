@@ -1,14 +1,31 @@
 import { useEffect, useState } from 'react';
 import { Download, X, Share2, MoreVertical, Smartphone } from 'lucide-react';
 
-// Shows once on the first visit of each calendar day, regardless of what the
-// user did with it last time (dismissed, declined the native prompt, closed
-// the manual-install instructions) — stamped when shown, not when dismissed,
-// so there's no separate "did they say no" state to track.
+// The install banner is a "nice to have", so it must never get in the way of a
+// student's first steps. It only appears when the parent says the moment is right
+// (`enabled`: signed in, onboarding finished, not mid-practice or mid-exam, and the
+// student has already answered some questions), and then at most once every
+// SHOW_EVERY_DAYS days. It is also skipped on any day the launch offer was shown,
+// so a student never gets two promotional overlays on the same day.
 const LAST_SHOWN_KEY = 'pwa_install_last_shown_date';
+const OFFER_LAST_SHOWN_KEY = 'post_login_offer_last_shown_date';
+const SHOW_EVERY_DAYS = 3;
+const SHOW_DELAY_MS = 1500;
 
 function localDateStr(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function daysSince(dateStr: string | null): number {
+  if (!dateStr) return Infinity;
+  const then = new Date(`${dateStr}T00:00:00`);
+  const now = new Date(`${localDateStr()}T00:00:00`);
+  const diff = Math.round((now.getTime() - then.getTime()) / 86_400_000);
+  return Number.isFinite(diff) ? diff : Infinity;
+}
+
+function readKey(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -16,7 +33,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export function PWAInstallBanner() {
+export function PWAInstallBanner({ enabled }: { enabled: boolean }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -24,27 +41,36 @@ export function PWAInstallBanner() {
 
   const isIOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+  // Capture the browser's install prompt as early as possible: Chrome fires it once,
+  // usually before the banner is allowed to appear.
   useEffect(() => {
-    if (window.matchMedia('(display-mode: standalone)').matches) return;
-    const today = localDateStr();
-    if (localStorage.getItem(LAST_SHOWN_KEY) === today) return;
-
-    const timer = setTimeout(() => {
-      setVisible(true);
-      localStorage.setItem(LAST_SHOWN_KEY, today);
-    }, 1500);
-
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
-
     window.addEventListener('beforeinstallprompt', handler);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('beforeinstallprompt', handler);
-    };
+    return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
+
+  // Hide immediately when the moment stops being right (e.g. practice starts).
+  useEffect(() => {
+    if (!enabled) setVisible(false);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (window.matchMedia('(display-mode: standalone)').matches) return;
+    const today = localDateStr();
+    if (daysSince(readKey(LAST_SHOWN_KEY)) < SHOW_EVERY_DAYS) return;
+    if (readKey(OFFER_LAST_SHOWN_KEY) === today) return;
+
+    const timer = setTimeout(() => {
+      if (readKey(OFFER_LAST_SHOWN_KEY) === today) return;
+      setVisible(true);
+      try { localStorage.setItem(LAST_SHOWN_KEY, today); } catch { /* storage blocked */ }
+    }, SHOW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [enabled]);
 
   const handleInstall = async () => {
     if (deferredPrompt) {

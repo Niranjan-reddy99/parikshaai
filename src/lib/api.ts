@@ -100,6 +100,28 @@ export async function apiFetch(input: string, init: RequestInit = {}) {
   }
 }
 
+/**
+ * Plain-language message for a failed request on a student-facing screen.
+ * Students should never see raw HTTP codes such as "(401)"; the status is still
+ * appended in brackets at the end of the server-error case only, so support can
+ * ask for it, but phrased as a reference rather than as the message itself.
+ */
+export function studentErrorMessage(status: number, what: string): string {
+  if (status === 401 || status === 403) {
+    return `Couldn't load ${what} because your sign-in has expired. Please sign out and sign in again.`;
+  }
+  if (status === 404) {
+    return `We couldn't find ${what}. Please go back and choose another paper or topic.`;
+  }
+  if (status === 429) {
+    return `Too many requests right now. Please wait a few seconds and try again.`;
+  }
+  if (status >= 500) {
+    return `Our server is busy, so ${what} didn't load. Please try again in a moment. (Ref ${status})`;
+  }
+  return `Couldn't load ${what}. Please check your internet connection and try again.`;
+}
+
 export async function readApiError(res: Response, fallback: string) {
   // Read the body exactly once as text, then attempt to JSON.parse the
   // string in memory. Calling res.json() first and falling back to

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { API_BASE } from '../lib/api';
+import { API_BASE, studentErrorMessage } from '../lib/api';
 import { type UserStats } from '../lib/stats';
 import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
 import { withTimeout } from '../lib/utils';
@@ -177,7 +177,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
           'Leaderboard request timed out',
         );
         if (!res.ok) {
-          throw new Error(`Leaderboard request failed (${res.status})`);
+          throw new Error(studentErrorMessage(res.status, 'the leaderboard'));
         }
         const data = (await res.json()) as LeaderboardResponse;
         if (!cancelled) {
