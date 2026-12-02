@@ -230,8 +230,19 @@ export function HomeView({
   });
 
   // Next step card content: today's 10 when it has loaded, else the older daily-target card.
-  const dailyTen = useDailyTen(targetCommission, Boolean(startDailyPractice && userId));
+  const dailyTen = useDailyTen(userId, targetCommission, Boolean(startDailyPractice && userId));
   const daily = dailyTen.summary;
+  const dailyLoadingStep = dailyTen.loading && startDailyPractice ? {
+    done: false,
+    loading: true,
+    chip: "Today's 10",
+    heading: `Today's 10 · ${targetCommission}`,
+    sub: "Picking today's questions for you…",
+    primaryLabel: 'Loading…',
+    primaryAction: () => {},
+    secondaryLabel: '',
+    secondaryAction: null,
+  } : null;
   const dailyStep = daily && startDailyPractice ? (daily.completed ? {
     done: true,
     chip: 'Done',
@@ -256,7 +267,7 @@ export function HomeView({
     secondaryAction: null,
   }) : null;
 
-  const nextStep: { done?: boolean; chip: string; heading: string; sub: string; primaryLabel: string; primaryAction: () => void; secondaryLabel: string; secondaryAction: null } = dailyStep ?? (() => {
+  const nextStep: { done?: boolean; loading?: boolean; chip: string; heading: string; sub: string; primaryLabel: string; primaryAction: () => void; secondaryLabel: string; secondaryAction: null } = dailyStep ?? dailyLoadingStep ?? (() => {
     if (goalPct >= 100) {
       return {
         chip: 'Well done',
@@ -384,6 +395,8 @@ export function HomeView({
             <button
               className="home-focus-primary"
               onClick={() => nextStep.primaryAction?.()}
+              disabled={nextStep.loading}
+              aria-busy={nextStep.loading || undefined}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 7,
                 padding: '10px 18px', borderRadius: 12, border: 'none',

@@ -62,24 +62,63 @@ export function summariseDailyTen(data: DailyTenResponse | null): DailyTenSummar
   };
 }
 
-/** Loads today's set for the home screens. `null` data with no error means still loading. */
-export function useDailyTen(commission: string | null | undefined, enabled = true) {
-  const [data, setData] = useState<DailyTenResponse | null>(null);
+const CACHE_PREFIX = 'pyq_daily_ten_cache';
+
+function indianDateStr(d = new Date()): string {
+  // en-CA formats as YYYY-MM-DD; the set changes at Indian midnight.
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+function readCache(userId: string, commission: string): DailyTenResponse | null {
+  try {
+    const raw = localStorage.getItem(`${CACHE_PREFIX}:${userId}:${commission}`);
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as DailyTenResponse;
+    return cached.date === indianDateStr() && cached.commission === commission ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(userId: string, data: DailyTenResponse) {
+  try { localStorage.setItem(`${CACHE_PREFIX}:${userId}:${data.commission}`, JSON.stringify(data)); } catch { /* storage full or blocked */ }
+}
+
+/**
+ * Loads today's set for the home screens. Today's last known set is shown at once
+ * from this device's cache (so a refresh does not flash another card) and then
+ * refreshed from the server. `loading` is true only when nothing is known yet.
+ */
+export function useDailyTen(userId: string, commission: string | null | undefined, enabled = true) {
+  const [data, setData] = useState<DailyTenResponse | null>(() => (enabled && commission && userId ? readCache(userId, commission) : null));
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !commission) return;
+    if (!enabled || !commission || !userId) return;
     let cancelled = false;
     setError(null);
+    const cached = readCache(userId, commission);
+    setData((current) => (current && current.commission === commission ? current : cached));
     fetchDailyTen(commission)
-      .then((result) => { if (!cancelled) setData(result); })
+      .then((result) => {
+        if (cancelled) return;
+        writeCache(userId, result);
+        setData(result);
+      })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load today\'s questions.');
       });
     return () => { cancelled = true; };
-  }, [commission, enabled, nonce]);
+  }, [userId, commission, enabled, nonce]);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
-  return { data, summary: summariseDailyTen(data), error, reload };
+  const usable = data && commission && data.commission === commission ? data : null;
+  return {
+    data: usable,
+    summary: summariseDailyTen(usable),
+    error: usable ? null : error,
+    loading: Boolean(enabled && !usable && !error),
+    reload,
+  };
 }

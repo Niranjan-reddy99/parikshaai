@@ -33,6 +33,11 @@ is organized — not every commit.
   only move on by clicking numbers in the question grid.
 
 ### Fixed
+- After a refresh, the home card briefly showed the old "Continue practice (20
+  questions)" card before switching to Today's 10. Today's set is now remembered on the
+  device and shown straight away; on the first load of the day the card says "Getting
+  today's questions…" instead, and the old card only appears if Today's 10 fails to load.
+  The phone also no longer flashes a default exam (UPSC) before the student's own choice.
 - On phones, a student's chosen exam could be silently reset (for example from APPSC to
   UPSC) while the exam list was still loading one board at a time. An explicit choice is
   now never overwritten.

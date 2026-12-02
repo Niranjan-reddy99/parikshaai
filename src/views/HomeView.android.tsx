@@ -158,7 +158,14 @@ export function HomeView({
     localStorage.setItem(`pyq_targetcommission_${userId}`, fallback);
   }, [commissions, targetCommission, userId]);
 
-  const activeCommission = commissions.includes(targetCommission) ? targetCommission : defaultCommission(commissions);
+  // Show the student's explicit choice straight away, even while its board is still
+  // loading, instead of briefly showing a default board.
+  const choseExplicitly = (() => {
+    try { return localStorage.getItem(`pyq_targetcommission_selected_${userId}`) === 'true'; } catch { return false; }
+  })();
+  const activeCommission = commissions.includes(targetCommission) || (choseExplicitly && targetCommission)
+    ? targetCommission
+    : defaultCommission(commissions);
   const firstName = userDisplayName?.trim().split(/\s+/)[0] || 'Aspirant';
   const today = localDateStr();
   const todayCount = stats.dailyActivity?.[today] || 0;
@@ -208,8 +215,11 @@ export function HomeView({
   // Wait until the chosen board has loaded, so today's set is never built for a
   // placeholder board.
   const dailyCommission = commissions.includes(targetCommission) ? targetCommission : null;
-  const dailyTen = useDailyTen(dailyCommission, Boolean(startDailyPractice && userId && hasStarted));
+  const dailyTen = useDailyTen(userId, dailyCommission, Boolean(startDailyPractice && userId && hasStarted));
   const daily = hasStarted && startDailyPractice ? dailyTen.summary : null;
+  // Until today's set is known, show a neutral loading card instead of the older
+  // daily-target card, which would otherwise flash and then be replaced.
+  const dailyLoading = Boolean(hasStarted && startDailyPractice && !daily && dailyTen.loading);
 
   const startMainAction = () => {
     if (!hasStarted && freePaper) {
@@ -281,11 +291,11 @@ export function HomeView({
 
         <div className="home-start-content">
           <div>
-            <span className="home-eyebrow">{daily ? 'TODAY’S 10' : hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
-            <h2>{daily
+            <span className="home-eyebrow">{daily || dailyLoading ? 'TODAY’S 10' : hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
+            <h2>{dailyLoading ? 'Getting today’s questions…' : daily
               ? (daily.completed ? 'Today’s 10 done' : daily.answered > 0 ? `${daily.answered}/${daily.size} done today` : `10 questions ready for you`)
               : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
-            <p>{daily
+            <p>{dailyLoading ? 'Picking 10 questions from real papers for you.' : daily
               ? (daily.completed
                   ? (daily.streak > 0 ? `🔥 ${daily.streak}-day streak. A new set unlocks tomorrow.` : 'A new set unlocks tomorrow.')
                   : daily.streak > 0
@@ -299,9 +309,9 @@ export function HomeView({
           </div>
         </div>
 
-        <button type="button" className="home-start-button" onClick={startMainAction}>
+        <button type="button" className="home-start-button" onClick={startMainAction} disabled={dailyLoading} aria-busy={dailyLoading || undefined}>
           <Play size={17} fill="currentColor" />
-          {daily
+          {dailyLoading ? 'Loading…' : daily
             ? (daily.completed ? 'Practise 20 more' : daily.answered > 0 ? `Continue (${daily.remaining} left)` : 'Start today’s 10')
             : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
