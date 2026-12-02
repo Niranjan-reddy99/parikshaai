@@ -8,6 +8,7 @@ import {
   hasMultipleAcceptedAnswers,
   isAcceptedAnswer,
   isDeletedQuestion,
+  getUnverifiedAnswerNote,
 } from '../../lib/questionAnswers';
 import { C, diffBg, diffColor } from '../../lib/tokens';
 import { QuestionText } from '../../lib/QuestionText';
@@ -355,10 +356,10 @@ export function PracticeQuestionCard({
               <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Brain style={{ width: 12, height: 12 }} /> Explanation
               </div>
-              {question.answerStatus === 'ai_inferred' && (
+              {getUnverifiedAnswerNote(question) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 7, background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', marginBottom: 10 }}>
-                  <span style={{ fontSize: 12 }}>⚠️</span>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>AI-inferred answer — no official key available. Verify independently before relying on this.</span>
+                  <span style={{ fontSize: 12 }} aria-hidden="true">⚠️</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>{getUnverifiedAnswerNote(question)}</span>
                 </div>
               )}
               <StructuredExplanation text={question.explanation} />

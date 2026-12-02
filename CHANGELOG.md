@@ -7,6 +7,10 @@ is organized — not every commit.
 ## 2026-12-02 — on branch `main`
 
 ### Added
+- A caution next to answers that were not checked against an official key. About 2,000
+  Telangana Police (TSLPRB) answers came from an unofficial website, and students had
+  reported some of them as wrong. They now carry a note saying the answer is from an
+  unofficial source; AI-worked answers keep their own note.
 - A new first screen for brand-new students. Instead of three slides of marketing text,
   it asks "Which exam are you preparing for?" (APPSC, TSPSC, Telangana Police, AP Police,
   UPSC or other AP Govt exams, with real question counts), then offers a 10-question quick

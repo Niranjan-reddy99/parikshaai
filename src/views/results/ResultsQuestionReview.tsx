@@ -10,6 +10,7 @@ import {
   getAcceptedAnswers,
   isAcceptedAnswer,
   isDeletedQuestion,
+  getUnverifiedAnswerNote,
 } from '../../lib/questionAnswers';
 import {
   BLOCKED_EXPLANATION,
@@ -133,10 +134,10 @@ export function ResultsQuestionReview({
                 </div>
               </div>
 
-              {!deleted && question.answerStatus === 'ai_inferred' && (
+              {!deleted && getUnverifiedAnswerNote(question) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 10px', borderRadius: 8, background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', marginBottom: 8 }}>
-                  <span style={{ fontSize: 12 }}>⚠️</span>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>AI-inferred answer — no official key available for this paper. Please verify with the official key before relying on this.</span>
+                  <span style={{ fontSize: 12 }} aria-hidden="true">⚠️</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>{getUnverifiedAnswerNote(question)}</span>
                 </div>
               )}
 

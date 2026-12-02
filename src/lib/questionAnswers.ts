@@ -32,6 +32,22 @@ export function isDeletedQuestion(question: Partial<Question> | null | undefined
   return String(question?.answerStatus || '').trim().toLowerCase() === 'deleted';
 }
 
+/**
+ * A caution shown with the answer when it was not checked against an official key:
+ * 'ai_inferred' answers were worked out by AI, 'unknown' ones came from an
+ * unofficial source. Returns null for officially verified answers.
+ */
+export function getUnverifiedAnswerNote(question: Partial<Question> | null | undefined): string | null {
+  const status = String(question?.answerStatus || '').trim().toLowerCase();
+  if (status === 'ai_inferred') {
+    return 'AI-worked answer. No official key is available for this paper, so please double-check before relying on it.';
+  }
+  if (status === 'unknown') {
+    return 'Answer from an unofficial source. It has not been checked against the official key yet, so please double-check before relying on it.';
+  }
+  return null;
+}
+
 export function isAcceptedAnswer(question: Partial<Question> | null | undefined, optionKey: string): boolean {
   return getAcceptedAnswers(question).includes(String(optionKey || '').trim().toUpperCase());
 }

@@ -106,3 +106,14 @@ describe('formatAcceptedAnswerDetails', () => {
     expect(formatAcceptedAnswerDetails({})).toBe('—');
   });
 });
+
+describe('getUnverifiedAnswerNote', () => {
+  it('cautions students about AI-worked and unofficial answers only', async () => {
+    const { getUnverifiedAnswerNote } = await import('./questionAnswers');
+    expect(getUnverifiedAnswerNote({ answerStatus: 'unknown' })).toMatch(/unofficial source/);
+    expect(getUnverifiedAnswerNote({ answerStatus: 'ai_inferred' })).toMatch(/AI-worked/);
+    expect(getUnverifiedAnswerNote({ answerStatus: 'verified' })).toBeNull();
+    expect(getUnverifiedAnswerNote({ answerStatus: 'deleted' })).toBeNull();
+    expect(getUnverifiedAnswerNote(null)).toBeNull();
+  });
+});
