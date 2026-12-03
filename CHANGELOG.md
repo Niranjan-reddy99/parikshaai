@@ -4,6 +4,34 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-03 — on branch `main`
+
+### Changed
+- **Today's 10 now uses only clean, core-subject questions.** Each day's set is 2 Polity,
+  2 History, 2 Economy, 2 Geography, 1 Science & Technology and 1 Environment question,
+  with no aptitude, reasoning, language or old current-affairs questions. Every question must
+  have a verified answer, a ready explanation, four filled and different options, no image,
+  no review or issue flag, and no "1 and 2 only" style options whose statements are missing
+  (checked on production: 19 of 4,779 core questions were caught and are now skipped).
+  Revision questions follow the same rules. A set made earlier today with the old rules is
+  rebuilt automatically, provided no question in it has been answered yet.
+- **The results screen after Today's 10 now names the student's weak subject and offers a
+  next step.** The server works out subject accuracy from the student's last 90 days on that
+  exam (or from today's set for new students) and how many past-paper questions the exam has
+  in the weakest subject. Free students then see what Premium unlocks, the price, and an
+  "Unlock all <exam> papers" button that opens the payment screen. Premium students get
+  "Practise 20 <subject> questions". The old "Practise 20 more random questions" button is
+  gone from this screen, because two different question counts confused students.
+- The home card, once Today's 10 is done, offers the same next step: free students
+  "Unlock all <exam> papers", premium students "Practise <weak subject>".
+- A new student's first-run quick test is now that day's Today's 10, so the first day already
+  counts towards the streak and uses the same clean questions.
+
+### Added
+- PostHog events `daily_upsell_shown`, `daily_upsell_clicked` and
+  `weak_subject_practice_started`, and an `is_premium` property on
+  `practice_session_completed`, to measure the path from the daily results screen to payment.
+
 ## 2026-12-02 — on branch `main`
 
 ### Added

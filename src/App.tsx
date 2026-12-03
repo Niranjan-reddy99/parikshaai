@@ -33,7 +33,7 @@ import { ProgressPageSkeleton } from "./components/skeletons/ProgressPageSkeleto
 import { LeaderboardSkeleton } from "./components/skeletons/LeaderboardSkeleton";
 import { Navbar } from "./components/Navbar";
 import { Navbar as AndroidNavbar } from "./components/Navbar.android";
-import { FirstRunFlow, QUICK_TEST_SIZE } from "./components/FirstRunFlow";
+import { FirstRunFlow } from "./components/FirstRunFlow";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
@@ -46,7 +46,7 @@ import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
 import { Spinner } from "./components/ui/Spinner";
 import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import type { PracticeSessionKind } from "./views/practice/PracticeSessionSummary";
-import { fetchDailyTen } from "./lib/daily";
+import { fetchDailyTen, readDailyInsight } from "./lib/daily";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
@@ -1654,18 +1654,22 @@ function AppContent() {
   const startCommissionPractice = async (
     commission: string,
     count: number,
-    options: { kind?: PracticeSessionKind } = {},
+    options: { kind?: PracticeSessionKind; subject?: string } = {},
   ) => {
     const kind = options.kind ?? "standard";
+    const subject = options.subject?.trim() || null;
     await startFixedSetPractice({
       commission,
       kind,
-      label: kind === "quick-test" ? `${commission} Quick Test` : `${commission} Daily Target Practice`,
-      loadingMessage: "Loading target practice questions...",
-      emptyMessage: `No questions found for ${commission}`,
+      label: subject
+        ? `${commission} · ${subject}`
+        : kind === "quick-test" ? `${commission} Quick Test` : `${commission} Daily Target Practice`,
+      loadingMessage: subject ? `Loading ${subject} questions...` : "Loading target practice questions...",
+      emptyMessage: subject ? `No ${subject} questions found for ${commission}` : `No questions found for ${commission}`,
       loadQuestions: async () => {
         let token = await getApiToken();
         const params = new URLSearchParams({ commission, count: String(count) });
+        if (subject) params.set("subject", subject);
         let res = await fetch(`${API_BASE}/practice?${params}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
@@ -1686,11 +1690,13 @@ function AppContent() {
 
   // Today's 10 for the student's exam. Questions already answered today are left
   // out, so "Continue" picks up where the student stopped (on any device).
-  const startDailyPractice = async (commission: string) => {
+  // A new student's first-run quick test is that day's Today's 10 too (kind
+  // "quick-test" only changes the wording), so day one already counts.
+  const startDailyPractice = async (commission: string, kind: PracticeSessionKind = "daily") => {
     await startFixedSetPractice({
       commission,
-      kind: "daily",
-      label: `${commission} · Today's 10`,
+      kind,
+      label: kind === "quick-test" ? `${commission} Quick Test` : `${commission} · Today's 10`,
       loadingMessage: "Loading today's 10 questions...",
       emptyMessage: "You've finished today's 10. Come back tomorrow for a new set.",
       loadQuestions: async () => {
@@ -1699,7 +1705,7 @@ function AppContent() {
         return daily.questions.filter((q) => !done.has(String(q.id)));
       },
     });
-    phCapture("daily_ten_started", { commission });
+    phCapture("daily_ten_started", { commission, kind });
   };
 
   // ── Bookmark actions ────────────────────────────────────────────────────────
@@ -2795,7 +2801,7 @@ function AppContent() {
               try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "quick-test"); } catch { /* storage blocked */ }
               setShowOnboarding(false);
               phCapture("quick_test_started", { commission });
-              void startCommissionPractice(commission, QUICK_TEST_SIZE, { kind: "quick-test" });
+              void startDailyPractice(commission, "quick-test");
             }}
             onExplore={() => {
               try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "explore"); } catch { /* storage blocked */ }
@@ -3130,6 +3136,33 @@ function AppContent() {
                         startPractice={startPractice}
                         startCommissionPractice={startCommissionPractice}
                         startDailyPractice={startDailyPractice}
+                        dailyDoneAction={(commission) => {
+                          const weak = readDailyInsight(user?.uid ?? "", commission)?.weakest?.subject ?? null;
+                          if (!realIsPremium) {
+                            return {
+                              label: `Unlock all ${commission} papers`,
+                              detail: weak
+                                ? `Your weak area is ${weak}. Premium opens every ${commission} paper to practise it.`
+                                : `Premium opens every ${commission} paper, subject by subject.`,
+                              run: () => {
+                                phCapture("premium_modal_shown", { trigger: "home_daily_done", subject: weak });
+                                setPremiumModalPlan("yearly");
+                                setShowPremiumModal(true);
+                              },
+                            };
+                          }
+                          return weak
+                            ? {
+                                label: `Practise ${weak}`,
+                                detail: `Your weak area is ${weak}. 20 more questions will help.`,
+                                run: () => { void startCommissionPractice(commission, 20, { subject: weak }); },
+                              }
+                            : {
+                                label: "Practise 20 more",
+                                detail: `Want more today? Practise extra ${commission} questions.`,
+                                run: () => { void startCommissionPractice(commission, 20); },
+                              };
+                        }}
                         setView={setView}
                         openQuestionBankHome={openQuestionBankHome}
                         openFeedWithSubject={openFeed}
@@ -3237,6 +3270,17 @@ function AppContent() {
                         streak={userStats.streak}
                         onPracticeMore={practiceSessionMeta.commission
                           ? () => { void startCommissionPractice(practiceSessionMeta.commission as string, 20); }
+                          : undefined}
+                        sessionCommission={practiceSessionMeta.commission}
+                        userId={user?.uid ?? ""}
+                        isPremium={realIsPremium}
+                        onUpgrade={(subject) => {
+                          phCapture("premium_modal_shown", { trigger: "daily_result", subject });
+                          setPremiumModalPlan("yearly");
+                          setShowPremiumModal(true);
+                        }}
+                        onPracticeSubject={practiceSessionMeta.commission
+                          ? (subject) => { void startCommissionPractice(practiceSessionMeta.commission as string, 20, { subject }); }
                           : undefined}
                       />
                     </Suspense>

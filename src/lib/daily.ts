@@ -22,10 +22,34 @@ export interface DailyTenResponse {
   streak: number;
 }
 
+export interface SubjectResult {
+  subject: string;
+  correct: number;
+  total: number;
+  accuracy: number;
+}
+
+/**
+ * What the results screen tells the student after today's set: subject accuracy
+ * (from their history on this exam once there is enough of it, otherwise from
+ * today's set) and the subject to work on next.
+ */
+export interface DailyInsight {
+  commission: string;
+  basis: 'history' | 'today';
+  answered_total: number;
+  today: SubjectResult[];
+  subjects: SubjectResult[];
+  weakest: SubjectResult | null;
+  /** Previous-year questions on this exam in the weakest subject, across all papers. */
+  weakest_bank_count: number;
+}
+
 export interface DailyTenCompletion {
   completed: boolean;
   remaining: number;
   streak: number;
+  insight?: DailyInsight | null;
 }
 
 export async function fetchDailyTen(commission: string): Promise<DailyTenResponse> {
@@ -63,6 +87,7 @@ export function summariseDailyTen(data: DailyTenResponse | null): DailyTenSummar
 }
 
 const CACHE_PREFIX = 'pyq_daily_ten_cache';
+const INSIGHT_PREFIX = 'pyq_daily_insight';
 
 function indianDateStr(d = new Date()): string {
   // en-CA formats as YYYY-MM-DD; the set changes at Indian midnight.
@@ -82,6 +107,27 @@ function readCache(userId: string, commission: string): DailyTenResponse | null 
 
 function writeCache(userId: string, data: DailyTenResponse) {
   try { localStorage.setItem(`${CACHE_PREFIX}:${userId}:${data.commission}`, JSON.stringify(data)); } catch { /* storage full or blocked */ }
+}
+
+/** Remembers today's results insight so the home screen can point at the weak subject. */
+export function saveDailyInsight(userId: string, insight: DailyInsight) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(`${INSIGHT_PREFIX}:${userId}`, JSON.stringify({ date: indianDateStr(), insight }));
+  } catch { /* storage full or blocked */ }
+}
+
+/** Today's saved insight for this exam, or null (another day, another exam, or none yet). */
+export function readDailyInsight(userId: string, commission: string | null | undefined): DailyInsight | null {
+  if (!userId || !commission) return null;
+  try {
+    const raw = localStorage.getItem(`${INSIGHT_PREFIX}:${userId}`);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { date?: string; insight?: DailyInsight };
+    return saved.date === indianDateStr() && saved.insight?.commission === commission ? saved.insight : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

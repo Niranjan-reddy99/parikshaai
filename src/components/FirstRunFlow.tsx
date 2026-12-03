@@ -177,7 +177,7 @@ export function FirstRunFlow({
             </p>
 
             <ul className="first-run-facts">
-              <li><FileCheck2 size={18} aria-hidden="true" /> {QUICK_TEST_SIZE} questions from real exam papers</li>
+              <li><FileCheck2 size={18} aria-hidden="true" /> {QUICK_TEST_SIZE} questions from Polity, History, Economy and more</li>
               <li><Clock size={18} aria-hidden="true" /> About 8 minutes, no timer</li>
               <li><Eye size={18} aria-hidden="true" /> See the right answer after each one</li>
             </ul>

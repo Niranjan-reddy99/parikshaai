@@ -54,6 +54,12 @@ interface PracticeViewProps {
   streak?: number;
   /** Starts another fixed set from the same exam; omitted when that isn't possible. */
   onPracticeMore?: () => void;
+  /** Exam board of a fixed set (Today's 10, quick test), for the results screen. */
+  sessionCommission?: string | null;
+  userId?: string;
+  isPremium?: boolean;
+  onUpgrade?: (subject: string | null) => void;
+  onPracticeSubject?: (subject: string) => void;
 }
 
 export function PracticeView({
@@ -67,6 +73,7 @@ export function PracticeView({
   retryLoadMore, hasMoreQuestions, loadingMoreQuestions, loadMoreError,
   bookmarkedIds, onToggleBookmark,
   sessionKind = 'standard', streak = 0, onPracticeMore,
+  sessionCommission = null, userId = '', isPremium = false, onUpgrade, onPracticeSubject,
 }: PracticeViewProps) {
   // =========================
   // SECTION: State Management
@@ -189,6 +196,11 @@ export function PracticeView({
           questions={practiceQueue}
           sessionAnswers={sessionAnswers}
           streak={streak}
+          commission={sessionCommission}
+          userId={userId}
+          isPremium={isPremium}
+          onUpgrade={onUpgrade}
+          onPracticeSubject={onPracticeSubject}
           onPracticeMore={onPracticeMore}
           onReview={() => { setShowSummary(false); jumpToPracticeQuestion(0); }}
           onDone={() => setView(backView)}

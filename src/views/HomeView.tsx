@@ -16,6 +16,8 @@ interface HomeViewProps {
   startCommissionPractice?: (commission: string, count: number) => void;
   /** Starts (or continues) today's 10 for the given exam board. */
   startDailyPractice?: (commission: string) => void;
+  /** What the home card offers once today's 10 is done (weak subject or upgrade). */
+  dailyDoneAction?: (commission: string) => { label: string; detail: string; run: () => void };
   setView: (v: View) => void;
   openQuestionBankHome: () => void;
   openFeedWithSubject?: (subject: string) => void;
@@ -155,7 +157,7 @@ function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose 
 
 export function HomeView({
   catalogSummary, commissionMap, openCommission,
-  startPractice, startCommissionPractice, startDailyPractice, openExam,
+  startPractice, startCommissionPractice, startDailyPractice, dailyDoneAction, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
   stats, userDisplayName, userId,
 }: HomeViewProps) {
@@ -243,15 +245,14 @@ export function HomeView({
     secondaryLabel: '',
     secondaryAction: null,
   } : null;
+  const doneAction = daily?.completed ? dailyDoneAction?.(targetCommission) ?? null : null;
   const dailyStep = daily && startDailyPractice ? (daily.completed ? {
     done: true,
     chip: 'Done',
     heading: "Today's 10 done",
-    sub: daily.streak > 0
-      ? `🔥 ${daily.streak}-day streak. A new set of 10 unlocks tomorrow. Want more today? Practise extra ${targetCommission} questions.`
-      : `A new set of 10 unlocks tomorrow. Want more today? Practise extra ${targetCommission} questions.`,
-    primaryLabel: 'Practise 20 more',
-    primaryAction: () => startCommissionPractice?.(targetCommission, 20),
+    sub: `${daily.streak > 0 ? `🔥 ${daily.streak}-day streak. ` : ''}A new set of 10 unlocks tomorrow. ${doneAction?.detail ?? `Want more today? Practise extra ${targetCommission} questions.`}`,
+    primaryLabel: doneAction?.label ?? 'Practise 20 more',
+    primaryAction: doneAction?.run ?? (() => startCommissionPractice?.(targetCommission, 20)),
     secondaryLabel: `${daily.size}/${daily.size} answered`,
     secondaryAction: null,
   } : {
@@ -260,7 +261,7 @@ export function HomeView({
     heading: `Today's 10 · ${targetCommission}`,
     sub: daily.answered > 0
       ? `${daily.remaining} question${daily.remaining === 1 ? '' : 's'} left. Finish them to keep your streak going.`
-      : `10 questions picked for you from real ${targetCommission} papers, including revision of questions you got wrong before. About 8 minutes.`,
+      : `10 questions from Polity, History, Economy, Geography, Science and Environment in real ${targetCommission} papers, with revision of past mistakes. About 8 minutes.`,
     primaryLabel: daily.answered > 0 ? `Continue (${daily.remaining} left)` : "Start today's 10",
     primaryAction: () => startDailyPractice(targetCommission),
     secondaryLabel: daily.streak > 0 ? `🔥 ${daily.streak}-day streak` : 'Start your streak today',

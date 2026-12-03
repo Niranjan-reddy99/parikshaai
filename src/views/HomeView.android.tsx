@@ -16,6 +16,8 @@ interface HomeViewProps {
   startCommissionPractice?: (commission: string, count: number) => void;
   /** Starts (or continues) today's 10 for the given exam board. */
   startDailyPractice?: (commission: string) => void;
+  /** What the home card offers once today's 10 is done (weak subject or upgrade). */
+  dailyDoneAction?: (commission: string) => { label: string; detail: string; run: () => void };
   setView: (view: View) => void;
   openQuestionBankHome: () => void;
   openFeedWithSubject?: (subject: string) => void;
@@ -119,6 +121,7 @@ export function HomeView({
   startPractice,
   startCommissionPractice,
   startDailyPractice,
+  dailyDoneAction,
   setView,
   openQuestionBankHome,
   openFeedWithSubject,
@@ -220,6 +223,7 @@ export function HomeView({
   // Until today's set is known, show a neutral loading card instead of the older
   // daily-target card, which would otherwise flash and then be replaced.
   const dailyLoading = Boolean(hasStarted && startDailyPractice && !daily && dailyTen.loading);
+  const doneAction = daily?.completed ? dailyDoneAction?.(activeCommission) ?? null : null;
 
   const startMainAction = () => {
     if (!hasStarted && freePaper) {
@@ -227,7 +231,10 @@ export function HomeView({
       return;
     }
     if (daily && startDailyPractice) {
-      if (daily.completed) startCommissionPractice?.(activeCommission, 20);
+      if (daily.completed) {
+        if (doneAction) doneAction.run();
+        else startCommissionPractice?.(activeCommission, 20);
+      }
       else startDailyPractice(activeCommission);
       return;
     }
@@ -297,10 +304,10 @@ export function HomeView({
               : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
             <p>{dailyLoading ? 'Picking 10 questions from real papers for you.' : daily
               ? (daily.completed
-                  ? (daily.streak > 0 ? `🔥 ${daily.streak}-day streak. A new set unlocks tomorrow.` : 'A new set unlocks tomorrow.')
+                  ? `${daily.streak > 0 ? `🔥 ${daily.streak}-day streak. ` : ''}A new set unlocks tomorrow.${doneAction ? ` ${doneAction.detail}` : ''}`
                   : daily.streak > 0
                     ? `🔥 ${daily.streak}-day streak. Finish today’s 10 to keep it going.`
-                    : `From real ${activeCommission} papers, with revision of past mistakes. About 8 minutes.`)
+                    : `Polity, History, Economy and more from real ${activeCommission} papers. About 8 minutes.`)
               : hasStarted
               ? `Daily target: ${todayCount}/${dailyGoal} completed${bankLabel ? ` · Access ${bankLabel} verified PYQs.` : '.'}`
               : freePaper
@@ -312,7 +319,7 @@ export function HomeView({
         <button type="button" className="home-start-button" onClick={startMainAction} disabled={dailyLoading} aria-busy={dailyLoading || undefined}>
           <Play size={17} fill="currentColor" />
           {dailyLoading ? 'Loading…' : daily
-            ? (daily.completed ? 'Practise 20 more' : daily.answered > 0 ? `Continue (${daily.remaining} left)` : 'Start today’s 10')
+            ? (daily.completed ? (doneAction?.label ?? 'Practise 20 more') : daily.answered > 0 ? `Continue (${daily.remaining} left)` : 'Start today’s 10')
             : hasStarted ? 'Continue practice' : 'Start free paper'}
           <ChevronRight size={18} />
         </button>

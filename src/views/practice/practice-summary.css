@@ -120,6 +120,115 @@
   background: var(--red);
 }
 
+/* The weak subject: the single thing the student should take away. */
+.practice-summary-weak {
+  margin: 0 0 20px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--red-soft, #fef2f2);
+  border: 1px solid color-mix(in srgb, var(--red, #dc2626) 22%, transparent);
+}
+
+.practice-summary-weak-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--red, #dc2626);
+}
+
+.practice-summary-weak-subject {
+  margin: 6px 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.practice-summary-weak-detail {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-sec);
+}
+
+.practice-summary-weak-detail strong {
+  color: var(--text);
+}
+
+/* What the paid plan adds, shown to free students under their result. */
+.practice-summary-upsell {
+  margin: 4px 0 14px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--green);
+  background: var(--green-soft);
+}
+
+.practice-summary-upsell-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.practice-summary-upsell ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.practice-summary-upsell li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.practice-summary-upsell li svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--green);
+}
+
+.practice-summary-upsell-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-sec);
+}
+
+.practice-summary-upsell-price strong {
+  font-size: 20px;
+  color: var(--text);
+}
+
+.practice-summary-upsell-was {
+  text-decoration: line-through;
+}
+
+.practice-summary-upsell-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .practice-summary-focus,
 .practice-summary-streak {
   display: flex;

@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Confetti } from '../../components/ui/Confetti';
 import { markCelebratedToday } from '../../lib/useDailyOpenCelebration';
-import { ArrowRight, Flame, RotateCcw, Home, Target } from 'lucide-react';
+import { ArrowRight, Check, Flame, Lock, RotateCcw, Home, Target } from 'lucide-react';
 import { type Question } from '../../types';
 import { phCapture } from '../../lib/posthog';
-import { completeDailyTen } from '../../lib/daily';
+import { completeDailyTen, saveDailyInsight, type DailyInsight, type SubjectResult } from '../../lib/daily';
+import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
 import { getPracticeSessionStats, getSubjectResults } from './practiceUtils';
 import './practice-summary.css';
 
+/**
+ * 'daily' is Today's 10; 'quick-test' is a new student's first set, which is also
+ * that day's Today's 10. Both end with the weak-subject result and next step.
+ */
 export type PracticeSessionKind = 'standard' | 'quick-test' | 'daily';
 
 interface PracticeSessionSummaryProps {
@@ -15,6 +20,15 @@ interface PracticeSessionSummaryProps {
   questions: Pick<Question, 'subject'>[];
   sessionAnswers: (null | { selected: string; correct: boolean; ignored?: boolean })[];
   streak: number;
+  /** The exam board of this set, shown before the server's result arrives. */
+  commission?: string | null;
+  userId?: string;
+  isPremium?: boolean;
+  /** Opens the upgrade screen (free students). */
+  onUpgrade?: (subject: string | null) => void;
+  /** Starts a practice set in one subject of the same exam (premium students). */
+  onPracticeSubject?: (subject: string) => void;
+  /** Starts another set from the same exam (ordinary sessions only). */
   onPracticeMore?: () => void;
   onReview: () => void;
   onDone: () => void;
@@ -25,7 +39,7 @@ function headline(accuracy: number, kind: PracticeSessionKind) {
   if (kind === 'daily') {
     if (accuracy >= 80) return "Today's 10 done, and done well.";
     if (accuracy >= 50) return "Today's 10 done. Nice and steady.";
-    return "Today's 10 done. These mistakes come back for revision.";
+    return "Today's 10 done. Now you know what to fix.";
   }
   if (accuracy >= 80) return kind === 'quick-test' ? 'Strong start. You already know a lot.' : 'Excellent session.';
   if (accuracy >= 50) return kind === 'quick-test' ? 'A solid base to build on.' : 'Good work. Keep going.';
@@ -34,37 +48,65 @@ function headline(accuracy: number, kind: PracticeSessionKind) {
     : 'Tough set. These are the gaps worth closing.';
 }
 
+function weakCopy(weak: SubjectResult, insight: DailyInsight | null) {
+  const basis = insight?.basis === 'history'
+    ? `across the ${weak.total} ${weak.subject} questions you've answered`
+    : `in today's set`;
+  return `${weak.correct} of ${weak.total} right (${weak.accuracy}%) ${basis}.`;
+}
+
 export function PracticeSessionSummary({
   kind,
   questions,
   sessionAnswers,
   streak,
+  commission: sessionCommission = null,
+  userId = '',
+  isPremium = false,
+  onUpgrade,
+  onPracticeSubject,
   onPracticeMore,
   onReview,
   onDone,
   doneLabel,
 }: PracticeSessionSummaryProps) {
+  const isDailySet = kind === 'daily' || kind === 'quick-test';
   const stats = getPracticeSessionStats(sessionAnswers);
-  const subjects = getSubjectResults(questions, sessionAnswers);
-  const weakest = subjects.find((s) => s.accuracy < 100) ?? null;
+  const localSubjects = getSubjectResults(questions, sessionAnswers);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Finishing the first quick test or today's 10 is an achievement whatever the
   // score; other sessions earn it with 80% or more.
   const [celebrate, setCelebrate] = useState(
-    kind === 'quick-test' || kind === 'daily' || (stats.answered >= 5 && stats.accuracy >= 80),
+    isDailySet || (stats.answered >= 5 && stats.accuracy >= 80),
   );
-  // For Daily 10 the server's streak is the one that counts (same on every device).
+  // For the daily set the server's streak and subject results are the ones that
+  // count: they cover the whole day's set on every device, not just this sitting.
   const [serverStreak, setServerStreak] = useState<number | null>(null);
+  const [insight, setInsight] = useState<DailyInsight | null>(null);
   const shownStreak = serverStreak ?? streak;
 
+  const subjects = insight?.subjects.length ? insight.subjects : localSubjects;
+  const weakest = insight?.weakest ?? localSubjects.find((s) => s.accuracy < 100) ?? localSubjects[0] ?? null;
+  const commission = insight?.commission || sessionCommission || '';
+  const bankCount = insight?.weakest_bank_count ?? 0;
+  const showUpsell = isDailySet && !isPremium && Boolean(onUpgrade);
+  const plan = PREMIUM_PLANS.yearly;
+
   useEffect(() => {
-    if (kind !== 'daily') return;
+    if (!isDailySet) return;
     let cancelled = false;
     completeDailyTen()
-      .then((result) => { if (!cancelled) setServerStreak(result.streak); })
-      .catch(() => { /* keep the local streak if the server is unreachable */ });
+      .then((result) => {
+        if (cancelled) return;
+        setServerStreak(result.streak);
+        if (result.insight) {
+          setInsight(result.insight);
+          saveDailyInsight(userId, result.insight);
+        }
+      })
+      .catch(() => { /* keep the local results if the server is unreachable */ });
     return () => { cancelled = true; };
-  }, [kind]);
+  }, [isDailySet, userId]);
 
   // Move focus to the result so keyboard and screen-reader users land on it, and
   // record the completion once so first-session activation can be measured.
@@ -77,9 +119,36 @@ export function PracticeSessionSummary({
       correct: stats.correct,
       accuracy: stats.accuracy,
       weakest_subject: weakest?.subject ?? null,
+      is_premium: isPremium,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // One "shown" event per results screen, once the weak subject is known, so the
+  // upgrade funnel (shown → clicked → paid) can be measured.
+  const upsellLogged = useRef(false);
+  useEffect(() => {
+    if (!showUpsell || upsellLogged.current || !insight) return;
+    upsellLogged.current = true;
+    phCapture('daily_upsell_shown', { kind, commission, weakest_subject: weakest?.subject ?? null });
+  }, [showUpsell, insight, kind, commission, weakest]);
+
+  const upgrade = () => {
+    phCapture('daily_upsell_clicked', { kind, commission, weakest_subject: weakest?.subject ?? null });
+    onUpgrade?.(weakest?.subject ?? null);
+  };
+
+  const practiseWeak = () => {
+    if (!weakest) return;
+    phCapture('weak_subject_practice_started', { commission, subject: weakest.subject });
+    onPracticeSubject?.(weakest.subject);
+  };
+
+  const subjectsTitle = isDailySet
+    ? insight?.basis === 'history'
+      ? `Your accuracy so far${commission ? ` in ${commission}` : ''}`
+      : "Today's result by subject"
+    : 'By subject';
 
   return (
     <section className="practice-summary" aria-labelledby="practice-summary-title">
@@ -108,9 +177,25 @@ export function PracticeSessionSummary({
           </div>
         </div>
 
+        {weakest && (
+          <div className="practice-summary-weak" role="note">
+            <div className="practice-summary-weak-head">
+              <Target size={18} aria-hidden="true" />
+              <span>{weakest.accuracy >= 80 ? 'Your lowest subject' : 'Your weak area'}</span>
+            </div>
+            <p className="practice-summary-weak-subject">{weakest.subject}</p>
+            <p className="practice-summary-weak-detail">
+              {weakCopy(weakest, insight)}{' '}
+              {bankCount > 0
+                ? <>{commission} has asked <strong>{bankCount.toLocaleString('en-IN')} {weakest.subject} questions</strong> in past papers. Practising them is the fastest way to lift this score.</>
+                : <>Previous-year questions in {weakest.subject} are the fastest way to lift this score.</>}
+            </p>
+          </div>
+        )}
+
         {subjects.length > 0 && (
           <div className="practice-summary-subjects">
-            <h3>By subject</h3>
+            <h3>{subjectsTitle}</h3>
             <ul>
               {subjects.slice(0, 6).map((s) => (
                 <li key={s.subject}>
@@ -130,12 +215,25 @@ export function PracticeSessionSummary({
           </div>
         )}
 
-        {weakest && (
-          <div className="practice-summary-focus">
-            <Target size={18} aria-hidden="true" />
-            <p>
-              <strong>Focus next: {weakest.subject}.</strong>{' '}
-              {weakest.correct} of {weakest.total} right here, so this is where extra practice pays off most.
+        {showUpsell && (
+          <div className="practice-summary-upsell">
+            <p className="practice-summary-upsell-title">
+              <Lock size={16} aria-hidden="true" />
+              Unlock every {commission || 'exam'} paper
+            </p>
+            <ul>
+              <li><Check size={15} aria-hidden="true" />
+                {bankCount > 0 && weakest
+                  ? `All ${bankCount.toLocaleString('en-IN')} ${weakest.subject} questions, plus every other subject`
+                  : 'Every previous-year question, subject by subject'}
+              </li>
+              <li><Check size={15} aria-hidden="true" />Every paper in Practice Mode and timed Exam Mode</li>
+              <li><Check size={15} aria-hidden="true" />Your mistakes tracked across all papers</li>
+            </ul>
+            <p className="practice-summary-upsell-price">
+              <strong>{plan.price}</strong> for 12 months
+              <span className="practice-summary-upsell-was">{plan.originalPrice}</span>
+              <span className="practice-summary-upsell-tag">{PREMIUM_OFFER.discount}</span>
             </p>
           </div>
         )}
@@ -144,17 +242,25 @@ export function PracticeSessionSummary({
           <Flame size={18} aria-hidden="true" />
           <p>
             {shownStreak > 1
-              ? <><strong>{shownStreak}-day streak.</strong> Come back tomorrow to keep it going.</>
-              : <><strong>Your streak starts today.</strong> A few questions each day adds up fast.</>}
+              ? <><strong>{shownStreak}-day streak.</strong> A new set of 10 is ready tomorrow.</>
+              : <><strong>Your streak starts today.</strong> A new set of 10 is ready tomorrow.</>}
           </p>
         </div>
 
         <div className="practice-summary-actions">
-          {onPracticeMore && (
+          {showUpsell ? (
+            <button type="button" className="practice-summary-primary" onClick={upgrade}>
+              {commission ? `Unlock all ${commission} papers` : 'Unlock all papers'} <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          ) : isDailySet && weakest && onPracticeSubject ? (
+            <button type="button" className="practice-summary-primary" onClick={practiseWeak}>
+              Practise 20 {weakest.subject} questions <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          ) : !isDailySet && onPracticeMore ? (
             <button type="button" className="practice-summary-primary" onClick={onPracticeMore}>
               Practise 20 more questions <ArrowRight size={18} aria-hidden="true" />
             </button>
-          )}
+          ) : null}
           <button type="button" className="practice-summary-secondary" onClick={onReview}>
             <RotateCcw size={16} aria-hidden="true" /> Review my answers
           </button>
