@@ -236,6 +236,16 @@ async def _startup_warm_cache():
     except Exception as exc:
         print(f"[startup] Public metadata warm scheduling failed (server still starting): {exc}")
 
+
+@app.on_event("startup")
+async def _startup_warm_daily_pools():
+    """Load each main board's pool of Today's 10 questions in the background, so the
+    first student of the day does not wait for it."""
+    import threading
+    from routers.daily import warm_pools
+
+    threading.Thread(target=warm_pools, daemon=True, name="daily-pool-warm").start()
+
 _cors_origins = (
     os.getenv(
         "CORS_ORIGINS",

@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import random
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
@@ -54,7 +56,9 @@ REVISION_LOOKBACK_DAYS = 60
 RECENT_ATTEMPTS_LIMIT = 2000
 WINDOW_SIZE = 50
 MAX_WINDOWS = 8
-SUBJECT_COUNT_TTL_S = 3600
+POOL_TTL_S = 3600             # how long a board's pool of clean questions is reused
+POOL_PAGE = 1000              # PostgREST returns at most 1000 rows per request
+WARM_BOARDS = ["APPSC", "TSPSC", "TSLPRB", "APSLPRB", "UPSC", "AP"]
 INSIGHT_LOOKBACK_DAYS = 90
 INSIGHT_HISTORY_MIN = 15      # answers on the board before history outranks today's set
 WEAK_SUBJECT_MIN = 3          # answers in a subject before it can be called weak
@@ -90,7 +94,15 @@ _MATCH_CODE = re.compile(r"^\s*\(?[A-Ea-e]\)?\s*[-–:→]\s*\(?(?:[1-9]|[ivx]{1
 _LISTED_ITEM = re.compile(
     r"(?:^|\s)(?:\(?(?:[1-9]|[ivx]{1,4}|[IVX]{1,4}|[A-Ea-e])[.)]|\((?:[1-9]|[ivx]{1,4}|[IVX]{1,4}|[A-Ea-e])\))(?=\s|$|[A-Za-z])"
 )
-_subject_count_cache: dict[tuple[str, str], tuple[float, int]] = {}
+_POOL_COLUMNS = [
+    "id", "subject", "paper_id", "question_text", "option_a", "option_b", "option_c", "option_d",
+    "answer_status", "structural_status", "explanation_status", "primary_issue_code", "needs_review",
+    "review_required", "flag_count", "public_visibility", "has_image", "image_url", "passage",
+]
+# commission -> (loaded_at, {subject: [question ids that pass is_clean_daily_question]})
+_pools: dict[str, tuple[float, dict[str, list[str]]]] = {}
+_pool_lock = threading.Lock()
+_pool_refreshing: set[str] = set()
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -247,14 +259,6 @@ def _publishable_paper_ids(supported: set[str]) -> Optional[set[str]]:
     return latest_live_paper_ids(sb=supabase)
 
 
-def _usable(row: dict, publishable: Optional[set[str]]) -> Optional[dict]:
-    if not is_clean_daily_question(row):
-        return None
-    if not _row_matches_selected_papers(row, publishable):
-        return None
-    return _sanitize_public_question_row(row)
-
-
 def _fetch_rows_by_ids(question_ids: list[str], clean_only: bool = False) -> dict[str, dict]:
     if not question_ids:
         return {}
@@ -310,9 +314,21 @@ def _pick_revision_ids(key: str, commission: str) -> list[str]:
     return pending
 
 
-def _clean_subject_query(query, supported: set[str], commission: str, subject: str):
-    """Narrow a questions query to clean rows of one subject on one board."""
-    query = _apply_public_question_filter(query, supported).ilike("exam_name", f"{commission}%").eq("subject", subject)
+# ── Pool of clean questions per board ────────────────────────────────────────
+#
+# The questions table is slow to filter (each filtered read takes 0.3-1.3 s on the
+# production database), so building a set by querying it per subject made the first
+# load of the day take 5-8 s. Instead each board's clean, core-subject question ids
+# are read once (a few pages), checked with is_clean_daily_question, kept in memory
+# for POOL_TTL_S and refreshed in the background. Building a set then needs only one
+# small read of the 10 chosen questions.
+
+def _clean_core_query(query, supported: set[str], commission: str):
+    query = (
+        _apply_public_question_filter(query, supported)
+        .ilike("exam_name", f"{commission}%")
+        .in_("subject", CORE_SUBJECTS)
+    )
     if "answer_status" in supported:
         query = query.eq("answer_status", "verified")
     if "structural_status" in supported:
@@ -324,82 +340,93 @@ def _clean_subject_query(query, supported: set[str], commission: str, subject: s
     return query
 
 
-def _subject_pool_size(commission: str, subject: str, supported: set[str]) -> int:
-    cache_key = (commission, subject)
-    cached = _subject_count_cache.get(cache_key)
-    if cached and time.time() - cached[0] < SUBJECT_COUNT_TTL_S:
-        return cached[1]
-    total = (
-        _clean_subject_query(supabase.table("questions").select("id", count="exact"), supported, commission, subject)
-        .limit(1)
-        .execute()
-        .count
-        or 0
-    )
-    _subject_count_cache[cache_key] = (time.time(), total)
-    return total
-
-
-def _pick_subject_rows(commission: str, subject: str, need: int, exclude: set[str]) -> list[dict]:
-    """Random clean questions of one subject, read from a few random windows."""
-    if need <= 0:
-        return []
+def _load_pool(commission: str) -> dict[str, list[str]]:
     supported = _question_supported_columns()
-    total = _subject_pool_size(commission, subject, supported)
-    if total == 0:
-        return []
     publishable = _publishable_paper_ids(supported)
-    select_clause = _question_select_clause(_QUESTION_COLUMNS, supported)
-    picked: list[dict] = []
-    seen = set(exclude)
-    for _ in range(MAX_WINDOWS):
-        if len(picked) >= need:
-            break
-        offset = random.randrange(max(total - WINDOW_SIZE, 0) + 1)
+    select_clause = _question_select_clause(_POOL_COLUMNS, supported)
+    pool: dict[str, list[str]] = {subject: [] for subject in CORE_SUBJECTS}
+    offset = 0
+    while True:
         rows = (
-            _clean_subject_query(supabase.table("questions").select(select_clause), supported, commission, subject)
+            _clean_core_query(supabase.table("questions").select(select_clause), supported, commission)
             .order("id")
-            .range(offset, offset + WINDOW_SIZE - 1)
+            .range(offset, offset + POOL_PAGE - 1)
             .execute()
         ).data or []
-        random.shuffle(rows)
         for row in rows:
-            qid = str(row.get("id") or "")
-            if not qid or qid in seen or row.get("subject") != subject:
-                continue
-            usable = _usable(row, publishable)
-            if usable is None:
-                continue
-            picked.append(usable)
-            seen.add(qid)
-            if len(picked) >= need:
-                break
-        if total <= WINDOW_SIZE:
-            break  # one window already covered the whole pool
-    return picked
+            subject = str(row.get("subject") or "")
+            if subject in pool and is_clean_daily_question(row) and _row_matches_selected_papers(row, publishable):
+                pool[subject].append(str(row["id"]))
+        if len(rows) < POOL_PAGE:
+            break
+        offset += POOL_PAGE
+    return pool
 
 
-def _fill_by_subject(commission: str, quotas: dict[str, int], exclude: set[str]) -> list[dict]:
-    """Fill each subject's quota; a subject that runs short hands its slots on."""
-    picked: list[dict] = []
-    seen = set(exclude)
+def _refresh_pool(commission: str) -> None:
+    try:
+        pool = _load_pool(commission)
+        with _pool_lock:
+            _pools[commission] = (time.time(), pool)
+    except Exception as exc:
+        print(f"WARN daily pool refresh failed for {commission}: {exc}")
+    finally:
+        with _pool_lock:
+            _pool_refreshing.discard(commission)
+
+
+def get_pool(commission: str) -> dict[str, list[str]]:
+    """This board's clean question ids by subject. Stale pools are served while a
+    background refresh runs; only a board never loaded on this instance waits."""
+    with _pool_lock:
+        cached = _pools.get(commission)
+        stale = cached is not None and time.time() - cached[0] >= POOL_TTL_S
+        start_refresh = stale and commission not in _pool_refreshing
+        if start_refresh:
+            _pool_refreshing.add(commission)
+    if cached is not None:
+        if start_refresh:
+            threading.Thread(target=_refresh_pool, args=(commission,), daemon=True).start()
+        return cached[1]
+    pool = _load_pool(commission)
+    with _pool_lock:
+        _pools[commission] = (time.time(), pool)
+    return pool
+
+
+def warm_pools(boards: Optional[list[str]] = None) -> None:
+    """Load the main boards' pools (run in a background thread at startup)."""
+    for board in boards or WARM_BOARDS:
+        with _pool_lock:
+            if board in _pools or board in _pool_refreshing:
+                continue
+            _pool_refreshing.add(board)
+        _refresh_pool(board)
+
+
+def _choose_from_pool(
+    pool: dict[str, list[str]], quotas: dict[str, int], exclude: set[str],
+) -> list[str]:
+    """Random ids per subject quota; a subject that runs short hands its slots on."""
+    chosen: list[str] = []
+    taken = set(exclude)
+
+    def take(subject: str, n: int) -> int:
+        available = [qid for qid in pool.get(subject, []) if qid not in taken]
+        picks = random.sample(available, min(n, len(available))) if n > 0 else []
+        chosen.extend(picks)
+        taken.update(picks)
+        return len(picks)
+
     carry = 0
     for subject in CORE_SUBJECTS:
         need = quotas.get(subject, 0) + carry
-        rows = _pick_subject_rows(commission, subject, need, seen) if need > 0 else []
-        picked.extend(rows)
-        seen.update(str(r["id"]) for r in rows)
-        carry = need - len(rows)
-    if carry > 0:
-        # Late shortfall: try the subjects again, biggest share first.
-        for subject, _ in sorted(SUBJECT_PLAN, key=lambda item: -item[1]):
-            if carry <= 0:
-                break
-            rows = _pick_subject_rows(commission, subject, carry, seen)
-            picked.extend(rows)
-            seen.update(str(r["id"]) for r in rows)
-            carry -= len(rows)
-    return picked
+        carry = need - take(subject, need)
+    for subject, _ in sorted(SUBJECT_PLAN, key=lambda item: -item[1]):
+        if carry <= 0:
+            break
+        carry -= take(subject, carry)
+    return chosen
 
 
 def _interleave(new_ids: list[str], revision_ids: list[str]) -> list[str]:
@@ -452,42 +479,46 @@ def question_in_recent_daily_set(user: dict, question_id: str) -> bool:
 
 
 def _build_set(key: str, commission: str) -> tuple[list[str], list[str], dict[str, dict]]:
+    # The pool, the student's recent mistakes and recent attempts are independent
+    # reads, so they run side by side.
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        pool_future = executor.submit(get_pool, commission)
+        revision_future = executor.submit(_pick_revision_ids, key, commission)
+        recent_future = executor.submit(_recently_attempted, key)
+        pool = pool_future.result()
+        candidates = revision_future.result()
+        recent = recent_future.result()
+
+    subject_of = {qid: subject for subject, ids in pool.items() for qid in ids}
     quotas = dict(SUBJECT_PLAN)
-    candidates = _pick_revision_ids(key, commission)
-    candidate_rows = _fetch_rows_by_ids(candidates, clean_only=True)
     revision_ids: list[str] = []
     for qid in candidates:
-        row = candidate_rows.get(qid)
-        subject = str((row or {}).get("subject") or "")
-        if row is None or quotas.get(subject, 0) <= 0 or len(revision_ids) >= MAX_REVISION:
-            continue
+        subject = subject_of.get(qid)
+        if subject is None or quotas.get(subject, 0) <= 0 or len(revision_ids) >= MAX_REVISION:
+            continue  # not a clean core question any more, or its subject is full
         revision_ids.append(qid)
-        quotas[subject] -= 1  # a revision question takes one of its subject's slots
+        quotas[subject] -= 1
 
-    exclude = _recently_attempted(key) | set(revision_ids)
-    new_rows = _fill_by_subject(commission, quotas, exclude)
-    missing = sum(quotas.values()) - len(new_rows)
+    new_ids = _choose_from_pool(pool, quotas, recent | set(revision_ids))
+    missing = sum(quotas.values()) - len(new_ids)
     if missing > 0:
         # A student who has practised most of a small board: allow repeats rather
         # than serve a short set. Quality rules still apply.
-        more = _fill_by_subject(
-            commission,
-            {name: count for name, count in SUBJECT_PLAN},
-            set(revision_ids) | {str(r["id"]) for r in new_rows},
-        )
-        new_rows.extend(more[:missing])
+        new_ids += _choose_from_pool(pool, dict(SUBJECT_PLAN), set(revision_ids) | set(new_ids))[:missing]
 
-    rows_by_id = {qid: candidate_rows[qid] for qid in revision_ids}
-    rows_by_id.update({str(r["id"]): r for r in new_rows})
-    random.shuffle(new_rows)
-    question_ids = _interleave([str(r["id"]) for r in new_rows], revision_ids)
-    return question_ids, revision_ids, rows_by_id
+    rows_by_id = _fetch_rows_by_ids(revision_ids + new_ids)
+    revision_ids = [qid for qid in revision_ids if qid in rows_by_id]
+    new_ids = [qid for qid in new_ids if qid in rows_by_id]
+    random.shuffle(new_ids)
+    return _interleave(new_ids, revision_ids), revision_ids, rows_by_id
 
 
-def _set_needs_rebuild(row: dict, rows_by_id: dict[str, dict]) -> bool:
+def _set_needs_rebuild(question_ids: list[str], pool: dict[str, list[str]]) -> bool:
     """True when a saved set holds a question that no longer meets the daily rules."""
-    ids = [str(q) for q in row.get("question_ids") or []]
-    return not ids or any(qid not in rows_by_id for qid in ids)
+    if not question_ids:
+        return True
+    clean = {qid for ids in pool.values() for qid in ids}
+    return any(qid not in clean for qid in question_ids)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -506,15 +537,17 @@ def get_daily_today(
     rows_by_id: dict[str, dict] = {}
     if row:
         saved_ids = [str(q) for q in row.get("question_ids") or []]
-        answered = _answered_today(key, saved_ids, today)
-        if not answered:
-            # Nothing answered yet: rebuild for a different exam, or when a saved
-            # question no longer meets the daily rules (e.g. a set made before them).
-            rows_by_id = _fetch_rows_by_ids(saved_ids, clean_only=True)
-            if row.get("commission") != commission or _set_needs_rebuild(row, rows_by_id):
-                row = None
-        else:
-            rows_by_id = _fetch_rows_by_ids(saved_ids)
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            answered_future = executor.submit(_answered_today, key, saved_ids, today)
+            rows_future = executor.submit(_fetch_rows_by_ids, saved_ids)
+            pool_future = executor.submit(get_pool, str(row.get("commission") or commission))
+            answered = answered_future.result()
+            rows_by_id = rows_future.result()
+            pool = pool_future.result()
+        # Nothing answered yet: rebuild for a different exam, or when a saved
+        # question no longer meets the daily rules (e.g. a set made before them).
+        if not answered and (row.get("commission") != commission or _set_needs_rebuild(saved_ids, pool)):
+            row = None
 
     if row is None:
         question_ids, revision_ids, rows_by_id = _build_set(key, commission)

@@ -215,9 +215,11 @@ export function HomeView({
   // Students who have started see today's 10 as the main card; new students keep
   // the free-paper card. Falls back to the older daily-target practice if today's
   // set could not be loaded.
-  // Wait until the chosen board has loaded, so today's set is never built for a
-  // placeholder board.
-  const dailyCommission = commissions.includes(targetCommission) ? targetCommission : null;
+  // A board the student chose is used at once; otherwise wait until the board list
+  // has loaded, so today's set is never built for a placeholder board.
+  const dailyCommission = (choseExplicitly && /^[A-Z]{2,12}$/.test(targetCommission)) || commissions.includes(targetCommission)
+    ? targetCommission
+    : null;
   const dailyTen = useDailyTen(userId, dailyCommission, Boolean(startDailyPractice && userId && hasStarted));
   const daily = hasStarted && startDailyPractice ? dailyTen.summary : null;
   // Until today's set is known, show a neutral loading card instead of the older

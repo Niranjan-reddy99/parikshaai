@@ -1,4 +1,5 @@
 """Tests for the Daily 10 router (routers/daily.py) and its premium-gating exception."""
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -25,11 +26,18 @@ def _q(qid: str, **overrides) -> dict:
     return {"id": qid, **QUESTION_FIELDS, **overrides}
 
 
-def _queue_subject_pools(fake_db, per_subject: int = 12):
-    """Queue a count and one window of clean questions for each subject, in plan order."""
-    for subject, _ in router_mod.SUBJECT_PLAN:
-        pool = [_q(f"{subject[:3]}-{i}", subject=subject) for i in range(per_subject)]
-        fake_db.queue_for("questions", ExecuteResult(data=[{"id": "x"}], count=per_subject), ExecuteResult(data=pool))
+def _pool(per_subject: int = 12) -> dict[str, list[str]]:
+    return {subject: [f"{subject[:3]}-{i}" for i in range(per_subject)] for subject in router_mod.CORE_SUBJECTS}
+
+
+def _use_pool(monkeypatch, pool: dict[str, list[str]]):
+    """Serve this pool and build question rows straight from the chosen ids."""
+    subject_of = {qid: subject for subject, ids in pool.items() for qid in ids}
+    monkeypatch.setattr(router_mod, "get_pool", lambda commission: pool)
+    monkeypatch.setattr(
+        router_mod, "_fetch_rows_by_ids",
+        lambda ids, clean_only=False: {qid: _q(qid, subject=subject_of.get(qid, "Polity")) for qid in ids},
+    )
 
 
 @pytest.fixture
@@ -53,7 +61,9 @@ def _isolate_question_helpers(monkeypatch):
     monkeypatch.setattr(router_mod, "_public_include_all_questions", lambda: True)
     monkeypatch.setattr(router_mod, "_row_matches_selected_papers", lambda row, ids: True)
     monkeypatch.setattr(router_mod, "_sanitize_public_question_row", lambda row: dict(row))
-    router_mod._subject_count_cache.clear()
+    router_mod._pools.clear()
+    router_mod._pool_refreshing.clear()
+    monkeypatch.setattr(router_mod, "_publishable_paper_ids", lambda supported: None)
 
 
 def _authed(app, uid="student-1"):
@@ -99,13 +109,13 @@ def test_ist_today_uses_indian_date():
 def test_today_returns_saved_set_without_answers(app, client, monkeypatch, fake_db):
     _authed(app)
     monkeypatch.setattr(router_mod, "supabase", fake_db)
+    _use_pool(monkeypatch, {"Polity": ["q1"], "Economy": ["q2"]})
     today = router_mod.ist_today()
     fake_db.queue_for("daily_sets", ExecuteResult(data=[{
         "id": "set-1", "commission": "APPSC", "question_ids": ["q1", "q2"],
         "revision_ids": ["q2"], "completed_at": None,
     }]))
     fake_db.queue_for("user_attempts", ExecuteResult(data=[{"question_id": "q1"}]))
-    fake_db.queue_for("questions", ExecuteResult(data=[_q("q2"), _q("q1")]))
     fake_db.queue_for("user_stats_cache", ExecuteResult(data=[{
         "daily_activity": {today.isoformat(): 4, (today - timedelta(days=1)).isoformat(): 2},
     }]))
@@ -126,11 +136,9 @@ def test_today_returns_saved_set_without_answers(app, client, monkeypatch, fake_
 def test_today_builds_a_new_set_from_core_subjects(app, client, monkeypatch, fake_db):
     _authed(app)
     monkeypatch.setattr(router_mod, "supabase", fake_db)
+    _use_pool(monkeypatch, _pool())
     fake_db.queue_for("daily_sets", ExecuteResult(data=[]))           # no set yet today
-    fake_db.queue_for("user_attempts",
-                      ExecuteResult(data=[]),                         # no recent mistakes
-                      ExecuteResult(data=[]))                         # nothing attempted recently
-    _queue_subject_pools(fake_db)
+    fake_db.queue_for("user_attempts", ExecuteResult(data=[]), ExecuteResult(data=[]))
     fake_db.queue_for("daily_sets", ExecuteResult(data=[]))         # the upsert
     fake_db.queue_for("user_stats_cache", ExecuteResult(data=[]))
 
@@ -149,34 +157,43 @@ def test_today_builds_a_new_set_from_core_subjects(app, client, monkeypatch, fak
     assert body["answered_ids"] == [] and body["completed"] is False
 
 
+def test_revision_questions_take_their_subject_slots(monkeypatch):
+    pool = _pool()
+    _use_pool(monkeypatch, pool)
+    wrong = [pool["Economy"][0], pool["Economy"][1], pool["Economy"][2], "aptitude-q"]
+    monkeypatch.setattr(router_mod, "_pick_revision_ids", lambda key, commission: wrong)
+    monkeypatch.setattr(router_mod, "_recently_attempted", lambda key: set())
+
+    ids, revision, rows = router_mod._build_set("student-1", "APPSC")
+
+    assert revision == wrong[:2]   # Economy has 2 slots; the aptitude question is not in the pool
+    assert len(ids) == router_mod.DAILY_SIZE == len(set(ids))
+    assert sum(1 for qid in ids if rows[qid]["subject"] == "Economy") == 2
+
+
 def test_subject_plan_adds_up_to_the_daily_size():
     assert sum(n for _, n in router_mod.SUBJECT_PLAN) == router_mod.DAILY_SIZE
 
 
-def test_short_subject_hands_its_slots_to_the_next(monkeypatch, fake_db):
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
-    fake_db.queue_for("questions", ExecuteResult(data=[], count=0))  # no Polity at all
-    for subject, _ in router_mod.SUBJECT_PLAN[1:]:
-        pool = [_q(f"{subject[:3]}-{i}", subject=subject) for i in range(12)]
-        fake_db.queue_for("questions", ExecuteResult(data=[{"id": "x"}], count=12), ExecuteResult(data=pool))
-    rows = router_mod._fill_by_subject("APPSC", dict(router_mod.SUBJECT_PLAN), set())
-    assert len(rows) == router_mod.DAILY_SIZE
-    assert not any(r["subject"] == "Polity" for r in rows)
+def test_short_subject_hands_its_slots_to_the_next():
+    pool = _pool()
+    pool["Polity"] = []
+    chosen = router_mod._choose_from_pool(pool, dict(router_mod.SUBJECT_PLAN), set())
+    assert len(chosen) == router_mod.DAILY_SIZE == len(set(chosen))
+    assert not any(qid.startswith("Pol") for qid in chosen)
 
 
 def test_saved_set_with_a_bad_question_is_rebuilt_before_any_answer(app, client, monkeypatch, fake_db):
     _authed(app)
     monkeypatch.setattr(router_mod, "supabase", fake_db)
+    pool = _pool()
+    pool["Polity"].append("old-1")
+    _use_pool(monkeypatch, pool)
     fake_db.queue_for("daily_sets", ExecuteResult(data=[{
-        "id": "set-1", "commission": "APPSC", "question_ids": ["old-1", "old-2"],
+        "id": "set-1", "commission": "APPSC", "question_ids": ["old-1", "old-2"],  # old-2: not clean
         "revision_ids": [], "completed_at": None,
     }]))
-    fake_db.queue_for("user_attempts", ExecuteResult(data=[]))       # nothing answered today
-    fake_db.queue_for("questions", ExecuteResult(data=[
-        _q("old-1"), _q("old-2", subject="Quantitative Aptitude"),    # aptitude: no longer allowed
-    ]))
-    fake_db.queue_for("user_attempts", ExecuteResult(data=[]), ExecuteResult(data=[]))
-    _queue_subject_pools(fake_db)
+    fake_db.queue_for("user_attempts", ExecuteResult(data=[]), ExecuteResult(data=[]), ExecuteResult(data=[]))
     fake_db.queue_for("daily_sets", ExecuteResult(data=[]))
     fake_db.queue_for("user_stats_cache", ExecuteResult(data=[]))
 
@@ -184,6 +201,32 @@ def test_saved_set_with_a_bad_question_is_rebuilt_before_any_answer(app, client,
 
     assert body["size"] == router_mod.DAILY_SIZE
     assert "old-2" not in [q["id"] for q in body["questions"]]
+
+
+def test_pool_keeps_only_clean_questions_and_reads_every_page(monkeypatch, fake_db):
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "POOL_PAGE", 2)
+    fake_db.queue_for(
+        "questions",
+        ExecuteResult(data=[_q("a"), _q("b", subject="History")]),
+        ExecuteResult(data=[_q("c", answer_status="unknown"), _q("d", option_d="")]),
+        ExecuteResult(data=[_q("e", subject="Economy")]),          # short page: the last one
+    )
+    pool = router_mod._load_pool("APPSC")
+    assert pool["Polity"] == ["a"] and pool["History"] == ["b"] and pool["Economy"] == ["e"]
+
+
+def test_stale_pool_is_served_while_it_refreshes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(router_mod, "_load_pool", lambda commission: calls.append(commission) or {"Polity": ["new"]})
+    router_mod._pools["APPSC"] = (0.0, {"Polity": ["old"]})          # loaded long ago
+    assert router_mod.get_pool("APPSC") == {"Polity": ["old"]}
+    for _ in range(50):
+        if router_mod._pools["APPSC"][1] == {"Polity": ["new"]}:
+            break
+        time.sleep(0.01)
+    assert router_mod.get_pool("APPSC") == {"Polity": ["new"]}
+    assert calls == ["APPSC"]
 
 
 def test_today_rejects_unknown_board(app, client):
@@ -197,7 +240,7 @@ def test_today_404_when_board_has_no_questions(app, client, monkeypatch, fake_db
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     fake_db.queue_for("daily_sets", ExecuteResult(data=[]))
     fake_db.queue_for("user_attempts", ExecuteResult(data=[]), ExecuteResult(data=[]))
-    fake_db.queue_for("questions", *[ExecuteResult(data=[], count=0) for _ in router_mod.SUBJECT_PLAN])
+    _use_pool(monkeypatch, {subject: [] for subject in router_mod.CORE_SUBJECTS})
     resp = client.get("/daily/today", params={"commission": "UPSC"})
     assert resp.status_code == 404
 

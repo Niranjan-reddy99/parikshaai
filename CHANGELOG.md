@@ -6,6 +6,15 @@ is organized — not every commit.
 
 ## 2026-12-03 — on branch `main`
 
+### Fixed
+- **Today's 10 took 5–8 seconds to appear the first time each day.** Building the set ran
+  about eight filtered reads of the questions table one after another, and each takes
+  0.3–1.3 seconds on the production database. Each exam's clean question list is now read
+  once into the server's memory (at start-up, then refreshed in the background every hour),
+  and the student's past mistakes and recent answers are read at the same time, so a new set
+  needs only one small read of the 10 chosen questions. On phones the card also no longer
+  waits for the exam list to download when the student has already chosen an exam.
+
 ### Changed
 - **Today's 10 now uses only clean, core-subject questions.** Each day's set is 2 Polity,
   2 History, 2 Economy, 2 Geography, 1 Science & Technology and 1 Environment question,
