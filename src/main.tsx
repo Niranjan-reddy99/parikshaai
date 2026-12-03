@@ -7,6 +7,7 @@ import './index.css';
 import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
+import { isReminderWorker } from './lib/push';
 
 // Handle Supabase OAuth deep link callback on Android.
 // After the system browser redirects to in.parikshagpt.app://login?code=...,
@@ -168,6 +169,8 @@ window.addEventListener('unhandledrejection', (event) => {
 if (import.meta.env.VITE_ENABLE_PWA !== 'true' && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.getRegistrations().then((registrations) => {
     registrations.forEach((registration) => {
+      // Keep the reminders worker: it only shows notifications and caches nothing.
+      if (isReminderWorker(registration)) return;
       void registration.unregister();
     });
   });

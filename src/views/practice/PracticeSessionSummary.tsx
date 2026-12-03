@@ -7,6 +7,7 @@ import { phCapture } from '../../lib/posthog';
 import { completeDailyTen, saveDailyInsight, type DailyInsight, type SubjectResult } from '../../lib/daily';
 import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
 import { getPracticeSessionStats, getSubjectResults } from './practiceUtils';
+import { ReminderPrompt } from './ReminderPrompt';
 import './practice-summary.css';
 
 /**
@@ -246,6 +247,8 @@ export function PracticeSessionSummary({
               : <><strong>Your streak starts today.</strong> A new set of 10 is ready tomorrow.</>}
           </p>
         </div>
+
+        {isDailySet && userId && <ReminderPrompt commission={commission || null} />}
 
         <div className="practice-summary-actions">
           {showUpsell ? (

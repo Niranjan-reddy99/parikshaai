@@ -17,3 +17,6 @@ PyJWT==2.10.1
 cryptography==44.0.1
 razorpay==1.4.2
 setuptools<82
+pywebpush==2.0.3
+py-vapid==1.9.2
+http-ece==1.2.1
