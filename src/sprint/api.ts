@@ -1,3 +1,4 @@
+import { avatarIdFromUrl, profilePhoto } from '../lib/avatars';
 import type { DailyRecord } from './storage';
 
 /**
@@ -15,7 +16,14 @@ const API_BASE = (
   'https://api.parikshagpt.in'
 ).replace(/\/$/, '');
 
-export interface BoardRow { rank: number; name: string; score: number; is_me: boolean }
+export interface BoardRow {
+  rank: number;
+  name: string;
+  score: number;
+  is_me: boolean;
+  /** A signed-in student's chosen illustrated avatar (never their photo). */
+  avatar?: string | null;
+}
 
 export interface Board {
   date: string;
@@ -33,7 +41,14 @@ export interface Board {
   } | null;
 }
 
-export interface SignedInUser { name: string; token: string }
+export interface SignedInUser {
+  name: string;
+  token: string;
+  /** Their chosen avatar or Google photo, for their own header and rows. */
+  photo: string | null;
+  /** The illustrated avatar they chose, shown to others on the leaderboard. */
+  avatarId: string | null;
+}
 
 async function supabaseClient() {
   const mod = await import('../supabase');
@@ -49,7 +64,8 @@ export async function currentUser(): Promise<SignedInUser | null> {
     if (!session?.access_token) return null;
     const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
     const name = String(meta.full_name || meta.name || session.user.email?.split('@')[0] || 'Aspirant');
-    return { name, token: session.access_token };
+    const photo = profilePhoto(meta);
+    return { name, token: session.access_token, photo, avatarId: avatarIdFromUrl(photo) };
   } catch {
     return null;
   }
@@ -83,7 +99,7 @@ async function call(path: string, init: RequestInit = {}, token?: string): Promi
   return fetch(`${API_BASE}${path}`, { ...init, headers });
 }
 
-export async function submitDaily(record: DailyRecord, device: string, token?: string): Promise<boolean> {
+export async function submitDaily(record: DailyRecord, device: string, token?: string, avatarId?: string | null): Promise<boolean> {
   try {
     const res = await call('/sprint/daily', {
       method: 'POST',
@@ -96,6 +112,7 @@ export async function submitDaily(record: DailyRecord, device: string, token?: s
         choice_total: record.choiceTotal,
         accuracy: record.accuracy,
         duration_ms: record.durationMs,
+        avatar_id: avatarId ?? null,
       }),
     }, token);
     return res.ok;
@@ -105,9 +122,9 @@ export async function submitDaily(record: DailyRecord, device: string, token?: s
 }
 
 /** Moves today's guest score onto the signed-in student's name. */
-export async function claimDaily(date: string, device: string, token: string): Promise<boolean> {
+export async function claimDaily(date: string, device: string, token: string, avatarId?: string | null): Promise<boolean> {
   try {
-    const res = await call('/sprint/daily/claim', { method: 'POST', body: JSON.stringify({ date, device_id: device }) }, token);
+    const res = await call('/sprint/daily/claim', { method: 'POST', body: JSON.stringify({ date, device_id: device, avatar_id: avatarId ?? null }) }, token);
     return res.ok;
   } catch {
     return false;

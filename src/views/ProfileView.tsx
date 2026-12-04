@@ -4,6 +4,8 @@ import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/api';
 import { supabase } from '../supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { Avatar } from '../components/avatar/Avatar';
+import { AvatarPicker } from '../components/avatar/AvatarPicker';
 
 const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
@@ -174,6 +176,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const xpProgress = Math.min(100, Math.round((stats.xp / xpNext) * 100));
   const [expandedRow, setExpandedRow] = useState<ExpandedRow>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [editingName, setEditingName] = useState(user.displayName || '');
   const [isSavingName, setIsSavingName] = useState(false);
 
@@ -250,9 +253,6 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
     }
   };
 
-  const avatarInitials = user.displayName
-    ? user.displayName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : user.email?.[0]?.toUpperCase() ?? '?';
 
   const handle = user.email?.split('@')[0] ?? 'aspirant';
 
@@ -284,6 +284,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         )}
       </div>
 
+      <AvatarPicker user={user} open={pickerOpen} onClose={() => setPickerOpen(false)} onSaved={(m) => flash(m)} />
+
       {/* ── User identity card ──────────────────────────────────────────────────── */}
       <div style={{
         background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14,
@@ -292,19 +294,16 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         <div className="profile-identity-inner" style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
           {/* Avatar with camera overlay */}
           <div style={{ position: 'relative', flexShrink: 0 }}>
-            <div style={{
-              width: 84, height: 84, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #6366f1, #2563eb)',
-              color: 'white', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', fontWeight: 800, fontSize: 28,
-              overflow: 'hidden', border: '3px solid var(--bg)',
-              boxShadow: '0 2px 12px rgba(0,0,0,0.1)',
-            }}>
-              {user.photoURL
-                ? <img src={user.photoURL} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
-                : avatarInitials}
-            </div>
-            <button style={{
+            <button
+              type="button"
+              className="pg-avatar-hello"
+              onClick={() => setPickerOpen(true)}
+              aria-label="Change your avatar"
+              style={{ padding: 0, border: 0, background: 'none', cursor: 'pointer', borderRadius: '50%', display: 'block' }}
+            >
+              <Avatar src={user.photoURL} name={user.displayName || user.email} size={84} motion="idle" ring="var(--border)" />
+            </button>
+            <button type="button" onClick={() => setPickerOpen(true)} aria-label="Change your avatar" style={{
               position: 'absolute', bottom: 2, right: 2,
               width: 24, height: 24, borderRadius: '50%',
               background: 'var(--bg)', border: '1.5px solid var(--border)',

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from config import supabase
 from auth import get_current_user, _resolve_uid_pair
+from avatars import AVATAR_IDS, clean_avatar_id
 from subscriptions import _get_subscription_cached
 
 router = APIRouter()
@@ -238,6 +239,73 @@ def _resolve_leaderboard_names(user_ids: list[str]) -> dict[str, str]:
     return resolved_names
 
 
+# Chosen avatars for leaderboard rows (user_profiles.avatar_id). Cached like names;
+# POST /me/avatar refreshes the student's own entry at once.
+_AVATAR_CACHE_TTL = 600
+_avatar_cache: dict[str, tuple[float, Optional[str]]] = {}
+_avatar_cache_lock = threading.Lock()
+
+
+def _resolve_leaderboard_avatars(user_ids: list[str]) -> dict[str, Optional[str]]:
+    """uid -> chosen avatar id (or None). A failed lookup just shows initials."""
+    unique_ids = [u for u in dict.fromkeys(user_ids) if u]
+    now = time.time()
+    out: dict[str, Optional[str]] = {}
+    missing: list[str] = []
+    with _avatar_cache_lock:
+        for uid in unique_ids:
+            hit = _avatar_cache.get(uid)
+            if hit and now - hit[0] < _AVATAR_CACHE_TTL:
+                out[uid] = hit[1]
+            else:
+                missing.append(uid)
+    if not missing:
+        return out
+    found: dict[str, Optional[str]] = {}
+    try:
+        res = supabase.table("user_profiles").select("firebase_uid, avatar_id").in_("firebase_uid", missing).execute()
+        for row in res.data or []:
+            found[str(row.get("firebase_uid") or "")] = clean_avatar_id(row.get("avatar_id"))
+    except Exception as e:
+        print(f"WARN leaderboard avatar lookup failed: {e}")
+        return {**out, **{uid: None for uid in missing}}
+    with _avatar_cache_lock:
+        for uid in missing:
+            _avatar_cache[uid] = (now, found.get(uid))
+            out[uid] = found.get(uid)
+    return out
+
+
+class AvatarChoice(BaseModel):
+    avatar_id: Optional[str] = None
+
+
+@router.post("/me/avatar")
+def save_my_avatar(payload: AvatarChoice, user: dict = Depends(get_current_user)):
+    """Save the student's chosen avatar for leaderboards (None = their own photo,
+    which leaderboards show as initials). The account metadata holds the same
+    choice for the app itself; this copy is what other students see."""
+    uid = str(user.get("uid") or "").strip()
+    if not uid:
+        raise HTTPException(401, "Invalid user")
+    if payload.avatar_id is not None and payload.avatar_id not in AVATAR_IDS:
+        raise HTTPException(422, "Unknown avatar.")
+    _, firebase_uid_resolved = _resolve_uid_pair(user)
+    profile_uid = firebase_uid_resolved or uid
+    try:
+        supabase.table("user_profiles").upsert({
+            "firebase_uid": profile_uid,
+            "avatar_id": payload.avatar_id,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, on_conflict="firebase_uid").execute()
+    except Exception as e:
+        print(f"[ERROR] /me/avatar save failed for {uid}: {e}")
+        raise HTTPException(503, "Could not save your avatar right now.")
+    with _avatar_cache_lock:
+        _avatar_cache[profile_uid] = (time.time(), payload.avatar_id)
+    return {"avatar_id": payload.avatar_id}
+
+
 @router.get("/leaderboard")
 def get_leaderboard(
     commissions: str | None = Query(default=None),
@@ -364,6 +432,7 @@ def get_leaderboard(
 
     # Resolve user names
     names_by_uid = _resolve_leaderboard_names(visible_user_ids)
+    avatars_by_uid = _resolve_leaderboard_avatars(visible_user_ids)
     current_name = str(user.get("name") or user.get("displayName") or "").strip()
     if current_name:
         names_by_uid[leaderboard_uid] = current_name
@@ -377,6 +446,7 @@ def get_leaderboard(
         return {
             "uid": uid,
             "name": names_by_uid.get(uid, _fallback_leaderboard_name(uid)),
+            "avatar": avatars_by_uid.get(uid),
             "is_me": uid == leaderboard_uid,
             "score": int(agg.get("score") or 0),
             "correct_count": corr,
@@ -398,6 +468,7 @@ def get_leaderboard(
         formatted_my_entry = {
             "uid": current_uid,
             "name": fallback_name,
+            "avatar": _resolve_leaderboard_avatars([leaderboard_uid]).get(leaderboard_uid),
             "is_me": True,
             "score": 0,
             "correct_count": 0,

@@ -17,10 +17,25 @@ is organized — not every commit.
   out by code, so every answer is correct. The GK is a hand-checked list of facts, not taken
   from the past-paper question bank. Works without signing in: progress is kept on the device,
   and only the daily score goes to the server. It is a separate small page, so the main app
-  is not slowed down. It carries the ParikshaGPT logo and theme (shown as "ParikshaGPT / Sprint"),
-  and has a "Sprint" entry in the app's sidebar, so it feels like part of the app, not a new product.
+  is not slowed down. Its header is the plain ParikshaGPT logo (no separate "/ Sprint" name or
+  logo) with the app's theme, and it has a "Sprint" entry in the app's sidebar, so it feels like
+  part of the app, not a new product. It is animated to feel like a game: a 3-2-1-Go countdown
+  before each round, sparks and floating points on a right answer, "5 in a row!" streak
+  call-outs, a pulsing timer in the last 10 seconds, a counting-up score with confetti, a rank
+  progress bar, the share grid flipping in tile by tile, a live countdown to the next challenge,
+  and the faces of today's players on the home screen. Animations switch off for students who
+  ask their phone for reduced motion.
+- **Student avatars.** Students can pick one of 8 illustrated avatars (or keep their own photo
+  or initials) from the Profile page; the avatar is shown in the sidebar, the phone header, the
+  profile, the leaderboard and on Sprint, and blinks now and then. The choice is saved on the
+  account, so every device shows it. Leaderboards show other students only their chosen
+  avatar or their initials, never their Google photo. On Android, the same sheet also offers
+  "Upload a new photo".
+- New endpoint `POST /me/avatar` and a new `avatar_id` column on `user_profiles` (migration
+  `20261204_user_profiles_avatar.sql`); the leaderboard now returns each student's avatar.
 - New database table `sprint_daily` for leaderboard scores. The server rejects scores the
-  challenge cannot produce, and only the first score each day counts.
+  challenge cannot produce, and only the first score each day counts. It also keeps the student's
+  chosen avatar for the Sprint leaderboard.
 
 ## 2026-12-03 — on branch `main`
 

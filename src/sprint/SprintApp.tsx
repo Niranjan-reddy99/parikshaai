@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Avatar } from '../components/avatar/Avatar';
 import { claimDaily, currentUser, fetchBoard, signIn, submitDaily, track, type Board, type SignedInUser } from './api';
 import {
   dailySession, emojiGrid, gkSession, mathsSession, reasoningSession, recallSession, shareText, summarise,
@@ -62,10 +63,10 @@ export function SprintApp() {
       const record = readDaily(today);
       if (record) {
         if (!record.submitted) {
-          const ok = await submitDaily(record, device, u?.token);
+          const ok = await submitDaily(record, device, u?.token, u?.avatarId);
           if (ok) saveDaily({ ...record, submitted: true });
         } else if (u) {
-          await claimDaily(today, device, u.token);
+          await claimDaily(today, device, u.token, u.avatarId);
         }
       }
       if (!cancelled) await loadBoard(u?.token);
@@ -132,7 +133,7 @@ export function SprintApp() {
       setDaily(record);
       setBoard(null);
       setBoardLoading(true);
-      void submitDaily(record, device, user?.token).then(async (ok) => {
+      void submitDaily(record, device, user?.token, user?.avatarId).then(async (ok) => {
         if (ok) saveDaily({ ...record, submitted: true });
         await loadBoard(user?.token);
       });
@@ -179,22 +180,21 @@ export function SprintApp() {
     <div className="sp-app">
       {screen.name !== 'play' && (
         <header className="sp-header">
-          <div className="sp-brand">
-            <a className="sp-logo" href={APP_URL} aria-label="ParikshaGPT home">
-              <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
-              <span>Pariksha<b>GPT</b></span>
-            </a>
-            <span className="sp-brand-sep" aria-hidden="true">/</span>
-            <a className="sp-page-name" href="/sprint" onClick={(e) => { e.preventDefault(); goHome(); }}>Sprint</a>
-          </div>
+          <a className="sp-logo" href={APP_URL} aria-label="ParikshaGPT home">
+            <img src="/pwa-192x192.png" alt="" width="32" height="32" aria-hidden="true" />
+            <span>Pariksha<b>GPT</b></span>
+          </a>
           <div className="sp-header-actions">
-            <button type="button" className="sp-icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-              {theme === 'dark' ? '☀️' : '🌙'}
+            <button type="button" className="sp-icon-btn sp-theme-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+              <span key={theme} aria-hidden="true">{theme === 'dark' ? '☀️' : '🌙'}</span>
             </button>
             {user ? (
-              <a className="sp-link-btn" href="/" title={user.name}>{user.name.split(' ')[0]}</a>
+              <a className="sp-me pg-avatar-hello" href="/" title={`${user.name} · open ParikshaGPT`}>
+                <Avatar src={user.photo} name={user.name} size={32} motion="idle" />
+                <span>{user.name.split(' ')[0]}</span>
+              </a>
             ) : (
-              <button type="button" className="sp-link-btn" onClick={doSignIn}>Sign in</button>
+              <button type="button" className="sp-signin" onClick={doSignIn}>Sign in</button>
             )}
           </div>
         </header>
@@ -205,6 +205,8 @@ export function SprintApp() {
           today={today}
           daily={daily}
           players={board?.players ?? null}
+          faces={board?.top ?? []}
+          me={user ? { name: user.name, photo: user.photo } : null}
           bests={bests}
           dueCount={due}
           nextDue={nextDue}
@@ -244,6 +246,7 @@ export function SprintApp() {
           board={board}
           boardLoading={boardLoading}
           signedIn={Boolean(user)}
+          me={user ? { name: user.name, photo: user.photo } : null}
           onShare={() => void share(screen.result)}
           onSignIn={doSignIn}
           onPlayAgain={() => {
@@ -258,7 +261,7 @@ export function SprintApp() {
 
       {screen.name === 'board' && (
         <main>
-          <BoardCard board={board} loading={boardLoading} signedIn={Boolean(user)} />
+          <BoardCard board={board} loading={boardLoading} signedIn={Boolean(user)} me={user ? { name: user.name, photo: user.photo } : null} />
           <div className="sp-stack" style={{ marginTop: 12 }}>
             <button type="button" className="sp-btn sp-btn-wa" onClick={() => void share()}>Share your score</button>
             {!user && <button type="button" className="sp-btn sp-btn-outline" onClick={doSignIn}>Sign in to put your name on the leaderboard</button>}

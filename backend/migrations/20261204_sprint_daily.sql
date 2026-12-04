@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.sprint_daily (
     device_id       text,
     user_uid        text,
     display_name    text,
+    avatar_id       text,
     score           integer     NOT NULL CHECK (score BETWEEN 0 AND 900),
     maths_correct   integer     NOT NULL DEFAULT 0 CHECK (maths_correct >= 0),
     choice_correct  integer     NOT NULL DEFAULT 0 CHECK (choice_correct >= 0),
@@ -26,5 +27,8 @@ CREATE TABLE IF NOT EXISTS public.sprint_daily (
 
 CREATE INDEX IF NOT EXISTS sprint_daily_date_score_idx
     ON public.sprint_daily (play_date, score DESC, created_at);
+
+-- For a table created before avatar_id was added.
+ALTER TABLE public.sprint_daily ADD COLUMN IF NOT EXISTS avatar_id text;
 
 ALTER TABLE public.sprint_daily ENABLE ROW LEVEL SECURITY;

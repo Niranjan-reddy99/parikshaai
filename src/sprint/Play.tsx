@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { COMBO_AFTER, pointsFor } from './engine';
+import { prefersReducedMotion } from './fx';
 import { checkTyped } from './maths';
 import type { ChoiceItem, Item, Outcome, Session, TypedItem } from './types';
 
@@ -14,10 +15,21 @@ interface PlayProps {
   onExit: () => void;
 }
 
-type Phase = 'intro' | 'play' | 'feedback';
+type Phase = 'intro' | 'countdown' | 'play' | 'feedback';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
 const OPTION_KEYS = ['A', 'B', 'C', 'D'];
+const ROUND_ICONS: Record<string, string> = { Maths: '🧮', Reasoning: '🧩', GK: '🌏', Recall: '🧠' };
+
+/** The cheer shown when a streak reaches a milestone, or null. */
+export function comboCallout(streak: number): string | null {
+  if (streak === COMBO_AFTER) return '🔥 Combo! Every answer ×1.5';
+  if (streak === 5) return '⚡ 5 in a row!';
+  if (streak === 10) return '🚀 10 in a row! Unstoppable';
+  if (streak === 15) return '🌟 15 in a row!';
+  if (streak >= 20 && streak % 5 === 0) return `👑 ${streak} in a row!`;
+  return null;
+}
 
 function roundIntro(session: Session, index: number) {
   const round = session.rounds[index];
@@ -34,13 +46,14 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
   const multiRound = session.rounds.length > 1;
   const [roundIdx, setRoundIdx] = useState(0);
   const [itemIdx, setItemIdx] = useState(0);
-  const [phase, setPhase] = useState<Phase>(multiRound ? 'intro' : 'play');
+  const [phase, setPhase] = useState<Phase>(multiRound ? 'intro' : 'countdown');
   const [input, setInput] = useState('');
   const [flash, setFlash] = useState<'right' | 'wrong' | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [floatText, setFloatText] = useState<{ id: number; text: string } | null>(null);
+  const [floatText, setFloatText] = useState<{ id: number; text: string; hot: boolean } | null>(null);
+  const [callout, setCallout] = useState<{ id: number; text: string } | null>(null);
   const [clockStart, setClockStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
 
@@ -102,9 +115,17 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
     setStreak(streakRef.current);
     if (correct) {
       setScore((s) => s + points);
-      setFloatText({ id: Date.now(), text: `+${points}` });
+      setFloatText({ id: Date.now(), text: `+${points}`, hot: streakRef.current > COMBO_AFTER });
+      const cheer = comboCallout(streakRef.current);
+      if (cheer) setCallout({ id: Date.now(), text: cheer });
     }
   };
+
+  useEffect(() => {
+    if (!callout) return undefined;
+    const t = window.setTimeout(() => setCallout(null), 1400);
+    return () => window.clearTimeout(t);
+  }, [callout]);
 
   // ── Timed round clock ───────────────────────────────────────────────────
 
@@ -181,10 +202,12 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, item, nextItem]);
 
-  const startRound = () => {
+  // Intro -> 3, 2, 1, Go! -> play. The question's clock starts after the countdown.
+  const startRound = () => setPhase('countdown');
+  const countdownDone = useCallback(() => {
     shownAt.current = Date.now();
     setPhase('play');
-  };
+  }, []);
 
   const exit = () => {
     if (outcomes.current.length === 0 || window.confirm('Leave this game? Your score so far will not be saved.')) onExit();
@@ -234,13 +257,16 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
           <span className="sp-pill">{Math.min(itemIdx + 1, totalItems)} / {totalItems}</span>
         )}
         <span className="sp-spacer" />
-        {comboOn && <span className="sp-pill sp-pill-combo">🔥 ×1.5</span>}
-        <span className="sp-pill" aria-label={`Score ${score}`}>{score} pts</span>
+        {comboOn && <span key={`combo-${streak >= 10 ? 'big' : 'on'}`} className={`sp-pill sp-pill-combo${streak >= 10 ? ' is-big' : ''}`}>🔥 ×1.5 <small>{streak}</small></span>}
+        <span key={`score-${score}`} className={`sp-pill sp-pill-score${score > 0 ? ' is-bump' : ''}`} aria-label={`Score ${score}`}>{score} pts</span>
       </div>
-      <div className="sp-progress" aria-hidden="true"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>
+      <div className={`sp-progress${timed && clockStart && seconds <= 10 ? ' is-low' : ''}`} aria-hidden="true"><i style={{ width: `${Math.round(progress * 100)}%` }} /></div>
 
-      {phase === 'intro' ? (
+      {phase === 'countdown' ? (
+        <Countdown label={`${ROUND_ICONS[round.label] ?? '🎯'} ${round.label}`} onDone={countdownDone} />
+      ) : phase === 'intro' ? (
         <div className="sp-intro">
+          <span className="sp-intro-icon" aria-hidden="true">{ROUND_ICONS[round.label] ?? '🎯'}</span>
           <span className="sp-intro-step">Round {roundIdx + 1} of {session.rounds.length}</span>
           <h2>{roundIntro(session, roundIdx).title}</h2>
           <p>{roundIntro(session, roundIdx).text}</p>
@@ -260,6 +286,7 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
         />
       ) : item ? (
         <ChoiceView
+          key={item.id}
           item={item}
           label={`${multiRound ? `Round ${roundIdx + 1} · ` : ''}${item.topic}`}
           picked={picked}
@@ -269,7 +296,31 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
         />
       ) : null}
 
-      {floatText && <span key={floatText.id} className="sp-float" aria-hidden="true">{floatText.text}</span>}
+      {floatText && (
+        <span key={`float-${floatText.id}`} className="sp-pop" aria-hidden="true">
+          <span className="sp-burst">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ ['--a' as string]: `${i * 45}deg` }} />)}</span>
+          <span className={`sp-float${floatText.hot ? ' is-hot' : ''}`}>{floatText.text}</span>
+        </span>
+      )}
+      {callout && <div key={`callout-${callout.id}`} className="sp-callout" role="status">{callout.text}</div>}
+    </div>
+  );
+}
+
+/** 3, 2, 1, Go! before each round, so nobody is caught off guard by the clock. */
+function Countdown({ label, onDone }: { label: string; onDone: () => void }) {
+  const [n, setN] = useState(() => (prefersReducedMotion() ? 0 : 3));
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const t = window.setTimeout(() => (n > 0 ? setN(n - 1) : done.current()), n > 0 ? 600 : 420);
+    return () => window.clearTimeout(t);
+  }, [n]);
+  return (
+    <div className="sp-countdown" role="status" aria-live="assertive">
+      <p className="sp-countdown-label">{label}</p>
+      <span key={n} className={`sp-countdown-n${n === 0 ? ' is-go' : ''}`}>{n > 0 ? n : 'Go!'}</span>
+      <span className="sp-countdown-ring" aria-hidden="true" />
     </div>
   );
 }
@@ -282,7 +333,7 @@ function TypedView({ item, label, input, flash, waiting, onKey, onSkip }: {
     <>
       <p className="sp-round-label">{label}</p>
       <div className="sp-typed-stage">
-        <div className="sp-typed-prompt" aria-live="polite">{item.prompt}</div>
+        <div key={item.id} className="sp-typed-prompt" aria-live="polite">{item.prompt}</div>
         <div className={`sp-typed-input${flash === 'wrong' ? ' is-wrong' : flash === 'right' ? ' is-right' : ''}`} aria-label="Your answer">
           {input}<span className="sp-caret" aria-hidden="true" />
         </div>

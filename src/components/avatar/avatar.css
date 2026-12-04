@@ -1,0 +1,62 @@
+/* Student avatars (components/avatar/Avatar.tsx). Plain CSS so it works in the
+   app and on the standalone Sprint page. */
+.pg-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.pg-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-avatar-art { display: block; transform-origin: 50% 85%; }
+.pg-avatar-lids { opacity: 0; }
+
+/* Idle: a blink every few seconds and a slow breath, like it is alive. */
+.pg-avatar--idle .pg-avatar-lids { animation: pg-avatar-blink 5.2s infinite; }
+.pg-avatar--idle .pg-avatar-art { animation: pg-avatar-breathe 4.6s ease-in-out infinite; }
+
+/* Cheer: a happy hop with a little tilt (results, new best). */
+.pg-avatar--cheer { animation: pg-avatar-hop 0.9s cubic-bezier(.3, 1.6, .5, 1) 0.15s both; }
+.pg-avatar--cheer .pg-avatar-lids { animation: pg-avatar-blink 5.2s 1.2s infinite; }
+
+/* Any avatar inside something hovered or focused says hello. */
+@media (hover: hover) {
+  .pg-avatar-hello:hover .pg-avatar-art,
+  .pg-avatar-hello:focus-visible .pg-avatar-art { animation: pg-avatar-wave 0.7s ease both; }
+}
+
+@keyframes pg-avatar-blink {
+  0%, 94%, 100% { opacity: 0; }
+  95.5%, 97.5% { opacity: 1; }
+}
+
+@keyframes pg-avatar-breathe {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.025) translateY(-0.6px); }
+}
+
+@keyframes pg-avatar-wave {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  30% { transform: rotate(-6deg) translateY(-2px); }
+  65% { transform: rotate(4deg) translateY(-1px); }
+}
+
+@keyframes pg-avatar-hop {
+  0% { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+  55% { transform: scale(1.12) rotate(4deg); opacity: 1; }
+  80% { transform: scale(0.97) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-avatar, .pg-avatar-art, .pg-avatar-lids { animation: none !important; }
+}

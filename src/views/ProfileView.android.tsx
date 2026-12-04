@@ -3,6 +3,8 @@ import { AlertTriangle, BarChart3, Camera, Check, ChevronRight, Crown, FileText,
 import { type AppUser, type CommissionMap, type View } from '../types';
 import { type UserStats, xpToLevel } from '../lib/stats';
 import { API_BASE } from '../lib/adminApi';
+import { Avatar } from '../components/avatar/Avatar';
+import { AvatarPicker } from '../components/avatar/AvatarPicker';
 import { supabase } from '../supabase';
 
 const SUPPORT_EMAIL = 'support@parikshagpt.in';
@@ -28,6 +30,7 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
   const [saving, setSaving] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.photoURL || '');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -112,7 +115,8 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
         .upload(path, file, { contentType: file.type, upsert: true });
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from('profile-photos').getPublicUrl(data.path);
-      await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+      // An uploaded photo replaces any illustrated avatar they had chosen.
+      await supabase.auth.updateUser({ data: { avatar_url: publicUrl, pariksha_avatar_id: null } });
       setAvatarUrl(publicUrl);
       await syncProfile({ photoURL: publicUrl });
       notify('Photo updated');
@@ -153,15 +157,22 @@ export function ProfileView({ user, stats, commissionMap, handleLogout, isPremiu
             <button
               type="button"
               className="profile-avatar profile-avatar-upload"
-              onClick={() => photoInputRef.current?.click()}
+              onClick={() => setPickerOpen(true)}
               disabled={photoUploading}
-              aria-label="Upload profile photo"
+              aria-label="Change your avatar"
             >
-              {avatarUrl ? <img src={avatarUrl} alt="" onError={() => setAvatarUrl('')} /> : initials}
+              <Avatar src={user.photoURL || avatarUrl} name={user.displayName || user.email} size={68} motion="idle" />
               <span className="profile-avatar-hint"><Camera size={14} /> {photoUploading ? 'Uploading' : 'Change'}</span>
             </button>
             <span className="profile-avatar-level-badge">{level}</span>
           </div>
+          <AvatarPicker
+            user={user}
+            open={pickerOpen}
+            onClose={() => setPickerOpen(false)}
+            onSaved={notify}
+            onUploadPhoto={() => photoInputRef.current?.click()}
+          />
           <input
             ref={photoInputRef}
             type="file"

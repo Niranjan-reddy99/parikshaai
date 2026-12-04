@@ -6,10 +6,11 @@ import { withTimeout } from '../lib/utils';
 import { Check, ChevronDown } from 'lucide-react';
 import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
+import { Avatar } from '../components/avatar/Avatar';
 
 interface LeaderboardViewProps {
   stats: UserStats;
-  user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'>;
+  user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'> & Partial<Pick<AppUser, 'photoURL'>>;
 }
 
 const AV_COLORS = [
@@ -41,6 +42,8 @@ interface LeaderboardApiEntry {
   attempts: number;
   correct: number;
   is_me: boolean;
+  /** The student's chosen illustrated avatar, or null (shown as initials). */
+  avatar?: string | null;
 }
 
 interface LeaderboardResponse {
@@ -328,13 +331,16 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                 const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
                 return (
                   <div key={e.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                    <div style={{
-                      width: 44, height: 44, borderRadius: '50%',
-                      background: e.isMe ? 'linear-gradient(135deg,#6366f1,#2563eb)' : e.color,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 13, fontWeight: 800, color: '#fff',
-                      border: e.isMe ? '2px solid #2563eb' : '2px solid rgba(255,255,255,0.3)',
-                    }}>{e.initials}</div>
+                    <span className="pg-avatar-hello" style={{ display: 'inline-flex', borderRadius: '50%' }}>
+                      <Avatar
+                        src={e.isMe ? user.photoURL : null}
+                        avatarId={e.isMe ? null : ('avatar' in e ? (e.avatar as string | null | undefined) : null)}
+                        name={e.isMe ? myName : e.name}
+                        size={rank === 1 ? 56 : 46}
+                        motion={rank === 1 || e.isMe ? 'idle' : 'none'}
+                        ring={e.isMe ? '#2563eb' : rank === 1 ? '#eab308' : rank === 2 ? '#94a3b8' : '#c26116'}
+                      />
+                    </span>
                     <div style={{ textAlign: 'center' }}>
                       <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{e.isMe ? 'You' : e.name.split(' ')[0]}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>{e.xp.toLocaleString()} pts</div>
@@ -403,13 +409,14 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                   }}>{badge.text}</div>
 
                   <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <div style={{
-                      width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                      background: e.isMe ? 'linear-gradient(135deg,#6366f1,#2563eb)' : e.color,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11.5, fontWeight: 700, color: '#fff',
-                      border: e.isMe ? '2px solid #2563eb' : 'none',
-                    }}>{e.initials}</div>
+                    <Avatar
+                      src={e.isMe ? user.photoURL : null}
+                      avatarId={e.isMe ? null : ('avatar' in e ? (e.avatar as string | null | undefined) : null)}
+                      name={e.isMe ? myName : e.name}
+                      size={34}
+                      motion={e.isMe ? 'idle' : 'none'}
+                      ring={e.isMe ? '#2563eb' : undefined}
+                    />
                     <div>
                       <div style={{ fontSize: 13, fontWeight: e.isMe ? 700 : 500, color: e.isMe ? '#2563eb' : 'var(--text)', lineHeight: 1.2 }}>
                         {e.isMe ? 'You' : e.name}
@@ -468,13 +475,7 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
                   }}>{rank}</div>
 
                   <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <div style={{
-                      width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
-                      background: 'linear-gradient(135deg,#6366f1,#2563eb)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11.5, fontWeight: 700, color: '#fff',
-                      border: '2px solid #2563eb',
-                    }}>{myInitials}</div>
+                    <Avatar src={user.photoURL} name={myName} size={34} motion="idle" ring="#2563eb" />
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', lineHeight: 1.2 }}>
                         You

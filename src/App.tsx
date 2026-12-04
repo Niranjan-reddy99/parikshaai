@@ -170,6 +170,7 @@ import {
   setCachedExamManifest,
   setCachedExamOutline,
 } from "./lib/questionCache";
+import { Avatar } from "./components/avatar/Avatar";
 import {
   type ExamOutline,
   type ExamPaperManifest,
@@ -2697,10 +2698,6 @@ function AppContent() {
 
   // ── Main Render ─────────────────────────────────────────────────────────────
 
-  // Avatar initials
-  const avatarInitials = user.displayName
-    ? user.displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
-    : user.email?.[0]?.toUpperCase() ?? "A";
 
   const mobilePrimaryNav = [
     {
@@ -2873,9 +2870,7 @@ function AppContent() {
                     boxShadow: "0 10px 24px -16px rgba(15,108,189,0.6)",
                   }}
                 >
-                  {user.photoURL
-                    ? <img src={user.photoURL} style={{ width: "100%", height: "100%", borderRadius: "50%" }} alt="" />
-                    : avatarInitials}
+                  <Avatar src={user.photoURL} name={user.displayName || user.email} size={40} motion="idle" />
                 </div>
               </div>
             </div>

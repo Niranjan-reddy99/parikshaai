@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import { API_BASE } from '../lib/api';
 import { phIdentify, phReset, phCapture } from '../lib/posthog';
 import type { Session } from '@supabase/supabase-js';
+import { profilePhoto } from '../lib/avatars';
 import type { AppUser } from '../types';
 
 interface AuthContextValue {
@@ -120,7 +121,7 @@ function _adaptSupabaseUser(session: Session): AppUser {
     uid: u.id,
     email: u.email ?? null,
     displayName: pickDisplayName(cachedName, u.email, meta.full_name ?? meta.name ?? null),
-    photoURL: meta.avatar_url ?? meta.picture ?? null,
+    photoURL: profilePhoto(meta),
     emailVerified: !!u.email_confirmed_at,
     isAnonymous: false,
     getIdToken: async (_forceRefresh?: boolean) => {

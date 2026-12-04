@@ -755,3 +755,79 @@ def test_list_bookmarks_returns_question_details_with_notes(app, client, monkeyp
     body = resp.json()
     assert body["bookmarks"][0]["bookmark_note"] == "revisit this"
     assert body["bookmarks"][0]["question_text"] == "Q?"
+
+
+# ══════════════════════════════════════════════════════════
+# Avatars: POST /me/avatar and avatars on the leaderboard
+# ══════════════════════════════════════════════════════════
+
+@pytest.fixture
+def _fresh_avatars():
+    router_mod._avatar_cache.clear()
+    yield
+    router_mod._avatar_cache.clear()
+
+
+def test_save_avatar_stores_a_known_avatar(app, client, monkeypatch, fake_db, _fresh_avatars):
+    _authed(app, uid="uid-av")
+    fake_db.queue(ExecuteResult(data=[{"firebase_uid": "uid-av"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/me/avatar", json={"avatar_id": "headscarf"})
+    assert resp.status_code == 200
+    assert resp.json() == {"avatar_id": "headscarf"}
+    # The student's own leaderboard row shows it straight away (no DB call queued).
+    assert router_mod._resolve_leaderboard_avatars(["uid-av"]) == {"uid-av": "headscarf"}
+
+
+def test_save_avatar_back_to_own_photo(app, client, monkeypatch, fake_db, _fresh_avatars):
+    _authed(app, uid="uid-av")
+    fake_db.queue(ExecuteResult(data=[]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    assert client.post("/me/avatar", json={"avatar_id": None}).json() == {"avatar_id": None}
+
+
+def test_save_avatar_rejects_unknown_ids(app, client, _fresh_avatars):
+    _authed(app, uid="uid-av")
+    assert client.post("/me/avatar", json={"avatar_id": "../../etc/passwd"}).status_code == 422
+
+
+def test_save_avatar_requires_auth(app, client):
+    _anonymous(app)
+    assert client.post("/me/avatar", json={"avatar_id": "turban"}).status_code == 401
+
+
+def test_save_avatar_reports_a_database_failure(app, client, monkeypatch, fake_db, _fresh_avatars):
+    _authed(app, uid="uid-av")
+    fake_db.queue(RuntimeError("column avatar_id does not exist"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    assert client.post("/me/avatar", json={"avatar_id": "turban"}).status_code == 503
+
+
+def test_leaderboard_avatars_drop_unknown_ids_and_are_cached(monkeypatch, fake_db, _fresh_avatars):
+    fake_db.queue(ExecuteResult(data=[
+        {"firebase_uid": "a", "avatar_id": "turban"},
+        {"firebase_uid": "b", "avatar_id": "https://evil.example/x.png"},
+    ]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    assert router_mod._resolve_leaderboard_avatars(["a", "b", "c"]) == {"a": "turban", "b": None, "c": None}
+    # Second read is served from memory (nothing queued).
+    assert router_mod._resolve_leaderboard_avatars(["a"]) == {"a": "turban"}
+
+
+def test_leaderboard_avatars_survive_a_failed_lookup(monkeypatch, fake_db, _fresh_avatars):
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    assert router_mod._resolve_leaderboard_avatars(["a"]) == {"a": None}
+
+
+def test_leaderboard_entries_carry_avatars(app, client, monkeypatch, fake_db, _fresh_avatars):
+    _authed(app, uid="uid-top")
+    top_row = {"firebase_uid": "uid-top", "rank": 1, "score": 100,
+               "attempted_count": 10, "correct_count": 9, "last_attempt_at": None}
+    fake_db.queue(ExecuteResult(data=[top_row]), ExecuteResult(data=1))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    monkeypatch.setattr(router_mod, "_resolve_leaderboard_names", lambda ids: {"uid-top": "Top User"})
+    monkeypatch.setattr(router_mod, "_resolve_leaderboard_avatars", lambda ids: {"uid-top": "silver-hair"})
+    body = client.get("/leaderboard").json()
+    assert body["entries"][0]["avatar"] == "silver-hair"
+    assert body["my_entry"]["avatar"] == "silver-hair"

@@ -1,0 +1,193 @@
+/* Avatar picker (AvatarPicker.tsx): bottom sheet on phones, dialog on larger screens. */
+.pg-picker {
+  --pk-bg: #ffffff;
+  --pk-soft: #f3f6fa;
+  --pk-line: #e3e8ef;
+  --pk-text: #112032;
+  --pk-sub: #56657a;
+  --pk-brand: #0d9488;
+  --pk-brand-soft: rgba(13, 148, 136, 0.12);
+  --pg-avatar-gap: var(--pk-bg);
+  border: 0;
+  padding: 0;
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 92dvh;
+  background: transparent;
+  color: var(--pk-text);
+  overflow: visible;
+}
+
+html[data-theme='dark'] .pg-picker {
+  --pk-bg: #111a2e;
+  --pk-soft: #18233b;
+  --pk-line: #26334f;
+  --pk-text: #eef2f8;
+  --pk-sub: #9fb0c8;
+  --pk-brand: #2dd4bf;
+  --pk-brand-soft: rgba(45, 212, 191, 0.14);
+}
+
+.pg-picker::backdrop {
+  background: rgba(8, 13, 26, 0.55);
+  backdrop-filter: blur(3px);
+  animation: pg-fade 0.2s ease both;
+}
+
+.pg-picker[open] .pg-picker-body { animation: pg-sheet-up 0.34s cubic-bezier(.2, .9, .3, 1.15) both; }
+
+.pg-picker-body {
+  position: relative;
+  background: var(--pk-bg);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow: 0 -20px 60px -30px rgba(0, 0, 0, 0.5);
+  max-height: 92dvh;
+  overflow-y: auto;
+  font-family: inherit;
+}
+
+@media (min-width: 640px) {
+  .pg-picker { margin: auto; }
+  .pg-picker-body { border-radius: 24px; padding: 22px 26px 24px; }
+  .pg-picker[open] .pg-picker-body { animation-name: pg-pop-in; }
+  .pg-picker-grab { display: none; }
+}
+
+.pg-picker-grab { width: 42px; height: 5px; border-radius: 99px; background: var(--pk-line); margin: 0 auto 8px; }
+
+.pg-picker-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--pk-line);
+  background: var(--pk-soft);
+  color: var(--pk-sub);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.pg-picker-hero { display: flex; align-items: center; gap: 18px; padding: 8px 40px 14px 0; }
+.pg-picker-hero h2 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.pg-picker-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--pk-brand); }
+.pg-picker-sub { margin: 0; font-size: 14px; color: var(--pk-sub); line-height: 1.45; }
+.pg-picker-sub b { color: var(--pk-text); }
+
+.pg-picker-stage { position: relative; width: 120px; height: 120px; display: grid; place-items: center; flex-shrink: 0; }
+.pg-picker-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #2dd4bf, #60a5fa, #a78bfa, #f472b6, #fbbf24, #2dd4bf);
+  filter: blur(10px);
+  opacity: 0.55;
+  animation: pg-spin 7s linear infinite;
+}
+.pg-picker-preview { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 4px var(--pk-bg); }
+
+.pg-picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+
+.pg-picker-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 4px 10px;
+  border-radius: 18px;
+  border: 2px solid var(--pk-line);
+  background: var(--pk-soft);
+  color: var(--pk-text);
+  cursor: pointer;
+  font: inherit;
+  animation: pg-rise 0.4s cubic-bezier(.2, .9, .3, 1.2) both;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.pg-picker-option:hover { transform: translateY(-3px); }
+.pg-picker-option:active { transform: scale(0.96); }
+.pg-picker-option.is-on { border-color: var(--pk-brand); background: var(--pk-brand-soft); }
+.pg-picker-option:focus-visible, .pg-picker-photo:focus-visible { outline: 3px solid var(--pk-brand); outline-offset: 2px; }
+
+.pg-picker-vibe { font-size: 12px; font-weight: 700; color: var(--pk-sub); text-align: center; line-height: 1.2; }
+.pg-picker-option.is-on .pg-picker-vibe { color: var(--pk-text); }
+
+.pg-picker-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pk-brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  animation: pg-check 0.3s cubic-bezier(.3, 1.8, .5, 1) both;
+}
+.pg-picker-check.is-inline { position: static; margin-left: auto; }
+
+.pg-picker-photo {
+  margin-top: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--pk-line);
+  background: transparent;
+  color: var(--pk-text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pg-picker-photo.is-on { border-color: var(--pk-brand); background: var(--pk-brand-soft); }
+
+.pg-picker-error { margin: 12px 0 0; color: #dc2626; font-size: 13px; font-weight: 600; }
+
+.pg-picker-upload {
+  display: block; width: 100%; margin-top: 8px; padding: 10px; border: 1px dashed var(--pk-line);
+  border-radius: 14px; background: transparent; color: var(--pk-sub); font: inherit; font-size: 13px;
+  font-weight: 700; cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+}
+.pg-picker-upload:hover { color: var(--pk-brand); border-color: var(--pk-brand); background: var(--pk-brand-soft); }
+.pg-picker-actions { display: flex; gap: 10px; margin-top: 16px; }
+.pg-picker-btn {
+  flex: 1;
+  min-height: 50px;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+  border: 0;
+}
+.pg-picker-btn.is-ghost { background: var(--pk-soft); color: var(--pk-sub); flex: 0 0 34%; }
+.pg-picker-btn.is-primary { background: var(--pk-brand); color: #fff; box-shadow: 0 10px 24px -12px var(--pk-brand); }
+html[data-theme='dark'] .pg-picker-btn.is-primary { color: #04201d; }
+.pg-picker-btn:disabled { opacity: 0.6; cursor: default; }
+
+@media (max-width: 380px) {
+  .pg-picker-grid { gap: 8px; }
+  .pg-picker-option { padding: 10px 2px 8px; }
+  .pg-picker-vibe { font-size: 11px; }
+}
+
+@keyframes pg-fade { from { opacity: 0; } }
+@keyframes pg-sheet-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes pg-pop-in { from { transform: scale(0.94) translateY(10px); opacity: 0; } }
+@keyframes pg-rise { from { transform: translateY(12px) scale(0.92); opacity: 0; } }
+@keyframes pg-check { from { transform: scale(0); } }
+@keyframes pg-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-picker *, .pg-picker::backdrop { animation: none !important; transition: none !important; }
+}

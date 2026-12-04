@@ -26,6 +26,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from auth import optional_user
+from avatars import clean_avatar_id
 from config import supabase
 from routers.daily import IST
 
@@ -55,11 +56,13 @@ class DailyScore(BaseModel):
     choice_total: int = Field(ge=0)
     accuracy: int = Field(ge=0, le=100)
     duration_ms: int = Field(ge=0)
+    avatar_id: Optional[str] = None
 
 
 class ClaimRequest(BaseModel):
     date: str
     device_id: str
+    avatar_id: Optional[str] = None
 
 
 # ── Pure helpers (unit-tested) ───────────────────────────────────────────────
@@ -126,6 +129,7 @@ def build_board(rows: list[dict], me_key: Optional[str], device_id: str = "", si
         top.append({
             "rank": rank,
             "name": r.get("display_name") or "Aspirant",
+            "avatar": clean_avatar_id(r.get("avatar_id")),
             "score": score,
             "is_me": me_row is not None and r is me_row,
         })
@@ -147,7 +151,7 @@ def build_board(rows: list[dict], me_key: Optional[str], device_id: str = "", si
 
 # ── Database ────────────────────────────────────────────────────────────────
 
-_COLUMNS = "id, player_key, device_id, user_uid, display_name, score, created_at"
+_COLUMNS = "id, player_key, device_id, user_uid, display_name, avatar_id, score, created_at"
 
 
 def _day_rows(play_date: str, fresh: bool = False) -> list[dict]:
@@ -199,9 +203,9 @@ def _existing(play_date: str, uid: Optional[str], device_id: str) -> tuple[Optio
     return by_user, by_device
 
 
-def _move_to_user(row: dict, uid: str, name: str) -> None:
+def _move_to_user(row: dict, uid: str, name: str, avatar_id: Optional[str] = None) -> None:
     supabase.table(TABLE).update({
-        "player_key": f"u:{uid}", "user_uid": uid, "display_name": name,
+        "player_key": f"u:{uid}", "user_uid": uid, "display_name": name, "avatar_id": avatar_id,
     }).eq("id", row["id"]).execute()
 
 
@@ -233,7 +237,7 @@ def submit_daily(payload: DailyScore = Body(...), user: dict = Depends(optional_
         # This device already has today's score (first one wins). If the student
         # has signed in since, the score now carries their name.
         if uid:
-            _move_to_user(by_device, uid, name)
+            _move_to_user(by_device, uid, name, clean_avatar_id(payload.avatar_id))
             _forget_day(payload.date)
         return {"saved": False, "reason": "already_played", "score": by_device.get("score")}
 
@@ -243,6 +247,7 @@ def submit_daily(payload: DailyScore = Body(...), user: dict = Depends(optional_
         "device_id": payload.device_id,
         "user_uid": uid,
         "display_name": name or None,
+        "avatar_id": clean_avatar_id(payload.avatar_id) if uid else None,
         "score": payload.score,
         "maths_correct": payload.maths_correct,
         "choice_correct": payload.choice_correct,
@@ -275,7 +280,7 @@ def claim_daily(payload: ClaimRequest = Body(...), user: dict = Depends(optional
         supabase.table(TABLE).delete().eq("id", by_device["id"]).execute()
         _forget_day(payload.date)
         return {"claimed": False, "reason": "already_named"}
-    _move_to_user(by_device, uid, name)
+    _move_to_user(by_device, uid, name, clean_avatar_id(payload.avatar_id))
     _forget_day(payload.date)
     return {"claimed": True}
 

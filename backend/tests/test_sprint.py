@@ -233,3 +233,37 @@ def test_board_when_the_database_is_down(app, client, fake_db):
     _as(app)
     fake_db.queue(RuntimeError("db down"))
     assert client.get(f"/sprint/daily/board?date={TODAY}").status_code == 503
+
+
+# ── Avatars ─────────────────────────────────────────────────────────────────
+
+def test_board_shows_chosen_avatars_and_drops_unknown_ones():
+    rows = [
+        {**_row("u:a", 500, "1", uid="a", name="Asha K."), "avatar_id": "headscarf"},
+        {**_row("u:b", 400, "2", uid="b", name="Bala S."), "avatar_id": "javascript:alert(1)"},
+        _row("u:c", 300, "3", uid="c", name="Chitra P."),
+    ]
+    top = mod.build_board(rows, None, "")["top"]
+    assert [t["avatar"] for t in top] == ["headscarf", None, None]
+
+
+def test_guest_submit_with_avatar_is_still_saved(app, client, fake_db):
+    _as(app)
+    fake_db.queue(ExecuteResult(data=[]), ExecuteResult(data=[{"id": 1}]))
+    assert client.post("/sprint/daily", json={**GOOD, "avatar_id": "turban"}).json()["saved"] is True
+
+
+def test_claim_accepts_an_avatar(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue(ExecuteResult(data=[_row(f"d:{DEVICE}", 300, "1", device=DEVICE)]), ExecuteResult(data=[]))
+    res = client.post("/sprint/daily/claim", json={"date": TODAY, "device_id": DEVICE, "avatar_id": "side-part"})
+    assert res.json() == {"claimed": True}
+
+
+def test_avatar_ids_match_the_frontend_list():
+    import pathlib, re
+    from avatars import AVATAR_IDS
+    ts = (pathlib.Path(__file__).resolve().parents[2] / "src/lib/avatars.ts").read_text()
+    assert set(re.findall(r"\{ id: '([a-z-]+)'", ts)) == AVATAR_IDS
+    for avatar in AVATAR_IDS:
+        assert (pathlib.Path(__file__).resolve().parents[2] / f"public/avatars/{avatar}.webp").exists()

@@ -131,7 +131,7 @@ export function shareText(result: RunResult, url: string, grid: string = emojiGr
   const lines = result.mode === 'daily'
     ? [
       `ParikshaGPT Sprint · ${formatDate(result.date)}`,
-      `${result.score} points · ${rank.title} 🎖`,
+      `${result.score} points · ${rank.title} 🏅`,
       `Maths ${result.mathsCorrect} in 60s · ${grid}`,
       `Can you beat me? ${url}`,
     ]

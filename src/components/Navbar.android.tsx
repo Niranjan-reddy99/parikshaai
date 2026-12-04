@@ -3,6 +3,7 @@ import { Download, LogOut, MessageSquare, PanelLeftClose, UserRound, X } from 'l
 import { type AppUser, type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
 import { isNativeRuntime } from '../lib/platform';
+import { Avatar } from './avatar/Avatar';
 import { API_BASE, adminHeaders } from '../lib/adminApi';
 
 // The bundled Android app has no URL rewrites, so it opens the file itself.
@@ -114,32 +115,6 @@ function NavIcon({ name }: { name: string }) {
     ),
   };
   return <>{icons[name] || null}</>;
-}
-
-function UserAvatar({ displayName, email, size = 32 }: { displayName: string | null; email: string | null; size?: number }) {
-  const initials = displayName
-    ? displayName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()
-    : email?.[0]?.toUpperCase() ?? '?';
-
-  const colors = [
-    { bg: 'rgba(37,99,235,0.15)',  fg: '#60a5fa' },
-    { bg: 'rgba(22,163,74,0.15)',  fg: '#4ade80' },
-    { bg: 'rgba(217,119,6,0.15)',  fg: '#fbbf24' },
-    { bg: 'rgba(124,58,237,0.15)', fg: '#a78bfa' },
-    { bg: 'rgba(225,29,72,0.15)',  fg: '#fb7185' },
-    { bg: 'rgba(8,145,178,0.15)',  fg: '#22d3ee' },
-  ];
-  const colorIndex = (initials.charCodeAt(0) || 0) % colors.length;
-  const { bg, fg } = colors[colorIndex];
-
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="16" fill={bg} />
-      <text x="16" y="20.5" textAnchor="middle" fill={fg} fontSize="12" fontWeight="700" fontFamily="Inter, sans-serif">
-        {initials}
-      </text>
-    </svg>
-  );
 }
 
 function SectionLabel({ label }: { label: string }) {
@@ -475,7 +450,7 @@ export function Navbar({
       >
         <div className="nav-panel-user" style={{ marginBottom: 6 }}>
           <div className="nav-panel-user-row" style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '8px 8px', borderRadius: 8 }}>
-            <UserAvatar displayName={user.displayName} email={user.email} />
+            <Avatar src={user.photoURL} name={user.displayName || user.email} size={34} motion="idle" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {user.displayName || 'Aspirant'}

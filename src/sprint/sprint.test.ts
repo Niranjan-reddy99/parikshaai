@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { boardRows } from './Result';
+import { boardRows, rankProgress } from './Result';
+import { comboCallout } from './Play';
+import { formatCountdown, gridTiles, msUntilIstMidnight } from './fx';
 import {
   dailySession, DAILY_MAX_SCORE, emojiGrid, pointsFor, rankFor, recallSession, shareText, speedBonus, summarise,
 } from './engine';
@@ -271,5 +273,37 @@ describe('leaderboard rows', () => {
     const rows = boardRows({ date: 'd', players: 3, top: named, me: { ...me(500, 2), on_board: true } }, true);
     expect(rows).toHaveLength(3);
     expect(rows[1]).toMatchObject({ name: 'P1 (you)' });
+  });
+});
+
+describe('celebration helpers', () => {
+  it('cheers only at streak milestones', () => {
+    expect(comboCallout(1)).toBeNull();
+    expect(comboCallout(2)).toBeNull();
+    expect(comboCallout(3)).toContain('Combo');
+    expect(comboCallout(4)).toBeNull();
+    expect(comboCallout(5)).toContain('5 in a row');
+    expect(comboCallout(10)).toContain('10 in a row');
+    expect(comboCallout(25)).toContain('25 in a row');
+    expect(comboCallout(26)).toBeNull();
+  });
+
+  it('measures progress towards the next rank', () => {
+    expect(rankProgress(0)).toBe(0);
+    expect(rankProgress(150)).toBeCloseTo(0.5);
+    expect(rankProgress(400)).toBe(0);
+    expect(rankProgress(900)).toBe(1);
+  });
+
+  it('counts down to midnight in India', () => {
+    const elevenThirtyPmIst = Date.UTC(2026, 11, 4, 18, 0); // 23:30 IST
+    expect(msUntilIstMidnight(elevenThirtyPmIst)).toBe(30 * 60 * 1000);
+    expect(formatCountdown(30 * 60 * 1000)).toBe('30m 00s');
+    expect(formatCountdown(5 * 3600e3 + 4 * 60e3 + 9e3)).toBe('5h 04m 09s');
+  });
+
+  it('splits the share grid into tiles', () => {
+    expect(gridTiles('🟩🟥🟩')).toEqual(['🟩', '🟥', '🟩']);
+    expect(gridTiles('')).toEqual([]);
   });
 });
