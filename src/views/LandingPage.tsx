@@ -10,6 +10,7 @@ import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
+import { LandingSprint } from '../components/sprint/LandingSprint';
 
 const LANDING_STUDY_MATERIALS = [
   {
@@ -574,6 +575,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           <nav className="lp2-nav">
             <a href="/#proof" className="lp2-nav-link">Why it works</a>
             <a href="/#features" className="lp2-nav-link">Features</a>
+            <a href="/#sprint" className="lp2-nav-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <span>Sprint</span>
+              <span style={{ fontSize: 9.5, padding: '1px 5px', background: 'rgba(124, 58, 237, 0.14)', color: '#7c3aed', borderRadius: 4, fontWeight: 800 }}>NEW</span>
+            </a>
             <a href="/#commissions" className="lp2-nav-link">Exams</a>
             <a href="/#pricing" className="lp2-nav-link">Pricing</a>
             <a
@@ -718,6 +723,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, authLoading = 
           </button>
         </div>
       </section>
+
+      {/* ── Sprint: free game, no sign-in ── */}
+      <LandingSprint />
 
       <section className="lp2-outcome-section">
         <div className="lp2-section-inner">
