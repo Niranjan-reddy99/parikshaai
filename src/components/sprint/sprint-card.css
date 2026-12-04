@@ -1,0 +1,149 @@
+/* The Daily Sprint card on the app's home screen (components/sprint/SprintCard.tsx). */
+.pg-sprint-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(13, 148, 136, 0.1), transparent 55%),
+    var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pg-sprint-card:hover {
+  border-color: rgba(13, 148, 136, 0.55);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 30px -24px rgba(13, 148, 136, 0.9);
+}
+
+.pg-sprint-card:active { transform: scale(0.99); }
+.pg-sprint-card:focus-visible { outline: 3px solid rgba(13, 148, 136, 0.45); outline-offset: 2px; }
+
+.pg-sprint-card-icon {
+  position: relative;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, #0f766e, #0e7490 60%, #1d4ed8);
+  box-shadow: 0 10px 20px -12px rgba(14, 116, 144, 0.9);
+  overflow: hidden;
+}
+
+.pg-sprint-card-icon svg { position: relative; z-index: 1; }
+
+/* Maths symbols drifting inside the icon. */
+.pg-sprint-card-icon i {
+  position: absolute;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.35);
+  animation: pg-sprint-drift 6s ease-in-out infinite;
+}
+.pg-sprint-card-icon i:nth-of-type(1) { top: 4px; left: 6px; }
+.pg-sprint-card-icon i:nth-of-type(2) { bottom: 4px; right: 6px; animation-delay: -2s; }
+.pg-sprint-card-icon i:nth-of-type(3) { top: 5px; right: 7px; font-size: 9px; animation-delay: -4s; }
+
+.pg-sprint-card:hover .pg-sprint-card-icon svg { animation: pg-sprint-zap 0.6s ease; }
+
+.pg-sprint-card-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+
+.pg-sprint-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.pg-sprint-card-title em {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pg-sprint-card-title em b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #14b8a6;
+  animation: pg-sprint-live 1.8s ease-out infinite;
+}
+
+.pg-sprint-card-title em.is-done { background: rgba(5, 150, 105, 0.12); color: #047857; letter-spacing: 0.02em; text-transform: none; }
+
+.pg-sprint-card-sub { font-size: 13px; line-height: 1.45; color: var(--text-sec, #64748b); }
+
+.pg-sprint-card-go {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  transition: background 0.18s ease;
+}
+
+.pg-sprint-card-go span { transition: transform 0.2s ease; }
+.pg-sprint-card:hover .pg-sprint-card-go { background: #0d9488; }
+.pg-sprint-card:hover .pg-sprint-card-go span { transform: translateX(3px); }
+.pg-sprint-card.is-done .pg-sprint-card-go { background: transparent; color: #0f766e; border: 1.5px solid rgba(13, 148, 136, 0.45); }
+
+html[data-theme='dark'] .pg-sprint-card { background: radial-gradient(120% 140% at 0% 0%, rgba(45, 212, 191, 0.12), transparent 55%), var(--bg); }
+html[data-theme='dark'] .pg-sprint-card-title em { background: rgba(45, 212, 191, 0.14); color: #5eead4; }
+html[data-theme='dark'] .pg-sprint-card-title em.is-done { color: #6ee7b7; }
+html[data-theme='dark'] .pg-sprint-card.is-done .pg-sprint-card-go { color: #5eead4; border-color: rgba(45, 212, 191, 0.45); }
+
+@media (max-width: 420px) {
+  .pg-sprint-card { padding: 12px; gap: 12px; }
+  .pg-sprint-card-sub { font-size: 12.5px; }
+  .pg-sprint-card-go { padding: 0 12px; }
+}
+
+@keyframes pg-sprint-drift {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(2px, -3px); }
+}
+
+@keyframes pg-sprint-zap {
+  0%, 100% { transform: rotate(0) scale(1); }
+  35% { transform: rotate(-12deg) scale(1.15); }
+  70% { transform: rotate(6deg) scale(1.05); }
+}
+
+@keyframes pg-sprint-live {
+  0% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.6); }
+  80%, 100% { box-shadow: 0 0 0 6px rgba(20, 184, 166, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-sprint-card, .pg-sprint-card * { animation: none !important; transition: none !important; }
+}

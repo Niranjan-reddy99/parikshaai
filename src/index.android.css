@@ -3728,6 +3728,8 @@ body {
   gap: 6px;
 }
 
+.home-sprint-slot { margin-top: 14px; }
+
 .home-progress-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr) 42px;

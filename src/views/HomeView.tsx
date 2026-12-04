@@ -5,6 +5,7 @@ import { type UserStats, localDateStr } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
+import { SprintCard } from '../components/sprint/SprintCard';
 import { useDailyTen } from '../lib/daily';
 
 interface HomeViewProps {
@@ -419,6 +420,10 @@ export function HomeView({
           </div>
         </div>
 
+        {/* ── Daily Sprint ── */}
+        <div style={{ marginBottom: 28 }}>
+          <SprintCard placement="home-desktop" />
+        </div>
 
         {/* ── Practice Library ── */}
         <div style={{ marginBottom: 28 }}>

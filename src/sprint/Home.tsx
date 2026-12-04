@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Avatar } from '../components/avatar/Avatar';
 import type { BoardRow } from './api';
 import { GK_CATEGORIES, GK_FACT_COUNT, type GkCategory } from './facts';
@@ -136,29 +137,11 @@ export function Home(props: HomeProps) {
         {dueCount > 0 && <span className="sp-recall-go">Start →</span>}
       </button>
 
-      <PracticeSection
-        icon="🧮"
-        title="Maths speed"
-        note="60 seconds · type the answer"
-        delay={140}
-        items={MATHS_DRILLS.map((d) => ({ key: d.key, label: d.label, hint: d.hint, best: bests[bestKey('maths', d.key)] }))}
-        onPick={(k) => props.onMaths(k as MathsDrill)}
-      />
-      <PracticeSection
-        icon="🧩"
-        title="Reasoning puzzles"
-        note="10 questions · new every time"
-        delay={200}
-        items={REASONING_DRILLS.map((d) => ({ key: d.key, label: d.label, hint: d.hint, best: bests[bestKey('reasoning', d.key)] }))}
-        onPick={(k) => props.onReasoning(k as ReasoningKind | 'mixed')}
-      />
-      <PracticeSection
-        icon="🌏"
-        title="GK rapid fire"
-        note={`${GK_FACT_COUNT} checked facts`}
-        delay={260}
-        items={GK_CATEGORIES.map((c) => ({ key: c.key, label: c.label, hint: c.hint, best: bests[bestKey('gk', c.key)], special: c.key === 'telugu' }))}
-        onPick={(k) => props.onGk(k as GkCategory | 'mixed')}
+      <PracticeHub
+        bests={bests}
+        onMaths={props.onMaths}
+        onReasoning={props.onReasoning}
+        onGk={props.onGk}
       />
 
       <a className="sp-card sp-bridge sp-rise" href="/" style={{ animationDelay: '320ms' }}>
@@ -173,34 +156,131 @@ export function Home(props: HomeProps) {
   );
 }
 
-function PracticeSection({ icon, title, note, delay, items, onPick }: {
-  icon: string;
-  title: string;
-  note: string;
-  delay: number;
-  items: { key: string; label: string; hint: string; best?: number; special?: boolean }[];
-  onPick: (key: string) => void;
+type Cat = 'maths' | 'reasoning' | 'gk';
+
+interface Drill { key: string; label: string; hint: string; glyph: string; best?: number }
+
+const TAB_KEY = 'pyq_sprint_v1_tab';
+
+// A small picture for each drill: maths shows the operation, the rest an emoji.
+const GLYPHS: Record<string, string> = {
+  'maths:squares': 'x²', 'maths:cubes': 'x³', 'maths:tables': '×', 'maths:percent': '%', 'maths:fractions': '½', 'maths:mixed': '∑',
+  'reasoning:series': '🔢', 'reasoning:letters': '🔤', 'reasoning:coding': '🔐', 'reasoning:odd': '🎯',
+  'reasoning:directions': '🧭', 'reasoning:clock': '🕒', 'reasoning:analogy': '🔗', 'reasoning:mixed': '🧩',
+  'gk:polity': '⚖️', 'gk:history': '🏛️', 'gk:geography': '🏞️', 'gk:science': '🔬', 'gk:economy': '📈',
+  'gk:telugu': '⭐', 'gk:india': '🪷', 'gk:mixed': '🌏',
+};
+
+const TABS: { cat: Cat; label: string; icon: string; note: string; mixedTitle: string }[] = [
+  { cat: 'maths', label: 'Maths', icon: '🧮', note: '60 seconds · type the answer', mixedTitle: 'Maths mix' },
+  { cat: 'reasoning', label: 'Reasoning', icon: '🧩', note: '10 puzzles · new every time', mixedTitle: 'Puzzle mix' },
+  { cat: 'gk', label: 'GK', icon: '🌏', note: `${GK_FACT_COUNT} checked facts`, mixedTitle: 'GK rapid fire' },
+];
+
+function readTab(): Cat {
+  try {
+    const t = localStorage.getItem(TAB_KEY);
+    return t === 'reasoning' || t === 'gk' ? t : 'maths';
+  } catch {
+    return 'maths';
+  }
+}
+
+function PracticeHub({ bests, onMaths, onReasoning, onGk }: {
+  bests: Record<string, number>;
+  onMaths: (drill: MathsDrill) => void;
+  onReasoning: (kind: ReasoningKind | 'mixed') => void;
+  onGk: (cat: GkCategory | 'mixed') => void;
 }) {
+  const [cat, setCat] = useState<Cat>(readTab);
+  const index = TABS.findIndex((t) => t.cat === cat);
+  const tab = TABS[index];
+
+  const source = cat === 'maths' ? MATHS_DRILLS : cat === 'reasoning' ? REASONING_DRILLS : GK_CATEGORIES;
+  const drills: Drill[] = source.map((d) => ({
+    key: d.key, label: d.label, hint: d.hint, glyph: GLYPHS[`${cat}:${d.key}`] ?? '•', best: bests[bestKey(cat, d.key)],
+  }));
+  const mixed = drills.find((d) => d.key === 'mixed');
+  const others = drills.filter((d) => d.key !== 'mixed');
+
+  const pick = (key: string) => {
+    if (cat === 'maths') onMaths(key as MathsDrill);
+    else if (cat === 'reasoning') onReasoning(key as ReasoningKind | 'mixed');
+    else onGk(key as GkCategory | 'mixed');
+  };
+
+  const choose = (next: Cat) => {
+    setCat(next);
+    try { localStorage.setItem(TAB_KEY, next); } catch { /* ignore */ }
+  };
+
+  const onTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = TABS[(index + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    choose(next.cat);
+    document.getElementById(`sp-tab-${next.cat}`)?.focus();
+  };
+
   return (
-    <section className="sp-rise" style={{ animationDelay: `${delay}ms` }}>
+    <section className="sp-practice sp-rise" data-cat={cat} style={{ animationDelay: '140ms' }} aria-labelledby="sp-practice-title">
       <div className="sp-section-head">
-        <h2><span className="sp-section-icon" aria-hidden="true">{icon}</span>{title}</h2>
-        <span>{note}</span>
+        <h2 id="sp-practice-title">Practice anytime</h2>
+        <span>No sign-in needed</span>
       </div>
-      <div className="sp-grid">
-        {items.map((it, i) => (
+
+      <div className="sp-tabs" role="tablist" aria-label="Practice type" onKeyDown={onTabKey}>
+        <span className="sp-tabs-pill" aria-hidden="true" style={{ transform: `translateX(${index * 100}%)` }} />
+        {TABS.map((t) => (
           <button
-            key={it.key}
+            key={t.cat}
+            id={`sp-tab-${t.cat}`}
             type="button"
-            className={`sp-tile${it.special ? ' sp-tile-special' : ''}`}
-            style={{ animationDelay: `${delay + 40 + i * 35}ms` }}
-            onClick={() => onPick(it.key)}
+            role="tab"
+            aria-selected={t.cat === cat}
+            aria-controls="sp-practice-panel"
+            tabIndex={t.cat === cat ? 0 : -1}
+            className={`sp-tab${t.cat === cat ? ' is-on' : ''}`}
+            onClick={() => choose(t.cat)}
           >
-            <span className="sp-tile-label">{it.special ? '⭐ ' : ''}{it.label}</span>
-            <span className="sp-tile-hint">{it.hint}</span>
-            {it.best ? <span className="sp-tile-best">🏅 Best {it.best}</span> : <span className="sp-tile-go" aria-hidden="true">Play →</span>}
+            <span aria-hidden="true">{t.icon}</span>{t.label}
           </button>
         ))}
+      </div>
+
+      <div id="sp-practice-panel" role="tabpanel" aria-labelledby={`sp-tab-${cat}`} key={cat} className="sp-practice-panel">
+        {mixed && (
+          <button type="button" className="sp-feature" onClick={() => pick('mixed')}>
+            <span className="sp-feature-glyph" aria-hidden="true">{mixed.glyph}</span>
+            <span className="sp-feature-text">
+              <b>{tab.mixedTitle}</b>
+              <small>{tab.note}</small>
+            </span>
+            <span className="sp-feature-end">
+              {mixed.best ? <span className="sp-best">🏅 {mixed.best}</span> : null}
+              <span className="sp-go" aria-hidden="true">▶</span>
+            </span>
+          </button>
+        )}
+
+        <div className="sp-drills">
+          {others.map((d, i) => (
+            <button
+              key={d.key}
+              type="button"
+              className={`sp-drill${d.key === 'telugu' ? ' is-special' : ''}`}
+              style={{ animationDelay: `${60 + i * 35}ms` }}
+              onClick={() => pick(d.key)}
+              aria-label={`${d.label}: ${d.hint}${d.best ? `, best ${d.best}` : ''}`}
+            >
+              <span className="sp-drill-glyph" aria-hidden="true">{d.glyph}</span>
+              <span className="sp-drill-text">
+                <b>{d.label}</b>
+                <small>{d.best ? <span className="sp-best">🏅 {d.best}</span> : d.hint}</small>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );

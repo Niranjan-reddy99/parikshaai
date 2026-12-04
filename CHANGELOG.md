@@ -7,6 +7,13 @@ is organized — not every commit.
 ## 2026-12-04 — on branch `claude/serene-newton-011m9r` (not on main yet)
 
 ### Added
+- **Daily Sprint card on the app home page.** A slim card under the start card (phone) and above
+  the practice library (laptop) invites students to today's Sprint. Once they have played, it shows
+  their score and links to their rank. Clicks are tracked as `sprint_card_clicked`.
+- **Neater practice section on the Sprint page.** The three long lists of maths, reasoning and GK
+  drills are now one "Practice anytime" block with Maths / Reasoning / GK tabs. Each tab has a
+  coloured "mix" card on top and small drill cards below, each with an icon, a short example and
+  the student's best score. The page remembers the last tab used.
 - **ParikshaGPT Sprint, a quick daily brain-training page at /sprint.** One 3-minute challenge
   a day, the same for every aspirant: 60 seconds of mental maths, then 5 reasoning puzzles and
   5 GK questions, with points, combos and rank titles from Constable to IAS Topper. There is a

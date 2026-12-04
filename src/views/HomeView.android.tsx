@@ -5,6 +5,7 @@ import { type UserStats, localDateStr } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
+import { SprintCard } from '../components/sprint/SprintCard';
 import { useDailyTen } from '../lib/daily';
 
 interface HomeViewProps {
@@ -326,6 +327,10 @@ export function HomeView({
           <ChevronRight size={18} />
         </button>
       </section>
+
+      <div className="home-sprint-slot">
+        <SprintCard placement="home-phone" />
+      </div>
 
       {hasStarted && (
         <section className="home-progress-strip" aria-label="Your progress">
