@@ -70,6 +70,11 @@ export default defineConfig(({ mode }) => {
     ],
     build: {
       rollupOptions: {
+        // Two pages: the app, and the standalone Sprint page at /sprint.
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          sprint: path.resolve(__dirname, 'sprint/index.html'),
+        },
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;

@@ -4,6 +4,23 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-04 — on branch `claude/serene-newton-011m9r` (not on main yet)
+
+### Added
+- **ParikshaGPT Sprint, a quick daily brain-training page at /sprint.** One 3-minute challenge
+  a day, the same for every aspirant: 60 seconds of mental maths, then 5 reasoning puzzles and
+  5 GK questions, with points, combos and rank titles from Constable to IAS Topper. There is a
+  daily leaderboard: guests count towards "players today", and signed-in students appear by
+  name. Practice drills (squares, tables, percentages, number series, coding, directions,
+  calendar, Polity, AP & Telangana GK and more) can be played any time. Questions a student
+  misses come back later in "Recall" so they stick. Maths and reasoning questions are worked
+  out by code, so every answer is correct. The GK is a hand-checked list of facts, not taken
+  from the past-paper question bank. Works without signing in: progress is kept on the device,
+  and only the daily score goes to the server. It is a separate small page, so the main app
+  is not slowed down.
+- New database table `sprint_daily` for leaderboard scores. The server rejects scores the
+  challenge cannot produce, and only the first score each day counts.
+
 ## 2026-12-03 — on branch `main`
 
 ### Fixed

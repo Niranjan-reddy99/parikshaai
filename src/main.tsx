@@ -24,6 +24,20 @@ if (Capacitor.isNativePlatform()) {
 
 initPostHog();
 
+// Sprint (/sprint) signs in through the app's usual Google flow, which lands on
+// the home page. Sprint leaves a timestamp first; once sign-in finishes we send
+// the student straight back to the game they came from.
+const SPRINT_RETURN_KEY = 'pyq_sprint_return_at';
+supabase.auth.onAuthStateChange((event) => {
+  if (event !== 'SIGNED_IN') return;
+  try {
+    const at = Number(localStorage.getItem(SPRINT_RETURN_KEY) || 0);
+    if (!at) return;
+    localStorage.removeItem(SPRINT_RETURN_KEY);
+    if (Date.now() - at < 15 * 60 * 1000) window.location.replace('/sprint');
+  } catch { /* storage blocked: stay on the app */ }
+});
+
 // Kick off every android stylesheet fetch in parallel (not one-after-another —
 // the old `.then()` chain only *started* the next import once the previous one
 // resolved, serializing 10 network round-trips end to end). The `.then()` chain
