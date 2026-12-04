@@ -3,10 +3,6 @@
 Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
-
-## 2026-12-04 — on branch `claude/serene-newton-011m9r` (not on main yet)
-
-### Added
 - **Sprint section on the landing page.** First-time visitors could not find Sprint, because the only
   links to it were inside the app after login. The landing page now has a "Warm up your brain in
   3 minutes" section with a "Play today's Sprint" button (no sign-in needed), and the top menu on
