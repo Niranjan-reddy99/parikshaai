@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, LogOut, MessageSquare, PanelLeftClose, X } from 'lucide-react';
 import { type AppUser, type View, type CommissionMap } from '../types/index';
 import { xpToLevel } from '../lib/stats';
+import { isNativeRuntime } from '../lib/platform';
 import { API_BASE, adminHeaders } from '../lib/adminApi';
+
+// The bundled Android app has no URL rewrites, so it opens the file itself.
+const SPRINT_URL = isNativeRuntime ? '/sprint/index.html' : '/sprint';
 
 interface NavbarProps {
   user: AppUser;
@@ -50,6 +54,11 @@ function NavIcon({ name }: { name: string }) {
     chart: (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 3v18h18" /><polyline points="7 14 11 10 15 13 21 7" />
+      </svg>
+    ),
+    zap: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
       </svg>
     ),
     trophy: (
@@ -265,6 +274,12 @@ export function Navbar({
           setView('ai-copilot');
         }
       },
+    },
+    {
+      id: 'sprint', icon: 'zap', label: 'Sprint', isActive: false,
+      badge: { text: 'NEW', color: '#14b8a6', bg: 'rgba(20, 184, 166, 0.12)' },
+      // Sprint is its own small page (sprint/index.html), so this is a page load.
+      onClick: () => { window.location.assign(SPRINT_URL); },
     },
     {
       id: 'browse', icon: 'search', label: 'Question Bank', isActive: view === 'browse',

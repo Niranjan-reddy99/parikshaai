@@ -12,7 +12,6 @@ const KEY = {
   daily: `${PREFIX}daily`,
   recall: `${PREFIX}recall`,
   seen: `${PREFIX}seen_gk`,
-  theme: `${PREFIX}theme`,
   played: `${PREFIX}played`,
 };
 
@@ -155,8 +154,22 @@ export function markGkSeen(ids: string[]): void {
 // ── Theme and counters ──────────────────────────────────────────────────────
 
 export type Theme = 'dark' | 'light';
-export const readTheme = (): Theme | null => read<Theme | null>(KEY.theme, null);
-export const saveTheme = (theme: Theme) => write(KEY.theme, theme);
+/** Sprint uses the app's own theme setting, so both always look the same. */
+export function readTheme(): Theme | null {
+  try {
+    const t = localStorage.getItem('app-theme') || localStorage.getItem('lp-theme');
+    return t === 'dark' || t === 'light' ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTheme(theme: Theme): void {
+  try {
+    localStorage.setItem('app-theme', theme);
+    localStorage.setItem('lp-theme', theme);
+  } catch { /* storage unavailable: the choice lasts for this visit */ }
+}
 
 export function countPlayed(): number {
   const n = read<number>(KEY.played, 0) + 1;

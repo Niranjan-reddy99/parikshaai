@@ -20,13 +20,14 @@ type Screen =
   | { name: 'board' };
 
 const SHARE_URL = 'https://parikshagpt.in/sprint';
+const APP_URL = '/';
 const RECALL_SESSION_SIZE = 12;
 
 export function SprintApp() {
   const today = useMemo(() => istDate(), []);
   const device = useMemo(() => deviceId(), []);
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
-  const [theme, setTheme] = useState<Theme>(() => readTheme() ?? 'dark');
+  const [theme, setTheme] = useState<Theme>(() => readTheme() ?? 'light');
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [daily, setDaily] = useState<DailyRecord | null>(() => readDaily(today));
   const [board, setBoard] = useState<Board | null>(null);
@@ -178,10 +179,14 @@ export function SprintApp() {
     <div className="sp-app">
       {screen.name !== 'play' && (
         <header className="sp-header">
-          <a className="sp-logo" href="/sprint" onClick={(e) => { e.preventDefault(); goHome(); }} aria-label="ParikshaGPT Sprint home">
-            <span className="sp-logo-mark" aria-hidden="true">⚡</span>
-            <span>ParikshaGPT <b>Sprint</b></span>
-          </a>
+          <div className="sp-brand">
+            <a className="sp-logo" href={APP_URL} aria-label="ParikshaGPT home">
+              <img src="/pwa-192x192.png" alt="" width="30" height="30" aria-hidden="true" />
+              <span>Pariksha<b>GPT</b></span>
+            </a>
+            <span className="sp-brand-sep" aria-hidden="true">/</span>
+            <a className="sp-page-name" href="/sprint" onClick={(e) => { e.preventDefault(); goHome(); }}>Sprint</a>
+          </div>
           <div className="sp-header-actions">
             <button type="button" className="sp-icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
               {theme === 'dark' ? '☀️' : '🌙'}

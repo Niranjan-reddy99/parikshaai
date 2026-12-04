@@ -13,6 +13,23 @@ export default defineConfig(({ mode }) => {
   const disablePwa = true; // Force disable PWA to prevent cached routing lockups in production
   return {
     plugins: [
+      // /sprint is its own page (sprint/index.html). Firebase Hosting rewrites the
+      // clean URL in production; do the same for the dev and preview servers.
+      {
+        name: 'sprint-clean-url',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url === '/sprint' || req.url?.startsWith('/sprint?')) req.url = `/sprint/index.html${req.url.slice(7)}`;
+            next();
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url === '/sprint' || req.url?.startsWith('/sprint?')) req.url = `/sprint/index.html${req.url.slice(7)}`;
+            next();
+          });
+        },
+      },
       react(),
       tailwindcss(),
       ...(!disablePwa

@@ -63,6 +63,12 @@ const RETURN_KEY = 'pyq_sprint_return_at';
  */
 export async function signIn(): Promise<void> {
   try { localStorage.setItem(RETURN_KEY, String(Date.now())); } catch { /* ignore */ }
+  // Inside the Android app, Google sign-in goes through the app's own screen.
+  const native = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+  if (native) {
+    window.location.assign('/');
+    return;
+  }
   const supabase = await supabaseClient();
   await supabase.auth.signInWithOAuth({
     provider: 'google',

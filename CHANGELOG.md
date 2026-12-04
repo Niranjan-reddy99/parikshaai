@@ -17,7 +17,8 @@ is organized — not every commit.
   out by code, so every answer is correct. The GK is a hand-checked list of facts, not taken
   from the past-paper question bank. Works without signing in: progress is kept on the device,
   and only the daily score goes to the server. It is a separate small page, so the main app
-  is not slowed down.
+  is not slowed down. It carries the ParikshaGPT logo and theme (shown as "ParikshaGPT / Sprint"),
+  and has a "Sprint" entry in the app's sidebar, so it feels like part of the app, not a new product.
 - New database table `sprint_daily` for leaderboard scores. The server rejects scores the
   challenge cannot produce, and only the first score each day counts.
 

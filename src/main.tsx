@@ -34,7 +34,7 @@ supabase.auth.onAuthStateChange((event) => {
     const at = Number(localStorage.getItem(SPRINT_RETURN_KEY) || 0);
     if (!at) return;
     localStorage.removeItem(SPRINT_RETURN_KEY);
-    if (Date.now() - at < 15 * 60 * 1000) window.location.replace('/sprint');
+    if (Date.now() - at < 15 * 60 * 1000) window.location.replace(isNativeRuntime ? '/sprint/index.html' : '/sprint');
   } catch { /* storage blocked: stay on the app */ }
 });
 

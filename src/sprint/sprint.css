@@ -84,29 +84,31 @@ button:focus-visible, a:focus-visible {
   margin-bottom: 14px;
 }
 
+.sp-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
 .sp-logo {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-weight: 800;
-  font-size: 18px;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  letter-spacing: 0;
   color: var(--text);
   text-decoration: none;
 }
 
-.sp-logo-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--brand), #3b82f6);
-  display: grid;
-  place-items: center;
-  color: #fff;
+.sp-logo img { width: 30px; height: 30px; display: block; }
+.sp-logo b { color: #14b8a6; font-weight: 800; }
+.sp-brand-sep { color: var(--text-3); font-weight: 600; }
+
+.sp-page-name {
+  font-weight: 700;
   font-size: 16px;
+  color: var(--text-2);
+  text-decoration: none;
 }
 
-.sp-logo b { color: var(--brand); font-weight: 800; }
+.sp-page-name:hover, .sp-logo:hover span { color: var(--text); }
 
 .sp-header-actions { display: flex; align-items: center; gap: 6px; }
 
