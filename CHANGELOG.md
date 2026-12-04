@@ -3,14 +3,14 @@
 Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
-- **Sprint section on the landing page.** First-time visitors could not find Sprint, because the only
-  links to it were inside the app after login. The landing page now has a "Warm up your brain in
-  3 minutes" section with a "Play today's Sprint" button (no sign-in needed), and the top menu on
-  laptop has a "Sprint · NEW" link. Clicks are tracked as `sprint_card_clicked` with placement `landing`.
 
 ## 2026-12-04 — on branch `main`
 
 ### Added
+- **Sprint section on the landing page.** First-time visitors could not find Sprint, because the only
+  links to it were inside the app after login. The landing page now has a "Warm up your brain in
+  3 minutes" section with a "Play today's Sprint" button (no sign-in needed), and the top menu on
+  laptop has a "Sprint · NEW" link. Clicks are tracked as `sprint_card_clicked` with placement `landing`.
 - **Daily Sprint card on the app home page.** A slim card under the start card (phone) and above
   the practice library (laptop) invites students to today's Sprint. Once they have played, it shows
   their score and links to their rank. Clicks are tracked as `sprint_card_clicked`.
