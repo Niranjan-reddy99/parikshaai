@@ -65,7 +65,7 @@ export function PracticeQuestionCard({
   const multiAnswerQuestion = hasMultipleAcceptedAnswers(question);
   const selectedIsAccepted = isAcceptedAnswer(question, practiceSelectedOption || '');
   const sourceLabel =
-    question.source ||
+    (question.source ? displayPaperName(question.source) : '') ||
     (question.exam
       ? `${displayPaperName(question.exam)}${question.year ? ` · ${question.year}` : ''}${question.shift ? ` · ${question.shift}` : ''}`
       : '');
@@ -237,7 +237,7 @@ export function PracticeQuestionCard({
           </div>
 
           {question.source && !showQuestionSource && (
-            <p className="pq-source pq-source-after"><FileText size={13} aria-hidden="true" /><span>From {question.source}</span></p>
+            <p className="pq-source pq-source-after"><FileText size={13} aria-hidden="true" /><span>From {displayPaperName(question.source)}</span></p>
           )}
 
           {hasLens && (
