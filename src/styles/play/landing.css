@@ -96,7 +96,6 @@ html[data-theme="dark"] .ln-hero-bg i { opacity: 0.35; }
 html[data-theme="dark"] .ln-eyebrow { color: #5eead4; }
 .ln-eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pl-teal); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pl-teal) 25%, transparent); animation: ln-pulse 2s ease-in-out infinite; }
 .ln-hero h1 { margin: 18px 0 16px; font-size: clamp(36px, 5vw, 58px); font-weight: 900; line-height: 1.04; letter-spacing: -0.035em; }
-.ln-hero h1 .ln-hero-grad { display: block; background: linear-gradient(90deg, var(--pl-teal) 0%, #0891b2 55%, var(--pl-violet) 110%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ln-hero-text { max-width: 540px; margin: 0 0 26px; font-size: 17.5px; line-height: 1.6; color: var(--pl-ink-2); }
 .ln-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 30px; }
 .ln-facts { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }

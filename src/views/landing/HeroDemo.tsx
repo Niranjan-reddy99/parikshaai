@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { Check, Flame, Lightbulb } from 'lucide-react';
 import { Chiluka } from '../../components/mascot/Chiluka';
@@ -52,6 +52,7 @@ const DEMO: DemoQuestion[] = [
 /** read → pick → right → explain, then the next question. Milliseconds per phase. */
 const PHASES = [1500, 800, 1100, 2900] as const;
 const BASE_SCORE = 612;
+const BURST = ['#22c55e', '#facc15', '#38bdf8', '#f472b6', '#a78bfa'];
 
 export function HeroDemo() {
   const reduce = useReducedMotion() ?? false;
@@ -82,6 +83,8 @@ export function HeroDemo() {
   const picked = phase >= 1;
   const right = phase >= 2;
   const mood = right ? 'cheer' : phase === 1 ? 'think' : 'idle';
+  const letter = 'ABCD'[q.answer];
+  const bubble = ['Read it carefully…', `I think it’s ${letter}!`, 'Correct! 🎉', 'Here’s why 👇'][phase];
 
   return (
     <div className="ln-stage ln-live" ref={ref} aria-hidden="true">
@@ -122,7 +125,12 @@ export function HeroDemo() {
                         <Check size={15} />
                       </motion.span>
                     )}
-                    {state === 'right' && !reduce && phase === 2 && <span className="ln-live-plus">+10</span>}
+                    {state === 'right' && !reduce && phase === 2 && (
+                      <>
+                        <span className="ln-live-plus">+10</span>
+                        <span className="ln-burst">{Array.from({ length: 10 }, (_, n) => <i key={n} style={{ '--a': `${n * 36}deg`, '--c': BURST[n % BURST.length] } as CSSProperties} />)}</span>
+                      </>
+                    )}
                   </li>
                 );
               })}
@@ -151,6 +159,18 @@ export function HeroDemo() {
       </div>
       <div className="ln-float ln-float-streak"><Flame size={16} /> 4-day streak</div>
       <div className="ln-hero-mascot ln-live-mascot">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={bubble}
+            className="ln-live-bubble"
+            initial={reduce ? false : { opacity: 0, scale: 0.7, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 26 }}
+          >
+            {bubble}
+          </motion.span>
+        </AnimatePresence>
         <Chiluka mood={mood} size={92} />
       </div>
     </div>

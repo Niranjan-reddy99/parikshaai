@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, CheckCircle2, Instagram, Moon, Sun, Twitter } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowRight, BookOpenCheck, CalendarDays, Check, CheckCircle2, Instagram, Landmark, Moon, Play, Shield, Sun, Twitter } from 'lucide-react';
+import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
@@ -39,48 +41,84 @@ const NAV = [
   { href: '/#pricing', label: 'Pricing' },
 ];
 
-const HERO_WORDS = ['UPSC', 'APPSC', 'TSPSC', 'Police SI'];
+const HERO_EXAMS = [
+  { label: 'UPSC', key: 'UPSC', color: '#2563eb' },
+  { label: 'APPSC', key: 'APPSC', color: '#16a34a' },
+  { label: 'TSPSC', key: 'TSPSC', color: '#7c3aed' },
+  { label: 'Police SI', key: 'TSLPRB', color: '#e11d48' },
+];
 
-/** The exam name in the headline changes every few seconds, and its box eases to each word's width.
-    Screen readers get one fixed sentence. */
-function RotatingWord() {
+/** The exam in the headline, as a badge in that board's colour that flips to the next board
+    every few seconds. Screen readers get one fixed sentence. */
+function ExamBadge() {
+  const reduce = useReducedMotion() ?? false;
   const [i, setI] = useState(0);
-  const [widths, setWidths] = useState<number[]>([]);
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
   useEffect(() => {
-    const measure = () => setWidths(refs.current.map(el => el?.offsetWidth ?? 0));
-    measure();
-    document.fonts?.ready.then(measure).catch(() => {});
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-  useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const t = window.setInterval(() => setI(n => (n + 1) % HERO_WORDS.length), 2400);
+    if (reduce) return;
+    const t = window.setInterval(() => setI(n => (n + 1) % HERO_EXAMS.length), 2600);
     return () => window.clearInterval(t);
-  }, []);
+  }, [reduce]);
+  const exam = HERO_EXAMS[i];
+  const emblem = exam.key === 'TSLPRB' ? null : getCommissionEmblemSrc(exam.key);
   return (
     <>
-      <span className="ln-sr">exam</span>
-      <span className="ln-rotor" aria-hidden="true" style={widths[i] ? { width: widths[i] } : undefined}>
-        {HERO_WORDS.map((w, n) => (
-          <span
-            key={w}
-            ref={el => { refs.current[n] = el; }}
-            data-on={n === i || undefined}
-            data-past={n === (i - 1 + HERO_WORDS.length) % HERO_WORDS.length || undefined}
-          >{w}</span>
-        ))}
-      </span>
+      <span className="ln-sr">your exam</span>
+      <motion.span
+        layout={!reduce}
+        className="ln-exam-badge"
+        aria-hidden="true"
+        style={{ backgroundColor: exam.color }}
+        transition={{ layout: { type: 'spring', stiffness: 380, damping: 32 }, backgroundColor: { duration: 0.35 } }}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={exam.label}
+            className="ln-exam-badge-in"
+            initial={{ y: '110%', rotateX: -70, opacity: 0 }}
+            animate={{ y: 0, rotateX: 0, opacity: 1 }}
+            exit={{ y: '-110%', rotateX: 70, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+          >
+            <span className="ln-exam-badge-icon">{emblem ? <img src={emblem} alt="" /> : <Shield size={22} strokeWidth={2.6} />}</span>
+            {exam.label}
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
     </>
   );
 }
 
+/** Moves the hero's floating pieces a little with the mouse, for depth. Off for touch and reduced motion. */
+function useHeroParallax(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const onMove = (e: MouseEvent) => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+        el.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+      });
+    };
+    el.addEventListener('mousemove', onMove);
+    return () => { el.removeEventListener('mousemove', onMove); if (frame) window.cancelAnimationFrame(frame); };
+  }, [ref]);
+}
+
 /** A hero fact whose number counts up when the page opens. */
-function CountFact({ value, suffix = '', label, format }: { value: number; suffix?: string; label: string; format?: (n: number) => string }) {
+function CountFact({ value, suffix = '', label, format, icon }: { value: number; suffix?: string; label: string; format?: (n: number) => string; icon: React.ReactNode }) {
   const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const shown = useCountUp(value, true, 1500, reduce);
-  return <li><b>{format ? format(shown) : shown.toLocaleString('en-IN')}{suffix}</b><small>{label}</small></li>;
+  return (
+    <li>
+      <span className="ln-fact-icon" aria-hidden="true">{icon}</span>
+      <span><b>{format ? format(shown) : shown.toLocaleString('en-IN')}{suffix}</b><small>{label}</small></span>
+    </li>
+  );
 }
 
 /** Thin bar under the header that fills as the visitor scrolls, and a shadow once they leave the top. */
@@ -141,6 +179,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
   const rootRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
     const path = window.location.pathname as PublicLandingPath;
     return PUBLIC_PAGE_CONFIG[path] ? path : '/';
@@ -152,6 +191,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
 
   useReveal(rootRef);
   useScrollChrome(headerRef, barRef);
+  useHeroParallax(heroRef);
 
   useEffect(() => {
     const syncPath = () => {
@@ -226,34 +266,41 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
       </header>
 
       <main>
-        <section className="ln-hero" aria-labelledby="ln-hero-title">
+        <section className="ln-hero" ref={heroRef} aria-labelledby="ln-hero-title">
           <div className="ln-hero-bg" aria-hidden="true"><i /><i /><i /></div>
+          <div className="ln-hero-confetti" aria-hidden="true">
+            <i data-s="1" /><i data-s="2" /><i data-s="3" /><i data-s="4" /><i data-s="5" /><i data-s="6" />
+          </div>
           <div className="ln-inner ln-hero-grid">
             <div className="ln-hero-copy">
               <span className="ln-eyebrow">
                 <span className="ln-eyebrow-dot" aria-hidden="true" />
                 {isHome ? 'Real previous-year papers · AI explanations' : heroConfig.eyebrow}
               </span>
-              <h1 id="ln-hero-title">
+              <h1 id="ln-hero-title" className={isHome ? undefined : 'ln-h1-long'}>
                 {isHome ? (
-                  <>Practise real<br /><RotatingWord /> papers. <span className="ln-hero-grad">Know exactly what to revise next.</span></>
+                  <>Crack <ExamBadge /><br /><span className="ln-hero-line2">with real previous papers.</span></>
                 ) : heroConfig.title}
               </h1>
               <p className="ln-hero-text">
                 {isHome
-                  ? 'ParikshaGPT turns official UPSC, APPSC, TSPSC and police exam papers into practice sets, timed mock tests and clear explanations, then shows you which topics to work on.'
+                  ? 'Practise official exam papers, get every answer explained in three simple steps, and see exactly what to revise next. A few minutes a day is enough.'
                   : heroConfig.description}
               </p>
               <div className="ln-hero-actions">
-                <button type="button" className="ln-btn ln-btn-lg" onClick={onLogin}>
-                  {isHome ? 'Start with a free paper' : heroConfig.ctaLabel} <ArrowRight size={18} />
+                <button type="button" className="ln-btn ln-btn-lg ln-btn-hero" onClick={onLogin}>
+                  {isHome ? 'Start practising free' : heroConfig.ctaLabel} <ArrowRight size={18} />
                 </button>
-                <a href={heroConfig.secondaryHref} className="ln-btn ln-btn-ghost ln-btn-lg">{heroConfig.secondaryLabel}</a>
+                {isHome ? (
+                  <a href="/#try" onClick={(e) => scrollTo(e, '/#try')} className="ln-btn ln-btn-ghost ln-btn-lg ln-btn-glass"><Play size={16} /> Try 3 questions</a>
+                ) : (
+                  <a href={heroConfig.secondaryHref} className="ln-btn ln-btn-ghost ln-btn-lg ln-btn-glass">{heroConfig.secondaryLabel}</a>
+                )}
               </div>
               <ul className="ln-facts" aria-label="What is inside">
-                <CountFact value={totalQuestions} format={formatQuestionCount} label="questions from official papers" />
-                <CountFact value={commissionCount} label="exam boards" />
-                <CountFact value={yearCount} suffix="+" label="years of papers" />
+                <CountFact icon={<BookOpenCheck size={18} />} value={totalQuestions} format={formatQuestionCount} label="real questions" />
+                <CountFact icon={<Landmark size={18} />} value={commissionCount} label="exam boards" />
+                <CountFact icon={<CalendarDays size={18} />} value={yearCount} suffix="+" label="years of papers" />
               </ul>
             </div>
             <div className="ln-hero-visual">
