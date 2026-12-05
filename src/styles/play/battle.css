@@ -432,6 +432,24 @@ html[data-theme="dark"] .bt-recap-you[data-ok], html[data-theme="dark"] .bt-reca
   .bt-review-letter { width: 28px; height: 28px; }
   .bt-review-tags { grid-column: 2; justify-content: flex-start; margin-top: -2px; }
 }
+/* Phones: on the "Getting ready" screen the two players and VS share the top row and
+   the words get their own rows below, so nothing is pushed off the card. */
+@media (max-width: 600px) {
+  .bt-arena[data-mode="loading"] {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: 'you vs bot' 'title title title' 'text text text';
+    row-gap: 10px;
+    min-height: 0;
+    padding: 26px 16px 24px;
+  }
+  .bt-arena[data-mode="loading"] .bt-arena-mid { display: contents; }
+  .bt-arena[data-mode="loading"] > .bt-fighter:first-child { grid-area: you; }
+  .bt-arena[data-mode="loading"] > .bt-fighter:last-child { grid-area: bot; }
+  .bt-arena[data-mode="loading"] .bt-vs { grid-area: vs; justify-self: center; }
+  .bt-arena[data-mode="loading"] h2 { grid-area: title; margin-top: 6px; text-align: center; }
+  .bt-arena[data-mode="loading"] .bt-loading-text { grid-area: text; text-align: center; }
+}
+
 /* Small phones: the two secondary buttons get a row each so their labels fit. */
 @media (max-width: 400px) {
   .bt-actions { grid-template-columns: 1fr; }

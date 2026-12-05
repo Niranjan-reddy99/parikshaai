@@ -103,9 +103,11 @@ html[data-theme="dark"] .pf-level { color: #c4b5fd; }
 .pf-icon-btn:hover { border-color: var(--pl-teal); color: var(--pl-teal-deep); }
 .pf-icon-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
 
-.pf-name-edit { display: flex; align-items: center; gap: 8px; }
+.pf-who { grid-template-columns: minmax(0, 1fr); }
+.pf-name-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .pf-name-edit input {
-  flex: 1;
+  flex: 1 1 140px;
+  width: 0;
   min-width: 0;
   height: 40px;
   padding: 0 12px;
