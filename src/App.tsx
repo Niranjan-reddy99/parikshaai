@@ -37,7 +37,6 @@ import { FirstRunFlow } from "./components/FirstRunFlow";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
-import { PremiumGateModal as AndroidPremiumGateModal } from "./components/PremiumGateModal.android";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
 import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
 import { ToastProvider, useToast } from "./components/Toast";
@@ -50,7 +49,6 @@ import { fetchDailyTen, readDailyInsight } from "./lib/daily";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
-const PlatformPremiumGateModal = isMobileUI ? AndroidPremiumGateModal : PremiumGateModal;
 
 const AICopilotView = lazy(() =>
   import("./views/AICopilotView").then((m) => ({ default: m.AICopilotView }))
@@ -3556,7 +3554,7 @@ function AppContent() {
           />
         )}
         {showPremiumModal && (
-          <PlatformPremiumGateModal
+          <PremiumGateModal
             freePaperLabel="one free paper per commission"
             initialPlan={premiumModalPlan}
             onClose={() => setShowPremiumModal(false)}

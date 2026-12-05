@@ -1,21 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { Check, CreditCard, ExternalLink, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import { Chiluka } from './mascot/Chiluka';
 import { Spinner } from './ui/Spinner';
+import '../styles/play/bank.css';
+import '../styles/play/premium.css';
+import '../styles/play/premium-gate.css';
+
+/* The "Choose your plan" popup shown when a free student opens a locked paper or a
+   Premium feature. A bottom sheet on phone, a centred card on laptop. On the web,
+   payment runs through Razorpay inline. In the native Android app (Play policy:
+   reader-app model) the button opens parikshagpt.in/premium in the system browser,
+   and "Check my subscription" refreshes the plan afterwards. Class prefix: pg-. */
+
+const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
 
 interface PremiumGateModalProps {
   freePaperLabel: string;
+  initialPlan?: PremiumPlanKey;
   onClose: () => void;
-}
-
-function CheckIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
 }
 
 interface PaymentConfirmation {
@@ -24,27 +32,42 @@ interface PaymentConfirmation {
   paymentId: string;
 }
 
+const PLAN_KEYS: PremiumPlanKey[] = ['yearly', 'half_yearly'];
+
 function formatExpiry(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalProps) {
+export function PremiumGateModal({ freePaperLabel, initialPlan, onClose }: PremiumGateModalProps) {
+  const isNativeApp = Capacitor.isNativePlatform();
   const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
-  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>('yearly');
+  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>(initialPlan ?? 'yearly');
+  const [checkingPayment, setCheckingPayment] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successDetails, setSuccessDetails] = useState<PaymentConfirmation | null>(null);
-  const [hoverClose, setHoverClose] = useState(false);
+  const plan = PREMIUM_PLANS[selectedPlan];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !loading) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [loading, onClose]);
 
   const handleUpgrade = async () => {
     if (!user) { handleLogin(); return; }
     setError('');
+    if (isNativeApp) {
+      const url = `${PREMIUM_WEBSITE_URL}?plan=${selectedPlan}&ref=android-app`;
+      try {
+        await Browser.open({ url, presentationStyle: 'popover' });
+      } catch {
+        window.open(url, '_blank');
+      }
+      return;
+    }
     setLoading(true);
     try {
       await loadRazorpayScript();
@@ -76,7 +99,7 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
             name: user.displayName ?? undefined,
             email: user.email ?? undefined,
           },
-          theme: { color: '#2563eb' },
+          theme: { color: '#0f9f8c' },
           handler: async (response: RazorpaySuccessResponse) => {
             try {
               const verifyRes = await fetch(`${API_BASE}/payment/verify`, {
@@ -118,268 +141,112 @@ export function PremiumGateModal({ freePaperLabel, onClose }: PremiumGateModalPr
     }
   };
 
+  const handleCheckPayment = async () => {
+    setCheckingPayment(true);
+    try {
+      await refreshSubscription();
+      onClose();
+    } finally {
+      setCheckingPayment(false);
+    }
+  };
+
   return (
-    <div
-      className="premium-modal-backdrop"
-      onClick={onClose}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.52)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}
-    >
+    <div className="pg-backdrop" onClick={() => { if (!loading) onClose(); }}>
       <div
-        className="premium-modal-panel"
-        onClick={e => e.stopPropagation()}
-        style={{
-          background: 'var(--bg)',
-          borderRadius: 20,
-          maxWidth: 460,
-          width: '100%',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.24)',
-          border: '1px solid var(--border)',
-          position: 'relative',
-        }}
+        className="pg-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pg-title"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Close */}
-        <button
-          className="app-button app-icon-button"
-          onClick={onClose}
-          onMouseEnter={() => setHoverClose(true)}
-          onMouseLeave={() => setHoverClose(false)}
-          aria-label="Close"
-          style={{
-            position: 'absolute', top: 14, right: 14,
-            width: 36, height: 36, minWidth: 36, borderRadius: '50%',
-            background: hoverClose ? 'var(--bg-alt)' : 'transparent',
-            border: '1px solid var(--border)',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: 'var(--text-tert)', transition: 'all 0.12s',
-          }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
+        <button type="button" className="pg-close" onClick={onClose} aria-label="Close" disabled={loading}>
+          <X size={18} />
         </button>
 
-        {/* Header */}
-        <div className="premium-modal-header" style={{ textAlign: 'center', marginBottom: 22 }}>
-          <div className="premium-modal-hero-icon" style={{
-            width: 56, height: 56, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 14px',
-            boxShadow: '0 8px 24px rgba(37,99,235,0.24)',
-          }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="white" stroke="none" aria-hidden="true">
-              <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-            </svg>
-          </div>
-          <h2 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)', margin: '0 0 8px', letterSpacing: '-0.3px' }}>
-            {successDetails ? 'Premium is active' : 'Choose your Premium plan'}
-          </h2>
-          <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0, lineHeight: 1.6 }}>
-            {successDetails ? (
-              <>Thank you for upgrading. Your ParikshaGPT Premium access is ready on this account.</>
-            ) : (
-              <>
-                Free plan includes <strong style={{ color: 'var(--text)' }}>{freePaperLabel}</strong> only.
-                Upgrade for <strong style={{ color: 'var(--text)' }}>all locked papers</strong>, unlimited bookmarks,
-                and saved attempt history across every exam.
-              </>
-            )}
-          </p>
-        </div>
-
-        {!successDetails && (
-          <>
-            <div className="premium-modal-offer" style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              marginBottom: 12,
-              padding: '10px 12px',
-              border: '1px solid rgba(20, 184, 166, 0.24)',
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.12), rgba(37, 99, 235, 0.08))',
-            }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--text)' }}>{PREMIUM_OFFER.label}</span>
-              <strong style={{
-                flexShrink: 0,
-                fontSize: 11,
-                color: '#0f766e',
-                background: 'rgba(20, 184, 166, 0.16)',
-                borderRadius: 999,
-                padding: '4px 8px',
-              }}>{PREMIUM_OFFER.discount}</strong>
-            </div>
-            {/* Plan picker */}
-            <div className="premium-modal-plan-picker" style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
-              {(Object.entries(PREMIUM_PLANS) as [PremiumPlanKey, typeof PREMIUM_PLANS[PremiumPlanKey]][]).map(([key, p]) => (
-                <button
-                  className="premium-plan-option app-card-interactive"
-                  key={key}
-                  onClick={() => setSelectedPlan(key)}
-                  style={{
-                    flex: 1, padding: '12px 10px', borderRadius: 12, cursor: 'pointer',
-                    border: selectedPlan === key
-                      ? '2px solid var(--blue)'
-                      : '2px solid var(--border)',
-                    background: selectedPlan === key ? 'var(--blue-soft)' : 'var(--bg-alt)',
-                    textAlign: 'center', transition: 'all 0.15s', fontFamily: 'inherit',
-                  }}
-                >
-                  <div className="premium-plan-label" style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-sec)', marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    {p.label}
-                  </div>
-                  <div className="premium-plan-original" style={{ fontSize: 12, color: 'var(--text-tert)', textDecoration: 'line-through', marginBottom: 2 }}>
-                    {p.originalPrice}
-                  </div>
-                  <div className="premium-plan-price" style={{ fontSize: 20, fontWeight: 800, color: selectedPlan === key ? 'var(--blue)' : 'var(--text)' }}>
-                    {p.price}
-                  </div>
-                  <div className="premium-plan-subtext" style={{ fontSize: 11, color: 'var(--text-tert)', marginTop: 2 }}>
-                    {p.subtext} · {p.savings}
-                  </div>
-                  <div className="premium-plan-badge" style={{
-                    marginTop: 5, fontSize: 10, fontWeight: 800, color: '#16a34a',
-                    background: 'var(--green-soft)', borderRadius: 999, padding: '3px 7px', display: 'inline-block',
-                  }}>
-                    {(p.badge || p.discountLabel).toUpperCase()} · {p.discountLabel.toUpperCase()}
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Feature list */}
-            <div className="premium-modal-features" style={{ marginBottom: 18 }}>
-              {PREMIUM_FEATURES.map((text) => (
-                <div className="premium-modal-feature" key={text} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
-                  <span style={{ flexShrink: 0, marginTop: 1, color: '#16a34a', display: 'flex' }}>
-                    <CheckIcon />
-                  </span>
-                  <span style={{ fontSize: 13, color: 'var(--text-sec)', lineHeight: 1.5 }}>{text}</span>
-                </div>
-              ))}
-              <div className="premium-modal-more-features">Plus all Premium benefits</div>
-            </div>
-          </>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div style={{
-            marginBottom: 12, padding: '10px 14px', borderRadius: 8,
-            background: 'rgba(220,38,38,0.1)', border: '1px solid rgba(220,38,38,0.25)',
-            fontSize: 13, color: '#b91c1c',
-          }}>
-            {error}
-          </div>
-        )}
-
-        {/* CTA */}
-        <div className="premium-modal-actions">
         {successDetails ? (
+          <div className="pg-body pg-success">
+            <Chiluka mood="cheer" size={104} />
+            <h2 id="pg-title">Premium is active</h2>
+            <p>Payment successful. Every paper and every Premium feature is now unlocked on this account.</p>
+            <dl className="pg-receipt">
+              <div><dt>Plan</dt><dd>{PREMIUM_PLANS[successDetails.plan].label}</dd></div>
+              <div><dt>Valid till</dt><dd>{successDetails.expiresAt ? formatExpiry(successDetails.expiresAt) : 'Updated'}</dd></div>
+              <div className="pg-receipt-wide"><dt>Payment ID</dt><dd className="pg-mono">{successDetails.paymentId}</dd></div>
+            </dl>
+            <button type="button" className="qb-btn pg-cta" onClick={onClose}>Start practising</button>
+          </div>
+        ) : (
           <>
-            <div style={{
-              padding: 16, borderRadius: 12,
-              background: 'var(--green-soft)', border: '1px solid rgba(16,185,129,0.25)',
-              marginBottom: 12,
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <span style={{ color: '#16a34a', display: 'flex' }}><CheckIcon /></span>
-                <span style={{ fontSize: 14, fontWeight: 800, color: '#15803d' }}>
-                  Payment successful. All premium papers are unlocked.
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Plan</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{PREMIUM_PLANS[successDetails.plan].label}</div>
+            <div className="pg-scroll">
+              <header className="pg-hero">
+                <div className="pg-hero-copy">
+                  <span className="pg-offer"><b>{PREMIUM_OFFER.discount}</b> {PREMIUM_OFFER.label}</span>
+                  <h2 id="pg-title">Unlock every paper</h2>
+                  <p>Your free plan includes {freePaperLabel}. Premium opens all of them, with an explanation for every question.</p>
                 </div>
-                <div>
-                  <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Valid till</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{successDetails.expiresAt ? formatExpiry(successDetails.expiresAt) : 'Updated'}</div>
+                <Chiluka mood="wave" size={86} className="pg-mascot" />
+              </header>
+
+              <div className="pg-body">
+                <div className="pr-plans" role="radiogroup" aria-label="Plan">
+                  {PLAN_KEYS.map((key) => {
+                    const p = PREMIUM_PLANS[key];
+                    const on = selectedPlan === key;
+                    const months = key === 'yearly' ? 12 : 6;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        className="pr-plan"
+                        data-on={on || undefined}
+                        onClick={() => setSelectedPlan(key)}
+                      >
+                        {key === 'yearly' && <span className="pr-ribbon">Best value</span>}
+                        <span className="pr-radio" aria-hidden="true">{on && <Check size={13} />}</span>
+                        <span className="pr-plan-copy">
+                          <b>{p.label}</b>
+                          <small>{months} months of full access · {p.savings}</small>
+                        </span>
+                        <span className="pr-plan-price">
+                          <del>{p.originalPrice}</del>
+                          <b>{p.price}</b>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Payment ID</div>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-sec)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
-                    {successDetails.paymentId}
-                  </div>
-                </div>
+
+                <ul className="pg-features">
+                  {PREMIUM_FEATURES.map((text) => (
+                    <li key={text}><span aria-hidden="true"><Check size={13} strokeWidth={3} /></span>{text}</li>
+                  ))}
+                </ul>
+
+                {error && <p className="pg-error" role="alert">{error}</p>}
               </div>
             </div>
-            <button
-              className="app-button app-button-primary"
-              onClick={onClose}
-              style={{
-                width: '100%', minHeight: 48,
-                background: 'linear-gradient(135deg, #2563eb, #0f9f8c)',
-                border: 'none', borderRadius: 10,
-                fontSize: 15, fontWeight: 800,
-                color: 'white', cursor: 'pointer', fontFamily: 'inherit',
-                boxShadow: '0 4px 16px rgba(37,99,235,0.28)',
-                marginBottom: 10,
-              }}
-            >
-              Continue to ParikshaGPT
-            </button>
+
+            <footer className="pg-foot">
+              <button type="button" className="qb-btn pg-cta" disabled={loading} onClick={() => void handleUpgrade()}>
+                {loading ? <><Spinner size={16} /> Opening payment…</>
+                  : isNativeApp ? <><ExternalLink size={18} /> Pay {plan.price} on parikshagpt.in</>
+                  : <><CreditCard size={18} /> Pay {plan.price} for {plan.label.toLowerCase()}</>}
+              </button>
+              {isNativeApp && (
+                <button type="button" className="pg-check" disabled={checkingPayment} onClick={() => void handleCheckPayment()}>
+                  {checkingPayment ? <><Spinner size={14} /> Checking…</> : <><RefreshCw size={14} /> Paid already? Check my subscription</>}
+                </button>
+              )}
+              <div className="pg-foot-row">
+                <span className="pg-trust"><ShieldCheck size={14} /> {isNativeApp ? 'Razorpay on parikshagpt.in' : 'Secure Razorpay payment'} · no auto-renewal</span>
+                <button type="button" className="pg-free" onClick={onClose} disabled={loading}>Continue with free plan</button>
+              </div>
+            </footer>
           </>
-        ) : (
-          <button
-            className="app-button app-button-primary"
-            disabled={loading}
-            style={{
-              width: '100%', padding: '0 16px', minHeight: 48,
-              background: loading ? 'var(--bg-alt)' : 'linear-gradient(135deg, #2563eb, #0f9f8c)',
-              border: 'none', borderRadius: 10,
-              fontSize: 15, fontWeight: 700,
-              color: loading ? 'var(--text-sec)' : 'white',
-              cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
-              boxShadow: loading ? 'none' : '0 4px 16px rgba(37,99,235,0.28)',
-              marginBottom: 10,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              transition: 'all 0.15s',
-            }}
-            onClick={() => void handleUpgrade()}
-          >
-            {loading ? (
-              <>
-                <Spinner size={16} />
-                Processing…
-              </>
-            ) : (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>
-                </svg>
-                Pay {PREMIUM_PLANS[selectedPlan].price} with Razorpay
-              </>
-            )}
-          </button>
         )}
-
-        {!successDetails && (
-          <button
-            className="app-button"
-            onClick={onClose}
-            style={{
-              width: '100%', padding: '0 16px',
-              background: 'none', border: 'none',
-              fontSize: 13, color: 'var(--text-tert)',
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            Continue with free plan
-          </button>
-        )}
-
-        <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--text-tert)', margin: '8px 0 0' }}>
-          Secured by Razorpay · No auto-renewal · Fixed-duration access
-        </p>
-        </div>
       </div>
     </div>
   );

@@ -6,7 +6,25 @@ is organized — not every commit.
 
 ## 2026-12-05 — phone layout fixes, on branch `claude/playful-redesign` (not on main yet)
 
+### Changed
+- **Ask Pariksha AI page rebuilt.** It opens with a short header, an exam switcher and a list of
+  popular topics that start a search in one tap. Questions in an answer are now tappable: the
+  student picks an option, sees right or wrong, and then the answer. A "Show answer" link is there
+  for anyone who only wants to read. The exam and number-of-questions settings sit inside the
+  typing box, and on phone the page uses the full width with its own layout.
+- **"Choose your plan" popup redesigned, and phones now get it too.** Phones were still showing an
+  older copy of this popup kept for the Android app. There is now one popup everywhere: a teal header
+  with the launch offer, the 12-month and 6-month plans, what Premium includes, and the pay button
+  fixed at the bottom. In the Android app the pay button still opens the website, with a
+  "Check my subscription" button for after paying.
+
 ### Fixed
+- **Battle "Getting ready" screen on phone.** The student, VS and ParikshaBot now sit on one row
+  with the text below, so the bot and the text stay inside the card.
+- **Editing your name on Profile no longer pushes the page sideways.** Save and Cancel move under
+  the name box on small phones.
+- **"Checking your answer" no longer covers the last option.** It now shows as a small pill below
+  the options.
 - **Floating "Ask Pariksha AI" button no longer covers content on phone.** It sat on top of
   answer options, the "Start battle" button, the "See Premium" button and other text. It is now
   hidden on screens where students are answering or doing a task (practice, mock test, results,

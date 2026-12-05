@@ -16,6 +16,7 @@ import {
   FileText,
   HelpCircle,
   Sparkles,
+  Globe,
   RotateCw,
 } from "lucide-react";
 import { API_BASE, apiFetch } from "../lib/api";
@@ -185,10 +186,16 @@ export function AICopilotView({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Auto-scroll on new message
+  // Scroll so the newest thing is readable: a new answer from its top, otherwise the end of the chat.
+  const lastMessage = messages[messages.length - 1];
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+    if (!lastMessage) return;
+    if (!isLoading && lastMessage.sender === "agent") {
+      document.getElementById(`cp-msg-${lastMessage.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [lastMessage?.id, isLoading]);
 
   // Auto-expand textarea height dynamically as user types or pastes text
   useEffect(() => {
@@ -471,256 +478,86 @@ export function AICopilotView({
     { emoji: "⚡", title: "Optics & Lens Traps", query: "Ray Optics, lens formula sign conventions, defect corrections, and mirrors" },
   ];
 
-  // ── Ultra-Modern Floating AI Query Composer ────────────────────────────────
-  const renderSuperKalamComposer = () => (
-    <div className="pat-sk-composer-wrap">
-      {/* Prompt Starters (Shown when query is empty on empty state) */}
-      {messages.length === 0 && !inputQuery.trim() && (
-        <div className="pat-sk-starters-ribbon">
-          <div className="pat-sk-starters-label">Try one of these</div>
-          <div className="pat-sk-starters-scroll">
-            {QUICK_TOPIC_PROMPTS.map((starter, i) => (
-              <button
-                key={i}
-                type="button"
-                className="pat-sk-starter-chip"
-                onClick={() => {
-                  setInputQuery(starter.query);
-                  if (inputRef.current) {
-                    inputRef.current.focus();
-                  }
-                }}
-              >
-                <span>{starter.emoji}</span>
-                <span>{starter.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+  const pickCommission = (id: TargetCommission) => {
+    setTargetCommission(id);
+    try {
+      localStorage.setItem("pariksha_ai_commission", id);
+    } catch {}
+  };
 
-      {/* Slim Micro-Controls Accessory Bar */}
-      <div className="pat-sk-micro-bar">
-        {/* Commission Scope Switcher Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            const cycleOrder: TargetCommission[] = ["ALL", "UPSC", "TSPSC", "APPSC"];
-            const currentIndex = cycleOrder.indexOf(targetCommission);
-            const nextIndex = (currentIndex + 1) % cycleOrder.length;
-            const nextComm = cycleOrder[nextIndex];
-            setTargetCommission(nextComm);
-            try {
-              localStorage.setItem("pariksha_ai_commission", nextComm);
-            } catch {}
-          }}
-          className="pat-sk-micro-pill pat-sk-scope-pill"
-          title="Change exam: All, UPSC, TSPSC or APPSC"
-        >
-          <span className="pat-sk-pill-text">
-            {targetCommission === "ALL"
-              ? "🌐 All exams"
-              : targetCommission === "TSPSC"
-              ? "🌾 TSPSC"
-              : targetCommission === "APPSC"
-              ? "🌊 APPSC"
-              : "🏛️ UPSC"}
-          </span>
-          <ChevronDown size={11} className="pat-sk-pill-chevron" />
-        </button>
+  const pickBatch = (size: number) => {
+    setQuestionBatchSize(size);
+    try {
+      localStorage.setItem("pariksha_ai_question_batch", String(size));
+    } catch {}
+  };
 
-        {/* Batch Size Switcher Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            const nextBatch = questionBatchSize === 5 ? 10 : questionBatchSize === 10 ? 15 : 5;
-            setQuestionBatchSize(nextBatch);
-            try {
-              localStorage.setItem("pariksha_ai_question_batch", String(nextBatch));
-            } catch {}
-          }}
-          className="pat-sk-micro-pill pat-sk-batch-pill-btn"
-          title="Questions per answer: 5, 10 or 15"
-        >
-          <Zap size={11} className="pat-sk-zap-icon" />
-          <span><strong>{questionBatchSize}</strong> questions at a time</span>
-        </button>
-
-        {/* Mode Tag */}
-        <div className="pat-sk-micro-pill pat-sk-mode-pill-tag">
-          <span className="pat-sk-green-pulse" />
-          <span>Previous-year questions</span>
-        </div>
-      </div>
-
-      {/* Main Unified Input Capsule */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSendMessage();
-        }}
-        className="pat-sk-composer-card"
-      >
-        <textarea
-          id="tour-input-console"
-          ref={inputRef}
-          value={inputQuery}
-          onChange={(e) => {
-            setInputQuery(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              handleSendMessage();
-            }
-          }}
-          placeholder={
-            !isPremium
-              ? "Ask Pariksha AI is part of Premium"
-              : isListening
-              ? "Listening… speak your query aloud"
-              : "Type a topic, like Indus Valley, Preamble or Repo Rate"
-          }
-          rows={1}
-          className="pat-sk-textarea"
-          disabled={isLoading || !isPremium}
-        />
-
-        {/* Bottom Actions Cluster */}
-        <div className="pat-sk-composer-bottom">
-          <div className="pat-sk-bottom-left">
-            <span className="pat-sk-composer-hint">
-              {isListening ? (
-                <span className="pat-sk-listening-tag">
-                  <span className="pat-sk-pulse-dot" /> Listening...
-                </span>
-              ) : (
-                <span className="pat-sk-hint-desktop">Press <kbd>Enter</kbd> to find questions</span>
-              )}
-            </span>
-          </div>
-
-          <div className="pat-sk-bottom-right">
-            {/* Voice Dictation Button */}
-            <button
-              id="tour-mic-btn"
-              type="button"
-              onClick={toggleListening}
-              className={`pat-sk-mic-btn ${isListening ? "is-active-mic" : ""}`}
-              title={isListening ? "Stop listening" : "Ask by voice"}
-              aria-label="Voice input"
-            >
-              {isListening ? <MicOff size={16} /> : <Mic size={16} />}
-            </button>
-
-            {/* Circular Send Button with Up Arrow */}
-            <button
-              type="submit"
-              onClick={(e) => {
-                e.preventDefault();
-                handleSendMessage();
-              }}
-              disabled={!inputQuery.trim() || isLoading}
-              className={`pat-sk-send-btn ${inputQuery.trim() ? "is-ready" : ""}`}
-              title="Send inquiry (Enter ↵)"
-              aria-label="Send"
-            >
-              {isLoading ? (
-                <div className="pat-sk-send-spinner" />
-              ) : (
-                <ArrowUp size={17} strokeWidth={2.8} />
-              )}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
-  );
+  const lastUserTopic = [...messages].reverse().find((m) => m.sender === "user")?.text;
 
   return (
-    <div className={`pat-sk-page cp ${messages.length === 0 ? "is-empty-state" : "has-active-chat"}`}>
-      {/* Top Bar with Back, Queries Pill & History Controls */}
-      <header className="pat-sk-topbar">
-        <div className="pat-sk-topbar-left">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="pat-sk-back-btn"
-            title="Back"
-            aria-label="Back"
-          >
-            <ArrowLeft size={17} />
-            <span className="pat-sk-back-label">Back</span>
-          </button>
+    <div className={`cp ${messages.length === 0 ? "cp-is-empty" : "cp-is-chat"}`}>
+      <header className="cp-top">
+        <button type="button" onClick={handleBack} className="cp-top-btn" aria-label="Back">
+          <ArrowLeft size={17} />
+          <span className="cp-top-btn-label">Back</span>
+        </button>
+
+        <div className="cp-top-title">
+          <Sparkles size={15} aria-hidden="true" />
+          <span>Ask Pariksha AI</span>
+          <span className="cp-plan-pill" data-locked={!isPremium || undefined}>
+            <Zap size={11} aria-hidden="true" />
+            {isPremium ? "Unlimited" : "Premium"}
+          </span>
         </div>
 
-        <div className="pat-sk-topbar-center">
-          {/* Purple Queries / Pro Badge Pill */}
-          <div className="pat-sk-queries-pill" data-locked={!isPremium || undefined}>
-            <Zap size={13} className="pat-sk-zap-icon" />
-            <span className="pat-sk-pill-text-full">{isPremium ? "Premium · unlimited questions" : "Premium feature"}</span>
-            <span className="pat-sk-pill-text-short">{isPremium ? "Unlimited" : "Premium"}</span>
-          </div>
-        </div>
-
-        <div className="pat-sk-topbar-right">
+        <div className="cp-top-right">
           {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={handleResetSession}
-              className="pat-sk-topbar-action-btn"
-              title="Start a fresh chat session"
-            >
-              <RotateCcw size={14} />
-              <span className="pat-sk-topbar-btn-text">New chat</span>
+            <button type="button" onClick={handleResetSession} className="cp-top-btn" aria-label="New chat">
+              <RotateCcw size={15} />
+              <span className="cp-top-btn-label">New chat</span>
             </button>
           )}
-
-
-          <button
-            type="button"
-            onClick={() => setShowTour(true)}
-            className="pat-sk-topbar-action-btn pat-sk-guide-btn"
-            title="How it works"
-            aria-label="How it works"
-          >
-            <HelpCircle size={14} />
-            <span className="pat-sk-topbar-btn-text">Guide</span>
+          <button type="button" onClick={() => setShowTour(true)} className="cp-top-btn cp-top-icon" aria-label="How it works">
+            <HelpCircle size={16} />
           </button>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="pat-sk-main">
+      <main className="cp-main">
         {messages.length === 0 ? (
-          <div className="pat-sk-hero-view">
-            {/* Pariksha AI Animated Logo & Clean Title */}
-            <div className="pat-sk-hero-branding">
-              <Chiluka mood={isLoading ? "think" : "wave"} size={96} className="cp-hero-mascot" />
-              <span className="cp-kicker"><Sparkles size={13} /> Ask Pariksha AI</span>
-              <h1 className="pat-sk-hero-title">What topic do you want to practise?</h1>
-              <p className="pat-sk-hero-tagline">
-                Type any syllabus topic. Pariksha AI finds real previous-year questions on it, with answers and explanations.
-              </p>
-            </div>
+          <div className="cp-empty">
+            <section className="cp-hero">
+              <div className="cp-hero-copy">
+                <span className="cp-hero-kicker"><Sparkles size={13} /> Real previous-year questions</span>
+                <h1>What topic do you want to practise?</h1>
+                <p>Type a syllabus topic. Pariksha AI finds real previous-year questions on it. Tap an option to check your answer.</p>
+                <span className="cp-hero-mini">Real previous-year questions on any topic. Tap an option to check.</span>
+              </div>
+              <Chiluka mood="wave" size={108} className="cp-hero-mascot" />
+              <ol className="cp-steps">
+                <li><b>1</b>Type a topic</li>
+                <li><b>2</b>Get real exam questions</li>
+                <li><b>3</b>Tap to check</li>
+              </ol>
+            </section>
 
             {!isPremium && (
               <div className="cp-upsell">
                 <span className="cp-upsell-badge" aria-hidden="true"><Sparkles size={18} /></span>
-                <div>
+                <div className="cp-upsell-copy">
                   <h3>Ask Pariksha AI is part of Premium</h3>
                   <p>Premium lets you ask about any topic and practise its previous-year questions, with explanations.</p>
                 </div>
-                <button type="button" className="cp-btn" onClick={onOpenPremium || (() => setView?.('premium'))}>
+                <button type="button" className="cp-btn" onClick={onOpenPremium || (() => setView?.("premium"))}>
                   See Premium plans
                 </button>
               </div>
             )}
-            {/* Commission Scope Selector */}
-            <div id="tour-commission-selector" className="pat-sk-commission-selector" role="tablist" aria-label="Select Target Commission">
-              <div className="pat-sk-comm-tabs">
+
+            <section className="cp-block">
+              <h2 className="cp-label">Exam</h2>
+              <div id="tour-commission-selector" className="cp-exams" role="tablist" aria-label="Exam">
                 {COMMISSION_SCOPES.map((comm) => {
                   const isActive = targetCommission === comm.id;
                   return (
@@ -729,138 +566,211 @@ export function AICopilotView({
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      onClick={() => {
-                        setTargetCommission(comm.id);
-                        try {
-                          localStorage.setItem("pariksha_ai_commission", comm.id);
-                        } catch {}
-                      }}
-                      className={`pat-sk-comm-tab ${isActive ? "is-active" : ""}`}
+                      data-on={isActive || undefined}
+                      onClick={() => pickCommission(comm.id)}
+                      className="cp-exam"
                     >
-                      <span className="pat-sk-comm-tab-emoji">{comm.emoji}</span>
-                      <span className="pat-sk-comm-tab-label pat-sk-comm-desktop">{comm.label}</span>
-                      <span className="pat-sk-comm-tab-label pat-sk-comm-mobile">{comm.shortLabel}</span>
+                      <span className="cp-exam-emoji" aria-hidden="true">{comm.emoji}</span>
+                      <span className="cp-exam-long">{comm.label}</span>
+                      <span className="cp-exam-short">{comm.id === "ALL" ? "All" : comm.id}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
+
+            <section className="cp-block">
+              <h2 className="cp-label">Popular topics</h2>
+              <div className="cp-topics">
+                {QUICK_TOPIC_PROMPTS.map((starter) => (
+                  <button
+                    key={starter.title}
+                    type="button"
+                    className="cp-topic"
+                    onClick={() => void handleSendMessage(starter.query)}
+                  >
+                    <span className="cp-topic-emoji" aria-hidden="true">{starter.emoji}</span>
+                    <span className="cp-topic-title">{starter.title}</span>
+                    <ArrowUp size={15} className="cp-topic-go" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         ) : (
-          <div className="pat-sk-chat-stream">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`pat-sk-message-row ${msg.sender === "user" ? "is-user-row" : "is-agent-row"}`}
-              >
-                {msg.sender === "user" ? (
-                  <div className="pat-sk-user-bubble">
-                    {msg.text}
-                  </div>
-                ) : (
-                  <div className="pat-sk-agent-card">
-                    {/* Header with Pariksha badge & Action buttons */}
-                    <div className="pat-sk-agent-header">
-                      <div className="pat-sk-agent-badge">
-                        <Chiluka mood="idle" size={30} className="cp-agent-mascot" />
-                        <span className="pat-sk-agent-title">Pariksha AI</span>
+          <div className="cp-stream">
+            {messages.map((msg) =>
+              msg.sender === "user" ? (
+                <div key={msg.id} id={`cp-msg-${msg.id}`} className="cp-row cp-row-user">
+                  <div className="cp-user-bubble">{msg.text}</div>
+                </div>
+              ) : (
+                <div key={msg.id} id={`cp-msg-${msg.id}`} className="cp-row cp-row-agent">
+                  <article className="cp-answer">
+                    <header className="cp-answer-head">
+                      <div className="cp-answer-who">
+                        <Chiluka mood="idle" size={34} />
+                        <div>
+                          <b>Pariksha AI</b>
+                          {msg.isQuestionMode && (
+                            <small>{msg.questionIds?.length ?? 0} previous-year question{(msg.questionIds?.length ?? 0) === 1 ? "" : "s"}</small>
+                          )}
+                        </div>
                       </div>
-
-                      <div className="pat-sk-agent-actions">
+                      <div className="cp-answer-actions">
                         <button
                           type="button"
                           onClick={() => handleSpeak(msg.id, msg.text)}
-                          className={`pat-sk-action-btn ${playingId === msg.id ? "is-playing" : ""}`}
-                          title={playingId === msg.id ? "Stop voice audio" : "Listen to audio briefing"}
+                          className="cp-act"
+                          data-on={playingId === msg.id || undefined}
+                          aria-label={playingId === msg.id ? "Stop reading aloud" : "Read aloud"}
                         >
-                          {playingId === msg.id ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                          {playingId === msg.id ? <VolumeX size={14} /> : <Volume2 size={14} />}
                           <span>{playingId === msg.id ? "Stop" : "Listen"}</span>
                         </button>
-
                         <button
                           type="button"
                           onClick={() => handleToggleBookmark(msg.id)}
-                          className={`pat-sk-action-btn ${msg.bookmarked ? "is-bookmarked" : ""}`}
-                          title={msg.bookmarked ? "Saved to Revision Binder" : "Save to Revision Binder"}
+                          className="cp-act"
+                          data-saved={msg.bookmarked || undefined}
+                          aria-label={msg.bookmarked ? "Saved" : "Save"}
                         >
-                          {msg.bookmarked ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}
+                          {msg.bookmarked ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
                           <span>{msg.bookmarked ? "Saved" : "Save"}</span>
                         </button>
-
                         <button
                           type="button"
                           onClick={() => handleCopy(msg.id, msg.text)}
-                          className="pat-sk-action-btn"
-                          title="Copy response"
+                          className="cp-act"
+                          aria-label="Copy"
                         >
-                          {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
                           <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
                         </button>
                       </div>
-                    </div>
+                    </header>
 
-                    {/* Markdown Body */}
-                    <div className="pat-sk-agent-content">
+                    <div className="cp-md">
                       <FormattedExamContent content={msg.text} />
                     </div>
 
-                    {/* Question Mode Quick Actions: Load Next Batch & Explore Question Bank */}
                     {msg.isQuestionMode && (
-                      <div className="pat-sk-questions-toolbar">
+                      <footer className="cp-answer-foot">
                         {msg.hasMore !== false ? (
                           <button
                             type="button"
                             disabled={loadingMoreId === msg.id}
-                            onClick={() =>
-                              handleLoadMoreQuestions(
-                                msg.id,
-                                msg.queryTopic || "",
-                                msg.questionIds || []
-                              )
-                            }
-                            className="pat-sk-qtool-btn pat-sk-load-more"
-                            title={`Load next set of questions for ${msg.queryTopic || "this topic"}`}
+                            onClick={() => handleLoadMoreQuestions(msg.id, msg.queryTopic || "", msg.questionIds || [])}
+                            className="cp-more"
                           >
-                            <RotateCw
-                              size={13}
-                              className={loadingMoreId === msg.id ? "pat-sk-spin" : ""}
-                            />
-                            <span>
-                              {loadingMoreId === msg.id
-                                ? "Finding more questions…"
-                                : "More questions"}
-                            </span>
+                            <RotateCw size={15} className={loadingMoreId === msg.id ? "cp-spin" : ""} />
+                            {loadingMoreId === msg.id ? "Finding more questions…" : `${questionBatchSize} more questions`}
                           </button>
                         ) : (
-                          <span className="pat-sk-qtool-ended">
-                            ✓ No more questions on this topic
-                          </span>
+                          <span className="cp-ended"><Check size={15} /> That is every question we have on this topic</span>
                         )}
-                      </div>
+                      </footer>
                     )}
-                  </div>
-                )}
-              </div>
-            ))}
+                  </article>
+                </div>
+              )
+            )}
 
-            {/* SuperKalam-Style Animated "Thinking.." state */}
             {isLoading && (
-              <div className="pat-sk-thinking-row">
-                <Chiluka mood="think" size={34} className="cp-agent-mascot" />
-                <span className="pat-sk-thinking-label">Finding questions<span className="cp-dots" aria-hidden="true"><i /><i /><i /></span></span>
+              <div className="cp-row cp-row-agent">
+                <div className="cp-thinking" role="status">
+                  <div className="cp-thinking-head">
+                    <Chiluka mood="think" size={38} />
+                    <span>
+                      Finding questions{lastUserTopic ? <> on <b>{lastUserTopic.length > 48 ? `${lastUserTopic.slice(0, 48)}…` : lastUserTopic}</b></> : null}
+                      <span className="cp-dots" aria-hidden="true"><i /><i /><i /></span>
+                    </span>
+                  </div>
+                  <span className="cp-skel" style={{ width: "92%" }} />
+                  <span className="cp-skel" style={{ width: "76%" }} />
+                  <span className="cp-skel" style={{ width: "58%" }} />
+                </div>
               </div>
             )}
-            <div ref={messagesEndRef} />
+            <div ref={messagesEndRef} className="cp-stream-end" />
           </div>
         )}
       </main>
 
-      {/* Docked Sticky Bottom Composer (Down at the bottom, exactly like SuperKalam) */}
-      <footer className="pat-sk-sticky-footer">
-        {renderSuperKalamComposer()}
+      <footer className="cp-dock">
+        <form
+          className="cp-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSendMessage();
+          }}
+        >
+          <textarea
+            id="tour-input-console"
+            ref={inputRef}
+            value={inputQuery}
+            onChange={(e) => setInputQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void handleSendMessage();
+              }
+            }}
+            placeholder={
+              !isPremium
+                ? "Ask Pariksha AI is part of Premium"
+                : isListening
+                ? "Listening… say the topic"
+                : "Type a topic, like Repo Rate"
+            }
+            rows={1}
+            className="cp-input"
+            aria-label="Topic"
+            disabled={isLoading || !isPremium}
+          />
+          <div className="cp-composer-bar">
+            <label className="cp-select" title="Exam">
+              <Globe size={14} aria-hidden="true" />
+              <select value={targetCommission} onChange={(e) => pickCommission(e.target.value as TargetCommission)} aria-label="Exam">
+                {COMMISSION_SCOPES.map((c) => (
+                  <option key={c.id} value={c.id}>{c.id === "ALL" ? "All exams" : c.shortLabel}</option>
+                ))}
+              </select>
+              <ChevronDown size={13} aria-hidden="true" />
+            </label>
+            <label className="cp-select" title="Questions per answer">
+              <Zap size={14} aria-hidden="true" />
+              <select value={questionBatchSize} onChange={(e) => pickBatch(Number(e.target.value))} aria-label="Questions per answer">
+                {[5, 10, 15].map((n) => (
+                  <option key={n} value={n}>{n} questions</option>
+                ))}
+              </select>
+              <ChevronDown size={13} aria-hidden="true" />
+            </label>
+            {isListening && <span className="cp-listening"><i /> Listening</span>}
+            <span className="cp-bar-gap" />
+            <button
+              id="tour-mic-btn"
+              type="button"
+              onClick={toggleListening}
+              className="cp-mic"
+              data-on={isListening || undefined}
+              aria-label={isListening ? "Stop listening" : "Ask by voice"}
+            >
+              {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
+            <button
+              type="submit"
+              disabled={!inputQuery.trim() || isLoading}
+              className="cp-send"
+              aria-label="Find questions"
+            >
+              {isLoading ? <span className="cp-send-spinner" /> : <ArrowUp size={18} strokeWidth={2.8} />}
+            </button>
+          </div>
+        </form>
       </footer>
 
-      {/* Interactive Feature Walkthrough Popover anchored directly above features */}
       <FeatureTourPopover
         isOpen={showTour}
         onClose={dismissTour}
@@ -871,203 +781,292 @@ export function AICopilotView({
   );
 }
 
-// ── Formatted Content Renderer with Custom Exam Tables & Traps ──────────────
+// ── Answer renderer ─────────────────────────────────────────────────────────
+// Turns the AI's markdown into the answer card. Multiple-choice questions
+// ("**Q1.** …", options "(a) …", "✅ **Answer: (c) …**") become a tappable
+// question: the student picks an option first, then the answer is shown.
 
-// Emoji section heading prefixes used by the new prompt format
-const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️", "🔮", "❓", "⚖️", "📈", "🎨", "🔬"];
+const EMOJI_HEADING_PREFIXES = ["📌", "🗓️", "📊", "⚠️", "🎯", "📝", "🔑", "💡", "🏛️", "🔮", "❓", "⚖️", "📈", "🎨", "🔬", "⏳"];
+
+const QUESTION_START = /^(?:\*\*)?\s*Q\.?\s*(\d+)\s*[.):]?\s*(?:\*\*)?\s*(.*)$/i;
+const OPTION_LINE = /^(?:\*\*)?\(?([a-eA-E])[).](?:\*\*)?\s+(.+?)(?:\*\*)?$/;
+const ANSWER_LINE = /answer[^a-z0-9]*\(?([a-e])(?:\)|\.|\b)/i;
 
 function isEmojiHeading(line: string): boolean {
   return EMOJI_HEADING_PREFIXES.some((emoji) => line.startsWith(emoji));
 }
 
-function FormattedExamContent({ content }: { content: string }) {
-  const formattedContent = formatMatchQuestionMarkdown(content);
-  const lines = formattedContent.split("\n");
+interface McqData {
+  number: string | null;
+  stemLines: string[];
+  options: { letter: string; text: string }[];
+  answer: string | null;
+  answerLine: string | null;
+}
+
+/** Reads one multiple-choice question starting at `start`. Returns null when the lines there are not one. */
+function readMcq(lines: string[], start: number): { mcq: McqData; end: number } | null {
+  const first = lines[start].trim();
+  const qMatch = first.match(QUESTION_START);
+  const startsWithOption = OPTION_LINE.test(first);
+  if (!qMatch && !startsWithOption) return null;
+
+  const mcq: McqData = { number: qMatch ? qMatch[1] : null, stemLines: [], options: [], answer: null, answerLine: null };
+  let i = start;
+  if (qMatch) {
+    if (qMatch[2]) mcq.stemLines.push(qMatch[2]);
+    i += 1;
+    // Stem continues until the first option line.
+    while (i < lines.length) {
+      const t = lines[i].trim();
+      if (OPTION_LINE.test(t)) break;
+      if (QUESTION_START.test(t) || isEmojiHeading(t) || t === "---" || ANSWER_LINE.test(t)) return null;
+      mcq.stemLines.push(lines[i]);
+      i += 1;
+    }
+  }
+
+  // Options, allowing blank lines between them.
+  let lastUsed = i - 1;
+  while (i < lines.length) {
+    const t = lines[i].trim();
+    const opt = t.match(OPTION_LINE);
+    if (opt) {
+      mcq.options.push({ letter: opt[1].toLowerCase(), text: opt[2] });
+      lastUsed = i;
+      i += 1;
+      continue;
+    }
+    if (!t) { i += 1; continue; }
+    break;
+  }
+  if (mcq.options.length < 2) return null;
+
+  // Optional answer line right after the options.
+  let j = lastUsed + 1;
+  while (j < lines.length && !lines[j].trim()) j += 1;
+  if (j < lines.length) {
+    const t = lines[j].trim();
+    const a = t.match(ANSWER_LINE);
+    if (a && !QUESTION_START.test(t) && t.length < 240) {
+      const letter = a[1].toLowerCase();
+      if (mcq.options.some((o) => o.letter === letter)) {
+        mcq.answer = letter;
+        mcq.answerLine = t;
+        lastUsed = j;
+      }
+    }
+  }
+  return { mcq, end: lastUsed };
+}
+
+function McqBlock({ mcq }: { mcq: McqData }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const canPlay = Boolean(mcq.answer);
+  const shown = canPlay && (revealed || picked !== null);
+  const correctOption = mcq.options.find((o) => o.letter === mcq.answer);
+  const gotIt = picked !== null && picked === mcq.answer;
+
+  return (
+    <div className="cp-q" data-done={shown || undefined}>
+      <div className="cp-q-stem">
+        {mcq.number && <span className="cp-q-num">Q{mcq.number}</span>}
+        <div className="cp-q-stem-body">{renderMarkdownLines(mcq.stemLines, `stem-${mcq.number ?? "x"}`, false)}</div>
+      </div>
+      <div className="cp-q-options" role={canPlay ? "radiogroup" : undefined}>
+        {mcq.options.map((o) => {
+          let state: string | undefined;
+          if (shown) {
+            if (o.letter === mcq.answer) state = "right";
+            else if (o.letter === picked) state = "wrong";
+            else state = "dim";
+          }
+          const body = (
+            <>
+              <span className="cp-q-letter">{o.letter.toUpperCase()}</span>
+              <span className="cp-q-text">{renderInlineMarkdown(o.text)}</span>
+              {state === "right" && <Check size={16} strokeWidth={3} className="cp-q-mark" aria-hidden="true" />}
+            </>
+          );
+          return canPlay ? (
+            <button
+              key={o.letter}
+              type="button"
+              role="radio"
+              aria-checked={picked === o.letter}
+              className="cp-q-opt"
+              data-state={state}
+              disabled={shown}
+              onClick={() => setPicked(o.letter)}
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={o.letter} className="cp-q-opt" data-static>
+              {body}
+            </div>
+          );
+        })}
+      </div>
+      {canPlay && !shown && (
+        <div className="cp-q-hint">
+          <span>Tap an option to check your answer</span>
+          <button type="button" onClick={() => setRevealed(true)}>Show answer</button>
+        </div>
+      )}
+      {shown && correctOption && (
+        <div className="cp-q-result" data-good={gotIt || undefined} role="status">
+          <b>{picked === null ? "Answer" : gotIt ? "Correct!" : "Not quite."}</b>
+          <span>
+            {picked !== null && !gotIt ? "The answer is " : ""}<span className="cp-q-result-letter">{correctOption.letter.toUpperCase()}</span> {renderInlineMarkdown(correctOption.text)}
+          </span>
+        </div>
+      )}
+      {!canPlay && mcq.answerLine && <p className="cp-md-p">{renderInlineMarkdown(mcq.answerLine)}</p>}
+    </div>
+  );
+}
+
+function renderMarkdownLines(lines: string[], keyPrefix: string, detectMcq: boolean): React.ReactNode[] {
   const elements: React.ReactNode[] = [];
-  let inTable = false;
   let tableRows: string[][] = [];
-  let inMcqSection = false;
+  let inTrapSection = false;
 
   const flushTable = (key: string) => {
-    if (tableRows.length > 0) {
-      const [headerRow, ...bodyRows] = tableRows.filter(
-        (r) => !r.every((c) => /^[ -:]+$/.test(c))
-      );
-      elements.push(
-        <div key={key} className="pat-table-wrap">
-          <table className="pat-table">
-            {headerRow && (
-              <thead>
-                <tr>
-                  {headerRow.map((col, idx) => (
-                    <th key={idx}>{renderInlineMarkdown(col)}</th>
-                  ))}
-                </tr>
-              </thead>
-            )}
-            <tbody>
-              {bodyRows.map((row, rIdx) => (
-                <tr key={rIdx}>
-                  {row.map((cell, cIdx) => (
-                    <td key={cIdx}>{renderInlineMarkdown(cell)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-      tableRows = [];
-    }
+    if (tableRows.length === 0) return;
+    const [headerRow, ...bodyRows] = tableRows.filter((r) => !r.every((c) => /^[ -:]+$/.test(c)));
+    elements.push(
+      <div key={key} className="cp-md-table-wrap">
+        <table className="cp-md-table">
+          {headerRow && (
+            <thead>
+              <tr>{headerRow.map((col, idx) => <th key={idx}>{renderInlineMarkdown(col)}</th>)}</tr>
+            </thead>
+          )}
+          <tbody>
+            {bodyRows.map((row, rIdx) => (
+              <tr key={rIdx}>{row.map((cell, cIdx) => <td key={cIdx}>{renderInlineMarkdown(cell)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+    tableRows = [];
   };
 
-  lines.forEach((line, index) => {
-    const trimmed = line.trim();
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    const key = `${keyPrefix}-${index}`;
 
-    // Table detection
     if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
-      inTable = true;
       tableRows.push(trimmed.slice(1, -1).split("|").map((c) => c.trim()));
-      return;
-    } else if (inTable) {
-      inTable = false;
-      flushTable(`table-${index}`);
+      continue;
+    }
+    flushTable(`${key}-table`);
+
+    if (!trimmed) continue;
+
+    if (detectMcq) {
+      const read = readMcq(lines, index);
+      if (read) {
+        elements.push(<McqBlock key={`${key}-q`} mcq={read.mcq} />);
+        index = read.end;
+        continue;
+      }
     }
 
-    // Empty lines
-    if (!trimmed) {
-      elements.push(<div key={`sp-${index}`} className="pat-spacer" />);
-      return;
+    if (trimmed === "---" || trimmed === "***") {
+      elements.push(<hr key={key} className="cp-md-rule" />);
+      inTrapSection = false;
+      continue;
     }
 
-    // ── Image detection (e.g. ![alt](url)) ──
     const imgMatch = trimmed.match(/^!\[(.*?)\]\((.*?)\)$/);
     if (imgMatch) {
       elements.push(
-        <div key={`img-${index}`} className="pat-exam-image-card">
-          <img src={imgMatch[2]} alt={imgMatch[1]} className="pat-exam-image" loading="lazy" />
-          {imgMatch[1] && <div className="pat-exam-image-caption">{imgMatch[1]}</div>}
-        </div>
+        <figure key={key} className="cp-md-figure">
+          <img src={imgMatch[2]} alt={imgMatch[1]} loading="lazy" />
+          {imgMatch[1] && <figcaption>{imgMatch[1]}</figcaption>}
+        </figure>
       );
-      return;
+      continue;
     }
 
-    // ── Emoji Section Headings (📌 **At a Glance**, 🏛️ **Core Thematic Notes**, etc.) ──
     if (isEmojiHeading(trimmed)) {
-      const isMcq = trimmed.includes("⚠️") || trimmed.toLowerCase().includes("mcq") || trimmed.toLowerCase().includes("trap");
-      const isQuestion = trimmed.includes("🔮") || trimmed.includes("❓") || trimmed.toLowerCase().includes("question") || trimmed.toLowerCase().includes("forecast");
-      inMcqSection = isMcq;
-      // Strip **bold** wrappers for clean heading text
+      const lower = trimmed.toLowerCase();
+      const isTrap = trimmed.startsWith("⚠️") || lower.includes("trap");
+      inTrapSection = isTrap;
       const headingText = trimmed.replace(/\*\*(.*?)\*\*/g, "$1");
-      const modifierClass = isMcq ? "is-trap-heading" : isQuestion ? "is-question-heading" : "";
       elements.push(
-        <div key={`eh-${index}`} className={`pat-emoji-heading ${modifierClass}`}>
+        <div key={key} className="cp-md-heading" data-trap={isTrap || undefined}>
           {headingText}
         </div>
       );
-      return;
+      continue;
     }
 
-    // ── Markdown `#` headings ──
-    if (trimmed.startsWith("# ")) {
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+    if (hMatch) {
       elements.push(
-        <h2 key={`h1-${index}`} className="pat-h3">
-          {renderInlineMarkdown(trimmed.replace(/^#\s+/, ""))}
-        </h2>
+        <h3 key={key} className="cp-md-h">{renderInlineMarkdown(hMatch[2])}</h3>
       );
-      return;
-    }
-    if (trimmed.startsWith("### ")) {
-      elements.push(
-        <h4 key={`h3-${index}`} className="pat-h4">
-          {renderInlineMarkdown(trimmed.replace(/^###\s+/, ""))}
-        </h4>
-      );
-      return;
-    }
-    if (trimmed.startsWith("## ")) {
-      elements.push(
-        <h3 key={`h2-${index}`} className="pat-h3">
-          {renderInlineMarkdown(trimmed.replace(/^##\s+/, ""))}
-        </h3>
-      );
-      return;
+      continue;
     }
 
-    // ── Bullet points: `- text`, `* text`, `*   text` (AI uses `*   `) ──
-    const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
+    const bulletMatch = trimmed.match(/^[-*•]\s+(.*)$/);
     if (bulletMatch) {
-      const bulletContent = bulletMatch[1];
-      if (inMcqSection) {
-        // MCQ trap bullets get amber highlight
-        elements.push(
-          <div key={`trap-li-${index}`} className="pat-trap-bullet">
-            <span className="pat-trap-bullet-dot">⚡</span>
-            <span className="pat-trap-bullet-text">{renderInlineMarkdown(bulletContent)}</span>
-          </div>
-        );
-      } else {
-        elements.push(
-          <div key={`li-${index}`} className="pat-bullet">
-            <span className="pat-bullet-dot" />
-            <span className="pat-bullet-text">{renderInlineMarkdown(bulletContent)}</span>
-          </div>
-        );
-      }
-      return;
+      elements.push(
+        <div key={key} className="cp-md-li" data-trap={inTrapSection || undefined}>
+          <span className="cp-md-dot" aria-hidden="true" />
+          <span>{renderInlineMarkdown(bulletMatch[1])}</span>
+        </div>
+      );
+      continue;
     }
 
-    // ── Numbered lists ──
-    const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+    const numMatch = trimmed.match(/^(\d+)[.)]\s+(.*)$/);
     if (numMatch) {
       elements.push(
-        <div key={`num-${index}`} className="pat-numbered">
-          <span className="pat-num-idx">{numMatch[1]}.</span>
-          <span className="pat-numbered-text">{renderInlineMarkdown(numMatch[2])}</span>
+        <div key={key} className="cp-md-li cp-md-num">
+          <span className="cp-md-idx">{numMatch[1]}</span>
+          <span>{renderInlineMarkdown(numMatch[2])}</span>
         </div>
       );
-      return;
+      continue;
     }
 
-    // ── Phase / sub-group headings (bold-only lines like **Early Career**) ──
     if (trimmed.startsWith("**") && trimmed.endsWith("**") && !trimmed.slice(2, -2).includes("**")) {
-      elements.push(
-        <div key={`phase-${index}`} className="pat-phase-label">
-          {trimmed.slice(2, -2)}
-        </div>
-      );
-      return;
+      elements.push(<div key={key} className="cp-md-sub">{trimmed.slice(2, -2)}</div>);
+      continue;
     }
 
-    // ── Standard Paragraph ──
     elements.push(
-      <p key={`p-${index}`} className="pat-p">
+      <p key={key} className="cp-md-p" data-trap={inTrapSection || undefined}>
         {renderInlineMarkdown(trimmed)}
       </p>
     );
-  });
+  }
+  flushTable(`${keyPrefix}-table-end`);
+  return elements;
+}
 
-  if (inTable) flushTable("table-end");
-  return <>{elements}</>;
+function FormattedExamContent({ content }: { content: string }) {
+  const lines = formatMatchQuestionMarkdown(content).split("\n");
+  return <>{renderMarkdownLines(lines, "md", true)}</>;
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode {
   if (text.includes("$") || /\\(?:times|div|frac|sqrt|left|right|pm|le|ge|ne|approx|circ|overline|alpha|beta|theta|pi)\b/.test(text)) {
     return <MathText text={text} />;
   }
-
-  // Handle **bold** and `code` inline
   const parts = text.split(/(\*\*.*?\*\*|`.*?`)/g);
   return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={i} className="pat-strong">
-          {part.slice(2, -2)}
-        </strong>
-      );
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return <code key={i} className="pat-code">{part.slice(1, -1)}</code>;
+      return <code key={i} className="cp-md-code">{part.slice(1, -1)}</code>;
     }
     return part;
   });
