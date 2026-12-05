@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import '../styles/play/home-phone.css';
+import '../styles/play/home-desktop.css';
 import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
@@ -45,13 +47,13 @@ const COMMISSION_META: Record<string, { gradient: string; label: string }> = {
 };
 
 const CANONICAL_SUBJECTS = [
-  { num: 1, name: 'History & Culture',     feedSubject: 'History',             keys: ['history', 'culture', 'art'],        color: '#92400e', bg: '#fef3c7', softBg: 'rgba(146,64,14,0.08)' },
-  { num: 2, name: 'Polity & Governance',   feedSubject: 'Polity',              keys: ['polity', 'governance', 'constitu'], color: '#1d4ed8', bg: '#dbeafe', softBg: 'rgba(29,78,216,0.08)' },
-  { num: 3, name: 'Geography',             feedSubject: 'Geography',           keys: ['geography', 'geo'],                 color: '#065f46', bg: '#d1fae5', softBg: 'rgba(6,95,70,0.08)'   },
-  { num: 4, name: 'Indian Economy',        feedSubject: 'Economy',             keys: ['economy', 'economic', 'finance'],   color: '#c2410c', bg: '#ffedd5', softBg: 'rgba(194,65,12,0.08)' },
-  { num: 5, name: 'Science & Technology',  feedSubject: 'Science & Technology', keys: ['science', 'tech', 'biology', 'physics', 'chemistry'], color: '#6d28d9', bg: '#ede9fe', softBg: 'rgba(109,40,217,0.08)' },
-  { num: 6, name: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  },
-  { num: 7, name: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' },
+  { num: 1, name: 'History & Culture',     feedSubject: 'History',             keys: ['history', 'culture', 'art'],        color: '#92400e', bg: '#fef3c7', softBg: 'rgba(146,64,14,0.08)' , tone: 'amber' },
+  { num: 2, name: 'Polity & Governance',   feedSubject: 'Polity',              keys: ['polity', 'governance', 'constitu'], color: '#1d4ed8', bg: '#dbeafe', softBg: 'rgba(29,78,216,0.08)' , tone: 'violet' },
+  { num: 3, name: 'Geography',             feedSubject: 'Geography',           keys: ['geography', 'geo'],                 color: '#065f46', bg: '#d1fae5', softBg: 'rgba(6,95,70,0.08)'   , tone: 'sky' },
+  { num: 4, name: 'Indian Economy',        feedSubject: 'Economy',             keys: ['economy', 'economic', 'finance'],   color: '#c2410c', bg: '#ffedd5', softBg: 'rgba(194,65,12,0.08)' , tone: 'green' },
+  { num: 5, name: 'Science & Technology',  feedSubject: 'Science & Technology', keys: ['science', 'tech', 'biology', 'physics', 'chemistry'], color: '#6d28d9', bg: '#ede9fe', softBg: 'rgba(109,40,217,0.08)' , tone: 'coral' },
+  { num: 6, name: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  , tone: 'green' },
+  { num: 7, name: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' , tone: 'coral' },
 ];
 
 function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
@@ -163,7 +165,6 @@ export function HomeView({
   stats, userDisplayName, userId,
 }: HomeViewProps) {
   const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
-  const [hoveredSubject, setHoveredSubject] = useState<number | null>(null);
   const [showGoals, setShowGoals] = useState(false);
   const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
 
@@ -331,158 +332,72 @@ export function HomeView({
       {/* ── LEFT: main content ─────────────────────────────────────────── */}
       <div className="home-main-column">
 
-        {/* Page header */}
-        <div className="home-page-header" style={{ marginBottom: 20 }}>
+        {/* Greeting + quick stats */}
+        <header className="ph-hud ph-rise hd-hud" style={{ '--i': 0 } as CSSProperties}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 8 }}>
-              {dateLabel}
-            </div>
-            <h1 style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', margin: 0, letterSpacing: '-0.03em', lineHeight: 1.15 }}>
-              {totals.total > 0 ? `Welcome back, ${firstName}` : `Welcome, ${firstName}`}
-            </h1>
-            <p style={{ fontSize: 13, color: 'var(--text-tert)', margin: '6px 0 0', lineHeight: 1.6 }}>
-              Your daily progress, bookmarked sessions, and recommended next step — all in one place.
-            </p>
+            <span className="ph-hello">{dateLabel}</span>
+            <h1>{totals.total > 0 ? `Welcome back, ${firstName}` : `Hi ${firstName}`} <span className="ph-wave" aria-hidden="true">👋</span></h1>
           </div>
-          <div className="home-readiness-chip">
-            <span>{todayCount}/{dailyGoal}</span>
-            <strong>Today’s goal</strong>
-          </div>
-        </div>
-
-        {/* ── Next Step card ── */}
-        <div className="home-focus-card" style={{
-          background: '#0f172a',
-          borderRadius: 20,
-          padding: '22px 24px',
-          marginBottom: 24,
-          position: 'relative',
-          overflow: 'hidden',
-          border: '1px solid #1e293b',
-        }}>
-          {/* Subtle glow */}
-          <div style={{ position: 'absolute', right: -40, top: -40, width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,0.18) 0%, transparent 70%)', pointerEvents: 'none' }} />
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14, position: 'relative' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                TODAY'S FOCUS
-              </div>
-              <div style={{
-                padding: '3px 10px', borderRadius: 20,
-                background: (nextStep.done ?? goalPct >= 100) ? 'rgba(16,185,129,0.18)' : 'rgba(255,255,255,0.1)',
-                border: `1px solid ${(nextStep.done ?? goalPct >= 100) ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.15)'}`,
-                fontSize: 11, fontWeight: 700, color: (nextStep.done ?? goalPct >= 100) ? '#34d399' : 'rgba(255,255,255,0.7)',
-              }}>
-                {nextStep.chip}
-              </div>
-            </div>
-            <button
-              className="home-text-button"
-              onClick={() => setShowGoals(true)}
-              style={{ fontSize: 11.5, fontWeight: 600, color: 'rgba(255,255,255,0.4)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Edit goals
+          <div className="ph-stats hd-stats">
+            <button type="button" className="ph-stat ph-stat-fire" onClick={() => setView('dashboard')}>
+              <span className="ph-stat-icon" aria-hidden="true">🔥</span>
+              <span><strong>{stats.streak || 0}</strong><small>day streak</small></span>
+            </button>
+            <button type="button" className="ph-stat ph-stat-goal" onClick={() => setShowGoals(true)}>
+              <span className="ph-ring" style={{ '--pct': goalPct } as CSSProperties} aria-hidden="true"><i>🎯</i></span>
+              <span><strong>{todayCount}/{dailyGoal}</strong><small>today’s goal</small></span>
             </button>
           </div>
+        </header>
 
-          <div style={{ fontSize: 22, fontWeight: 800, color: '#fff', marginBottom: 8, letterSpacing: '-0.02em', lineHeight: 1.25, position: 'relative' }}>
-            {nextStep.heading}
-          </div>
-          <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginBottom: 20, lineHeight: 1.6, position: 'relative' }}>
-            {nextStep.sub}
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
-            <button
-              className="home-focus-primary"
-              onClick={() => nextStep.primaryAction?.()}
-              disabled={nextStep.loading}
-              aria-busy={nextStep.loading || undefined}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 7,
-                padding: '10px 18px', borderRadius: 12, border: 'none',
-                background: '#fff', color: '#0f172a',
-                fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
-              }}
-            >
-              <Play size={13} strokeWidth={2.5} />
+        {/* Today's main action */}
+        <section className={`ph-hero ph-rise hd-hero${(nextStep.done ?? goalPct >= 100) ? ' is-done' : ''}`} style={{ '--i': 1 } as CSSProperties}>
+          <span className="ph-hero-blob ph-hero-blob-a" aria-hidden="true" />
+          <span className="ph-hero-blob ph-hero-blob-b" aria-hidden="true" />
+          <span className="ph-hero-glyph" aria-hidden="true">{(nextStep.done ?? goalPct >= 100) ? '🏆' : '📝'}</span>
+          <span className="ph-hero-eyebrow">{nextStep.chip}</span>
+          <h2>{nextStep.heading}</h2>
+          <p>{nextStep.sub}</p>
+          <div className="hd-hero-actions">
+            <button type="button" className="ph-btn-3d" onClick={() => nextStep.primaryAction?.()} disabled={nextStep.loading} aria-busy={nextStep.loading || undefined}>
+              <Play size={17} fill="currentColor" />
               {nextStep.primaryLabel}
             </button>
-            <div className="home-focus-note" style={{
-              display: 'inline-flex', alignItems: 'center',
-              padding: '10px 16px', borderRadius: 12,
-              background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
-              fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.6)',
-            }}>
-              {nextStep.secondaryLabel}
-            </div>
+            <button type="button" className="hd-hero-ghost" onClick={() => setShowGoals(true)}>
+              {nextStep.secondaryLabel} · Edit
+            </button>
           </div>
-        </div>
+        </section>
 
-        {/* ── Daily Sprint ── */}
-        <div style={{ marginBottom: 28 }}>
+        {/* Daily Sprint */}
+        <div className="ph-rise" style={{ '--i': 2, marginBottom: 26 } as CSSProperties}>
           <SprintCard placement="home-desktop" />
         </div>
 
-        {/* ── Practice Library ── */}
-        <div style={{ marginBottom: 28 }}>
-          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>PRACTICE LIBRARY</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>Browse subjects</div>
-            </div>
-            <button
-              className="home-link-button"
-              onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Open practice hub <ChevronRight size={14} />
+        {/* Practice by subject */}
+        <section className="ph-section ph-rise" style={{ '--i': 3, marginBottom: 28 } as CSSProperties}>
+          <div className="ph-section-head">
+            <h2>Practice by subject</h2>
+            <button type="button" onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}>
+              See all <ChevronRight size={15} />
             </button>
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
-            {CANONICAL_SUBJECTS.map(subj => {
-              const hov = hoveredSubject === subj.num;
-              return (
-                <div
-                  className="home-subject-card"
-                  key={subj.num}
-                  onMouseEnter={() => setHoveredSubject(subj.num)}
-                  onMouseLeave={() => setHoveredSubject(null)}
-                  onClick={() => openFeedWithSubject ? openFeedWithSubject(subj.feedSubject) : openQuestionBankHome()}
-                  style={{
-                    background: 'var(--bg)',
-                    border: `1px solid ${hov ? subj.color + '44' : 'var(--border)'}`,
-                    borderRadius: 16,
-                    padding: '16px 16px',
-                    cursor: 'pointer',
-                    transform: hov ? 'translateY(-2px)' : 'none',
-                    boxShadow: hov ? `0 8px 24px -8px ${subj.color}28` : '0 2px 8px -4px rgba(15,23,42,0.06)',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <div style={{
-                      width: 32, height: 32, borderRadius: 10,
-                      background: subj.softBg,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 18, fontWeight: 900, color: subj.color,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}>
-                      {getSubjectEmoji(subj.name)}
-                    </div>
-                    <ChevronRight size={14} color="var(--text-tert)" />
-                  </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text)', marginBottom: 4, lineHeight: 1.3 }}>
-                    {subj.name}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>Practice ready</div>
-                </div>
-              );
-            })}
+          <div className="ph-subjects hd-subjects">
+            {CANONICAL_SUBJECTS.map(subj => (
+              <button
+                type="button"
+                key={subj.num}
+                className="ph-subject"
+                data-tone={subj.tone}
+                onClick={() => openFeedWithSubject ? openFeedWithSubject(subj.feedSubject) : openQuestionBankHome()}
+              >
+                <span className="ph-subject-emoji" aria-hidden="true">{getSubjectEmoji(subj.name)}</span>
+                <strong>{subj.name}</strong>
+                <small>Practise now <ChevronRight size={13} /></small>
+              </button>
+            ))}
           </div>
-        </div>
+        </section>
 
         {/* ── Commission Library ── */}
         <div>

@@ -16,6 +16,7 @@ import { OptionContent } from '../../lib/DiagramBlock';
 import { MathText } from '../../lib/MathText';
 import { StructuredExplanation } from '../../components/StructuredExplanation';
 import { type Question, type View } from '../../types';
+import '../../styles/play/practice.css';
 import {
   BLOCKED_EXPLANATION,
   DELETED_QUESTION_NOTE,
@@ -186,6 +187,7 @@ export function PracticeQuestionCard({
           return (
             <button
               className="practice-option-button"
+              data-state={state}
               key={optionKey}
               disabled={practiceAnswered || practiceAnswerLoading}
               onClick={() => handleAnswerSelect(optionKey)}
@@ -249,6 +251,8 @@ export function PracticeQuestionCard({
       {practiceAnswered && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
           <div
+            className="pl-feedback"
+            data-result={deletedQuestion ? 'note' : selectedIsAccepted ? 'correct' : 'wrong'}
             style={{
               padding: '11px 16px',
               borderRadius: 10,
@@ -283,11 +287,11 @@ export function PracticeQuestionCard({
               </>
             ) : selectedIsAccepted ? (
               <>
-                <span>✓</span> {multiAnswerQuestion ? `Accepted — official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}
+                <span className="pl-feedback-emoji" aria-hidden="true">🎉</span> {multiAnswerQuestion ? `Accepted — official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}
               </>
             ) : (
               <>
-                <span>✗</span> Incorrect — correct answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong>
+                <span className="pl-feedback-emoji" aria-hidden="true">💡</span> Incorrect — correct answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong>
               </>
             )}
           </div>

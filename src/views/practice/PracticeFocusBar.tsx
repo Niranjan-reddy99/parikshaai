@@ -203,8 +203,9 @@ export function PracticeFocusBar({
               return <>{practiceIndex + 1}/{totalCells}{showPlus ? '+' : ''}</>;
             })()}
           </span>
-          <div style={{ flex: 1, height: 5, background: 'var(--bg-canvas)', borderRadius: 4, overflow: 'hidden' }}>
+          <div className="pl-progress-track" style={{ flex: 1, height: 5, background: 'var(--bg-canvas)', borderRadius: 4, overflow: 'hidden' }}>
             <motion.div
+              className="pl-progress-fill"
               style={{ height: '100%', background: '#2563eb', borderRadius: 4 }}
               initial={{ width: 0 }}
               animate={{ width: `${progress}%` }}

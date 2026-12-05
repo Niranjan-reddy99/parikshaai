@@ -1,0 +1,67 @@
+/* ParikshaGPT "Play" design language: shared tokens and motion for the redesign.
+   Every redesigned screen reads these, so colours, depth and motion stay consistent. */
+
+:root {
+  /* Brand + playful accents */
+  --pl-teal: #0ea5a4;
+  --pl-teal-deep: #0b7f7e;
+  --pl-teal-soft: #ccfbf1;
+  --pl-violet: #7c3aed;
+  --pl-violet-soft: #ede9fe;
+  --pl-amber: #f59e0b;
+  --pl-amber-soft: #fef3c7;
+  --pl-sky: #0284c7;
+  --pl-sky-soft: #e0f2fe;
+  --pl-green: #16a34a;
+  --pl-green-soft: #dcfce7;
+  --pl-coral: #f43f5e;
+  --pl-coral-soft: #ffe4e6;
+
+  /* Surfaces */
+  --pl-page: #f4f7fb;
+  --pl-card: #ffffff;
+  --pl-line: #e3e9f1;
+  --pl-ink: #0f1b2d;
+  --pl-ink-2: #43536a;
+  --pl-ink-3: #74839a;
+
+  /* Depth: a solid "lip" under buttons and cards makes them feel pressable */
+  --pl-lip: 0 4px 0 0;
+  --pl-shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 10px 26px -12px rgba(15, 27, 45, 0.16);
+  --pl-radius: 22px;
+  --pl-radius-sm: 16px;
+
+  /* Motion */
+  --pl-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --pl-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html[data-theme="dark"] {
+  --pl-page: #0b1220;
+  --pl-card: #121c2e;
+  --pl-line: rgba(255, 255, 255, 0.08);
+  --pl-ink: #f1f5fb;
+  --pl-ink-2: #c3cede;
+  --pl-ink-3: #8b9ab0;
+  --pl-teal-soft: rgba(45, 212, 191, 0.14);
+  --pl-violet-soft: rgba(167, 139, 250, 0.16);
+  --pl-amber-soft: rgba(251, 191, 36, 0.14);
+  --pl-sky-soft: rgba(56, 189, 248, 0.14);
+  --pl-green-soft: rgba(74, 222, 128, 0.14);
+  --pl-coral-soft: rgba(251, 113, 133, 0.14);
+  --pl-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.6);
+}
+
+/* Sections rise in one after another when a page opens (set --i on each). */
+.ph-rise {
+  animation: pl-rise 0.55s var(--pl-ease) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes pl-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-rise { animation: none; }
+}

@@ -212,25 +212,24 @@ export function Navbar({
   const navItemStyle = (active: boolean, hovered: boolean): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
-    gap: 9,
-    minHeight: 38,
-    padding: '0 10px',
-    borderRadius: 9,
+    gap: 10,
+    minHeight: 40,
+    padding: '0 12px',
+    borderRadius: 12,
     cursor: 'pointer',
-    fontSize: 13,
-    fontWeight: active ? 600 : 500,
-    color: active ? 'var(--text)' : hovered ? 'var(--text-sec)' : 'var(--text-tert)',
-    background: active ? 'var(--bg-alt)' : hovered ? 'var(--bg-alt)' : 'transparent',
-    marginBottom: 2,
+    fontSize: 13.5,
+    fontWeight: active ? 800 : 600,
+    color: active ? 'var(--pl-teal-deep)' : hovered ? 'var(--pl-ink)' : 'var(--pl-ink-2)',
+    background: active ? 'var(--pl-teal-soft)' : hovered ? 'var(--bg-alt)' : 'transparent',
+    marginBottom: 3,
     userSelect: 'none' as const,
-    transition: 'background 0.15s ease, color 0.15s ease, transform 0.15s ease',
-    transform: hovered && !active ? 'translateX(2px)' : 'none',
-    borderLeft: `2px solid ${active ? '#2563eb' : 'transparent'}`,
+    transition: 'background 0.15s ease, color 0.15s ease, transform 0.2s var(--pl-spring)',
+    transform: hovered && !active ? 'translateX(3px)' : 'none',
   });
 
   const practiceItems: NavItemDef[] = [
     {
-      id: 'home', icon: 'home', label: 'Browse Exams', isActive: isHomeActive,
+      id: 'home', icon: 'home', label: 'Home', isActive: isHomeActive,
       onClick: () => setView('home'),
     },
     {
@@ -322,7 +321,7 @@ export function Navbar({
         }}
         title={item.locked ? 'Coming soon' : undefined}
       >
-        <span style={{ width: 15, height: 15, flexShrink: 0, color: active ? '#2563eb' : 'currentColor' }}>
+        <span className="pl-nav-icon" data-active={active || undefined} style={{ width: 17, height: 17, flexShrink: 0, color: active ? 'var(--pl-teal)' : 'currentColor' }}>
           <NavIcon name={item.icon} />
         </span>
         <span style={{ flex: 1 }}>{item.label}</span>

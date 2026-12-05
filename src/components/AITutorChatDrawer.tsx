@@ -173,6 +173,23 @@ export function AITutorChatDrawer({
   onOpenPremium,
 }: AITutorChatDrawerProps = {}) {
   const [isOpen, setIsOpen] = useState(false);
+  // On phone the floating "Ask AI" button tucks away while the student scrolls
+  // down (so it never sits on top of cards they are reading) and returns on scroll up.
+  const [launcherTucked, setLauncherTucked] = useState(false);
+  useEffect(() => {
+    if (!isMobileUI) return;
+    const scroller = document.querySelector<HTMLElement>('.app-content-scroll');
+    if (!scroller) return;
+    let lastTop = scroller.scrollTop;
+    const onScroll = () => {
+      const top = scroller.scrollTop;
+      if (Math.abs(top - lastTop) < 8) return;
+      setLauncherTucked(top > lastTop && top > 80);
+      lastTop = top;
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, []);
   const [isExpanded, setIsExpanded] = useState(false);
   const [inputQuery, setInputQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -457,6 +474,7 @@ export function AITutorChatDrawer({
             }
           }}
           className="pat-agent-capsule"
+          data-tucked={launcherTucked || undefined}
           role="button"
           tabIndex={0}
           aria-label="Ask Pariksha AI"

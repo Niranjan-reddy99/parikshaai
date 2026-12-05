@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, FileText, Play, Settings2, Target } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Check, ChevronRight, FileText, Play, Settings2 } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
@@ -7,6 +7,7 @@ import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SprintCard } from '../components/sprint/SprintCard';
 import { useDailyTen } from '../lib/daily';
+import '../styles/play/home-phone.css';
 
 interface HomeViewProps {
   catalogSummary?: CatalogSummary | null;
@@ -31,10 +32,10 @@ const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC',
 const PRIMARY_COMMISSIONS = ['APPSC', 'TSPSC', 'UPSC'];
 
 const SUBJECTS = [
-  { name: 'History & Culture', feed: 'History' },
-  { name: 'Polity', feed: 'Polity' },
-  { name: 'Economy', feed: 'Economy' },
-  { name: 'Geography', feed: 'Geography' },
+  { name: 'History & Culture', feed: 'History', tone: 'amber' },
+  { name: 'Polity', feed: 'Polity', tone: 'violet' },
+  { name: 'Economy', feed: 'Economy', tone: 'green' },
+  { name: 'Geography', feed: 'Geography', tone: 'sky' },
 ];
 
 function defaultCommission(commissions: string[]) {
@@ -249,8 +250,33 @@ export function HomeView({
     else openQuestionBankHome();
   };
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const streak = stats.streak || 0;
+  const goalPct = Math.min(100, Math.round((todayCount / Math.max(1, dailyGoal)) * 100));
+  const pips = daily ? Array.from({ length: daily.size }, (_, i) => i < daily.answered) : null;
+
+  const heroEyebrow = dailyLoading || daily ? `Today’s 10 · ${activeCommission}` : hasStarted ? `Today’s practice · ${activeCommission}` : `Free paper · ${activeCommission}`;
+  const heroTitle = dailyLoading ? 'Getting today’s questions…' : daily
+    ? (daily.completed ? 'Today’s 10 done! 🎉' : daily.answered > 0 ? `${daily.answered} of ${daily.size} done` : '10 real exam questions, picked for you')
+    : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`);
+  const heroText = dailyLoading ? 'Picking 10 questions from real papers for you.' : daily
+    ? (daily.completed
+        ? `A new set unlocks tomorrow.${doneAction ? ` ${doneAction.detail}` : ''}`
+        : daily.streak > 0
+          ? `Finish today’s 10 to keep your ${daily.streak}-day streak alive.`
+          : 'Polity, History, Economy and more · about 8 minutes.')
+    : hasStarted
+      ? `Daily target ${todayCount}/${dailyGoal}${bankLabel ? ` · ${bankLabel} verified PYQs` : ''}`
+      : freePaper
+        ? `${freePaper.count} official questions with AI explanations.`
+        : `Choose an official paper from ${bankLabel ? `our ${bankLabel} question bank` : 'our question bank'}.`;
+  const heroCta = dailyLoading ? 'Loading…' : daily
+    ? (daily.completed ? (doneAction?.label ?? 'Practise 20 more') : daily.answered > 0 ? `Continue · ${daily.remaining} left` : 'Start today’s 10')
+    : hasStarted ? 'Continue practice' : 'Start free paper';
+
   return (
-    <main className="home-simple-shell">
+    <main className="ph">
       {celebrateOpen && <Confetti />}
       {showSettings && (
         <GoalSheet
@@ -262,138 +288,98 @@ export function HomeView({
         />
       )}
 
-      <header className="home-simple-header">
+      <header className="ph-hud ph-rise" style={{ '--i': 0 } as CSSProperties}>
         <div>
-          <span>{hasStarted ? 'Ready for today?' : 'Welcome to ParikshaGPT'}</span>
-          <h1>{hasStarted ? `Welcome back, ${firstName}` : `Hi ${firstName}, let’s begin`}</h1>
-          <p>{hasStarted ? 'Continue your preparation from where you left off.' : 'Choose your exam and start with one free previous-year paper.'}</p>
+          <span className="ph-hello">{greeting}</span>
+          <h1>Hi {firstName} <span className="ph-wave" aria-hidden="true">👋</span></h1>
         </div>
-        <button type="button" className="home-settings-button" onClick={() => setShowSettings(true)}>
-          <Settings2 size={17} />
-          <span>Settings</span>
+        <button type="button" className="ph-icon-btn" onClick={() => setShowSettings(true)} aria-label="Practice settings">
+          <Settings2 size={18} />
         </button>
       </header>
 
-      <div className="home-exam-switcher" aria-label="Choose target exam">
-        <span>Preparing for</span>
-        <div>
-          {PRIMARY_COMMISSIONS.filter(item => commissions.includes(item)).map(item => (
-            <button
-              type="button"
-              key={item}
-              data-active={item === activeCommission}
-              onClick={() => saveSettings(item, dailyGoal)}
-            >
-              {item}
-            </button>
-          ))}
-          <button type="button" data-active={!PRIMARY_COMMISSIONS.includes(activeCommission)} onClick={() => setShowSettings(true)}>
-            More
-          </button>
-        </div>
+      <div className="ph-stats ph-rise" style={{ '--i': 1 } as CSSProperties}>
+        <button type="button" className="ph-stat ph-stat-fire" onClick={() => setView('dashboard')}>
+          <span className="ph-stat-icon" aria-hidden="true">🔥</span>
+          <span><strong>{streak}</strong><small>day streak</small></span>
+        </button>
+        <button type="button" className="ph-stat ph-stat-goal" onClick={() => setView('dashboard')}>
+          <span className="ph-ring" style={{ '--pct': goalPct } as CSSProperties} aria-hidden="true"><i>🎯</i></span>
+          <span><strong>{todayCount}/{dailyGoal}</strong><small>today</small></span>
+        </button>
+        <button type="button" className="ph-stat ph-stat-acc" onClick={() => setView('dashboard')}>
+          <span className="ph-stat-icon" aria-hidden="true">✅</span>
+          <span><strong>{hasStarted ? `${accuracy}%` : '—'}</strong><small>accuracy</small></span>
+        </button>
       </div>
 
-      <section className="home-start-card">
-        <div className="home-start-topline">
-          <span className="home-exam-pill">{activeCommission}</span>
-          <button type="button" onClick={() => setShowSettings(true)}>Change exam</button>
-        </div>
+      <div className="ph-exams ph-rise" style={{ '--i': 2 } as CSSProperties} aria-label="Choose target exam">
+        {PRIMARY_COMMISSIONS.filter(item => commissions.includes(item)).map(item => (
+          <button type="button" key={item} data-active={item === activeCommission} onClick={() => saveSettings(item, dailyGoal)}>
+            {item}
+          </button>
+        ))}
+        <button type="button" data-active={!PRIMARY_COMMISSIONS.includes(activeCommission)} onClick={() => setShowSettings(true)}>
+          {PRIMARY_COMMISSIONS.includes(activeCommission) ? 'More +' : `${activeCommission} ✓`}
+        </button>
+      </div>
 
-        <div className="home-start-content">
-          <div>
-            <span className="home-eyebrow">{daily || dailyLoading ? 'TODAY’S 10' : hasStarted ? 'TODAY’S PRACTICE' : 'FREE PAPER'}</span>
-            <h2>{dailyLoading ? 'Getting today’s questions…' : daily
-              ? (daily.completed ? 'Today’s 10 done' : daily.answered > 0 ? `${daily.answered}/${daily.size} done today` : `10 questions ready for you`)
-              : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`)}</h2>
-            <p>{dailyLoading ? 'Picking 10 questions from real papers for you.' : daily
-              ? (daily.completed
-                  ? `${daily.streak > 0 ? `🔥 ${daily.streak}-day streak. ` : ''}A new set unlocks tomorrow.${doneAction ? ` ${doneAction.detail}` : ''}`
-                  : daily.streak > 0
-                    ? `🔥 ${daily.streak}-day streak. Finish today’s 10 to keep it going.`
-                    : `Polity, History, Economy and more from real ${activeCommission} papers. About 8 minutes.`)
-              : hasStarted
-              ? `Daily target: ${todayCount}/${dailyGoal} completed${bankLabel ? ` · Access ${bankLabel} verified PYQs.` : '.'}`
-              : freePaper
-                ? `${freePaper.count} official questions with AI explanations${bankLabel ? ` · ${bankLabel} total question bank.` : '.'}`
-                : `Choose an official paper from ${bankLabel ? `our ${bankLabel} question bank` : 'our question bank'}.`}</p>
+      <section className={`ph-hero ph-rise${daily?.completed ? ' is-done' : ''}`} style={{ '--i': 3 } as CSSProperties}>
+        <span className="ph-hero-blob ph-hero-blob-a" aria-hidden="true" />
+        <span className="ph-hero-blob ph-hero-blob-b" aria-hidden="true" />
+        <span className="ph-hero-glyph" aria-hidden="true">{daily?.completed ? '🏆' : '📝'}</span>
+        <span className="ph-hero-eyebrow">{heroEyebrow}</span>
+        <h2>{heroTitle}</h2>
+        <p>{heroText}</p>
+        {pips && (
+          <div className="ph-pips" aria-label={`${daily?.answered ?? 0} of ${daily?.size ?? 10} answered`}>
+            {pips.map((done, i) => <i key={i} data-done={done} style={{ '--i': i } as CSSProperties} />)}
           </div>
-        </div>
-
-        <button type="button" className="home-start-button" onClick={startMainAction} disabled={dailyLoading} aria-busy={dailyLoading || undefined}>
+        )}
+        <button type="button" className="ph-btn-3d" onClick={startMainAction} disabled={dailyLoading} aria-busy={dailyLoading || undefined}>
           <Play size={17} fill="currentColor" />
-          {dailyLoading ? 'Loading…' : daily
-            ? (daily.completed ? (doneAction?.label ?? 'Practise 20 more') : daily.answered > 0 ? `Continue (${daily.remaining} left)` : 'Start today’s 10')
-            : hasStarted ? 'Continue practice' : 'Start free paper'}
-          <ChevronRight size={18} />
+          {heroCta}
         </button>
       </section>
 
-      <div className="home-sprint-slot">
+      <div className="ph-rise" style={{ '--i': 4 } as CSSProperties}>
         <SprintCard placement="home-phone" />
       </div>
 
-      {hasStarted && (
-        <section className="home-progress-strip" aria-label="Your progress">
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span><Target size={18} /> Today</span>
-            <strong>{todayCount}/{dailyGoal}</strong>
-          </button>
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span>Accuracy</span>
-            <strong>{accuracy}%</strong>
-          </button>
-          <button type="button" onClick={() => setView('dashboard')}>
-            <span>Streak</span>
-            <strong>{stats.streak || 0} {(stats.streak || 0) === 1 ? 'day' : 'days'}</strong>
-          </button>
-          <button type="button" className="home-progress-link" onClick={() => setView('dashboard')} aria-label="Open progress">
-            <ChevronRight size={19} />
-          </button>
-        </section>
-      )}
-
-      <section className="home-clean-section">
-        <div className="home-clean-section-head">
-          <div>
-            <h2>Practice by subject</h2>
-            <p>Focus on one area at a time.</p>
-          </div>
-          <button type="button" onClick={() => openPractice()}>View all <ChevronRight size={15} /></button>
+      <section className="ph-section ph-rise" style={{ '--i': 5 } as CSSProperties}>
+        <div className="ph-section-head">
+          <h2>Practice by subject</h2>
+          <button type="button" onClick={() => openPractice()}>See all <ChevronRight size={15} /></button>
         </div>
-        <div className="home-subject-shortcuts">
+        <div className="ph-subjects">
           {SUBJECTS.map(subject => (
-            <button type="button" key={subject.name} onClick={() => openPractice(subject.feed)}>
-              <span>{getSubjectEmoji(subject.name)}</span>
+            <button type="button" key={subject.name} className="ph-subject" data-tone={subject.tone} onClick={() => openPractice(subject.feed)}>
+              <span className="ph-subject-emoji" aria-hidden="true">{getSubjectEmoji(subject.name)}</span>
               <strong>{subject.name}</strong>
-              <ChevronRight size={16} />
+              <small>Practise now <ChevronRight size={13} /></small>
             </button>
           ))}
         </div>
       </section>
 
-      <section className="home-clean-section home-paper-section">
-        <div className="home-clean-section-head">
-          <div>
-            <h2>Free paper · {activeCommission}</h2>
-            <p>One free paper included with your account.</p>
-          </div>
+      <section className="ph-section ph-rise" style={{ '--i': 6 } as CSSProperties}>
+        <div className="ph-section-head">
+          <h2>Your free paper</h2>
           <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
         </div>
         <button
           type="button"
-          className="home-paper-row"
+          className="ph-ticket"
           onClick={() => freePaper
             ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
             : openQuestionBankHome()}
         >
-          <span className="home-paper-row-icon" style={{ background: 'rgba(20,184,166,0.12)' }}>
-            <FileText size={20} style={{ color: '#14b8a6' }} />
-          </span>
-          <span>
+          <span className="ph-ticket-icon" aria-hidden="true"><FileText size={22} /></span>
+          <span className="ph-ticket-body">
             <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
-            <small>{freePaper ? `${freePaper.count} questions · Free` : 'View available papers'}</small>
+            <small>{freePaper ? `${freePaper.count} questions · included free` : 'View available papers'}</small>
           </span>
-          <ChevronRight size={18} />
+          <span className="ph-ticket-go" aria-hidden="true"><ChevronRight size={18} /></span>
         </button>
       </section>
     </main>

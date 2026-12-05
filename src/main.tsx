@@ -4,6 +4,7 @@ import { initPostHog } from './lib/posthog';
 import App from './App.tsx';
 import { installSecureConsole } from './lib/secureConsole';
 import './index.css';
+import './styles/play/tokens.css';
 import { checkIsMobileUI, isMobileUI, isInstalledApp, isNativeRuntime } from './lib/platform';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
@@ -55,6 +56,7 @@ function loadAndroidStylesheets(): Promise<unknown> {
   const feed = import('./styles/android/feed.css');
   const profile = import('./styles/android/profile.css');
   const nativeControls = import('./styles/android/native-controls.css');
+  const playNav = import('./styles/play/nav-phone.css');
 
   return base
     .then(() => auth)
@@ -65,7 +67,8 @@ function loadAndroidStylesheets(): Promise<unknown> {
     .then(() => examMode)
     .then(() => feed)
     .then(() => profile)
-    .then(() => nativeControls);
+    .then(() => nativeControls)
+    .then(() => playNav);
 }
 
 // Mounting React before these stylesheets land means every android-specific

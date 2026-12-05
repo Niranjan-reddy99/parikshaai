@@ -4,6 +4,17 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
+
+### Changed
+- **Started a playful redesign of the app (first screens).** A shared set of colours, depth and
+  animations now drives the phone home, laptop home, bottom menu and practice question screen:
+  a greeting with streak, today's progress and accuracy at the top, a bright "Today's 10" card with
+  a 10-step progress strip, colourful subject tiles, chunky answer buttons that pop green when right
+  and shake red when wrong, and a thicker progress bar. The laptop menu item "Browse Exams" is now
+  called "Home", and the floating "Ask AI" button on phone slides away while scrolling down so it
+  no longer covers cards.
+
 ## 2026-12-04 — on branch `main`
 
 ### Added
