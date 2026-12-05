@@ -137,14 +137,14 @@ describe('PracticeView main render', () => {
   it('shows a retry banner when loadMoreError is set, and retry calls retryLoadMore', async () => {
     const retryLoadMore = vi.fn();
     render(<PracticeView {...baseProps({ loadMoreError: 'network error', retryLoadMore })} />);
-    expect(screen.getByText('Could not load the next question batch.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.getByText('Could not load the next set of questions.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retryLoadMore).toHaveBeenCalledTimes(1);
   });
 
   it('does not show the error banner when there is no error', () => {
     render(<PracticeView {...baseProps({ loadMoreError: null })} />);
-    expect(screen.queryByText('Could not load the next question batch.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Could not load the next set of questions.')).not.toBeInTheDocument();
   });
 });
 

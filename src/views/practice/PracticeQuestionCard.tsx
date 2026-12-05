@@ -1,5 +1,5 @@
 import React from 'react';
-import { Brain, Flag } from 'lucide-react';
+import { AlertTriangle, Bookmark, ChevronRight, Clock3, FileText, Flag, Info, ScanSearch, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ExplanationSkeleton } from '../../components/skeletons/ExplanationSkeleton';
 import { Spinner } from '../../components/ui/Spinner';
@@ -10,13 +10,14 @@ import {
   isDeletedQuestion,
   getUnverifiedAnswerNote,
 } from '../../lib/questionAnswers';
-import { C, diffBg, diffColor } from '../../lib/tokens';
+import { C } from '../../lib/tokens';
 import { QuestionText } from '../../lib/QuestionText';
 import { OptionContent } from '../../lib/DiagramBlock';
-import { MathText } from '../../lib/MathText';
-import { StructuredExplanation } from '../../components/StructuredExplanation';
+import { displayPaperName } from '../../components/papers/paperUtils';
+import { ExplanationSteps } from '../../components/play/ExplanationSteps';
 import { type Question, type View } from '../../types';
 import '../../styles/play/practice.css';
+import '../../styles/play/practice-chrome.css';
 import { Chiluka } from '../../components/mascot/Chiluka';
 import {
   BLOCKED_EXPLANATION,
@@ -66,7 +67,7 @@ export function PracticeQuestionCard({
   const sourceLabel =
     question.source ||
     (question.exam
-      ? `${question.exam}${question.year ? ` · ${question.year}` : ''}${question.shift ? ` · ${question.shift}` : ''}`
+      ? `${displayPaperName(question.exam)}${question.year ? ` · ${question.year}` : ''}${question.shift ? ` · ${question.shift}` : ''}`
       : '');
   const showQuestionSource =
     Boolean(sourceLabel) &&
@@ -77,105 +78,70 @@ export function PracticeQuestionCard({
       question.year !== selectedYear
     );
 
-  return (
-    <div className="glass-panel practice-question-card">
-      <div className="practice-question-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 18 }}>
-        <div className="practice-question-tags" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ padding: '3px 10px', background: 'rgba(96,165,250,0.12)', color: C.blue, fontSize: 10, fontWeight: 700, borderRadius: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            {question.subject}
-          </span>
-          <span style={{ padding: '3px 10px', background: diffBg[question.difficulty] || 'var(--c-surface3)', color: diffColor[question.difficulty] || C.textSec, fontSize: 10, fontWeight: 600, borderRadius: 8 }}>
-            {question.difficulty}
-          </span>
-          {deletedQuestion && (
-            <span style={{ padding: '3px 10px', background: 'var(--warn-soft)', color: 'var(--warn)', fontSize: 10, fontWeight: 700, borderRadius: 8 }}>
-              Deleted In Key
-            </span>
-          )}
-          {multiAnswerQuestion && (
-            <span style={{ padding: '3px 10px', background: 'var(--blue-soft)', color: 'var(--blue)', fontSize: 10, fontWeight: 700, borderRadius: 8 }}>
-              Multiple Accepted Answers
-            </span>
-          )}
-        </div>
+  const difficultyLevel = (question.difficulty || '').toLowerCase();
+  const unverifiedNote = getUnverifiedAnswerNote(question);
+  const hasLens = Boolean(question.pattern_tag || question.trap_tag || question.solve_hint || question.pattern_reason);
 
-        <div className="practice-question-actions" style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+  return (
+    <article className="pq-card" aria-label={`Question ${practiceIndex + 1}`}>
+      <div className="pq-card-head">
+        <div className="pq-tags">
+          <span className="pq-qno">Q{practiceIndex + 1}</span>
+          {question.subject && <span className="pq-tag pq-tag-subject">{question.subject}</span>}
+          {question.difficulty && (
+            <span className="pq-tag pq-tag-level" data-level={difficultyLevel}>
+              <i aria-hidden="true" />{question.difficulty}
+            </span>
+          )}
+          {deletedQuestion && <span className="pq-tag" data-tone="amber">Deleted in key</span>}
+          {multiAnswerQuestion && <span className="pq-tag" data-tone="sky">More than one answer accepted</span>}
+        </div>
+        <div className="pq-actions">
           <button
+            type="button"
+            className="pq-icon-btn"
+            data-on={isBookmarked || undefined}
             onClick={() => onToggleBookmark(question)}
             title={isBookmarked ? 'Remove bookmark' : 'Bookmark this question'}
-            style={{
-              padding: 7,
-              background: isBookmarked ? C.accentDim : 'transparent',
-              border: `1px solid ${isBookmarked ? C.accent : C.border}`,
-              borderRadius: 6,
-              cursor: 'pointer',
-              color: isBookmarked ? C.accent : C.textTert,
-              display: 'flex',
-              transition: 'all 0.15s',
-            }}
-            onMouseEnter={(event) => {
-              if (!isBookmarked) {
-                event.currentTarget.style.borderColor = C.accent;
-                event.currentTarget.style.color = C.accent;
-              }
-            }}
-            onMouseLeave={(event) => {
-              if (!isBookmarked) {
-                event.currentTarget.style.borderColor = C.border;
-                event.currentTarget.style.color = C.textTert;
-              }
-            }}
+            aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark this question'}
+            aria-pressed={isBookmarked}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill={isBookmarked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-            </svg>
+            <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} />
           </button>
-
           <button
+            type="button"
+            className="pq-icon-btn pq-icon-btn-flag"
             onClick={() => onFlagQuestion(question)}
-            title="Flag this question"
-            style={{ padding: 7, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 6, cursor: 'pointer', color: C.textTert, display: 'flex', transition: 'all 0.15s' }}
-            onMouseEnter={(event) => {
-              event.currentTarget.style.borderColor = C.warn;
-              event.currentTarget.style.color = C.warn;
-            }}
-            onMouseLeave={(event) => {
-              event.currentTarget.style.borderColor = C.border;
-              event.currentTarget.style.color = C.textTert;
-            }}
+            title="Report a problem with this question"
+            aria-label="Report a problem with this question"
           >
-            <Flag style={{ width: 13, height: 13 }} />
+            <Flag size={16} />
           </button>
-
         </div>
       </div>
 
-      {question.passage && (
-        <div style={{ padding: '16px 20px', borderRadius: 10, background: 'var(--bg-alt)', border: `1px solid ${C.border}`, marginBottom: 20 }}>
-          <p style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Passage</p>
-          <p style={{ fontSize: 14, color: C.textSec, lineHeight: 1.8, whiteSpace: 'pre-wrap', fontFamily: "var(--font-sans)" }}>{question.passage}</p>
+      {(question.topic || showQuestionSource) && (
+        <div className="pq-meta">
+          {question.topic && (
+            <p className="pq-topic">
+              {question.topic}{question.subtopic ? <><ChevronRight size={13} aria-hidden="true" />{question.subtopic}</> : null}
+            </p>
+          )}
+          {showQuestionSource && (
+            <p className="pq-source"><FileText size={13} aria-hidden="true" /><span>From {sourceLabel}</span></p>
+          )}
         </div>
       )}
 
-      <div className="practice-question-body" style={{ fontSize: 17, fontWeight: 500, color: C.text, marginBottom: 28 }}>
-        <div className="practice-question-meta" style={{ marginBottom: 14 }}>
-          <div className="practice-question-number" style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
-            Q{practiceIndex + 1}
-          </div>
-          {question.topic && (
-            <div style={{ fontSize: 11, color: C.textTert }}>
-              {question.topic}{question.subtopic ? ` › ${question.subtopic}` : ''}
-            </div>
-          )}
+      {question.passage && (
+        <div className="pq-passage">
+          <small>Read the passage</small>
+          <p>{question.passage}</p>
         </div>
-        {showQuestionSource && (
-          <div className="practice-question-source" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, border: `1px solid ${C.border}`, background: C.bg, color: C.textSec, fontSize: 11, fontWeight: 600, marginBottom: 12 }}>
-            <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Exam</span>
-            <span style={{ width: 1, height: 12, background: C.border, flexShrink: 0 }} />
-            <span>{sourceLabel}</span>
-          </div>
-        )}
-        <QuestionText text={question.question} hasImage={question.has_image} imageUrl={question.image_url} style={{ fontSize: 17, fontWeight: 500, lineHeight: 1.65 }} />
+      )}
+
+      <div className="pq-question">
+        <QuestionText text={question.question} hasImage={question.has_image} imageUrl={question.image_url} style={{ fontSize: 'inherit', fontWeight: 'inherit', lineHeight: 'inherit' }} />
       </div>
 
       <div className="practice-option-list">
@@ -243,157 +209,91 @@ export function PracticeQuestionCard({
       </div>
 
       {practiceAnswerLoading && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: C.blue, fontSize: 13, marginBottom: 16 }}>
-          <Spinner size={16} /> Verifying answer...
+        <div className="pq-checking" role="status">
+          <Spinner size={16} /> Checking your answer…
         </div>
       )}
 
-
       {practiceAnswered && (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="pq-after">
           <div
             className="pl-feedback"
+            role="status"
             data-result={deletedQuestion ? 'note' : selectedIsAccepted ? 'correct' : 'wrong'}
-            style={{
-              padding: '11px 16px',
-              borderRadius: 10,
-              marginBottom: question.source ? 8 : 16,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 13,
-              fontWeight: 600,
-              background: deletedQuestion
-                ? 'var(--warn-soft)'
-                : selectedIsAccepted
-                ? 'rgba(52,211,153,0.10)'
-                : 'rgba(248,113,113,0.10)',
-              color: deletedQuestion
-                ? 'var(--warn)'
-                : selectedIsAccepted
-                ? '#34d399'
-                : '#f87171',
-              border: `1px solid ${
-                deletedQuestion
-                  ? '#fdba74'
-                  : selectedIsAccepted
-                  ? 'rgba(52,211,153,0.25)'
-                  : 'rgba(248,113,113,0.25)'
-              }`,
-            }}
           >
             {deletedQuestion ? (
-              <>
-                <span>i</span> {DELETED_QUESTION_NOTE}
-              </>
+              <><Info size={20} aria-hidden="true" /> {DELETED_QUESTION_NOTE}</>
             ) : selectedIsAccepted ? (
               <>
-                <Chiluka mood="cheer" size={46} className="pl-feedback-mascot" /> {multiAnswerQuestion ? `Accepted — official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}
+                <Chiluka mood="cheer" size={46} className="pl-feedback-mascot" />
+                <span>{multiAnswerQuestion ? `Accepted — the official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}</span>
               </>
             ) : (
               <>
-                <Chiluka mood="sad" size={46} className="pl-feedback-mascot" /> Incorrect — correct answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong>
+                <Chiluka mood="sad" size={46} className="pl-feedback-mascot" />
+                <span>Not quite — the answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong></span>
               </>
             )}
           </div>
 
-          {question.source && (
-            <div style={{ padding: '7px 14px', borderRadius: 8, marginBottom: 16, fontSize: 11, color: C.textSec, background: C.bg, border: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', flexShrink: 0 }}>Source</span>
-              <span style={{ width: 1, height: 12, background: C.border, flexShrink: 0 }} />
-              <span>{question.source}</span>
-            </div>
+          {question.source && !showQuestionSource && (
+            <p className="pq-source pq-source-after"><FileText size={13} aria-hidden="true" /><span>From {question.source}</span></p>
           )}
 
-          {(question.pattern_tag || question.trap_tag || question.solve_hint || question.pattern_reason) && (
-            <div style={{ padding: '14px 16px', borderRadius: 12, marginBottom: 16, background: 'var(--blue-soft)', border: '1px solid rgba(37,99,235,0.18)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  Pattern lens
-                </span>
-                {question.pattern_tag && (
-                  <span style={{ padding: '3px 8px', borderRadius: 999, background: 'var(--bg)', border: '1px solid rgba(37,99,235,0.2)', color: 'var(--blue)', fontSize: 11, fontWeight: 700 }}>
-                    {question.pattern_tag}
-                  </span>
-                )}
-                {question.trap_tag && (
-                  <span style={{ padding: '3px 8px', borderRadius: 999, background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', color: 'var(--warn)', fontSize: 11, fontWeight: 700 }}>
-                    trap: {question.trap_tag}
-                  </span>
-                )}
-                {question.skill_tag && (
-                  <span style={{ padding: '3px 8px', borderRadius: 999, background: 'var(--green-soft)', border: '1px solid rgba(15,159,140,0.25)', color: 'var(--green)', fontSize: 11, fontWeight: 700 }}>
-                    skill: {question.skill_tag}
-                  </span>
-                )}
+          {hasLens && (
+            <section className="pq-lens" aria-label="Pattern lens">
+              <div className="pq-lens-head">
+                <h4><ScanSearch size={15} aria-hidden="true" /> Pattern lens</h4>
+                {question.pattern_tag && <span className="pq-tag" data-tone="violet">{question.pattern_tag}</span>}
+                {question.trap_tag && <span className="pq-tag" data-tone="amber">Trap: {question.trap_tag}</span>}
+                {question.skill_tag && <span className="pq-tag" data-tone="green">Skill: {question.skill_tag}</span>}
               </div>
-              {question.pattern_reason && (
-                <p style={{ margin: '0 0 6px', fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-sec)' }}>
-                  {question.pattern_reason}
-                </p>
-              )}
-              {question.solve_hint && (
-                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.65, color: 'var(--blue)', fontWeight: 600 }}>
-                  How to approach: {question.solve_hint}
-                </p>
-              )}
-            </div>
+              {question.pattern_reason && <p>{question.pattern_reason}</p>}
+              {question.solve_hint && <p className="pq-lens-hint"><b>How to approach:</b> {question.solve_hint}</p>}
+            </section>
           )}
 
           {practiceExplanationLoading ? (
-            <ExplanationSkeleton />
+            <section className="pq-expl" aria-busy="true">
+              <h4><Sparkles size={15} aria-hidden="true" /> Explanation</h4>
+              <ExplanationSkeleton />
+            </section>
           ) : question.explanation === BLOCKED_EXPLANATION ? (
-            <div style={{ padding: '16px 20px', background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--warn)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Explanation Pending Review
-              </div>
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: 'var(--warn)', margin: 0 }}>{BLOCKED_EXPLANATION}</p>
-            </div>
+            <section className="pq-note" data-tone="amber">
+              <h4><Clock3 size={15} aria-hidden="true" /> Explanation being checked</h4>
+              <p>{BLOCKED_EXPLANATION}</p>
+            </section>
           ) : question.explanation === UNAVAILABLE_EXPLANATION ? (
-            <div style={{ padding: '16px 20px', background: 'var(--bg-alt)', border: `1px solid ${C.border}`, borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Explanation Unavailable
-              </div>
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: C.textSec, margin: 0 }}>{UNAVAILABLE_EXPLANATION}</p>
-            </div>
+            <section className="pq-note">
+              <h4><Info size={15} aria-hidden="true" /> No explanation yet</h4>
+              <p>{UNAVAILABLE_EXPLANATION}</p>
+            </section>
           ) : question.explanation && question.explanation.length > 5 ? (
-            <div style={{ padding: '16px 20px', background: 'var(--blue-soft)', border: '1px solid rgba(37,99,235,0.18)', borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Explanation
-              </div>
-              {getUnverifiedAnswerNote(question) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 7, background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', marginBottom: 10 }}>
-                  <span style={{ fontSize: 12 }} aria-hidden="true">⚠️</span>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>{getUnverifiedAnswerNote(question)}</span>
-                </div>
+            <section className="pq-expl">
+              <h4><Sparkles size={15} aria-hidden="true" /> Explanation</h4>
+              {unverifiedNote && (
+                <p className="pq-expl-warn"><AlertTriangle size={14} aria-hidden="true" /> {unverifiedNote}</p>
               )}
-              <StructuredExplanation text={question.explanation} />
-            </div>
+              <ExplanationSteps text={question.explanation} />
+            </section>
           ) : deletedQuestion ? (
-            <div style={{ padding: '16px 20px', background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--warn)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Official Note
-              </div>
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: 'var(--warn)', margin: 0 }}>{DELETED_QUESTION_NOTE}</p>
-            </div>
+            <section className="pq-note" data-tone="amber">
+              <h4><Info size={15} aria-hidden="true" /> Official note</h4>
+              <p>{DELETED_QUESTION_NOTE}</p>
+            </section>
           ) : multiAnswerQuestion ? (
-            <div style={{ padding: '16px 20px', background: 'var(--blue-soft)', border: '1px solid rgba(99,102,241,0.2)', borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Official Note
-              </div>
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: 'var(--blue)', margin: 0 }}>{MULTIPLE_ANSWERS_NOTE}</p>
-            </div>
+            <section className="pq-note" data-tone="sky">
+              <h4><Info size={15} aria-hidden="true" /> Official note</h4>
+              <p>{MULTIPLE_ANSWERS_NOTE}</p>
+            </section>
           ) : (
-            <div style={{ padding: '16px 20px', background: 'var(--bg-alt)', border: `1px solid ${C.border}`, borderRadius: 12, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Brain style={{ width: 12, height: 12 }} /> Explanation Unavailable
-              </div>
-              <p style={{ fontSize: 13.5, lineHeight: 1.85, color: C.textSec, margin: 0 }}>{UNAVAILABLE_EXPLANATION}</p>
-            </div>
+            <section className="pq-note">
+              <h4><Info size={15} aria-hidden="true" /> No explanation yet</h4>
+              <p>{UNAVAILABLE_EXPLANATION}</p>
+            </section>
           )}
-
         </motion.div>
       )}
-    </div>
+    </article>
   );
 }

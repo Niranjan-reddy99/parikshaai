@@ -279,9 +279,9 @@ export function PracticeView({
         </div>
       )}
       {loadMoreError && (
-        <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.warn}40`, background: C.warnDim, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ fontSize: 12, color: C.textSec }}>Could not load the next question batch.</div>
-          <button onClick={retryLoadMore} style={{ padding: '6px 12px', borderRadius: 8, border: `1px solid ${C.border}`, background: C.surface, color: C.text, cursor: 'pointer', fontSize: 12 }}>Retry</button>
+        <div className="pq-load-error" role="alert">
+          <span>Could not load the next set of questions.</span>
+          <button type="button" onClick={retryLoadMore}>Try again</button>
         </div>
       )}
       </div>

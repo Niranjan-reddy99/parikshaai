@@ -23,6 +23,14 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Practice screen redesigned, phone and laptop.** The top bar shows the paper name in readable
+  form, a question counter and a thicker progress bar, with pill-shaped subject and topic filters
+  that turn teal when one is chosen. The question card puts the number, subject and difficulty in
+  one tidy row, with the topic and source paper below it. Explanations use the same step-by-step
+  card as Battle ("Key idea", "Why this is right", "Why the others are wrong", "Remember"). The
+  question list is now called "Questions", uses teal for the current question and shows a colour
+  key. On phone it opens as a proper drawer with a dimmed background (in the phone browser it
+  had no backdrop before), and the floating AI button hides while it is open.
 - **Papers pages redesigned (exam list and exam page), phone and laptop.** The exam list for a
   board now has a coloured header with the board's emblem and totals. Free papers appear first,
   each with Practice and Exam mode buttons, and Premium papers follow in their own section with a
