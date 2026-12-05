@@ -79,7 +79,7 @@ const AI_COPILOT_TOUR_STEPS: TourStep[] = [
     targetId: "tour-commission-selector",
     badge: "Step 1 of 3: Your exam",
     title: "Pick the exam you are preparing for",
-    description: "Choose UPSC, TSPSC or APPSC to get questions from that exam's papers, or keep All to search every paper.",
+    description: "Use the exam button in the typing box to pick UPSC, TSPSC or APPSC, or keep All exams to search every paper.",
     icon: Sparkles,
   },
   {
@@ -505,10 +505,6 @@ export function AICopilotView({
         <div className="cp-top-title">
           <Sparkles size={15} aria-hidden="true" />
           <span>Ask Pariksha AI</span>
-          <span className="cp-plan-pill" data-locked={!isPremium || undefined}>
-            <Zap size={11} aria-hidden="true" />
-            {isPremium ? "Unlimited" : "Premium"}
-          </span>
         </div>
 
         <div className="cp-top-right">
@@ -527,75 +523,35 @@ export function AICopilotView({
       <main className="cp-main">
         {messages.length === 0 ? (
           <div className="cp-empty">
-            <section className="cp-hero">
-              <div className="cp-hero-copy">
-                <span className="cp-hero-kicker"><Sparkles size={13} /> Real previous-year questions</span>
-                <h1>What topic do you want to practise?</h1>
-                <p>Type a syllabus topic. Pariksha AI finds real previous-year questions on it. Tap an option to check your answer.</p>
-                <span className="cp-hero-mini">Real previous-year questions on any topic. Tap an option to check.</span>
-              </div>
-              <Chiluka mood="wave" size={108} className="cp-hero-mascot" />
-              <ol className="cp-steps">
-                <li><b>1</b>Type a topic</li>
-                <li><b>2</b>Get real exam questions</li>
-                <li><b>3</b>Tap to check</li>
-              </ol>
-            </section>
+            <Chiluka mood="wave" size={92} className="cp-empty-mascot" />
+            <h1>What topic do you want to practise?</h1>
+            <p>Type any syllabus topic to get real previous-year questions on it.</p>
 
             {!isPremium && (
               <div className="cp-upsell">
-                <span className="cp-upsell-badge" aria-hidden="true"><Sparkles size={18} /></span>
                 <div className="cp-upsell-copy">
                   <h3>Ask Pariksha AI is part of Premium</h3>
-                  <p>Premium lets you ask about any topic and practise its previous-year questions, with explanations.</p>
+                  <p>Upgrade to ask about any topic and practise its previous-year questions.</p>
                 </div>
                 <button type="button" className="cp-btn" onClick={onOpenPremium || (() => setView?.("premium"))}>
-                  See Premium plans
+                  See plans
                 </button>
               </div>
             )}
 
-            <section className="cp-block">
-              <h2 className="cp-label">Exam</h2>
-              <div id="tour-commission-selector" className="cp-exams" role="tablist" aria-label="Exam">
-                {COMMISSION_SCOPES.map((comm) => {
-                  const isActive = targetCommission === comm.id;
-                  return (
-                    <button
-                      key={comm.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      data-on={isActive || undefined}
-                      onClick={() => pickCommission(comm.id)}
-                      className="cp-exam"
-                    >
-                      <span className="cp-exam-emoji" aria-hidden="true">{comm.emoji}</span>
-                      <span className="cp-exam-long">{comm.label}</span>
-                      <span className="cp-exam-short">{comm.id === "ALL" ? "All" : comm.id}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="cp-block">
-              <h2 className="cp-label">Popular topics</h2>
-              <div className="cp-topics">
-                {QUICK_TOPIC_PROMPTS.map((starter) => (
-                  <button
-                    key={starter.title}
-                    type="button"
-                    className="cp-topic"
-                    onClick={() => void handleSendMessage(starter.query)}
-                  >
-                    <span className="cp-topic-emoji" aria-hidden="true">{starter.emoji}</span>
-                    <span className="cp-topic-title">{starter.title}</span>
-                    <ArrowUp size={15} className="cp-topic-go" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </section>
+            <div className="cp-chips" aria-label="Try a topic">
+              {QUICK_TOPIC_PROMPTS.slice(0, 4).map((starter) => (
+                <button
+                  key={starter.title}
+                  type="button"
+                  className="cp-chip"
+                  onClick={() => void handleSendMessage(starter.query)}
+                >
+                  <span aria-hidden="true">{starter.emoji}</span>
+                  {starter.title}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="cp-stream">
@@ -729,7 +685,7 @@ export function AICopilotView({
             disabled={isLoading || !isPremium}
           />
           <div className="cp-composer-bar">
-            <label className="cp-select" title="Exam">
+            <label id="tour-commission-selector" className="cp-select" title="Exam">
               <Globe size={14} aria-hidden="true" />
               <select value={targetCommission} onChange={(e) => pickCommission(e.target.value as TargetCommission)} aria-label="Exam">
                 {COMMISSION_SCOPES.map((c) => (
