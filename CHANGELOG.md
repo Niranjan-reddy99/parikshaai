@@ -23,6 +23,12 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Battle review explanations redesigned.** The opened question is now its own card. It lists all
+  four options, marking the correct one green and a wrong pick red, with small "You", "Correct" and
+  "Bot" tags. The explanation reads as labelled steps ("Key idea", "Why this is right", "Why the
+  others are wrong") with a highlighted "Remember" note at the end, instead of a grey box of small
+  text. A shimmer shows while it loads. The win confetti is now shorter and lighter, and it stops as
+  soon as the student opens a question.
 - **Battle review now shows answers and explanations.** After a match, tapping a question in
   "Question by question" opens it. It shows the full question, the correct answer, the student's own
   answer (or "time ran out") and ParikshaBot's answer, then the explanation. The explanation loads

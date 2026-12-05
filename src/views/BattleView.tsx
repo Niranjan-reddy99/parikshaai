@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Check, ChevronDown, Home, RotateCcw, Share2, Swords, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Home, RotateCcw, Share2, Sparkles, Swords, Users, X } from 'lucide-react';
 import { type View } from '../types';
 import { fetchAcceptedAnswers, fetchExplanation, fetchPlayQuestions, readTargetCommission, type PlayQuestion } from '../lib/play';
-import { StructuredExplanation } from '../components/StructuredExplanation';
+import { ExplanationSteps } from '../components/play/ExplanationSteps';
 import { phCapture } from '../lib/posthog';
 import { Chiluka } from '../components/mascot/Chiluka';
 import { Confetti } from '../components/ui/Confetti';
@@ -92,6 +92,8 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
   const [record, setRecord] = useState<Record_>(() => readRecord(userId));
   const finishing = useRef(false);
   const [openRecap, setOpenRecap] = useState<string | null>(null);
+  // confetti after a win; stops early once the student starts reviewing
+  const [celebrate, setCelebrate] = useState(true);
   // question id -> explanation text, 'loading' or 'failed'
   const [explanations, setExplanations] = useState<Record<string, string>>({});
 
@@ -108,6 +110,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
   }, []);
 
   const toggleRecap = (questionId: string) => {
+    setCelebrate(false);
     setOpenRecap(current => (current === questionId ? null : questionId));
     if (openRecap !== questionId) void loadExplanation(questionId);
   };
@@ -129,6 +132,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
       }));
       setResults([]);
       setOpenRecap(null);
+      setCelebrate(true);
       setIndex(0);
       setMyPick(null);
       setMyAt(null);
@@ -325,7 +329,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
     const avg = times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : '–';
     return (
       <div className="bt">
-        {outcome === 'win' && <Confetti />}
+        {outcome === 'win' && celebrate && <Confetti durationMs={2600} particleCount={90} onDone={() => setCelebrate(false)} />}
         <section className="bt-arena ph-rise" data-mode="result" data-outcome={outcome} style={{ '--i': 0 } as CSSProperties}>
           <div className="bt-fighter" data-winner={outcome === 'win' || undefined}>
             {outcome === 'win' && <span className="bt-crown">Winner</span>}
@@ -384,28 +388,40 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
                   </button>
                   {isOpen && (
                     <div className="bt-recap-detail" id={`bt-recap-${i}`}>
-                      <p className="bt-recap-full">{item.question.text}</p>
-                      <div className="bt-recap-answers">
-                        {right && (
-                          <span data-tone="ok"><Check size={14} /> <b>Correct:</b> {right}. {item.question.options[right]}</span>
-                        )}
-                        {r.myPick && !r.myCorrect && (
-                          <span data-tone="no"><X size={14} /> <b>Your answer:</b> {r.myPick}. {item.question.options[r.myPick]}</span>
-                        )}
-                        {!r.myPick && <span data-tone="no"><X size={14} /> <b>Your answer:</b> no answer (time ran out)</span>}
-                        <span data-tone="bot">🤖 <b>ParikshaBot:</b> {r.botPick ? `${r.botPick}. ${item.question.options[r.botPick as Letter]}` : 'no answer'}</span>
-                      </div>
+                      <ul className="bt-review-opts" aria-label="Options">
+                        {LETTERS.map(letter => {
+                          const isRight = letter === right;
+                          const isMine = r.myPick === letter;
+                          const isBot = r.botPick === letter;
+                          return (
+                            <li key={letter} data-state={isRight ? 'ok' : isMine ? 'no' : undefined}>
+                              <span className="bt-review-letter">{letter}</span>
+                              <span className="bt-review-text">{item.question.options[letter]}</span>
+                              {(isRight || isMine || isBot) && (
+                                <span className="bt-review-tags">
+                                  {isRight && <em data-tone="ok"><Check size={12} strokeWidth={3} /> Correct</em>}
+                                  {isMine && <em data-tone={isRight ? 'ok' : 'no'}>{isRight ? null : <X size={12} strokeWidth={3} />} You</em>}
+                                  {isBot && <em data-tone="bot">🤖 Bot</em>}
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {!r.myPick && <p className="bt-review-timeout">You didn’t answer this one. Time ran out.</p>}
                       <div className="bt-recap-expl">
-                        <strong>Explanation</strong>
+                        <h4><Sparkles size={15} aria-hidden="true" /> Explanation</h4>
                         {explanation === undefined || explanation === 'loading' ? (
-                          <div className="bt-recap-loading" role="status"><span /><span /><span /> Loading explanation…</div>
+                          <div className="bt-recap-loading" role="status" aria-label="Loading explanation">
+                            <span /><span /><span />
+                          </div>
                         ) : explanation === 'failed' ? (
                           <p className="bt-recap-fail">
                             Could not load the explanation right now.{' '}
                             <button type="button" onClick={() => loadExplanation(id, true)}>Try again</button>
                           </p>
                         ) : (
-                          <StructuredExplanation text={explanation} compact />
+                          <ExplanationSteps text={explanation} />
                         )}
                       </div>
                     </div>
