@@ -6,7 +6,9 @@ import { getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
-import { HomeBoard, buildPaperRows, lastSevenDays, type HomeTask, type HomeTile } from '../components/home/HomeBoard';
+import { buildPaperRows, lastSevenDays } from '../components/home/HomeBoard';
+import { DesktopHome, type DayCount, type DesktopMode, type DesktopSubject, type DesktopTask } from '../components/home/DesktopHome';
+import { BookOpen, FileText, Library, Zap } from 'lucide-react';
 import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
 
@@ -248,7 +250,7 @@ export function HomeView({
   const mascotLine = nextStep.loading
     ? 'Picking today’s questions for you…'
     : isDone
-      ? 'Superb! Today’s work is done 🎉'
+      ? 'Superb! See you tomorrow 🎉'
       : daily && daily.answered > 0
         ? `${daily.answered} done, ${daily.remaining} to go. You’ve got this!`
         : streak > 0
@@ -257,16 +259,16 @@ export function HomeView({
             ? 'Your 10 questions for today are ready.'
             : totals.total > 0
               ? `Let’s hit ${dailyGoal} questions today 💪`
-              : 'I’m Chiluka 🦜 Let’s answer your first questions!';
+              : 'Hi, I’m Chiluka! Let’s answer your first questions.';
   const mascotMood = isDone ? 'cheer' : nextStep.loading ? 'think' : 'wave';
 
-  const task: HomeTask = nextStep.loading
-    ? { title: 'Today’s 10', sub: 'Getting today’s questions ready…', cta: 'Loading', done: 0, total: 10, finished: false, loading: true, onStart: () => {} }
+  const task: DesktopTask = nextStep.loading
+    ? { eyebrow: 'Today’s 10', title: 'Getting today’s questions ready…', sub: 'This takes a second.', done: 0, total: 10, finished: false, loading: true, cta: 'Loading', onStart: () => {} }
     : daily && startDailyPractice
       ? daily.completed
-        ? { title: 'Today’s 10 done', sub: doneAction?.detail ?? 'A new set unlocks tomorrow.', cta: nextStep.primaryLabel, done: daily.size, total: daily.size, finished: true, loading: false, onStart: nextStep.primaryAction }
-        : { title: 'Today’s 10', sub: `10 real ${targetCommission} exam questions, with revision of past mistakes · about 8 minutes`, cta: daily.answered > 0 ? 'Continue' : 'Start', done: daily.answered, total: daily.size, finished: false, loading: false, onStart: nextStep.primaryAction }
-      : { title: `${targetCommission} practice`, sub: `Answer ${dailyGoal} questions from real ${targetCommission} papers to reach today’s goal.`, cta: todayCount > 0 ? 'Continue' : 'Start', done: todayCount, total: dailyGoal, finished: isDone, loading: false, onStart: nextStep.primaryAction };
+        ? { eyebrow: 'Today’s 10 · done', title: 'You finished today’s 10 🎉', sub: doneAction?.detail ?? 'A new set unlocks tomorrow. Want more? Keep practising below.', done: daily.size, total: daily.size, finished: true, loading: false, cta: nextStep.primaryLabel, onStart: nextStep.primaryAction }
+        : { eyebrow: 'Today’s 10', title: `10 questions from real ${targetCommission} papers`, sub: 'Mixed subjects, plus revision of questions you got wrong. About 8 minutes.', done: daily.answered, total: daily.size, finished: false, loading: false, cta: daily.answered > 0 ? `Continue · ${daily.remaining} left` : 'Start today’s 10', onStart: nextStep.primaryAction }
+      : { eyebrow: 'Today’s goal', title: `Practise ${dailyGoal} ${targetCommission} questions`, sub: `Random questions from real ${targetCommission} papers. Answer ${dailyGoal} today to reach your goal.`, done: todayCount, total: dailyGoal, finished: isDone, loading: false, cta: todayCount > 0 ? 'Continue practising' : 'Start practising', onStart: nextStep.primaryAction };
 
   const openSprint = () => {
     phCapture('sprint_card_clicked', { placement: 'home-desktop', played: false });
@@ -274,10 +276,34 @@ export function HomeView({
   };
   const openSubject = (subject: string) => (openFeedWithSubject ? openFeedWithSubject(subject) : openQuestionBankHome());
 
-  const tiles: HomeTile[] = [
-    { key: 'sprint', name: 'Sprint', hint: '3-min game', emoji: '⚡', tone: 'sprint', badge: 'LIVE', onClick: openSprint },
-    ...CANONICAL_SUBJECTS.map(subj => ({ key: subj.name, name: subj.short, hint: 'Practise', emoji: getSubjectEmoji(subj.name), tone: subj.tone, onClick: () => openSubject(subj.feedSubject) })),
+  const modes: DesktopMode[] = [
+    { key: 'papers', icon: <FileText size={20} />, tone: 'teal', title: 'Full past papers', desc: 'Attempt a real previous-year paper, timed like the exam.', cta: 'Pick a paper', onClick: () => (openCommission ? openCommission(targetCommission) : openQuestionBankHome()) },
+    { key: 'subjects', icon: <BookOpen size={20} />, tone: 'sky', title: 'Subject practice', desc: 'Choose one subject and answer its past questions.', cta: 'Choose subject', onClick: () => openSubject('') },
+    { key: 'sprint', icon: <Zap size={20} />, tone: 'violet', title: 'Sprint', desc: 'A 3-minute speed game. Beat today’s leaderboard.', cta: 'Play now', badge: 'NEW', onClick: openSprint },
+    { key: 'study', icon: <Library size={20} />, tone: 'amber', title: 'Study material', desc: 'Free notes and syllabus to revise before you practise.', cta: 'Open notes', badge: 'FREE', onClick: () => setView('study-material') },
   ];
+
+  const subjects: DesktopSubject[] = CANONICAL_SUBJECTS.map(subj => {
+    const seen = Object.entries(stats.bySubject || {})
+      .filter(([name]) => subj.keys.some(key => name.toLowerCase().includes(key)))
+      .reduce((acc, [, v]) => ({ correct: acc.correct + v.correct, total: acc.total + v.total }), { correct: 0, total: 0 });
+    return {
+      key: subj.name,
+      name: subj.name,
+      emoji: getSubjectEmoji(subj.name),
+      tone: subj.tone,
+      accuracy: seen.total > 0 ? Math.round((seen.correct / seen.total) * 100) : null,
+      answered: seen.total,
+      onClick: () => openSubject(subj.feedSubject),
+    };
+  });
+
+  const days: DayCount[] = lastSevenDays(stats.dailyActivity).map(day => ({
+    key: day.key,
+    label: new Date(`${day.key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' }),
+    count: stats.dailyActivity?.[day.key] || 0,
+    isToday: day.isToday,
+  }));
 
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
@@ -291,25 +317,27 @@ export function HomeView({
           onClose={() => setShowGoals(false)}
         />
       )}
-      <HomeBoard
-        layout="desktop"
+      <DesktopHome
         firstName={firstName}
-        mascotLine={mascotLine}
-        mascotMood={mascotMood}
+        dateLabel={new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
         exam={targetCommission}
         onChangeExam={() => setShowGoals(true)}
-        task={task}
-        tiles={tiles}
-        onAllSubjects={() => openSubject('')}
         streak={streak}
         todayCount={todayCount}
         dailyGoal={dailyGoal}
+        mascotMood={mascotMood}
+        mascotLine={mascotLine}
+        task={task}
+        days={days}
         accuracy={totals.total > 0 ? overallAccuracy : null}
-        week={lastSevenDays(stats.dailyActivity)}
+        totalAnswered={totals.total}
         onOpenProgress={() => setView('dashboard')}
-        papers={buildPaperRows(commissions, catalogSummary, commissionMap)}
+        modes={modes}
+        subjects={subjects}
+        onAllSubjects={() => openSubject('')}
+        boards={buildPaperRows(commissions, catalogSummary, commissionMap).slice(0, 6)}
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
-        onAllPapers={openQuestionBankHome}
+        onAllBoards={openQuestionBankHome}
       />
     </div>
   );

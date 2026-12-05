@@ -7,6 +7,15 @@ is organized — not every commit.
 ## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
 
 ### Changed
+- **Laptop home redesigned around the app's features (redesign v4).** Feedback was that the laptop
+  home still did not look professional or easy to use. It now reads top to bottom: a greeting with
+  the exam ("Preparing for APPSC ▾"), streak and today's count; a **Today's 10** card with a
+  10-step progress strip, one Start button and Chiluka, next to **This week** (a bar per day, days
+  practised, accuracy, total answered); **Ways to practise**, which explains each feature in one line
+  (full past papers, subject practice, Sprint, study material); then **Subjects**, showing the
+  student's accuracy in each, and **Exam boards** with question and paper counts. The calmer
+  style uses white cards, one teal accent and small animations (bars grow, steps fill, cards lift on
+  hover). Phone keeps the v3 layout.
 - **Home page rebuilt into four clearly named parts (redesign v3).** Feedback was that home was still
   cluttered and hard to understand, and that the laptop "Prep plan" and "Progress signals" panels
   and the old question-bank cards made no sense. Phone and laptop now share one home layout:
