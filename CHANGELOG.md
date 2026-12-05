@@ -23,6 +23,15 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Battle redesigned as a game "arena" (replaces the two-column layout below).** Feedback was that
+  the two-column version looked like a dashboard. Each Battle screen is now built around one wide
+  violet arena: the student on the left, ParikshaBot on the right, and "VS", the timer or the result
+  in the middle. Before a match, the arena shows the rules. Below it is one row with the three bot
+  levels (with a 1–3 bar difficulty meter) and a large Start button. During a match, the arena
+  becomes a scoreboard that stays at the top. The question is in larger text, and on laptop the four
+  options are in a 2×2 grid. After a match, the arena shows both final scores, and the winner gets a
+  gold ring and a "Winner" badge. Below it are the stats and buttons in one row, then the
+  question-by-question review at full width. Phone uses the same design, sized down.
 - **Battle uses the full width on laptop.** Feedback was that the Battle screens left large empty
   gaps at the sides. On wide screens each Battle screen now has two columns. Before a match: the
   opponent picker on the left, and on the right "Your record" (wins, losses, best score, win rate)
