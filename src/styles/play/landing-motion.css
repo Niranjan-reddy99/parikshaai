@@ -146,24 +146,31 @@ html[data-theme="dark"] .ln-hero .ln-eyebrow { color: #cbd5e1; }
 .ln-fact-icon { display: grid; place-items: center; flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; background: rgba(45, 212, 191, 0.1); box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.22); color: var(--hero-accent-hi); }
 .ln-facts li > span:last-child { display: grid; }
 
-/* the exam in the headline: a teal glass chip that flips between boards */
+/* the first headline line: "Crack" and the exam chip, centred on one line.
+   Both sit on a line-height of 1 so their letters share a baseline, and "Crack"
+   glides when the chip changes width. */
+.ln-h1-row { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 0.2em; margin-bottom: 0.1em; line-height: 1; }
+.ln-h1-row > span:first-child { display: inline-block; line-height: 1; }
+.ln-hero-line2 { display: block; }
 .ln-exam-badge {
   display: inline-flex;
   align-items: center;
-  vertical-align: 0.02em;
+  flex: 0 0 auto;
+  height: 1.16em;
   overflow: hidden;
-  padding: 0.04em 0.28em 0.08em 0.14em;
+  padding: 0 0.26em 0 0.12em;
   border-radius: 0.24em;
   background: linear-gradient(180deg, rgba(45, 212, 191, 0.2), rgba(45, 212, 191, 0.08));
   box-shadow: inset 0 0 0 1.5px rgba(94, 234, 212, 0.45), 0 0.3em 0.9em -0.3em rgba(45, 212, 191, 0.45);
   color: #a7f3e7;
-  line-height: 1.05;
+  line-height: 1;
   perspective: 600px;
 }
-.ln-exam-badge-in { display: inline-flex; align-items: center; gap: 0.18em; white-space: nowrap; transform-origin: 50% 50%; }
-.ln-exam-badge-icon { display: grid; place-items: center; flex: 0 0 auto; width: 0.72em; height: 0.72em; overflow: hidden; border-radius: 50%; background: #fff; color: #0f766e; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
-.ln-exam-badge-icon img { width: 0.58em; height: 0.58em; object-fit: contain; }
+.ln-exam-badge-in { display: inline-flex; align-items: center; gap: 0.16em; line-height: 1; white-space: nowrap; transform-origin: 50% 50%; }
+.ln-exam-badge-icon { display: grid; place-items: center; flex: 0 0 auto; width: 0.7em; height: 0.7em; overflow: hidden; border-radius: 50%; background: #fff; color: #0f766e; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
+.ln-exam-badge-icon img { width: 0.6em; height: 0.6em; object-fit: contain; }
 .ln-exam-badge-icon svg { width: 0.42em; height: 0.42em; }
+@media (max-width: 900px) { .ln-h1-row { justify-content: center; } }
 
 /* ── Hero: live demo ─────────────────────────────────────── */
 .ln-live-card { padding: 0; overflow: hidden; }

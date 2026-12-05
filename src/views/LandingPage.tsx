@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, BookOpenCheck, CalendarDays, Check, CheckCircle2, Instagram, Landmark, Moon, Play, Shield, Sun, Twitter } from 'lucide-react';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import type { CatalogSummary, FeedSummary } from '../types';
@@ -275,7 +275,15 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
               </span>
               <h1 id="ln-hero-title" className={isHome ? undefined : 'ln-h1-long'}>
                 {isHome ? (
-                  <>Crack <ExamBadge /><br /><span className="ln-hero-line2">with real previous papers.</span></>
+                  <>
+                    <LayoutGroup>
+                      <span className="ln-h1-row">
+                        <motion.span layout="position" transition={{ type: 'spring', stiffness: 380, damping: 32 }}>Crack</motion.span>{' '}
+                        <ExamBadge />
+                      </span>
+                    </LayoutGroup>
+                    <span className="ln-hero-line2">with real previous papers.</span>
+                  </>
                 ) : heroConfig.title}
               </h1>
               <p className="ln-hero-text">
