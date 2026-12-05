@@ -600,14 +600,32 @@ function AppContent() {
   );
   const serverStatsFetchKeyRef = useRef<string | null>(null);
 
-  // Open upgrade modal if user clicked a pricing CTA on the landing page before logging in
+  // Open upgrade modal if user clicked a pricing CTA on the landing page before logging in.
+  // Wait until we know the plan: a student who already has Premium must not be asked to pay.
   useEffect(() => {
-    if (user && sessionStorage.getItem('pendingUpgrade') === '1') {
-      sessionStorage.removeItem('pendingUpgrade');
-      setShowPremiumModal(true);
-      phCapture('premium_modal_shown', { trigger: 'pending_upgrade' });
+    if (!user || !subscriptionLoaded) return;
+    if (sessionStorage.getItem('pendingUpgrade') !== '1') return;
+    sessionStorage.removeItem('pendingUpgrade');
+    if (realIsPremium) {
+      showToast("You already have Premium. Every paper is open.");
+      return;
     }
-  }, [user, setShowPremiumModal]);
+    setShowPremiumModal(true);
+    phCapture('premium_modal_shown', { trigger: 'pending_upgrade' });
+  }, [user, subscriptionLoaded, realIsPremium, setShowPremiumModal, showToast]);
+
+  // Never leave the plan popup open for a student who already has Premium. The popup stays
+  // open only when it was opened by a free student (so the receipt after paying still shows).
+  const premiumModalOpenedByFreeUserRef = useRef(false);
+  useEffect(() => {
+    if (!showPremiumModal) { premiumModalOpenedByFreeUserRef.current = false; return; }
+    if (!subscriptionLoaded) return;
+    if (!realIsPremium) { premiumModalOpenedByFreeUserRef.current = true; return; }
+    if (!premiumModalOpenedByFreeUserRef.current) {
+      setShowPremiumModal(false);
+      showToast("You already have Premium. Every paper is open.");
+    }
+  }, [showPremiumModal, subscriptionLoaded, realIsPremium, setShowPremiumModal, showToast]);
 
   // Reload stats + bookmarks when user changes; show onboarding for new users
   useEffect(() => {
@@ -3563,7 +3581,7 @@ function AppContent() {
         {!isNativeRuntime && <PWAInstallBanner enabled={promotionsAllowed && promptAnswered >= 10} />}
         <PostLoginOfferPopup
           isPremium={realIsPremium}
-          enabled={promotionsAllowed && view === "home" && promptAnswered >= 20}
+          enabled={subscriptionLoaded && promotionsAllowed && view === "home" && promptAnswered >= 20}
           onOpenPremium={() => setView("premium")}
         />
         <AITutorChatDrawer

@@ -148,31 +148,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
+  // Asks the backend for the plan. A cold server can be slow or fail once, so it retries
+  // (after 3s and 8s) instead of leaving a paying student on the free plan for the whole visit.
   const fetchSubscription = async (uid: string) => {
     const hasPremiumHint = _readPremiumHint(uid);
     if (hasPremiumHint) setIsPremium(true);
-    const controller = new AbortController();
-    const fetchTimeout = setTimeout(() => controller.abort(), 8000);
+    const RETRY_DELAYS_MS = [0, 3000, 8000];
     try {
-      const token = await getApiToken();
-      if (!token) return;
-      const res = await fetch(`${API_BASE}/user/subscription`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const premium = data.is_premium === true;
-        setIsPremium(premium);
-        if (premium) _writePremiumHint(uid, data.plan_expires_at);
-        else _clearPremiumHint(uid);
-      } else {
-        setIsPremium(hasPremiumHint);
+      for (const delay of RETRY_DELAYS_MS) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        const controller = new AbortController();
+        const fetchTimeout = setTimeout(() => controller.abort(), 15000);
+        try {
+          const token = await getApiToken();
+          if (!token) return;
+          const res = await fetch(`${API_BASE}/user/subscription`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const premium = data.is_premium === true;
+            setIsPremium(premium);
+            if (premium) _writePremiumHint(uid, data.plan_expires_at);
+            else _clearPremiumHint(uid);
+            return;
+          }
+          if (res.status === 401 || res.status === 403) break;
+        } catch {
+          /* network error or timeout: try again */
+        } finally {
+          clearTimeout(fetchTimeout);
+        }
       }
-    } catch {
       setIsPremium(hasPremiumHint);
     } finally {
-      clearTimeout(fetchTimeout);
       setSubscriptionLoaded(true);
     }
   };

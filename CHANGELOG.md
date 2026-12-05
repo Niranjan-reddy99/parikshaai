@@ -22,6 +22,13 @@ is organized — not every commit.
   smaller text. "Often asked" moved into the small line under each topic so the list is calmer.
 
 ### Fixed
+- **Premium students were asked to "Choose your plan" and saw papers locked.** Two causes. (1) If
+  a student tapped a price button on the website before logging in, the plan popup opened right
+  after login without checking whether they already had Premium. It now waits for the plan check,
+  and a Premium student gets "You already have Premium" instead. Any plan popup opened while the plan
+  check was still running now closes itself for Premium students. (2) The plan check gave up after
+  one try of 8 seconds, so a slow server left a paying student on the free plan for the whole visit.
+  It now waits longer and tries three times.
 - **Battle "Getting ready" screen on phone.** The student, VS and ParikshaBot now sit on one row
   with the text below, so the bot and the text stay inside the card.
 - **Editing your name on Profile no longer pushes the page sideways.** Save and Cancel move under
