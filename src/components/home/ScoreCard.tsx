@@ -10,7 +10,8 @@ const ARC = Math.PI * 80; // length of the half circle (radius 80)
 
 export function ScoreCard({ result, onOpenProgress, compact = false, className = '', style }: {
   result: ParikshaScore;
-  onOpenProgress: () => void;
+  /** Omit to hide the "My progress" link (e.g. on the progress page itself). */
+  onOpenProgress?: () => void;
   compact?: boolean;
   className?: string;
   style?: CSSProperties;
@@ -22,7 +23,9 @@ export function ScoreCard({ result, onOpenProgress, compact = false, className =
     <section className={`sc ${className}`} style={style} aria-labelledby="sc-title">
       <div className="sc-head">
         <h2 id="sc-title">Pariksha Score</h2>
-        <button type="button" className="sc-link" onClick={onOpenProgress}>My progress <ChevronRight size={14} /></button>
+        {onOpenProgress && (
+          <button type="button" className="sc-link" onClick={onOpenProgress}>My progress <ChevronRight size={14} /></button>
+        )}
       </div>
 
       <div className="sc-body">

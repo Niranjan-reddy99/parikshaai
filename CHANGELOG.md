@@ -23,6 +23,13 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **My Progress redesigned around the Pariksha Score, phone and laptop.** The page now leads with
+  the Pariksha Score and the four things it is made of, with a plain note that it comes only from
+  the student's own practice and is not an exam prediction. Next to it: one clear next step (the
+  weakest topic, with a button to practise it), four simple numbers, subject bars coloured by how
+  often answers are right, a seven-day chart with the streak, and recent mistakes. Phone and laptop
+  now share one page instead of two separate versions, and the old jargon ("preparation signal",
+  "No signal", "Intermediate") is gone.
 - **Exam results and answer review redesigned, phone and laptop.** The results page now opens with
   a score ring, a plain verdict ("Good work!", "Keep going"…), the subject to work on next, and
   tiles for correct, wrong, skipped, accuracy and time. Subjects show coloured right/wrong/skipped
