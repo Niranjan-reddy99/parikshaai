@@ -370,6 +370,7 @@ html[data-theme="dark"] .ln-plan-note { color: #5eead4; }
 /* ── Laptop (narrow) ─────────────────────────────────────── */
 @media (max-width: 1080px) {
   .ln-nav { display: none; }
+  .ln-nav + .ln-header-actions { margin-left: auto; }
   .ln-exams { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
