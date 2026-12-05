@@ -23,6 +23,14 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Battle uses the full width on laptop.** Feedback was that the Battle screens left large empty
+  gaps at the sides. On wide screens each Battle screen now has two columns. Before a match: the
+  opponent picker on the left, and on the right "Your record" (wins, losses, best score, win rate)
+  and "How points work". During a match: the question on the left, and the scoreboard and a live
+  list of rounds on the right. After a match: the result on the left and the question-by-question
+  review on the right. Phone keeps one column, with the new record and points cards below.
+- **Battle no longer shows match-the-following, diagram or picture questions.** These cannot be
+  read in 15 seconds, and match questions were showing their raw stored data instead of a table.
 - **Home now has a "Play" row on phone and laptop.** It has a large Battle card with the student's
   win/loss record, plus Sprint and Study Hall. On laptop the Pariksha Score card sits next to Today's
   10, replacing "This week". On phone the score card sits below the subjects, and its breakdown opens

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Check, Home, RotateCcw, Share2, Swords, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Home, RotateCcw, Share2, Swords, Users, X, Zap } from 'lucide-react';
 import { type View } from '../types';
 import { fetchAcceptedAnswers, fetchPlayQuestions, readTargetCommission, type PlayQuestion } from '../lib/play';
 import { phCapture } from '../lib/posthog';
@@ -213,13 +213,15 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
   /* ── Lobby ── */
   if (stage === 'lobby' || stage === 'error') {
     return (
-      <div className="bt">
+      <div className="bt bt-wide">
         <div className="bt-top">
           <button type="button" className="bt-back" onClick={() => setView('home')} aria-label="Back to home"><ArrowLeft size={18} /></button>
           <h1>Battle</h1>
           {games > 0 && <span className="bt-record">{record.wins}W · {record.losses}L{record.draws ? ` · ${record.draws}D` : ''}</span>}
         </div>
 
+        <div className="bt-layout">
+        <div className="bt-main">
         <section className="bt-card bt-hero ph-rise" style={{ '--i': 0 } as CSSProperties}>
           <div className="bt-versus">
             <div className="bt-player">
@@ -257,14 +259,46 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
             <Swords size={18} /> {stage === 'error' ? 'Try again' : 'Start battle'}
           </button>
         </section>
+        </div>
 
-        <section className="bt-soon ph-rise" style={{ '--i': 2 } as CSSProperties}>
+        <aside className="bt-aside">
+        <section className="bt-card ph-rise" style={{ '--i': 2 } as CSSProperties} aria-labelledby="bt-record-title">
+          <h3 id="bt-record-title">Your record</h3>
+          {games > 0 ? (
+            <>
+              <div className="bt-tally">
+                <div data-tone="win"><strong>{record.wins}</strong><small>won</small></div>
+                <div data-tone="loss"><strong>{record.losses}</strong><small>lost</small></div>
+                <div><strong>{record.best}</strong><small>best score</small></div>
+              </div>
+              <div className="bt-winrate" aria-label={`You won ${Math.round((record.wins / games) * 100)}% of ${games} battles`}>
+                <span><i style={{ '--w': `${(record.wins / games) * 100}%` } as CSSProperties} /></span>
+                <small>{Math.round((record.wins / games) * 100)}% wins · {games} battle{games === 1 ? '' : 's'}{record.draws ? ` · ${record.draws} draw${record.draws === 1 ? '' : 's'}` : ''}</small>
+              </div>
+            </>
+          ) : (
+            <p className="bt-empty">No battles yet. Your wins and best score will show here.</p>
+          )}
+        </section>
+
+        <section className="bt-card ph-rise" style={{ '--i': 3 } as CSSProperties} aria-labelledby="bt-points-title">
+          <h3 id="bt-points-title">How points work</h3>
+          <ul className="bt-howto">
+            <li><span data-tone="win"><Check size={14} /></span><div><strong>Right answer</strong><small>100 points, plus 10 for every second left</small></div></li>
+            <li><span data-tone="loss"><X size={14} /></span><div><strong>Wrong or no answer</strong><small>0 points</small></div></li>
+            <li><span><Zap size={14} /></span><div><strong>Example</strong><small>Right in 4 seconds = 100 + 110 = 210 points</small></div></li>
+          </ul>
+        </section>
+
+        <section className="bt-soon ph-rise" style={{ '--i': 4 } as CSSProperties}>
           <span className="bt-soon-icon" aria-hidden="true"><Users size={18} /></span>
           <div>
             <strong>Battles with other aspirants · coming soon</strong>
             <p>Live matches every evening in Battle Hour (8–9 PM), and “beat me” links to challenge friends on WhatsApp.</p>
           </div>
         </section>
+        </aside>
+        </div>
       </div>
     );
   }
@@ -295,8 +329,9 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
     const times = results.filter(r => r.myCorrect && r.myAt !== null).map(r => r.myAt as number);
     const avg = times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : '–';
     return (
-      <div className="bt">
+      <div className="bt bt-wide">
         {outcome === 'win' && <Confetti />}
+        <div className="bt-layout bt-layout-result">
         <section className={`bt-card bt-result ph-rise`} data-outcome={outcome} style={{ '--i': 0 } as CSSProperties}>
           <Chiluka mood={outcome === 'win' ? 'cheer' : outcome === 'loss' ? 'sad' : 'wave'} size={104} />
           <h2>{outcome === 'win' ? 'You won! 🏆' : outcome === 'loss' ? 'ParikshaBot won this time' : 'It’s a draw!'}</h2>
@@ -331,6 +366,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
             ))}
           </ol>
         </section>
+        </div>
       </div>
     );
   }
@@ -338,7 +374,9 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
   /* ── Playing ── */
   const pct = (timeLeft / SECONDS) * 100;
   return (
-    <div className="bt bt-playing">
+    <div className="bt bt-wide bt-playing">
+      <div className="bt-layout bt-layout-play">
+      <aside className="bt-aside">
       <div className="bt-board" aria-live="polite">
         <div className="bt-side">
           <span className="bt-avatar bt-avatar-you bt-avatar-sm">{initials(you)}</span>
@@ -375,6 +413,29 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
         </div>
       </div>
 
+      <section className="bt-card bt-rounds" aria-label="Rounds so far">
+        <h3>Rounds</h3>
+        <ol>
+          {rounds.map((_, i) => {
+            const r = results[i];
+            return (
+              <li key={i} data-state={r ? 'done' : i === index ? 'now' : 'next'}>
+                <span className="bt-recap-n">Q{i + 1}</span>
+                {r ? (
+                  <>
+                    <span className="bt-recap-you" data-ok={r.myCorrect || undefined}>{r.myCorrect ? <Check size={12} /> : <X size={12} />} {r.myPoints}</span>
+                    <span className="bt-recap-bot" data-ok={r.botCorrect || undefined}>🤖 {r.botPoints}</span>
+                  </>
+                ) : (
+                  <small>{i === index ? 'Playing now' : 'Up next'}</small>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      </aside>
+
       <section className="bt-card bt-question" key={round?.question.id}>
         <div className="bt-q-meta">
           <span>Question {index + 1} of {rounds.length}</span>
@@ -408,6 +469,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
           {botAnswered && !revealed && <span className="bt-bot-done">🤖 ParikshaBot answered</span>}
         </div>
       </section>
+      </div>
     </div>
   );
 }

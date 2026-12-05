@@ -24,7 +24,12 @@ type RawQuestion = {
   exam?: string;
   exam_year?: number;
   year?: number;
+  has_image?: boolean;
 };
+
+/* Match-the-following tables, diagrams and picture questions cannot be read in a
+   15-second round, so quick-play games skip them. */
+const SLOW_MARKERS = ['__MATCH__:', '__DIAGRAM__:'];
 
 export function toPlayQuestion(raw: RawQuestion): PlayQuestion | null {
   const id = raw.id === undefined || raw.id === null ? '' : String(raw.id);
@@ -36,6 +41,8 @@ export function toPlayQuestion(raw: RawQuestion): PlayQuestion | null {
     D: String(raw.option_d ?? raw.options?.D ?? '').trim(),
   };
   if (!id || !text || Object.values(options).some(option => !option)) return null;
+  if (raw.has_image) return null;
+  if ([text, ...Object.values(options)].some(value => SLOW_MARKERS.some(marker => value.includes(marker)))) return null;
   return {
     id,
     text,
