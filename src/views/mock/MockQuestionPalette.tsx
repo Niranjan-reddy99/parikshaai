@@ -1,5 +1,7 @@
-import { C } from '../../lib/tokens';
+import { Download, X } from 'lucide-react';
 import { Spinner } from '../../components/ui/Spinner';
+import '../../styles/play/practice-chrome.css';
+import '../../styles/play/exam.css';
 
 interface MockQuestionPaletteProps {
   loadedCount: number;
@@ -13,11 +15,10 @@ interface MockQuestionPaletteProps {
   loadingMore: boolean;
   onGoTo: (index: number) => void;
   onLoadMore: () => void;
+  onClose?: () => void;
 }
 
-const REVIEW_COLOR = '#a855f7';
-const REVIEW_BG = 'rgba(168,85,247,0.14)';
-
+/** Question list for Exam mode. No right / wrong colours here: only answered, marked and not answered. */
 export function MockQuestionPalette({
   loadedCount,
   currentIndex,
@@ -30,106 +31,80 @@ export function MockQuestionPalette({
   loadingMore,
   onGoTo,
   onLoadMore,
+  onClose,
 }: MockQuestionPaletteProps) {
+  const notAnswered = Math.max(0, total - answered);
+
   return (
-    <div className="glass-panel mock-palette-panel" style={{ borderRadius: 18, padding: '22px 18px' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 4 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.textSec, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Questions</div>
-        <div style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: C.textTert, fontWeight: 600 }}>
-          {answered}/{total}
+    <div className="pq-nav mk-pal">
+      <div className="pq-nav-head">
+        <div>
+          <h2>Questions</h2>
+          <p>{answered} of {total} answered</p>
         </div>
+        {onClose && (
+          <button type="button" className="pq-nav-close" onClick={onClose} aria-label="Close question list">
+            <X size={16} />
+          </button>
+        )}
       </div>
 
-      {hasMore && (
-        <div style={{ fontSize: 10.5, color: C.textTert, marginBottom: 10 }}>
-          Q1–Q{loadedCount} loaded · tap grey to load more
-          {loadingMore && <Spinner size={11} style={{ marginLeft: 6 }} />}
-        </div>
-      )}
+      <div className="pq-nav-scroll">
+        {hasMore && (
+          <div className="pq-nav-more">
+            <p>Questions 1–{loadedCount} are ready. Tap a grey box to load more.</p>
+            <button type="button" onClick={onLoadMore} disabled={loadingMore}>
+              {loadingMore ? <Spinner size={13} /> : <Download size={14} aria-hidden="true" />}
+              {loadingMore ? 'Loading…' : 'Load next 20'}
+            </button>
+          </div>
+        )}
 
-      <div style={{ maxHeight: '300px', overflowY: 'auto', paddingRight: 4, marginBottom: 14 }} className="app-scrollbar mock-palette-scroll">
-        <div className="mock-palette-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
+        <div className="pq-nav-grid">
           {Array.from({ length: total }).map((_, index) => {
             const isLoaded = index < loadedCount;
-            const isCurrent = currentIndex === index;
-            const isAnswered = !!answers[index];
-            const isMarked = !!markedForReview?.[index];
-
             if (!isLoaded) {
               return (
                 <button
+                  type="button"
                   key={index}
+                  className="pq-cell"
+                  data-state="unloaded"
                   title={`Q${index + 1} — tap to load`}
                   onClick={loadingMore ? undefined : onLoadMore}
                   disabled={loadingMore}
-                  style={{
-                    aspectRatio: '1',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    cursor: loadingMore ? 'default' : 'pointer',
-                    border: '1px dashed rgba(148,163,184,0.35)',
-                    background: 'transparent',
-                    color: 'rgba(148,163,184,0.5)',
-                    fontFamily: 'var(--font-mono)',
-                    opacity: 0.7,
-                  }}
                 >
                   {index + 1}
                 </button>
               );
             }
-
+            const isCurrent = currentIndex === index;
+            const isAnswered = Boolean(answers[index]);
+            const isMarked = Boolean(markedForReview?.[index]);
+            const state = isCurrent ? 'current' : isMarked ? 'marked' : isAnswered ? 'answered' : 'open';
             return (
               <button
+                type="button"
                 key={index}
-                className="mock-palette-button"
-                data-current={isCurrent ? 'true' : 'false'}
-                data-answered={isAnswered ? 'true' : 'false'}
-                data-marked={isMarked ? 'true' : 'false'}
+                className="pq-cell"
+                data-state={state}
+                data-dot={isMarked && isAnswered ? 'answered' : isCurrent && isMarked ? 'marked' : undefined}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={`Question ${index + 1}${isAnswered ? ', answered' : ''}${isMarked ? ', marked for review' : ''}`}
                 onClick={() => onGoTo(index)}
-                style={{
-                  position: 'relative',
-                  aspectRatio: '1',
-                  borderRadius: 8,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: isCurrent ? `2px solid ${C.blue}` : '1px solid transparent',
-                  transition: 'all 0.1s',
-                  background: isCurrent ? C.blueDim : isMarked ? REVIEW_BG : isAnswered ? 'rgba(52,211,153,0.12)' : C.surface3,
-                  color: isCurrent ? C.blue : isMarked ? REVIEW_COLOR : isAnswered ? '#34D399' : C.textTert,
-                  fontFamily: 'var(--font-mono)',
-                }}
               >
                 {index + 1}
-                {isMarked && isAnswered && (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute', top: 2, right: 2, width: 6, height: 6,
-                      borderRadius: '50%', background: '#34D399',
-                    }}
-                  />
-                )}
               </button>
             );
           })}
         </div>
-      </div>
 
-      <div className="mock-palette-legend" style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {[
-          { color: '#34d399', bg: 'rgba(52,211,153,0.12)', label: `Answered (${answered})` },
-          { color: C.textTert, bg: 'var(--c-surface3)', label: `Unanswered (${loadedCount - answered})` },
-          { color: REVIEW_COLOR, bg: REVIEW_BG, label: `Marked for Review (${marked})` },
-          ...(hasMore ? [{ color: 'rgba(148,163,184,0.5)', bg: 'transparent', label: `Not loaded (${total - loadedCount})`, dashed: true }] : []),
-        ].map(({ color, bg, label, dashed }) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 10, fontWeight: 600, color: C.textTert }}>
-            <div style={{ width: 12, height: 12, borderRadius: 3, background: bg, border: `1px ${dashed ? 'dashed' : 'solid'} ${color}60`, flexShrink: 0 }} />
-            {label}
-          </div>
-        ))}
+        <ul className="pq-nav-legend" aria-label="Colour key">
+          <li><i data-state="answered" /> Answered ({answered})</li>
+          <li><i data-state="marked" /> Marked ({marked})</li>
+          <li><i data-state="open" /> Not answered ({notAnswered})</li>
+          {hasMore && <li><i data-state="unloaded" /> Not loaded ({total - loadedCount})</li>}
+        </ul>
       </div>
     </div>
   );

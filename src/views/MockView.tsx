@@ -6,7 +6,10 @@ import { MockQuestionPanel } from './mock/MockQuestionPanel';
 import { MockSubmitConfirmModal } from './mock/MockSubmitConfirmModal';
 import { MockTopBar } from './mock/MockTopBar';
 import { getMockAnsweredCount, getMockMarkedCount, getMockTimerState, getMockTotalCount } from './mock/mockUtils';
-import { Grid3X3 } from 'lucide-react';
+import '../styles/play/exam.css';
+
+// Below this width the question list opens as a drawer over the exam.
+const DRAWER_QUERY = '(max-width: 1099px)';
 
 interface MockViewProps {
   examSession: ExamSession;
@@ -21,7 +24,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [showNavigator, setShowNavigator] = useState(() => {
     try {
-      if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
+      if (typeof window !== 'undefined' && window.matchMedia?.(DRAWER_QUERY).matches) {
         localStorage.setItem('mock-navigator-hidden', 'true');
         return false;
       }
@@ -68,7 +71,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
 
   const goTo = (i: number) => {
     setExamSession({ ...examSession, currentIndex: i });
-    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
+    if (typeof window !== 'undefined' && window.matchMedia?.(DRAWER_QUERY).matches) {
       setShowNavigator(false);
     }
   };
@@ -100,11 +103,12 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
   };
 
   return (
-    <div className="mock-exam-shell" style={{ maxWidth: 1100, margin: '0 auto' }}>
+    <div className="mk">
       {showSubmitConfirm && (
         <MockSubmitConfirmModal
           answered={answered}
           total={total}
+          marked={marked}
           onConfirm={() => { setShowSubmitConfirm(false); finishExam(); }}
           onCancel={() => setShowSubmitConfirm(false)}
         />
@@ -116,32 +120,25 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
         timerCritical={timerCritical}
         onSubmit={() => setShowSubmitConfirm(true)}
         onBack={() => setShowSubmitConfirm(true)}
+        examName={examSession.examName}
+        year={examSession.year}
+        answered={answered}
+        total={total}
+        navigatorOpen={showNavigator}
+        onToggleNavigator={toggleNavigator}
       />
-
-      <div className="mock-navigator-control">
-        <button
-          type="button"
-          className="mock-navigator-toggle"
-          onClick={toggleNavigator}
-          aria-pressed={showNavigator}
-          aria-label={showNavigator ? 'Hide question navigator' : 'Show question navigator'}
-        >
-          <Grid3X3 style={{ width: 15, height: 15 }} />
-          <span>{showNavigator ? 'Close questions' : 'Questions'}</span>
-        </button>
-      </div>
 
       {showNavigator && (
         <button
           type="button"
-          className="mock-navigator-backdrop"
-          aria-label="Close question navigator"
+          className="mk-backdrop"
+          aria-label="Close question list"
           onClick={() => setShowNavigator(false)}
         />
       )}
 
-      <div className={`mock-layout${showNavigator ? '' : ' mock-layout-navigator-hidden'}`}>
-        <div className="mock-main-column">
+      <div className="mk-layout" data-nav={showNavigator ? 'open' : undefined}>
+        <div className="mk-main">
           <MockQuestionPanel
             question={currentQuestion}
             currentIndex={examSession.currentIndex}
@@ -155,25 +152,27 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             onNext={() => goTo(examSession.currentIndex + 1)}
             onToggleMarkForReview={toggleMarkForReview}
             onLoadMoreQuestions={loadMoreQuestions}
+            onSubmit={() => setShowSubmitConfirm(true)}
           />
         </div>
 
         {showNavigator && (
-        <div className="mock-sidebar-card">
-          <MockQuestionPalette
-            loadedCount={examSession.questions.length}
-            currentIndex={examSession.currentIndex}
-            answered={answered}
-            marked={marked}
-            total={total}
-            answers={examSession.answers}
-            markedForReview={examSession.markedForReview}
-            hasMore={!!examSession.hasMore}
-            loadingMore={loadingMoreQuestions}
-            onGoTo={goTo}
-            onLoadMore={loadMoreQuestions}
-          />
-        </div>
+          <aside className="mk-side">
+            <MockQuestionPalette
+              loadedCount={examSession.questions.length}
+              currentIndex={examSession.currentIndex}
+              answered={answered}
+              marked={marked}
+              total={total}
+              answers={examSession.answers}
+              markedForReview={examSession.markedForReview}
+              hasMore={!!examSession.hasMore}
+              loadingMore={loadingMoreQuestions}
+              onGoTo={goTo}
+              onLoadMore={loadMoreQuestions}
+              onClose={toggleNavigator}
+            />
+          </aside>
         )}
       </div>
 
@@ -181,6 +180,7 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
         currentIndex={examSession.currentIndex}
         loadedCount={loaded}
         hasMore={!!examSession.hasMore}
+        loadingMore={loadingMoreQuestions}
         onPrevious={goPrevious}
         onNext={goNext}
         onToggleNavigator={toggleNavigator}

@@ -1,60 +1,81 @@
-import { ArrowLeft, Clock } from 'lucide-react';
-import { C } from '../../lib/tokens';
+import { ArrowLeft, Clock3, Grid3X3, Send } from 'lucide-react';
 import { formatTime } from '../../lib/utils';
+import { displayPaperName } from '../../components/papers/paperUtils';
+import '../../styles/play/exam.css';
 
 interface MockTopBarProps {
   examTimer: number;
-  timerColor: string;
+  /** Kept for callers that still pass them; the bar picks its own colours from the time left. */
+  timerColor?: string;
   timerCritical: boolean;
   onSubmit: () => void;
   onBack?: () => void;
+  examName?: string;
+  year?: number;
+  answered?: number;
+  total?: number;
+  navigatorOpen?: boolean;
+  onToggleNavigator?: () => void;
 }
 
 export function MockTopBar({
   examTimer,
-  timerColor,
   timerCritical,
   onSubmit,
   onBack,
+  examName = '',
+  year = 0,
+  answered = 0,
+  total = 0,
+  navigatorOpen = false,
+  onToggleNavigator,
 }: MockTopBarProps) {
+  const timerState = timerCritical ? 'critical' : examTimer < 600 ? 'warn' : 'ok';
+  const title = examName && !examName.includes('::') ? displayPaperName(examName) : 'Exam';
+  const share = total > 0 ? Math.min(100, (answered / total) * 100) : 0;
+
   return (
-    <div className="glass-panel mock-topbar" style={{ borderRadius: 20, marginBottom: 20 }}>
-      <div className="mock-topbar-main">
+    <header className="mk-bar">
+      <div className="mk-bar-top">
         {onBack && (
-          <button
-            className="mock-topbar-back"
-            onClick={onBack}
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              width: 36, height: 36, padding: 0, border: `1px solid ${C.border}`,
-              borderRadius: 11, background: C.surface, color: C.text,
-              cursor: 'pointer', flexShrink: 0,
-            }}
-            aria-label="Exit exam"
-          >
-            <ArrowLeft style={{ width: 17, height: 17 }} />
+          <button type="button" className="mk-back" onClick={onBack} aria-label="Exit exam">
+            <ArrowLeft size={18} />
           </button>
         )}
-        <div className="mock-timer-card">
-          <div className="mock-timer-ring">
-            <Clock style={{ width: 18, height: 18, color: timerColor }} />
-          </div>
-          <div className="mock-timer-copy">
-            <span style={{ fontSize: 22, fontWeight: 800, fontFamily: "var(--font-mono)", color: timerColor, animation: timerCritical ? 'pulse 1s infinite' : 'none' }}>
-              {formatTime(examTimer)}
-            </span>
-            <small>Time Left</small>
-          </div>
+        <div className="mk-bar-title">
+          <small>Exam mode{year > 0 ? ` · ${year}` : ''}</small>
+          <h1 title={title}>{title}</h1>
         </div>
-
-        <button
-          className="mock-topbar-submit"
-          onClick={onSubmit}
-          style={{ padding: '10px 18px', background: C.dangerDim, border: `1px solid ${C.danger}40`, borderRadius: 12, fontSize: 13, fontWeight: 700, color: C.danger, cursor: 'pointer' }}
-        >
-          Submit Exam
+        <div className="mk-timer" data-state={timerState} role="timer" aria-label={`Time left ${formatTime(examTimer)}`}>
+          <Clock3 size={17} aria-hidden="true" />
+          <b>{formatTime(examTimer)}</b>
+          <small>left</small>
+        </div>
+        <button type="button" className="mk-submit mk-submit-wide" onClick={onSubmit}>
+          <Send size={15} aria-hidden="true" /> Submit exam
         </button>
       </div>
-    </div>
+
+      <div className="mk-bar-bottom">
+        <div className="mk-answered">
+          <span><b>{answered}</b> of {total} answered</span>
+          <div className="mk-answered-track" aria-hidden="true"><i style={{ width: `${share}%` }} /></div>
+        </div>
+        {onToggleNavigator && (
+          <button
+            type="button"
+            className="mk-toggle"
+            onClick={onToggleNavigator}
+            aria-pressed={navigatorOpen}
+            aria-label={navigatorOpen ? 'Hide question list' : 'Show question list'}
+          >
+            <Grid3X3 size={15} aria-hidden="true" /> {navigatorOpen ? 'Hide questions' : 'Questions'}
+          </button>
+        )}
+        <button type="button" className="mk-submit mk-submit-narrow" onClick={onSubmit}>
+          <Send size={14} aria-hidden="true" /> Submit
+        </button>
+      </div>
+    </header>
   );
 }

@@ -23,6 +23,13 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Exam mode (timed mock test) redesigned, phone and laptop.** Exam mode now uses violet so it
+  looks different from Practice. The top bar shows the paper name, a timer that turns amber in
+  the last 10 minutes and red in the last 5, a "Submit exam" button, and how many questions are
+  answered. "Mark for review" is now a labelled button instead of a bare icon. The question list
+  shows answered (teal), marked (amber) and empty questions; on phone and tablet it opens as a
+  drawer. On the last question, Next becomes "Submit exam". The submit dialog shows answered,
+  empty and marked counts and starts on "Keep going" so a stray tap does not end the exam.
 - **Practice screen redesigned, phone and laptop.** The top bar shows the paper name in readable
   form, a question counter and a thicker progress bar, with pill-shaped subject and topic filters
   that turn teal when one is chosen. The question card puts the number, subject and difficulty in
