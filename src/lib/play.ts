@@ -89,3 +89,21 @@ export function readTargetCommission(userId: string): string {
     return 'APPSC';
   }
 }
+
+/** The explanation for one question, written on first request and cached by the
+    server. Returns null when it cannot be loaded. */
+export async function fetchExplanation(questionId: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 40_000);
+  try {
+    const res = await apiFetch(`${API_BASE}/explanation/${encodeURIComponent(questionId)}`, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = String(data?.explanation ?? '').trim();
+    return text || null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}

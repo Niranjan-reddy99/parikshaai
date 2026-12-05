@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Check, Home, RotateCcw, Share2, Swords, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Home, RotateCcw, Share2, Swords, Users, X } from 'lucide-react';
 import { type View } from '../types';
-import { fetchAcceptedAnswers, fetchPlayQuestions, readTargetCommission, type PlayQuestion } from '../lib/play';
+import { fetchAcceptedAnswers, fetchExplanation, fetchPlayQuestions, readTargetCommission, type PlayQuestion } from '../lib/play';
+import { StructuredExplanation } from '../components/StructuredExplanation';
 import { phCapture } from '../lib/posthog';
 import { Chiluka } from '../components/mascot/Chiluka';
 import { Confetti } from '../components/ui/Confetti';
@@ -90,6 +91,26 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
   const [revealed, setRevealed] = useState(false);
   const [record, setRecord] = useState<Record_>(() => readRecord(userId));
   const finishing = useRef(false);
+  const [openRecap, setOpenRecap] = useState<string | null>(null);
+  // question id -> explanation text, 'loading' or 'failed'
+  const [explanations, setExplanations] = useState<Record<string, string>>({});
+
+  const explanationState = useRef<Record<string, string>>({});
+  const loadExplanation = useCallback(async (questionId: string, retry = false) => {
+    const current = explanationState.current[questionId];
+    if (current === 'loading' || (current && current !== 'failed' && !retry)) return;
+    explanationState.current[questionId] = 'loading';
+    setExplanations(prev => ({ ...prev, [questionId]: 'loading' }));
+    const text = await fetchExplanation(questionId);
+    explanationState.current[questionId] = text ?? 'failed';
+    setExplanations(prev => ({ ...prev, [questionId]: text ?? 'failed' }));
+    if (text) phCapture('battle_explanation_viewed', { question_id: questionId });
+  }, []);
+
+  const toggleRecap = (questionId: string) => {
+    setOpenRecap(current => (current === questionId ? null : questionId));
+    if (openRecap !== questionId) void loadExplanation(questionId);
+  };
 
   const start = useCallback(async () => {
     setStage('loading');
@@ -107,6 +128,7 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
         return { ...item, botPick: plan.pick, botAt: plan.at };
       }));
       setResults([]);
+      setOpenRecap(null);
       setIndex(0);
       setMyPick(null);
       setMyAt(null);
@@ -339,16 +361,58 @@ export function BattleView({ userId, firstName, setView }: { userId: string; fir
         </section>
 
         <section className="bt-card bt-recap ph-rise" style={{ '--i': 2 } as CSSProperties} aria-labelledby="bt-recap-title">
-          <h3 id="bt-recap-title">Question by question</h3>
+          <div className="bt-recap-head">
+            <h3 id="bt-recap-title">Question by question</h3>
+            <small>Tap a question to see the answer and explanation</small>
+          </div>
           <ol>
-            {results.map((r, i) => (
-              <li key={rounds[i]?.question.id ?? i}>
-                <span className="bt-recap-n">Q{i + 1}</span>
-                <span className="bt-recap-q">{rounds[i]?.question.text}</span>
-                <span className="bt-recap-you" data-ok={r.myCorrect || undefined}>{r.myCorrect ? <Check size={13} /> : <X size={13} />} {r.myPoints}</span>
-                <span className="bt-recap-bot" data-ok={r.botCorrect || undefined}>🤖 {r.botPoints}</span>
-              </li>
-            ))}
+            {results.map((r, i) => {
+              const item = rounds[i];
+              if (!item) return null;
+              const id = item.question.id;
+              const isOpen = openRecap === id;
+              const explanation = explanations[id];
+              const right = item.answers[0] as Letter | undefined;
+              return (
+                <li key={id} data-open={isOpen || undefined}>
+                  <button type="button" className="bt-recap-row" aria-expanded={isOpen} aria-controls={`bt-recap-${i}`} onClick={() => toggleRecap(id)}>
+                    <span className="bt-recap-n">Q{i + 1}</span>
+                    <span className="bt-recap-q">{item.question.text}</span>
+                    <span className="bt-recap-you" data-ok={r.myCorrect || undefined}>{r.myCorrect ? <Check size={13} /> : <X size={13} />} {r.myPoints}</span>
+                    <span className="bt-recap-bot" data-ok={r.botCorrect || undefined}>🤖 {r.botPoints}</span>
+                    <ChevronDown size={16} className="bt-recap-chev" aria-hidden="true" />
+                  </button>
+                  {isOpen && (
+                    <div className="bt-recap-detail" id={`bt-recap-${i}`}>
+                      <p className="bt-recap-full">{item.question.text}</p>
+                      <div className="bt-recap-answers">
+                        {right && (
+                          <span data-tone="ok"><Check size={14} /> <b>Correct:</b> {right}. {item.question.options[right]}</span>
+                        )}
+                        {r.myPick && !r.myCorrect && (
+                          <span data-tone="no"><X size={14} /> <b>Your answer:</b> {r.myPick}. {item.question.options[r.myPick]}</span>
+                        )}
+                        {!r.myPick && <span data-tone="no"><X size={14} /> <b>Your answer:</b> no answer (time ran out)</span>}
+                        <span data-tone="bot">🤖 <b>ParikshaBot:</b> {r.botPick ? `${r.botPick}. ${item.question.options[r.botPick as Letter]}` : 'no answer'}</span>
+                      </div>
+                      <div className="bt-recap-expl">
+                        <strong>Explanation</strong>
+                        {explanation === undefined || explanation === 'loading' ? (
+                          <div className="bt-recap-loading" role="status"><span /><span /><span /> Loading explanation…</div>
+                        ) : explanation === 'failed' ? (
+                          <p className="bt-recap-fail">
+                            Could not load the explanation right now.{' '}
+                            <button type="button" onClick={() => loadExplanation(id, true)}>Try again</button>
+                          </p>
+                        ) : (
+                          <StructuredExplanation text={explanation} compact />
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </section>
       </div>

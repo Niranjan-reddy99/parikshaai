@@ -23,6 +23,11 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Battle review now shows answers and explanations.** After a match, tapping a question in
+  "Question by question" opens it. It shows the full question, the correct answer, the student's own
+  answer (or "time ran out") and ParikshaBot's answer, then the explanation. The explanation loads
+  only when a question is opened, so unopened questions cost nothing. If it fails to load, a
+  "Try again" link appears.
 - **Battle redesigned as a game "arena" (replaces the two-column layout below).** Feedback was that
   the two-column version looked like a dashboard. Each Battle screen is now built around one wide
   violet arena: the student on the left, ParikshaBot on the right, and "VS", the timer or the result

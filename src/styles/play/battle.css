@@ -282,9 +282,52 @@ html[data-theme="dark"] .bt-bot-done { color: #c4b5fd; }
 .bt-actions .bt-btn:first-child { grid-column: 1 / -1; height: 52px; }
 .bt-actions .bt-btn-text { grid-column: 1 / -1; }
 
+.bt-recap-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.bt-recap-head h3 { margin: 0; }
+.bt-recap-head small { font-size: 12.5px; font-weight: 600; color: var(--pl-ink-3); }
 .bt-recap ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.bt-recap li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--pl-line); font-size: 13.5px; }
+.bt-recap li { border-bottom: 1px solid var(--pl-line); }
 .bt-recap li:last-child { border-bottom: 0; }
+.bt-recap-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.bt-recap-row:hover { background: var(--pl-page); }
+.bt-recap-chev { color: var(--pl-ink-3); transition: transform 0.2s var(--pl-ease); }
+.bt-recap li[data-open] .bt-recap-chev { transform: rotate(180deg); }
+.bt-recap li[data-open] .bt-recap-q { visibility: hidden; }
+.bt-recap-detail { display: grid; gap: 12px; padding: 2px 6px 16px 38px; animation: bt-q-in 0.25s var(--pl-ease) both; }
+.bt-recap-full { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--pl-ink); }
+.bt-recap-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.bt-recap-answers span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 10px; font-size: 13px; font-weight: 600; background: var(--pl-page); color: var(--pl-ink-2); }
+.bt-recap-answers b { font-weight: 800; }
+.bt-recap-answers [data-tone="ok"] { background: var(--pl-green-soft); color: #15803d; }
+.bt-recap-answers [data-tone="no"] { background: var(--pl-coral-soft); color: #be123c; }
+.bt-recap-answers [data-tone="bot"] { background: var(--pl-violet-soft); color: var(--pl-violet); }
+html[data-theme="dark"] .bt-recap-answers [data-tone="ok"] { color: #86efac; }
+html[data-theme="dark"] .bt-recap-answers [data-tone="no"] { color: #fda4af; }
+html[data-theme="dark"] .bt-recap-answers [data-tone="bot"] { color: #c4b5fd; }
+.bt-recap-expl { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--pl-line); background: var(--pl-page); }
+.bt-recap-expl > strong { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-ink-3); }
+.bt-recap-loading { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--pl-ink-3); }
+.bt-recap-loading span { width: 7px; height: 7px; border-radius: 50%; background: var(--pl-violet); animation: bt-dot 1s ease-in-out infinite; }
+.bt-recap-loading span:nth-child(2) { animation-delay: 0.15s; }
+.bt-recap-loading span:nth-child(3) { margin-right: 6px; animation-delay: 0.3s; }
+@keyframes bt-dot { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+.bt-recap-fail { margin: 0; font-size: 13px; color: var(--pl-ink-2); }
+.bt-recap-fail button { padding: 0; border: 0; background: none; color: var(--pl-violet); font-family: inherit; font-size: 13px; font-weight: 800; text-decoration: underline; cursor: pointer; }
 .bt-recap-n { font-weight: 800; color: var(--pl-ink-3); }
 .bt-recap-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pl-ink-2); }
 .bt-recap-you, .bt-recap-bot { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--pl-coral-soft); color: #be123c; }
@@ -333,6 +376,10 @@ html[data-theme="dark"] .bt-recap-you[data-ok], html[data-theme="dark"] .bt-reca
   .bt-q-text { font-size: 16px; }
   .bt-question { padding: 18px; }
   .bt-actions .bt-btn { padding: 0 10px; gap: 6px; font-size: 13.5px; }
+  .bt-recap-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; padding: 10px 2px; }
+  .bt-recap-chev { display: none; }
+  .bt-recap-detail { padding: 2px 2px 14px; }
+  .bt-recap-full { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bt *, .bt *::before, .bt *::after, .bt-arena::before { animation: none !important; }
