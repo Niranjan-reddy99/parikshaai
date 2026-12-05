@@ -42,13 +42,13 @@ const NAV = [
 ];
 
 const HERO_EXAMS = [
-  { label: 'UPSC', key: 'UPSC', color: '#2563eb' },
-  { label: 'APPSC', key: 'APPSC', color: '#16a34a' },
-  { label: 'TSPSC', key: 'TSPSC', color: '#7c3aed' },
-  { label: 'Police SI', key: 'TSLPRB', color: '#e11d48' },
+  { label: 'UPSC', key: 'UPSC' },
+  { label: 'APPSC', key: 'APPSC' },
+  { label: 'TSPSC', key: 'TSPSC' },
+  { label: 'Police SI', key: 'TSLPRB' },
 ];
 
-/** The exam in the headline, as a badge in that board's colour that flips to the next board
+/** The exam in the headline, as a glass chip with the board's emblem that flips to the next board
     every few seconds. Screen readers get one fixed sentence. */
 function ExamBadge() {
   const reduce = useReducedMotion() ?? false;
@@ -67,8 +67,7 @@ function ExamBadge() {
         layout={!reduce}
         className="ln-exam-badge"
         aria-hidden="true"
-        style={{ backgroundColor: exam.color }}
-        transition={{ layout: { type: 'spring', stiffness: 380, damping: 32 }, backgroundColor: { duration: 0.35 } }}
+        transition={{ layout: { type: 'spring', stiffness: 380, damping: 32 } }}
       >
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
@@ -268,9 +267,6 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
       <main>
         <section className="ln-hero" ref={heroRef} aria-labelledby="ln-hero-title">
           <div className="ln-hero-bg" aria-hidden="true"><i /><i /><i /></div>
-          <div className="ln-hero-confetti" aria-hidden="true">
-            <i data-s="1" /><i data-s="2" /><i data-s="3" /><i data-s="4" /><i data-s="5" /><i data-s="6" />
-          </div>
           <div className="ln-inner ln-hero-grid">
             <div className="ln-hero-copy">
               <span className="ln-eyebrow">
