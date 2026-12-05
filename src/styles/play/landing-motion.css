@@ -30,7 +30,9 @@
 .ln-hero h1 { font-size: clamp(36px, 4.6vw, 56px); }
 .ln-rotor > span {
   grid-area: 1 / 1;
-  color: var(--pl-teal);
+  padding: 0 0.06em;
+  color: var(--pl-teal-deep);
+  background: linear-gradient(transparent 64%, color-mix(in srgb, var(--pl-teal) 24%, transparent) 64%, color-mix(in srgb, var(--pl-teal) 24%, transparent) 92%, transparent 92%);
   opacity: 0;
   transform: translateY(100%);
   transition: opacity 0.35s var(--pl-ease), transform 0.5s var(--pl-ease);
@@ -39,6 +41,8 @@
 .ln-rotor > span[data-on] { opacity: 1; transform: none; }
 .ln-rotor > span[data-past] { transform: translateY(-100%); }
 html[data-theme="dark"] .ln-rotor > span { color: #5eead4; }
+/* Two calm tones: the promise in ink, the payoff in a softer grey. */
+.ln-hero h1 .ln-hero-grad { margin-top: 0.12em; background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--pl-ink-2); }
 .ln-hero-bg i { animation: ln-drift 18s ease-in-out infinite alternate; }
 .ln-hero-bg i:nth-child(2) { animation-duration: 22s; animation-direction: alternate-reverse; }
 .ln-hero-bg i:nth-child(3) { animation-duration: 26s; }
