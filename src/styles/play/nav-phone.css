@@ -17,6 +17,19 @@
     box-shadow: 0 5px 0 0 var(--pl-line), 0 22px 44px -24px rgba(15, 27, 45, 0.45) !important;
   }
 
+  /* Fill the gap under the floating menu so page text does not show through below it. */
+  body:has(.mobile-bottom-nav) .app-shell::after {
+    content: '';
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 49;
+    height: calc(40px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to top, var(--pl-page) 45%, color-mix(in srgb, var(--pl-page) 0%, transparent));
+    pointer-events: none;
+  }
+
   .mobile-nav-item {
     position: relative;
     color: var(--pl-ink-3) !important;

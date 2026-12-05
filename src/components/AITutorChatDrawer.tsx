@@ -159,6 +159,13 @@ const STRATEGY_PODS = [
 
 // ── Main Component ──────────────────────────────────────────────────────────
 
+/** Screens where the floating "Ask AI" button would sit on top of answers, timers or
+    buttons. Ask Pariksha AI stays reachable from the menu on these screens. */
+const LAUNCHER_HIDDEN_VIEWS = new Set([
+  'practice', 'mock', 'results', 'results-review', 'pattern-practice',
+  'battle', 'study-hall', 'profile', 'premium', 'referral', 'legal', 'leaderboard', 'badges',
+]);
+
 interface AITutorChatDrawerProps {
   onOpenCopilot?: () => void;
   currentView?: string;
@@ -460,7 +467,7 @@ export function AITutorChatDrawer({
   return (
     <>
       {/* ── Mobile-Only Floating Action Button (Like Ask SuperKalam) ───────────── */}
-      {isMobileUI && (
+      {isMobileUI && !(currentView && LAUNCHER_HIDDEN_VIEWS.has(currentView)) && (
         <div
           id="ai-agent-launcher"
           onClick={() => {

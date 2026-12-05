@@ -252,6 +252,13 @@ function parseTable(text: string): string[][] | null {
 
 function MatchTable({ data }: { data: MatchData }) {
   const rows = Math.max(data.col1.length, data.col2.length);
+  // Split the width by how long each column's longest entry is, so a list of short
+  // places ("Borneo", "Malaysia") is not squeezed next to a list of long names.
+  const longest = (items: string[]) => Math.max(4, ...items.map(t => (t ?? '').length));
+  const leftLen = longest(data.col1) + 4;
+  const rightLen = longest(data.col2) + 5;
+  const leftShare = Math.round(Math.min(65, Math.max(38, (leftLen / (leftLen + rightLen)) * 100)));
+
   return (
     <div>
       {data.intro && (
@@ -267,8 +274,8 @@ function MatchTable({ data }: { data: MatchData }) {
           fontSize: 'clamp(11.5px, 3.4vw, 13px)',
         }}>
           <colgroup>
-            <col style={{ width: '62%' }} />
-            <col style={{ width: '38%' }} />
+            <col style={{ width: `${leftShare}%` }} />
+            <col style={{ width: `${100 - leftShare}%` }} />
           </colgroup>
           <thead>
             <tr>

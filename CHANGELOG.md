@@ -4,6 +4,22 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-05 — phone layout fixes, on branch `claude/playful-redesign` (not on main yet)
+
+### Fixed
+- **Floating "Ask Pariksha AI" button no longer covers content on phone.** It sat on top of
+  answer options, the "Start battle" button, the "See Premium" button and other text. It is now
+  hidden on screens where students are answering or doing a task (practice, mock test, results,
+  Battle, Study Hall, profile, premium, invite, leaderboard, badges). Ask Pariksha AI is still in
+  the menu on those screens.
+- **Battle result buttons on small phones.** "Share on WhatsApp" and "Change level" now get a row
+  each, so the text no longer spills out of the button, and "ParikshaBot" is no longer cut to
+  "Pariksha…".
+- **Match-the-following tables share their width by content.** A column of short answers such as
+  "Borneo" is no longer squeezed while the other column has spare room.
+- **Nothing shows through under the bottom menu on phone.** The strip below the floating menu now
+  matches the page background, so text no longer peeks out beneath it.
+
 ## 2026-12-05 — on branch `main` (merged from `claude/playful-redesign`)
 
 ### Added

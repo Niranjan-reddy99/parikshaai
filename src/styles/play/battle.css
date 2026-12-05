@@ -432,6 +432,12 @@ html[data-theme="dark"] .bt-recap-you[data-ok], html[data-theme="dark"] .bt-reca
   .bt-review-letter { width: 28px; height: 28px; }
   .bt-review-tags { grid-column: 2; justify-content: flex-start; margin-top: -2px; }
 }
+/* Small phones: the two secondary buttons get a row each so their labels fit. */
+@media (max-width: 400px) {
+  .bt-actions { grid-template-columns: 1fr; }
+  .bt-arena[data-mode="result"] .bt-fighter strong { font-size: 13px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bt *, .bt *::before, .bt *::after, .bt-arena::before { animation: none !important; }
 }
