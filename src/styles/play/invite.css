@@ -1,0 +1,97 @@
+/* Invite friends in the "Play" design. Class prefix: rf-. Shared pieces come from bank.css (qb-). */
+
+.rf { width: min(100%, 1000px); }
+
+.rf-hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 26px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: var(--pl-radius);
+  background:
+    radial-gradient(70% 130% at 100% 0%, color-mix(in srgb, var(--pl-violet) 14%, transparent), transparent 70%),
+    radial-gradient(60% 120% at 0% 100%, color-mix(in srgb, var(--pl-teal) 10%, transparent), transparent 70%),
+    var(--pl-card);
+  box-shadow: var(--pl-shadow);
+}
+.rf-hero-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.rf-hero h1 { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.12; }
+.rf-hero p { max-width: 520px; margin: 0; font-size: 15px; line-height: 1.5; color: var(--pl-ink-2); }
+.rf-art { position: relative; display: grid; place-items: end center; flex-shrink: 0; width: 150px; padding-top: 34px; }
+.rf-bubble {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 7px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--pl-violet);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 0 color-mix(in srgb, var(--pl-violet) 60%, #000);
+  animation: rf-wiggle 3s var(--pl-spring) infinite;
+}
+@keyframes rf-wiggle { 0%, 80%, 100% { transform: none; } 85% { transform: rotate(-5deg) scale(1.05); } 90% { transform: rotate(4deg); } }
+
+.rf-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+
+.rf-share, .rf-why { display: grid; gap: 14px; padding: 20px; border: 1.5px solid var(--pl-line); border-radius: var(--pl-radius); background: var(--pl-card); box-shadow: var(--pl-shadow); }
+.rf-share h2, .rf-why h2 { margin: 0; font-size: 18px; font-weight: 900; }
+
+.rf-message { position: relative; display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px 16px 16px 4px; background: color-mix(in srgb, var(--pl-green) 10%, var(--pl-card)); border: 1.5px solid color-mix(in srgb, var(--pl-green) 25%, transparent); }
+.rf-message small { font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--pl-ink-3); }
+.rf-message p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--pl-ink); word-break: break-word; }
+
+.rf-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.rf-channel {
+  --ch: var(--pl-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid color-mix(in srgb, var(--ch) 35%, var(--pl-line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ch) 8%, var(--pl-card));
+  color: var(--ch);
+  font-size: 14.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 0 color-mix(in srgb, var(--ch) 30%, transparent);
+  transition: transform 0.12s var(--pl-ease), box-shadow 0.12s var(--pl-ease);
+}
+.rf-channel:hover { transform: translateY(-1px); }
+.rf-channel:active { transform: translateY(2px); box-shadow: 0 1px 0 0 color-mix(in srgb, var(--ch) 30%, transparent); }
+.rf-channel:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+.rf-channel[data-ch="whatsapp"] { --ch: #128c4a; }
+.rf-channel[data-ch="telegram"] { --ch: #1a8bd0; }
+.rf-channel[data-ch="x"], .rf-channel[data-ch="more"] { --ch: var(--pl-ink); }
+html[data-theme="dark"] .rf-channel[data-ch="whatsapp"] { --ch: #4ade80; }
+html[data-theme="dark"] .rf-channel[data-ch="telegram"] { --ch: #60c3f5; }
+.rf-x { font-size: 17px; font-weight: 900; line-height: 1; }
+.rf-copy { width: 100%; min-height: 50px; }
+.rf-copy[data-done] { background: var(--pl-green); box-shadow: 0 4px 0 0 color-mix(in srgb, var(--pl-green) 65%, #000); }
+
+.rf-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.rf-steps li { display: flex; align-items: flex-start; gap: 12px; }
+.rf-steps li > span { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 13px; background: var(--tone-soft); color: var(--tone); }
+.rf-steps b { font-size: 15px; font-weight: 900; }
+.rf-steps p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--pl-ink-2); }
+
+@media (max-width: 860px) {
+  .rf-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .rf-hero { padding: 18px 16px; gap: 10px; }
+  .rf-hero h1 { font-size: 23px; }
+  .rf-hero p { font-size: 14px; }
+  .rf-art { width: 104px; padding-top: 30px; }
+  .rf-art .ck { transform: scale(0.78); transform-origin: bottom center; }
+  .rf-bubble { font-size: 11.5px; padding: 5px 9px; }
+  .rf-share, .rf-why { padding: 16px; }
+  .rf-buttons { grid-template-columns: repeat(2, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .rf-bubble { animation: none; } }

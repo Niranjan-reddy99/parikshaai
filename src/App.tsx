@@ -2750,7 +2750,7 @@ function AppContent() {
       id: "saved",
       label: "Saved",
       icon: "saved" as const,
-      active: view === "bookmarks" || view === "profile",
+      active: view === "bookmarks",
       onClick: () => setView("bookmarks"),
     },
   ];
@@ -3098,7 +3098,7 @@ function AppContent() {
                         <ViewLoadingFallback label="Loading leaderboard..." skeleton={<LeaderboardSkeleton />} />
                       }
                     >
-                      <LeaderboardView stats={userStats} user={user} />
+                      <LeaderboardView stats={userStats} user={user} commissions={Object.keys(commissionMap)} />
                     </Suspense>
                   )}
                   {view === "referral" && (

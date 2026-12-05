@@ -1,0 +1,112 @@
+/* Badges in the "Play" design. Class prefix: bd-. Shared pieces come from bank.css (qb-). */
+
+.bd { width: min(100%, 1040px); }
+
+.bd-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  overflow: hidden;
+  border: 1.5px solid var(--pl-line);
+  border-radius: var(--pl-radius);
+  background:
+    radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--pl-amber) 16%, transparent), transparent 65%),
+    var(--pl-card);
+  box-shadow: var(--pl-shadow);
+}
+.bd-ring {
+  --p: 0;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: conic-gradient(var(--pl-amber) calc(var(--p) * 1%), var(--pl-page) 0);
+  animation: bd-spin-in 0.9s var(--pl-ease) both;
+}
+.bd-ring > div { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: var(--pl-card); }
+.bd-ring b { font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: -0.03em; }
+.bd-ring small { margin-top: -14px; font-size: 12.5px; font-weight: 800; color: var(--pl-ink-3); }
+@keyframes bd-spin-in { from { transform: rotate(-90deg) scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.bd-hero-copy { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.bd-hero-copy h1 { margin: 0; font-size: 27px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; }
+.bd-hero-copy p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--pl-ink-2); }
+.bd-next { display: flex; align-items: center; gap: 12px; justify-self: start; margin-top: 10px; padding: 10px 16px 10px 10px; border: 1.5px dashed color-mix(in srgb, var(--pl-amber) 60%, var(--pl-line)); border-radius: 16px; background: var(--pl-amber-soft); }
+.bd-next > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--pl-card); font-size: 22px; }
+.bd-next > div { display: grid; }
+.bd-next small { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #b45309; }
+html[data-theme="dark"] .bd-next small { color: #fbbf24; }
+.bd-next b { font-size: 15px; font-weight: 900; }
+.bd-next div > span { font-size: 12.5px; font-weight: 700; color: var(--pl-ink-2); }
+.bd-mascot { flex-shrink: 0; align-self: flex-end; margin-bottom: -26px; }
+
+.bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.bd-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 20px 16px 16px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+  text-align: center;
+  transition: transform 0.2s var(--pl-spring), border-color 0.15s ease;
+}
+.bd-card[data-earned] {
+  border-color: color-mix(in srgb, var(--tone) 50%, var(--pl-line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 12%, var(--pl-card)), var(--pl-card) 70%);
+  box-shadow: 0 5px 0 0 color-mix(in srgb, var(--tone) 30%, transparent);
+}
+.bd-card[data-earned]:hover { transform: translateY(-3px) rotate(-0.5deg); }
+.bd-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--pl-page);
+  font-size: 34px;
+}
+.bd-card:not([data-earned]) .bd-medal span { filter: grayscale(1); opacity: 0.45; }
+.bd-card[data-earned] .bd-medal {
+  background: var(--tone-soft);
+  box-shadow: 0 0 0 4px var(--pl-card), 0 0 0 6px color-mix(in srgb, var(--tone) 45%, transparent);
+}
+.bd-card[data-earned] .bd-medal span { animation: bd-pop 0.6s var(--pl-spring) both; animation-delay: calc(var(--i, 0) * 60ms + 0.2s); }
+@keyframes bd-pop { from { transform: scale(0.4) rotate(-20deg); } to { transform: none; } }
+.bd-medal i { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--pl-card); border-radius: 50%; background: var(--pl-ink-3); color: #fff; }
+.bd-name { font-size: 15.5px; font-weight: 900; }
+.bd-desc { min-height: 2.8em; margin: 0; font-size: 13px; line-height: 1.45; color: var(--pl-ink-3); }
+.bd-done { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 5px 12px; border-radius: 999px; background: var(--tone); color: #fff; font-size: 12.5px; font-weight: 800; }
+.bd-progress { display: grid; gap: 6px; width: 100%; margin-top: 4px; }
+.bd-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--pl-page); }
+.bd-bar span { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
+.bd-progress small { font-size: 12px; font-weight: 700; color: var(--pl-ink-2); }
+
+@media (max-width: 760px) {
+  .bd-hero { flex-wrap: wrap; gap: 16px; padding: 18px 16px; }
+  .bd-ring { width: 92px; height: 92px; }
+  .bd-ring > div { width: 72px; height: 72px; }
+  .bd-ring b { font-size: 27px; }
+  .bd-ring small { margin-top: -10px; font-size: 11.5px; }
+  .bd-hero-copy { flex-basis: calc(100% - 110px); }
+  .bd-hero-copy h1 { font-size: 21px; }
+  .bd-hero-copy p { font-size: 13.5px; }
+  .bd-next { justify-self: stretch; }
+  .bd-mascot { display: none; }
+  .bd-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .bd-card { padding: 16px 10px 12px; }
+  .bd-medal { width: 58px; height: 58px; font-size: 28px; }
+  .bd-name { font-size: 14px; }
+  .bd-desc { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd-ring, .bd-card[data-earned] .bd-medal span { animation: none; }
+}

@@ -23,6 +23,10 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- Redesigned the account and growth pages (Profile, Leaderboard, Badges, Premium, Invite friends, the sign-in popup, the app's sign-in screen and the first-time exam picker) in the new playful style. Profile and Premium now share one layout on phone and laptop, so both get the same features (photo upload, exam choice, daily goal, plan picker).
+- The Leaderboard now explains how points are earned (10 for a right answer, 2 for any other try), lets students switch exams right on the page, and has a "Show more" button. Badges now show how close each locked badge is.
+- The referral page promised rewards (free Pro days, cash bonuses, 20% off for friends) that nothing in the app actually gave. It is now an honest "Invite friends" page with share buttons and no reward promises.
+- On phones, the bottom "Saved" tab no longer lights up while you are on the Profile page.
 - **Daily study pages redesigned (Question Bank, Saved, Practise by topic, Study notes, Ask
   Pariksha AI).** All five now use the new playful design on phone and laptop, in light and dark
   mode. The Question Bank lists exam boards by size with their paper and question counts, and a

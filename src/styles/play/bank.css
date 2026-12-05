@@ -14,6 +14,14 @@
 .qb-kicker { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-teal-deep); }
 html[data-theme="dark"] .qb-kicker { color: #5eead4; }
 
+/* Tone variables for any [data-tone] element inside a Play page (Group 3 pages use these). */
+.qb [data-tone="teal"] { --tone: var(--pl-teal); --tone-soft: var(--pl-teal-soft); }
+.qb [data-tone="violet"] { --tone: var(--pl-violet); --tone-soft: var(--pl-violet-soft); }
+.qb [data-tone="amber"] { --tone: var(--pl-amber); --tone-soft: var(--pl-amber-soft); }
+.qb [data-tone="sky"] { --tone: var(--pl-sky); --tone-soft: var(--pl-sky-soft); }
+.qb [data-tone="green"] { --tone: var(--pl-green); --tone-soft: var(--pl-green-soft); }
+.qb [data-tone="coral"] { --tone: var(--pl-coral); --tone-soft: var(--pl-coral-soft); }
+
 /* ── Buttons ───────────────────────────────────────────── */
 .qb-btn {
   display: inline-flex;

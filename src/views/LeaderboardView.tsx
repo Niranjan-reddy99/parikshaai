@@ -1,35 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Flame, RefreshCw, Target, Trophy, Users } from 'lucide-react';
 import { API_BASE, studentErrorMessage } from '../lib/api';
 import { type UserStats } from '../lib/stats';
-import { COMMISSION_FULL_NAMES } from '../lib/examUtils';
 import { withTimeout } from '../lib/utils';
-import { Check, ChevronDown } from 'lucide-react';
-import { LeaderboardSkeleton } from '../components/skeletons/LeaderboardSkeleton';
 import type { AppUser } from '../types';
 import { Avatar } from '../components/avatar/Avatar';
+import { Chiluka } from '../components/mascot/Chiluka';
+import '../styles/play/bank.css';
+import '../styles/play/leaderboard.css';
 
 interface LeaderboardViewProps {
   stats: UserStats;
   user: Pick<AppUser, 'uid' | 'displayName' | 'getIdToken'> & Partial<Pick<AppUser, 'photoURL'>>;
-}
-
-const AV_COLORS = [
-  '#1e3a8a','#065f46','#581c87','#1e4d3b','#0f4c81',
-  '#7f1d1d','#1a4a42','#92400e','#164e63','#3b0764',
-  '#1c3d5a','#3d1c5a','#1c5a3d','#5a3d1c','#1c5a1c',
-];
-
-function getInitials(name: string) {
-  return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  /** Exam boards the student can narrow the board to. */
+  commissions?: string[];
 }
 
 type TimeFilter = 'all-time' | 'monthly' | 'weekly';
 
-const TIME_FILTER_OPTIONS: Array<{ value: TimeFilter; label: string }> = [
-  { value: 'all-time', label: 'All Time' },
-  { value: 'monthly', label: 'This Month' },
-  { value: 'weekly', label: 'This Week' },
+const TIME_FILTERS: Array<{ value: TimeFilter; label: string }> = [
+  { value: 'weekly', label: 'This week' },
+  { value: 'monthly', label: 'This month' },
+  { value: 'all-time', label: 'All time' },
 ];
+
+const BOARD_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
+const BOARD_LABELS: Record<string, string> = { TSLPRB: 'TS Police', APSLPRB: 'AP Police', AP: 'Other AP', TS: 'Other TS' };
+
+const PAGE_SIZE = 10;
 
 interface LeaderboardApiEntry {
   rank: number;
@@ -58,77 +56,73 @@ interface LeaderboardResponse {
   my_entry: LeaderboardApiEntry | null;
 }
 
+interface Row {
+  rank: number;
+  name: string;
+  exam: string;
+  score: number;
+  accuracy: number;
+  streak: number;
+  isMe: boolean;
+  avatar: string | null;
+}
+
 function formatUpdatedAt(value: string | null | undefined) {
-  if (!value) return 'Just now';
+  if (!value) return 'just now';
   const timestamp = new Date(value);
-  if (Number.isNaN(timestamp.getTime())) return 'Just now';
-  const diffMs = Date.now() - timestamp.getTime();
-  const diffMinutes = Math.max(0, Math.round(diffMs / 60000));
-  if (diffMinutes < 1) return 'Just now';
-  if (diffMinutes === 1) return '1 min ago';
-  if (diffMinutes < 60) return `${diffMinutes} mins ago`;
-  const diffHours = Math.round(diffMinutes / 60);
-  if (diffHours === 1) return '1 hour ago';
-  if (diffHours < 24) return `${diffHours} hours ago`;
-  return timestamp.toLocaleDateString();
+  if (Number.isNaN(timestamp.getTime())) return 'just now';
+  const minutes = Math.max(0, Math.round((Date.now() - timestamp.getTime()) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes === 1) return '1 minute ago';
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours === 1) return '1 hour ago';
+  if (hours < 24) return `${hours} hours ago`;
+  return timestamp.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-function LeaderboardTimeFilter({
-  value,
-  onChange,
-}: {
-  value: TimeFilter;
-  onChange: (value: TimeFilter) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const active = TIME_FILTER_OPTIONS.find(option => option.value === value) ?? TIME_FILTER_OPTIONS[0];
-
-  return (
-    <div className="leaderboard-time-filter">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(item => !item)}>
-        <span>{active.label}</span>
-        <ChevronDown size={14} />
-      </button>
-      {open && (
-        <div className="leaderboard-time-menu">
-          {TIME_FILTER_OPTIONS.map(option => (
-            <button
-              type="button"
-              key={option.value}
-              data-active={option.value === value}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
-            >
-              <span>{option.label}</span>
-              {option.value === value && <Check size={14} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function readScope(uid: string): string[] {
+  try {
+    const raw = localStorage.getItem(`pyq_commissions_${uid}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
-  const [timeFilter, setTimeFilter] = useState<TimeFilter>('all-time');
-  const [entryLimit, setEntryLimit] = useState(10);
+function rankMessage(rank: number, total: number): string {
+  if (rank <= 1) return 'You are at the top. Keep it up!';
+  if (rank <= 3) return 'You are on the podium!';
+  if (rank <= 10) return 'You are in the top 10.';
+  if (total > 0 && rank / total <= 0.25) return 'You are in the top quarter.';
+  return 'Answer more questions correctly to climb.';
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+export function LeaderboardView({ stats, user, commissions = [] }: LeaderboardViewProps) {
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('weekly');
+  const [scope, setScope] = useState<string[]>(() => readScope(user.uid));
+  const [entryLimit, setEntryLimit] = useState(PAGE_SIZE);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
-  const enrolledCommissions = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(`pyq_commissions_${user.uid}`);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed)
-        ? parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        : [];
-    } catch {
-      return [];
-    }
-  }, [user.uid]);
+  const [board, setBoard] = useState<LeaderboardResponse | null>(null);
+
+  const scopeKey = scope.join(',');
+  const myName = user.displayName || 'You';
+
+  const boards = useMemo(() => {
+    const set = new Set([...commissions, ...scope]);
+    return [...set].sort((a, b) => {
+      const ai = BOARD_ORDER.indexOf(a);
+      const bi = BOARD_ORDER.indexOf(b);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi) || a.localeCompare(b);
+    });
+  }, [commissions, scope]);
 
   const overallAcc = useMemo(() => {
     let correct = 0, total = 0;
@@ -136,427 +130,255 @@ export function LeaderboardView({ stats, user }: LeaderboardViewProps) {
     return total > 0 ? Math.round((correct / total) * 100) : 0;
   }, [stats.bySubject]);
 
-  const myName = user.displayName ?? 'You';
-  const myInitials = getInitials(myName);
-  const primaryCommission = enrolledCommissions[0] || 'UPSC';
-  const leaderboardScopeLabel = enrolledCommissions.length === 0
-    ? 'All exams'
-    : enrolledCommissions.length === 1
-    ? COMMISSION_FULL_NAMES[primaryCommission] || primaryCommission
-    : `${primaryCommission} +${enrolledCommissions.length - 1} more`;
-
-  useEffect(() => {
-    setEntryLimit(10);
-  }, [timeFilter, enrolledCommissions]);
+  useEffect(() => { setEntryLimit(PAGE_SIZE); }, [timeFilter, scopeKey]);
 
   useEffect(() => {
     let cancelled = false;
-
-    async function loadLeaderboard() {
+    async function load() {
       setLoading(true);
       setError(null);
       try {
-        const params = new URLSearchParams({
-          time_filter: timeFilter,
-          limit: String(entryLimit),
-        });
-        if (enrolledCommissions.length > 0) {
-          params.set('commissions', enrolledCommissions.join(','));
-        }
-        const url = `${API_BASE}/leaderboard?${params.toString()}`;
-
-        // Force-refresh token to avoid 401s from stale cached tokens. Both
-        // steps are wrapped in a timeout — an auth-token refresh or fetch
-        // that never settles (seen in practice, likely a Supabase session
-        // lock stuck across tabs) would otherwise leave `loading` stuck
-        // forever with no way for the user to recover except reloading.
-        const token = await withTimeout(user.getIdToken(true), 10000, 'Timed out refreshing your login token');
+        const params = new URLSearchParams({ time_filter: timeFilter, limit: String(entryLimit) });
+        if (scopeKey) params.set('commissions', scopeKey);
+        // Force-refresh the token to avoid 401s from a stale cached one. Both steps
+        // time out so a stuck token refresh can never leave the page loading forever.
+        const token = await withTimeout(user.getIdToken(true), 10000, 'Timed out refreshing your login');
         const res = await withTimeout(
-          fetch(url, {
+          fetch(`${API_BASE}/leaderboard?${params.toString()}`, {
             headers: { Authorization: `Bearer ${token}` },
             credentials: 'include',
           }),
           10000,
-          'Leaderboard request timed out',
+          'The leaderboard took too long to load',
         );
-        if (!res.ok) {
-          throw new Error(studentErrorMessage(res.status, 'the leaderboard'));
-        }
+        if (!res.ok) throw new Error(studentErrorMessage(res.status, 'the leaderboard'));
         const data = (await res.json()) as LeaderboardResponse;
-        if (!cancelled) {
-          setLeaderboard(data);
-        }
+        if (!cancelled) setBoard(data);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load leaderboard');
-          setLeaderboard(null);
+          setError(err instanceof Error ? err.message : 'Could not load the leaderboard');
+          setBoard(null);
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     }
+    void load();
+    return () => { cancelled = true; };
+  }, [entryLimit, scopeKey, refreshNonce, timeFilter, user]);
 
-    loadLeaderboard();
-    return () => {
-      cancelled = true;
-    };
-  }, [entryLimit, enrolledCommissions, refreshNonce, timeFilter, user]);
-
-  const fallbackEntries = useMemo(() => {
-    return [{
-      name: myName,
-      exam: leaderboardScopeLabel,
-      commission: primaryCommission,
-      initials: myInitials,
-      xp: stats.xp,
-      score: stats.xp,
-      acc: overallAcc,
-      streak: stats.streak,
-      rank: 1,
-      attempts: stats.totalAnswered,
-      correct: 0,
-      isMe: true,
-      color: '#1e3a5f',
-    }];
-  }, [
-    leaderboardScopeLabel,
-    myInitials,
-    myName,
-    overallAcc,
-    primaryCommission,
-    stats.streak,
-    stats.totalAnswered,
-    stats.xp,
-  ]);
-
-  const entries = useMemo(() => {
-    if (!leaderboard) return fallbackEntries;
-
-    const mapped = leaderboard.entries.map((entry, index) => ({
-      ...entry,
-      initials: getInitials(entry.is_me ? myName : entry.name),
-      isMe: entry.is_me,
-      color: AV_COLORS[index % AV_COLORS.length],
-      xp: entry.score,
-      acc: entry.accuracy,
-    }));
-    return mapped;
-  }, [fallbackEntries, leaderboard, myName]);
-
-  const myEntry = useMemo(() => {
-    const found = entries.find((entry) => entry.isMe);
-    if (found) return found;
-    if (leaderboard?.my_entry) {
-      return {
-        ...leaderboard.my_entry,
-        initials: myInitials,
-        isMe: true,
-        color: '#1e3a5f',
-        xp: leaderboard.my_entry.score,
-        acc: leaderboard.my_entry.accuracy,
-      };
-    }
-    return fallbackEntries[0];
-  }, [entries, fallbackEntries, leaderboard, myInitials]);
-
-  const hasMe = useMemo(() => entries.some(e => e.isMe), [entries]);
-  const myRank = leaderboard?.my_rank ?? myEntry.rank ?? 1;
-  const examsCovered = leaderboard?.exams_covered ?? 1;
-  const totalAspirants = leaderboard?.total_aspirants ?? entries.length;
-  const lastUpdatedLabel = formatUpdatedAt(leaderboard?.updated_at);
-
-  const rankBadge = (rank: number) => {
-    if (rank === 1) return { text: '🥇', bg: 'rgba(234,179,8,0.2)', color: 'var(--warn)' };
-    if (rank === 2) return { text: '🥈', bg: 'rgba(148,163,184,0.18)', color: 'var(--text-sec)' };
-    if (rank === 3) return { text: '🥉', bg: 'rgba(180,83,9,0.18)', color: 'var(--warn)' };
-    return { text: `${rank}`, bg: 'transparent', color: 'var(--text-tert)' };
+  const chooseScope = (commission: string | null) => {
+    const next = commission ? [commission] : [];
+    setScope(next);
+    try { localStorage.setItem(`pyq_commissions_${user.uid}`, JSON.stringify(next)); } catch { /* keep for this visit */ }
   };
 
-  const top3 = entries.filter(e => (e.rank || 0) <= 3).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  const rows: Row[] = useMemo(() => {
+    if (!board) return [];
+    return board.entries.map((e) => ({
+      rank: e.rank,
+      name: e.is_me ? myName : e.name,
+      exam: e.exam,
+      score: e.score,
+      accuracy: e.accuracy,
+      streak: e.streak,
+      isMe: e.is_me,
+      avatar: e.avatar ?? null,
+    }));
+  }, [board, myName]);
 
-  if (loading && !leaderboard) {
-    return <LeaderboardSkeleton />;
-  }
+  const me: Row = useMemo(() => {
+    const listed = rows.find((r) => r.isMe);
+    if (listed) return listed;
+    if (board?.my_entry) {
+      const e = board.my_entry;
+      return { rank: board.my_rank || e.rank, name: myName, exam: e.exam, score: e.score, accuracy: e.accuracy, streak: e.streak, isMe: true, avatar: null };
+    }
+    return { rank: 0, name: myName, exam: '', score: stats.xp, accuracy: overallAcc, streak: stats.streak, isMe: true, avatar: null };
+  }, [board, myName, overallAcc, rows, stats.streak, stats.xp]);
+
+  const meListed = rows.some((r) => r.isMe);
+  const total = board?.total_aspirants ?? 0;
+  const podium = rows.filter((r) => r.rank >= 1 && r.rank <= 3).sort((a, b) => a.rank - b.rank);
+  const showPodium = podium.length === 3;
+  const listRows = showPodium ? rows.filter((r) => r.rank > 3) : rows;
+  const scopeLabel = scope.length === 0 ? 'all exams' : scope.map((c) => BOARD_LABELS[c] ?? c).join(', ');
+  const firstLoad = loading && !board;
+
+  const avatarFor = (r: Row, size: number, ring?: string) => (
+    <Avatar
+      src={r.isMe ? user.photoURL ?? null : null}
+      avatarId={r.isMe ? null : r.avatar}
+      name={r.name}
+      size={size}
+      motion={r.isMe ? 'idle' : 'none'}
+      ring={ring}
+    />
+  );
 
   return (
-    <div className="leaderboard-shell" style={{ fontFamily: "var(--font-sans)" }}>
-
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px', color: 'var(--text)', letterSpacing: '-0.3px' }}>Leaderboard</h1>
-        <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0 }}>
-          {enrolledCommissions.length === 0 ? 'Rankings across all exams' : `Scoped to ${leaderboardScopeLabel}`}
-        </p>
-      </div>
-
-      <div className="leaderboard-layout" style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: 20, alignItems: 'start' }}>
-
-        {/* ── Left column ─────────────────────────────────────────────── */}
+    <main className="qb lb">
+      <header className="lb-head ph-rise" style={{ ['--i' as string]: 0 }}>
         <div>
-          {/* Standings Header & Toolbar */}
-          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 18, paddingBottom: 8, alignItems: 'center' }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>
-              Overall Standings
-            </div>
-            <div className="leaderboard-toolbar" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <LeaderboardTimeFilter value={timeFilter} onChange={setTimeFilter} />
-              <button
-                onClick={() => setRefreshNonce(v => v + 1)}
-                title="Refresh"
-                style={{ width: 30, height: 30, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 7, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-tert)' }}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
-                </svg>
+          <span className="qb-kicker">Leaderboard</span>
+          <h1>Who is practising the most</h1>
+          <p>You get 10 points for a right answer and 2 for every other try. Showing {scopeLabel}{board ? `, updated ${formatUpdatedAt(board.updated_at)}` : ''}.</p>
+        </div>
+        <div className="lb-tabs" role="tablist" aria-label="Time period">
+          {TIME_FILTERS.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={timeFilter === t.value}
+              data-on={timeFilter === t.value || undefined}
+              onClick={() => setTimeFilter(t.value)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {boards.length > 0 && (
+        <div className="qb-chips qb-chips-scroll lb-scope ph-rise" style={{ ['--i' as string]: 1 }} role="radiogroup" aria-label="Exam">
+          <button type="button" role="radio" aria-checked={scope.length === 0} className="qb-chip" data-on={scope.length === 0 || undefined} onClick={() => chooseScope(null)}>
+            All exams
+          </button>
+          {boards.map((c) => {
+            const on = scope.length === 1 && scope[0] === c;
+            return (
+              <button key={c} type="button" role="radio" aria-checked={on} className="qb-chip" data-on={on || undefined} onClick={() => chooseScope(c)}>
+                {BOARD_LABELS[c] ?? c}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="lb-layout">
+        <section className="lb-main">
+          {showPodium && (
+            <ol className="lb-podium ph-rise" style={{ ['--i' as string]: 2 }} aria-label="Top three">
+              {[podium[1], podium[0], podium[2]].map((r) => (
+                <li key={`${r.rank}-${r.name}`} data-rank={r.rank} data-me={r.isMe || undefined}>
+                  <div className="lb-podium-person">
+                    <span className="lb-podium-avatar">
+                      {avatarFor(r, r.rank === 1 ? 64 : 52)}
+                      <span className="lb-medal" aria-hidden="true">{MEDALS[r.rank - 1]}</span>
+                    </span>
+                    <b>{r.isMe ? 'You' : r.name.split(' ')[0]}</b>
+                    <small>{r.score.toLocaleString('en-IN')} pts</small>
+                  </div>
+                  <div className="lb-step"><span>{r.rank}</span></div>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {error && (
+            <div className="lb-error" role="alert">
+              <Chiluka mood="sad" size={52} />
+              <div>
+                <b>We could not load the leaderboard</b>
+                <p>{error}</p>
+              </div>
+              <button type="button" className="qb-btn qb-btn-sm" onClick={() => setRefreshNonce((v) => v + 1)}>
+                <RefreshCw size={14} /> Try again
               </button>
             </div>
-          </div>
-
-          {/* Top 3 podium */}
-          {!loading && top3.length === 3 && (
-            <div className="leaderboard-podium" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 20 }}>
-              {[top3[1], top3[0], top3[2]].map((e, podiumIdx) => {
-                if (!e) return null;
-                const podiumOrder = [2, 1, 3];
-                const rank = podiumOrder[podiumIdx];
-                const heights = [72, 92, 56];
-                const bg = rank === 1
-                  ? 'linear-gradient(160deg, rgba(251,191,36,0.28), rgba(234,179,8,0.16))'
-                  : rank === 2
-                  ? 'linear-gradient(160deg, rgba(148,163,184,0.22), rgba(100,116,139,0.14))'
-                  : 'linear-gradient(160deg, rgba(194,97,22,0.24), rgba(154,52,18,0.15))';
-                const podiumBorder = rank === 1 ? '1px solid rgba(234,179,8,0.4)' : rank === 2 ? '1px solid rgba(148,163,184,0.3)' : '1px solid rgba(194,97,22,0.35)';
-                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
-                return (
-                  <div key={e.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                    <span className="pg-avatar-hello" style={{ display: 'inline-flex', borderRadius: '50%' }}>
-                      <Avatar
-                        src={e.isMe ? user.photoURL : null}
-                        avatarId={e.isMe ? null : ('avatar' in e ? (e.avatar as string | null | undefined) : null)}
-                        name={e.isMe ? myName : e.name}
-                        size={rank === 1 ? 56 : 46}
-                        motion={rank === 1 || e.isMe ? 'idle' : 'none'}
-                        ring={e.isMe ? '#2563eb' : rank === 1 ? '#eab308' : rank === 2 ? '#94a3b8' : '#c26116'}
-                      />
-                    </span>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{e.isMe ? 'You' : e.name.split(' ')[0]}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-tert)' }}>{e.xp.toLocaleString()} pts</div>
-                    </div>
-                    <div style={{
-                      width: '100%', height: heights[podiumIdx],
-                      background: bg, border: podiumBorder, borderRadius: '10px 10px 0 0',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 2,
-                    }}>
-                      <span style={{ fontSize: 22 }}>{medal}</span>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)' }}>#{rank}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           )}
 
-          {/* Error */}
-          {error && (
-            <div style={{ marginBottom: 14, padding: '11px 14px', borderRadius: 10, border: '1px solid rgba(220,77,77,0.2)', background: 'var(--red-soft)', color: 'var(--red)', fontSize: 13 }}>
-              {error}. Showing your local stats.
+          {!error && (
+            <div className="lb-list ph-rise" style={{ ['--i' as string]: 3 }}>
+              <div className="lb-list-head" aria-hidden="true">
+                <span>Rank</span><span>Name</span><span>Points</span><span>Correct</span>
+              </div>
+              {firstLoad && Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="lb-row lb-row-ghost" aria-hidden="true">
+                  <span className="lb-rank" /><span className="lb-ghost-bar" /><span /><span />
+                </div>
+              ))}
+              {!firstLoad && rows.length === 0 && (
+                <div className="lb-empty">
+                  <Chiluka mood="wave" size={64} />
+                  <b>No one on this board yet</b>
+                  <p>Answer a few questions {timeFilter === 'weekly' ? 'this week' : timeFilter === 'monthly' ? 'this month' : ''} to be the first.</p>
+                </div>
+              )}
+              <ol className="lb-rows">
+                {listRows.map((r) => (
+                  <li key={`${r.rank}-${r.name}`} className="lb-row" data-me={r.isMe || undefined}>
+                    <span className="lb-rank" data-top={r.rank <= 3 || undefined}>{r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}</span>
+                    <span className="lb-person">
+                      {avatarFor(r, 38, r.isMe ? 'var(--pl-teal)' : undefined)}
+                      <span>
+                        <b>{r.isMe ? 'You' : r.name}</b>
+                        {r.exam && <small>{r.exam}</small>}
+                      </span>
+                    </span>
+                    <span className="lb-score">{r.score.toLocaleString('en-IN')}</span>
+                    <span className="lb-acc">{r.accuracy > 0 ? `${r.accuracy}%` : '—'}</span>
+                  </li>
+                ))}
+                {!meListed && board?.my_entry && (
+                  <li className="lb-row lb-row-you" data-me>
+                    <span className="lb-rank">{me.rank || '—'}</span>
+                    <span className="lb-person">
+                      {avatarFor(me, 38, 'var(--pl-teal)')}
+                      <span><b>You</b>{me.exam && <small>{me.exam}</small>}</span>
+                    </span>
+                    <span className="lb-score">{me.score.toLocaleString('en-IN')}</span>
+                    <span className="lb-acc">{me.accuracy > 0 ? `${me.accuracy}%` : '—'}</span>
+                  </li>
+                )}
+              </ol>
+              {board?.has_more && (
+                <button
+                  type="button"
+                  className="qb-btn qb-btn-ghost lb-more"
+                  disabled={loading}
+                  onClick={() => setEntryLimit((n) => n + PAGE_SIZE)}
+                >
+                  {loading ? 'Loading…' : <>Show more <ChevronDown size={16} /></>}
+                </button>
+              )}
             </div>
           )}
+        </section>
 
-          {/* Table */}
-          <div className="leaderboard-table-wrap" style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
-            <div className="leaderboard-table-grid leaderboard-table-head" style={{
-              display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-              padding: '9px 16px', background: 'var(--bg-alt)',
-              fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)',
-              textTransform: 'uppercase', letterSpacing: '0.05em', gap: 12,
-              borderBottom: '1px solid var(--border)',
-            }}>
-              <div>Rank</div><div>Aspirant</div>
-              <div style={{ textAlign: 'right' }}>Score</div>
-              <div style={{ textAlign: 'right' }}>Acc.</div>
-            </div>
-
-            {loading && entries.length === 0 && (
-              <div style={{ padding: '20px 16px', fontSize: 13, color: 'var(--text-sec)' }}>Building leaderboard…</div>
-            )}
-
-            {entries.map((e, i) => {
-              const rank = e.rank || i + 1;
-              const badge = rankBadge(rank);
-              return (
-                <div
-                  className="leaderboard-table-grid leaderboard-table-row"
-                  key={`${rank}-${e.name}`}
-                  style={{
-                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-                    padding: '11px 16px', gap: 12, alignItems: 'center',
-                    borderBottom: i < entries.length - 1 ? '1px solid var(--border)' : 'none',
-                    background: e.isMe ? 'var(--blue-soft)' : 'transparent',
-                    transition: 'background 0.1s',
-                  }}
-                  onMouseEnter={ev => { if (!e.isMe) ev.currentTarget.style.background = 'var(--bg-alt)'; }}
-                  onMouseLeave={ev => { if (!e.isMe) ev.currentTarget.style.background = 'transparent'; }}
-                >
-                  <div className="leaderboard-rank-cell" style={{
-                    width: 30, height: 30, borderRadius: 8,
-                    background: badge.bg, color: badge.color,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: rank <= 3 ? 16 : 12.5, fontWeight: 700,
-                  }}>{badge.text}</div>
-
-                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <Avatar
-                      src={e.isMe ? user.photoURL : null}
-                      avatarId={e.isMe ? null : ('avatar' in e ? (e.avatar as string | null | undefined) : null)}
-                      name={e.isMe ? myName : e.name}
-                      size={34}
-                      motion={e.isMe ? 'idle' : 'none'}
-                      ring={e.isMe ? '#2563eb' : undefined}
-                    />
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: e.isMe ? 700 : 500, color: e.isMe ? '#2563eb' : 'var(--text)', lineHeight: 1.2 }}>
-                        {e.isMe ? 'You' : e.name}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 2 }}>{e.exam || leaderboardScopeLabel}</div>
-                    </div>
-                  </div>
-
-                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
-                    {e.xp.toLocaleString()}
-                  </div>
-                  <div className="leaderboard-accuracy-cell" style={{ 
-                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 
-                  }}>
-                    <span style={{ color: e.acc >= 70 ? '#16a34a' : e.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
-                      {e.acc > 0 ? `${e.acc}%` : '—'}
-                    </span>
-                    {e.isMe && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
-                        color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
-                      }}>Your Rank</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {!hasMe && leaderboard?.my_entry && (() => {
-              const myEntryMapped = {
-                ...leaderboard.my_entry,
-                initials: myInitials,
-                isMe: true,
-                color: '#1e3a5f',
-                xp: leaderboard.my_entry.score,
-                acc: leaderboard.my_entry.accuracy,
-              };
-              const rank = leaderboard.my_rank || myEntryMapped.rank || totalAspirants;
-              return (
-                <div
-                  className="leaderboard-table-grid leaderboard-table-row"
-                  style={{
-                    display: 'grid', gridTemplateColumns: '52px 1fr 90px 140px',
-                    padding: '11px 16px', gap: 12, alignItems: 'center',
-                    background: '#f0fdf4', // soft green background
-                    borderTop: '2px solid #ccfbf1', // distinct separator border
-                    transition: 'background 0.1s',
-                  }}
-                >
-                  <div className="leaderboard-rank-cell" style={{
-                    width: 30, height: 30, borderRadius: 8,
-                    background: 'rgba(13,148,136,0.15)', color: '#0d9488',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 12.5, fontWeight: 700,
-                  }}>{rank}</div>
-
-                  <div className="leaderboard-person-cell" style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <Avatar src={user.photoURL} name={myName} size={34} motion="idle" ring="#2563eb" />
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#2563eb', lineHeight: 1.2 }}>
-                        You
-                      </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--text-tert)', marginTop: 2 }}>{myEntryMapped.exam || leaderboardScopeLabel}</div>
-                    </div>
-                  </div>
-
-                  <div className="leaderboard-score-cell" style={{ textAlign: 'right', fontSize: 13.5, fontWeight: 700, color: '#2563eb' }}>
-                    {myEntryMapped.xp.toLocaleString()}
-                  </div>
-                  
-                  <div className="leaderboard-accuracy-cell" style={{ 
-                    textAlign: 'right', fontSize: 13.5, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8
-                  }}>
-                    <span style={{ color: myEntryMapped.acc >= 70 ? '#16a34a' : myEntryMapped.acc >= 50 ? '#d97706' : 'var(--text-sec)' }}>
-                      {myEntryMapped.acc > 0 ? `${myEntryMapped.acc}%` : '—'}
-                    </span>
-                    <span style={{
-                      padding: '2px 8px', borderRadius: 6, fontSize: 10, fontWeight: 700,
-                      color: '#0f766e', background: '#ccfbf1', whiteSpace: 'nowrap'
-                    }}>Your Rank</span>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-
-        </div>
-
-        {/* ── Right sidebar ────────────────────────────────────────────── */}
-        <div className="leaderboard-sidebar" style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'sticky', top: 24 }}>
-
-          {/* Your rank card */}
-          <div style={{
-            background: 'linear-gradient(160deg,#0f172a 0%,#1e3a8a 100%)',
-            borderRadius: 16, padding: '22px 20px', textAlign: 'center',
-          }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 14 }}>Your Rank</div>
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#2563eb)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 16, fontWeight: 800, color: '#fff' }}>
-              {myInitials}
-            </div>
-            <div style={{ fontSize: 38, fontWeight: 900, color: '#fff', letterSpacing: '-0.05em', lineHeight: 1 }}>
-              #{myRank}
-            </div>
-            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '6px 0 18px' }}>
-              {myRank <= 3 ? 'Top of the board!' : myRank <= 10 ? 'Top 10 — keep going!' : 'Keep practicing to climb'}
-            </div>
-            <div className="leaderboard-rank-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 10, padding: '10px 8px' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 3 }}>Score</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>{myEntry.xp.toLocaleString()}</div>
-              </div>
-              <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 10, padding: '10px 8px' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginBottom: 3 }}>Accuracy</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: myEntry.acc >= 70 ? '#86efac' : myEntry.acc >= 50 ? '#fde68a' : '#fca5a5' }}>
-                  {myEntry.acc > 0 ? `${myEntry.acc}%` : '—'}
-                </div>
+        <aside className="lb-side">
+          <section className="lb-you ph-rise" style={{ ['--i' as string]: 2 }}>
+            <div className="lb-you-top">
+              {avatarFor(me, 56)}
+              <div>
+                <small>Your rank</small>
+                <b>{me.rank ? `#${me.rank}` : '—'}</b>
+                {total > 0 && me.rank > 0 && <span>of {total.toLocaleString('en-IN')}</span>}
               </div>
             </div>
-          </div>
+            <p>{me.rank ? rankMessage(me.rank, total) : 'Answer a question to join the board.'}</p>
+            <ul>
+              <li><Trophy size={16} /><b>{me.score.toLocaleString('en-IN')}</b><small>Points</small></li>
+              <li><Target size={16} /><b>{me.accuracy > 0 ? `${me.accuracy}%` : '—'}</b><small>Correct</small></li>
+              <li><Flame size={16} /><b>{me.streak || stats.streak || 0}</b><small>Day streak</small></li>
+            </ul>
+          </section>
 
-          {/* Stats */}
-          <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, padding: '16px 18px' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>Board stats</div>
-            {[
-              { label: 'Aspirants', value: totalAspirants.toLocaleString() },
-              { label: 'Exams tracked', value: examsCovered || 1 },
-              { label: 'Updated', value: loading ? '…' : lastUpdatedLabel },
-              { label: 'Scope', value: leaderboardScopeLabel },
-            ].map(({ label, value }) => (
-              <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
-                <span style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>{label}</span>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)', maxWidth: 120, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+          <section className="lb-how ph-rise" style={{ ['--i' as string]: 3 }}>
+            <h2>How points work</h2>
+            <ul>
+              <li><span data-tone="green">+10</span>For each right answer.</li>
+              <li><span data-tone="sky">+2</span>For each answer that is not right. Every try counts.</li>
+              <li><span data-tone="amber"><Flame size={13} /></span>Practise every day to keep your streak.</li>
+              <li><span data-tone="violet"><Users size={13} /></span>{total > 0 ? `${total.toLocaleString('en-IN')} students on this board.` : 'Students who practised in this period appear here.'}</li>
+            </ul>
+            <button type="button" className="qb-text-btn" onClick={() => setRefreshNonce((v) => v + 1)} disabled={loading}>
+              <RefreshCw size={13} /> Refresh
+            </button>
+          </section>
+        </aside>
       </div>
-    </div>
+    </main>
   );
 }

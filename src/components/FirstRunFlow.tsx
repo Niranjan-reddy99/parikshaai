@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock, Eye, FileCheck2 } from 'lucide-react';
 import type { CatalogCommissionSummary } from '../types';
+import { Chiluka } from './mascot/Chiluka';
 import './first-run.css';
 
 /**
@@ -116,7 +117,13 @@ export function FirstRunFlow({
 
         {step === 'board' ? (
           <main className="first-run-main">
-            <p className="first-run-eyebrow">Welcome, {firstName}</p>
+            <div className="first-run-hello">
+              <Chiluka mood="wave" size={76} />
+              <div>
+                <p className="first-run-step">Step 1 of 2</p>
+                <p className="first-run-eyebrow">Welcome, {firstName}!</p>
+              </div>
+            </div>
             <h1 id="first-run-title" ref={headingRef} tabIndex={-1}>
               Which exam are you preparing for?
             </h1>
@@ -167,7 +174,13 @@ export function FirstRunFlow({
             <button type="button" className="first-run-back" onClick={() => setStep('board')}>
               <ArrowLeft size={16} aria-hidden="true" /> Change exam
             </button>
-            <p className="first-run-eyebrow">{chosenBoard?.title ?? chosen}</p>
+            <div className="first-run-hello">
+              <Chiluka mood="cheer" size={76} />
+              <div>
+                <p className="first-run-step">Step 2 of 2</p>
+                <p className="first-run-eyebrow">{chosenBoard?.title ?? chosen}</p>
+              </div>
+            </div>
             <h1 id="first-run-title" ref={headingRef} tabIndex={-1}>
               Let's find your starting point
             </h1>

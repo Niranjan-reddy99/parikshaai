@@ -1,20 +1,49 @@
-import React, { useMemo } from 'react';
-import { C } from '../lib/tokens';
+import { useMemo, useState } from 'react';
+import { Check, Lock } from 'lucide-react';
 import { type UserStats, xpToLevel } from '../lib/stats';
+import { Chiluka } from '../components/mascot/Chiluka';
+import '../styles/play/bank.css';
+import '../styles/play/badges.css';
+
 interface BadgesViewProps {
   stats: UserStats;
 }
+
+type Group = 'practice' | 'streak' | 'accuracy' | 'level';
+type Tone = 'teal' | 'amber' | 'green' | 'violet';
 
 interface Badge {
   id: string;
   name: string;
   icon: string;
   desc: string;
-  earned: boolean;
+  group: Group;
+  /** How far along the student is, and the number that earns the badge. */
+  current: number;
+  target: number;
+  /** Extra condition beyond the number (e.g. accuracy needs a minimum of questions). */
+  extraMet?: boolean;
+  extraHint?: string;
+  unit: string;
+}
+
+const GROUPS: Array<{ id: Group | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'practice', label: 'Practice' },
+  { id: 'streak', label: 'Streaks' },
+  { id: 'accuracy', label: 'Accuracy' },
+  { id: 'level', label: 'Levels' },
+];
+
+const GROUP_TONE: Record<Group, Tone> = { practice: 'teal', streak: 'amber', accuracy: 'green', level: 'violet' };
+
+function isEarned(b: Badge) {
+  return b.current >= b.target && b.extraMet !== false;
 }
 
 export function BadgesView({ stats }: BadgesViewProps) {
   const { level } = xpToLevel(stats.xp);
+  const [group, setGroup] = useState<Group | 'all'>('all');
 
   const overallAcc = useMemo(() => {
     let correct = 0, total = 0;
@@ -22,93 +51,115 @@ export function BadgesView({ stats }: BadgesViewProps) {
     return total > 0 ? Math.round((correct / total) * 100) : 0;
   }, [stats.bySubject]);
 
-  const bestSubjectAcc = useMemo(() =>
+  const bestSubject = useMemo(() =>
     Object.entries(stats.bySubject)
       .filter(([, v]) => v.total >= 5)
       .map(([subject, v]) => ({ subject, acc: Math.round((v.correct / v.total) * 100) }))
       .sort((a, b) => b.acc - a.acc)[0],
-    [stats.bySubject]
-  );
+    [stats.bySubject]);
+
+  const subjectCount = Object.keys(stats.bySubject).length;
 
   const badges: Badge[] = [
-    { id: 'first10',     name: 'First Steps',   icon: '🎯', desc: 'Answer your first 10 questions',        earned: stats.totalAnswered >= 10 },
-    { id: 'first100',    name: 'Century',        icon: '💯', desc: 'Answer 100 questions total',            earned: stats.totalAnswered >= 100 },
-    { id: 'first500',    name: 'Grinder',        icon: '⚙️', desc: 'Answer 500 questions total',            earned: stats.totalAnswered >= 500 },
-    { id: 'streak7',     name: 'Week Warrior',   icon: '🔥', desc: '7-day practice streak',                 earned: stats.streak >= 7 },
-    { id: 'streak30',    name: 'Unstoppable',    icon: '📅', desc: '30-day practice streak',                earned: stats.streak >= 30 },
-    { id: 'acc70',       name: 'Sharp Shooter',  icon: '🏹', desc: '70%+ accuracy with min 20 questions',   earned: overallAcc >= 70 && stats.totalAnswered >= 20 },
-    { id: 'acc85',       name: 'Elite',          icon: '🌟', desc: '85%+ accuracy with min 50 questions',   earned: overallAcc >= 85 && stats.totalAnswered >= 50 },
-    { id: 'subjectPro',  name: bestSubjectAcc ? `${bestSubjectAcc.subject} Pro` : 'Subject Pro', icon: '⚖️', desc: '90%+ accuracy in any subject (min 5 Qs)', earned: !!bestSubjectAcc && bestSubjectAcc.acc >= 90 },
-    { id: 'level3',      name: 'Scholar',        icon: '📚', desc: 'Reach Level 3',                         earned: level >= 3 },
-    { id: 'level5',      name: 'Expert',         icon: '🧠', desc: 'Reach Level 5',                         earned: level >= 5 },
-    { id: 'xp5000',      name: 'XP Hoarder',     icon: '💰', desc: 'Earn 5,000 XP total',                   earned: stats.xp >= 5000 },
-    { id: 'allSubjects', name: 'All-Rounder',    icon: '🌐', desc: 'Answer questions in 5+ subjects',       earned: Object.keys(stats.bySubject).length >= 5 },
+    { id: 'first10', name: 'First Steps', icon: '🎯', group: 'practice', desc: 'Answer your first 10 questions', current: stats.totalAnswered, target: 10, unit: 'questions' },
+    { id: 'first100', name: 'Century', icon: '💯', group: 'practice', desc: 'Answer 100 questions', current: stats.totalAnswered, target: 100, unit: 'questions' },
+    { id: 'first500', name: 'Grinder', icon: '⚙️', group: 'practice', desc: 'Answer 500 questions', current: stats.totalAnswered, target: 500, unit: 'questions' },
+    { id: 'allSubjects', name: 'All-Rounder', icon: '🌐', group: 'practice', desc: 'Answer questions in 5 different subjects', current: subjectCount, target: 5, unit: 'subjects' },
+    { id: 'streak7', name: 'Week Warrior', icon: '🔥', group: 'streak', desc: 'Practise 7 days in a row', current: stats.streak, target: 7, unit: 'days' },
+    { id: 'streak30', name: 'Unstoppable', icon: '📅', group: 'streak', desc: 'Practise 30 days in a row', current: stats.streak, target: 30, unit: 'days' },
+    { id: 'acc70', name: 'Sharp Shooter', icon: '🏹', group: 'accuracy', desc: 'Get 70% right after at least 20 questions', current: overallAcc, target: 70, extraMet: stats.totalAnswered >= 20, extraHint: `${Math.max(0, 20 - stats.totalAnswered)} more questions needed first`, unit: '%' },
+    { id: 'acc85', name: 'Elite', icon: '🌟', group: 'accuracy', desc: 'Get 85% right after at least 50 questions', current: overallAcc, target: 85, extraMet: stats.totalAnswered >= 50, extraHint: `${Math.max(0, 50 - stats.totalAnswered)} more questions needed first`, unit: '%' },
+    { id: 'subjectPro', name: bestSubject ? `${bestSubject.subject} Pro` : 'Subject Pro', icon: '⚖️', group: 'accuracy', desc: 'Get 90% right in any one subject (at least 5 questions)', current: bestSubject?.acc ?? 0, target: 90, extraMet: !!bestSubject, extraHint: 'Answer 5 questions in one subject first', unit: '%' },
+    { id: 'level3', name: 'Scholar', icon: '📚', group: 'level', desc: 'Reach Level 3', current: level, target: 3, unit: 'level' },
+    { id: 'level5', name: 'Expert', icon: '🧠', group: 'level', desc: 'Reach Level 5', current: level, target: 5, unit: 'level' },
+    { id: 'xp5000', name: 'XP Hoarder', icon: '💰', group: 'level', desc: 'Earn 5,000 XP', current: stats.xp, target: 5000, unit: 'XP' },
   ];
 
-  const earned = badges.filter(b => b.earned);
+  const earnedCount = badges.filter(isEarned).length;
+  const pct = Math.round((earnedCount / badges.length) * 100);
+  // The badge closest to being earned, to suggest what to aim for next.
+  const next = badges
+    .filter((b) => !isEarned(b) && b.extraMet !== false)
+    .sort((a, b) => b.current / b.target - a.current / a.target)[0];
+  const shown = group === 'all' ? badges : badges.filter((b) => b.group === group);
+
+  const progressLabel = (b: Badge) => {
+    const value = Math.min(b.current, b.target);
+    if (b.unit === '%') return `${value}% of ${b.target}%`;
+    if (b.unit === 'level') return `Level ${value} of ${b.target}`;
+    return `${value.toLocaleString('en-IN')} / ${b.target.toLocaleString('en-IN')} ${b.unit}`;
+  };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1000 }}>
-
-      {/* ── Page header ───────────────────────────────────────────────────────── */}
-      <div>
-        <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-          Milestones
+    <main className="qb bd">
+      <section className="bd-hero ph-rise" style={{ ['--i' as string]: 0 }}>
+        <div className="bd-ring" style={{ ['--p' as string]: pct }} role="img" aria-label={`${earnedCount} of ${badges.length} badges earned`}>
+          <div><b>{earnedCount}</b><small>of {badges.length}</small></div>
         </div>
-        <h2 style={{ fontFamily: "var(--font-sans)", fontSize: 24, fontWeight: 400, letterSpacing: '-0.3px', color: C.text, marginBottom: 6 }}>
-          Achievements <em style={{ fontStyle: 'italic', color: C.headingEm }}>& Badges</em>
-        </h2>
-        <p style={{ fontSize: 13, color: C.textTert, lineHeight: 1.5 }}>
-          {earned.length} of {badges.length} badges earned. Keep practicing to unlock more.
-        </p>
-      </div>
-
-      {/* ── Progress bar ──────────────────────────────────────────────────────── */}
-      <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: 12, color: C.textTert, fontFamily: "var(--font-mono)" }}>
-          <span>{earned.length} earned</span>
-          <span>{badges.length - earned.length} remaining</span>
-        </div>
-        <div style={{ height: 4, background: 'var(--c-surface3)', borderRadius: 4, overflow: 'hidden' }}>
-          <div style={{ height: '100%', width: `${(earned.length / badges.length) * 100}%`, background: C.accent, borderRadius: 4, transition: 'width 1.2s ease' }} />
-        </div>
-      </div>
-
-      {/* ── Badge grid ────────────────────────────────────────────────────────── */}
-      {stats.totalAnswered === 0 ? (
-        <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '60px 40px', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, display: 'block', marginBottom: 16 }}>🏆</div>
-          <div style={{ fontFamily: "var(--font-sans)", fontSize: 20, fontWeight: 400, color: C.text, marginBottom: 8 }}>Start practicing to earn badges</div>
-          <div style={{ fontSize: 13, color: C.textTert }}>Answer questions, build streaks, and unlock achievements.</div>
-        </div>
-      ) : (
-        <div className="badges-grid">
-          {badges.map(b => (
-            <div key={b.id}
-              style={{
-                background: C.surface,
-                border: `1px solid ${b.earned ? 'rgba(251,191,36,0.20)' : C.border}`,
-                borderRadius: 14,
-                padding: '24px 20px',
-                textAlign: 'center',
-                opacity: b.earned ? 1 : 0.4,
-                transition: 'all 0.15s',
-                cursor: 'default',
-              }}
-              onMouseEnter={e => { if (b.earned) { e.currentTarget.style.borderColor = 'rgba(251,191,36,0.40)'; e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.5)'; } }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = b.earned ? 'rgba(251,191,36,0.20)' : C.border; e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = 'none'; }}>
-              <span style={{ fontSize: 32, display: 'block', marginBottom: 12, filter: b.earned ? 'drop-shadow(0 0 8px rgba(251,191,36,0.4))' : 'none' }}>
-                {b.icon}
-              </span>
-              <div style={{ fontSize: 13, fontWeight: 500, color: b.earned ? C.text : C.textSec, marginBottom: 4 }}>{b.name}</div>
-              <div style={{ fontSize: 11, color: C.textTert, lineHeight: 1.5, marginBottom: 10 }}>{b.desc}</div>
-              <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: b.earned ? C.warn : C.textTert }}>
-                {b.earned ? '✓ Earned' : 'Locked'}
+        <div className="bd-hero-copy">
+          <span className="qb-kicker">Badges</span>
+          <h1>{earnedCount === 0 ? 'Your first badge is close' : earnedCount === badges.length ? 'You have every badge!' : `${earnedCount} badges earned`}</h1>
+          <p>Badges are rewards for practising often, getting answers right and levelling up.</p>
+          {next && (
+            <div className="bd-next">
+              <span aria-hidden="true">{next.icon}</span>
+              <div>
+                <small>Next up</small>
+                <b>{next.name}</b>
+                <span>{progressLabel(next)}</span>
               </div>
             </div>
-          ))}
+          )}
         </div>
-      )}
-    </div>
+        <Chiluka mood={earnedCount > 0 ? 'cheer' : 'wave'} size={96} className="bd-mascot" />
+      </section>
+
+      <div className="qb-chips qb-chips-scroll" role="tablist" aria-label="Badge type">
+        {GROUPS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={group === g.id}
+            className="qb-chip"
+            data-on={group === g.id || undefined}
+            onClick={() => setGroup(g.id)}
+          >
+            {g.label}
+          </button>
+        ))}
+      </div>
+
+      <ul className="bd-grid">
+        {shown.map((b, i) => {
+          const earned = isEarned(b);
+          const progress = Math.min(100, Math.round((Math.min(b.current, b.target) / b.target) * 100));
+          return (
+            <li
+              key={b.id}
+              className="bd-card ph-rise"
+              data-tone={GROUP_TONE[b.group]}
+              data-earned={earned || undefined}
+              style={{ ['--i' as string]: Math.min(i + 1, 8) }}
+            >
+              <div className="bd-medal" aria-hidden="true">
+                <span>{b.icon}</span>
+                {!earned && <i><Lock size={12} /></i>}
+              </div>
+              <b className="bd-name">{b.name}</b>
+              <p className="bd-desc">{b.desc}</p>
+              {earned ? (
+                <span className="bd-done"><Check size={14} /> Earned</span>
+              ) : (
+                <div className="bd-progress">
+                  <div className="bd-bar"><span style={{ width: `${progress}%` }} /></div>
+                  <small>{b.extraMet === false && b.extraHint ? b.extraHint : progressLabel(b)}</small>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </main>
   );
 }
