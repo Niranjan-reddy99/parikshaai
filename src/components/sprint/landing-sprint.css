@@ -1,5 +1,5 @@
 /* Landing-page Sprint section. Uses the landing page's --lp-* tokens, so it follows
-   the page's light/dark switch (data-theme on .lp2-shell). */
+   the page's light/dark switch (html data-theme on the .ln landing page). */
 
 .lsp-section {
   background: var(--lp-bg, #fff);
@@ -270,7 +270,7 @@
 }
 
 /* ── Dark theme ── */
-.lp2-shell[data-theme="dark"] .lsp-card {
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-card {
   background:
     radial-gradient(120% 140% at 100% 0%, rgba(167, 139, 250, 0.12), transparent 55%),
     radial-gradient(90% 120% at 0% 100%, rgba(45, 212, 191, 0.10), transparent 60%),
@@ -278,19 +278,19 @@
     linear-gradient(125deg, rgba(45, 212, 191, 0.5), rgba(167, 139, 250, 0.35) 45%, rgba(255, 255, 255, 0.08) 75%) border-box;
   box-shadow: none;
 }
-.lp2-shell[data-theme="dark"] .lsp-badge { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; }
-.lp2-shell[data-theme="dark"] .lsp-modes li { background: rgba(255, 255, 255, 0.04); }
-.lp2-shell[data-theme="dark"] .lsp-phone {
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-badge { background: rgba(167, 139, 250, 0.14); color: #c4b5fd; }
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-modes li { background: rgba(255, 255, 255, 0.04); }
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-phone {
   background: #111c31;
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
-.lp2-shell[data-theme="dark"] .lsp-float {
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-float {
   background: #132036;
   border-color: rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 }
-.lp2-shell[data-theme="dark"] .lsp-float-share { color: #86efac; }
+:is(.lp2-shell[data-theme="dark"], html[data-theme="dark"] .ln) .lsp-float-share { color: #86efac; }
 
 /* ── Motion ── */
 @keyframes lsp-pulse {

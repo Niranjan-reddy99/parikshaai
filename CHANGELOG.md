@@ -23,6 +23,14 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Public website (landing page) redesigned, phone and laptop.** The page went from about 18
+  sections, several repeating the same point, to 11 clear ones: hero with a live-looking example
+  question, launch offer, how it works, Sprint, a features grid (practice, exam mode, results,
+  Pariksha Score, pattern tags, Daily 10, Battle, Study Hall, Ask Pariksha AI), the demo video,
+  exams covered with real question counts, free study notes, pricing with the free plan shown
+  next to the paid ones, FAQ and a closing call to action. Removed things we can't back up: three
+  unnamed "aspirant" quotes, "No other platform does this", and "free trial / cancel anytime"
+  wording. Example screens are labelled as example data.
 - **My Progress redesigned around the Pariksha Score, phone and laptop.** The page now leads with
   the Pariksha Score and the four things it is made of, with a plain note that it comes only from
   the student's own practice and is not an exam prediction. Next to it: one clear next step (the
