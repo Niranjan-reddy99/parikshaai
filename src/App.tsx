@@ -124,6 +124,12 @@ const ReferralView = lazy(() =>
 const LegalView = lazy(() =>
   import("./views/LegalView").then((m) => ({ default: m.LegalView }))
 );
+const BattleView = lazy(() =>
+  import("./views/BattleView").then((m) => ({ default: m.BattleView }))
+);
+const StudyHallView = lazy(() =>
+  import("./views/StudyHallView").then((m) => ({ default: m.StudyHallView }))
+);
 const StudyMaterialView = lazy(() =>
   import("./views/StudyMaterialView").then((m) => ({ default: m.StudyMaterialView }))
 );
@@ -368,8 +374,20 @@ function AppBootFallback() {
   );
 }
 
-function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "progress" | "saved" }) {
+function AppNavIcon({ name }: { name: "explore" | "bank" | "feed" | "battle" | "progress" | "saved" }) {
   const icons: Record<string, React.ReactNode> = {
+    battle: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14.5 17.5 3 6V3h3l11.5 11.5" />
+        <path d="m13 19 6-6" />
+        <path d="m16 16 4 4" />
+        <path d="m19 21 2-2" />
+        <path d="M14.5 6.5 18 3h3v3l-3.5 3.5" />
+        <path d="m5 14 4 4" />
+        <path d="m7 17-3 3" />
+        <path d="m3 19 2 2" />
+      </svg>
+    ),
     explore: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 3 4 7v6c0 5 3.4 7.8 8 8 4.6-.2 8-3 8-8V7l-8-4Z" />
@@ -910,7 +928,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material",
+      "premium", "legal", "study-material", "battle", "study-hall",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -988,7 +1006,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material",
+      "premium", "legal", "study-material", "battle", "study-hall",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -2715,11 +2733,11 @@ function AppContent() {
       onClick: () => openQuestionBankHome(),
     },
     {
-      id: "feed",
-      label: "Feed",
-      icon: "feed" as const,
-      active: view === "feed" || view === "pattern-practice",
-      onClick: () => openFeed(),
+      id: "battle",
+      label: "Battle",
+      icon: "battle" as const,
+      active: view === "battle",
+      onClick: () => setView("battle"),
     },
     {
       id: "progress",
@@ -3099,6 +3117,20 @@ function AppContent() {
                   {view === "legal" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading..." />}>
                       <LegalView setView={setView} />
+                    </Suspense>
+                  )}
+                  {view === "battle" && user && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading battle..." />}>
+                      <BattleView
+                        userId={user.uid}
+                        firstName={user.displayName?.trim().split(/\s+/)[0] || "You"}
+                        setView={setView}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "study-hall" && user && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading Study Hall..." />}>
+                      <StudyHallView userId={user.uid} setView={setView} />
                     </Suspense>
                   )}
                   {view === "study-material" && (

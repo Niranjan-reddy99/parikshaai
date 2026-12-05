@@ -6,7 +6,29 @@ is organized — not every commit.
 
 ## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
 
+### Added
+- **Battle: a quick quiz match against ParikshaBot.** The student and the bot answer 7 real
+  questions from their exam, 15 seconds each, and faster right answers score more points. The
+  student picks the bot's level (Easy, Medium, Hard). The screen shows a live scoreboard and
+  countdown, which answer the bot chose, a win/lose result with confetti, and a question-by-question
+  recap. Results can be shared on WhatsApp, and wins and losses are saved on the device. The bot is
+  always named as a bot. Matches against other students are shown as "coming soon".
+- **Study Hall: a focus timer.** Sessions of 25, 50 or 90 minutes, with pause, resume and end. The
+  timer keeps going if the student leaves the page. Finished minutes appear as today's total and a
+  bar chart for this week. A live room with other students is shown as "coming soon".
+- **Pariksha Score (300–900).** One number made from four parts of the student's own practice:
+  accuracy, how many subjects they cover, how many days they practised in the last 14, and how many
+  questions they answered. A gauge shows the score and its band ("Just starting" to "Exam-ready").
+  The card names the part that would raise the score most, and shows each part as a bar. It is
+  worked out from practice on this device and is not a prediction of exam marks.
+
 ### Changed
+- **Home now has a "Play" row on phone and laptop.** It has a large Battle card with the student's
+  win/loss record, plus Sprint and Study Hall. On laptop the Pariksha Score card sits next to Today's
+  10, replacing "This week". On phone the score card sits below the subjects, and its breakdown opens
+  with a tap. The phone bottom bar now has a **Battle** tab where Feed was (Home · Papers · Battle ·
+  Progress · Saved). The laptop menu and the phone menu have a new "Play & focus" section (Battle,
+  Sprint, Study Hall).
 - **Laptop home redesigned around the app's features (redesign v4).** Feedback was that the laptop
   home still did not look professional or easy to use. It now reads top to bottom: a greeting with
   the exam ("Preparing for APPSC ▾"), streak and today's count; a **Today's 10** card with a

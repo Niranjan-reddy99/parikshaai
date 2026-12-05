@@ -57,6 +57,17 @@ function NavIcon({ name }: { name: string }) {
         <path d="M3 3v18h18" /><polyline points="7 14 11 10 15 13 21 7" />
       </svg>
     ),
+    swords: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" />
+        <path d="M14.5 6.5 18 3h3v3l-3.5 3.5" /><path d="m5 14 4 4" /><path d="m7 17-3 3" /><path d="m3 19 2 2" />
+      </svg>
+    ),
+    timer: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 2h4" /><path d="M12 14l3-3" /><circle cx="12" cy="14" r="8" />
+      </svg>
+    ),
     zap: (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
@@ -251,8 +262,17 @@ export function Navbar({
       },
     },
     {
+      id: 'battle', icon: 'swords', label: 'Battle', isActive: view === 'battle',
+      badge: { text: 'NEW', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)' },
+      onClick: () => setView('battle'),
+    },
+    {
+      id: 'study-hall', icon: 'timer', label: 'Study Hall', isActive: view === 'study-hall',
+      badge: { text: 'NEW', color: '#4f46e5', bg: 'rgba(79, 70, 229, 0.12)' },
+      onClick: () => setView('study-hall'),
+    },
+    {
       id: 'sprint', icon: 'zap', label: 'Sprint', isActive: false,
-      badge: { text: 'NEW', color: '#14b8a6', bg: 'rgba(20, 184, 166, 0.12)' },
       // Sprint is its own small page (sprint/index.html), so this is a page load.
       onClick: () => { window.location.assign(SPRINT_URL); },
     },

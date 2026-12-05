@@ -1,0 +1,66 @@
+/* Pariksha Score card. Class prefix: sc- */
+
+.sc {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border: 1px solid var(--pl-line);
+  border-radius: 18px;
+  background: var(--pl-card);
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04), 0 8px 24px -16px rgba(15, 27, 45, 0.18);
+  color: var(--pl-ink);
+  font-family: var(--font-sans);
+}
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.sc-head h2 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.sc-link { display: inline-flex; align-items: center; gap: 2px; padding: 4px 0; border: 0; background: none; color: var(--pl-teal-deep); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+html[data-theme="dark"] .sc-link { color: #5eead4; }
+
+.sc-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 14px; }
+.sc-gauge { position: relative; }
+.sc-track { fill: none; stroke: color-mix(in srgb, var(--pl-teal) 12%, var(--pl-line)); stroke-width: 14; stroke-linecap: round; }
+.sc-fill {
+  fill: none;
+  stroke: url(#sc-grad);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-dasharray: var(--len);
+  stroke-dashoffset: var(--off);
+  animation: sc-sweep 1.2s var(--pl-ease) 0.3s both;
+}
+@keyframes sc-sweep { from { stroke-dashoffset: var(--len); } }
+.sc-number { position: absolute; left: 0; right: 0; bottom: 2px; display: grid; justify-items: center; }
+.sc-number strong { font-size: 32px; font-weight: 900; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; animation: sc-pop 0.5s var(--pl-spring) 0.9s both; }
+.sc-number small { font-size: 11px; font-weight: 700; color: var(--pl-ink-3); }
+@keyframes sc-pop { from { opacity: 0; transform: scale(0.7); } }
+
+.sc-side { display: grid; gap: 8px; justify-items: start; }
+.sc-band { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--pl-amber-soft); color: #b45309; }
+.sc-band[data-band="Building up"] { background: var(--pl-sky-soft); color: var(--pl-sky); }
+.sc-band[data-band="On track"] { background: var(--pl-teal-soft); color: var(--pl-teal-deep); }
+.sc-band[data-band="Exam-ready"] { background: var(--pl-green-soft); color: var(--pl-green); }
+html[data-theme="dark"] .sc-band { color: #fcd34d; }
+html[data-theme="dark"] .sc-band[data-band="Building up"] { color: #7dd3fc; }
+html[data-theme="dark"] .sc-band[data-band="On track"] { color: #5eead4; }
+html[data-theme="dark"] .sc-band[data-band="Exam-ready"] { color: #86efac; }
+.sc-tip { margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--pl-ink-2); }
+
+.sc-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 4px; margin-top: 10px; padding: 8px; border: 0; border-radius: 10px; background: var(--pl-page); color: var(--pl-ink-2); font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.sc-toggle svg { transition: transform 0.2s var(--pl-ease); }
+.sc-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.sc-parts { display: grid; gap: 10px; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--pl-line); list-style: none; }
+.sc-parts li { display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: 12px; }
+.sc-part-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--pl-ink); }
+.sc-part-label small { font-size: 11.5px; font-weight: 600; color: var(--pl-ink-3); white-space: nowrap; }
+.sc-part-bar { height: 7px; border-radius: 999px; background: color-mix(in srgb, var(--pl-teal) 12%, var(--pl-line)); overflow: hidden; }
+.sc-part-bar i { display: block; width: var(--w); height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--pl-teal), #22c55e); animation: sc-bar 0.8s var(--pl-ease) both; animation-delay: calc(0.5s + var(--n) * 90ms); }
+@keyframes sc-bar { from { width: 0; } }
+
+@media (max-width: 420px) {
+  .sc-body { grid-template-columns: 140px minmax(0, 1fr); }
+  .sc-number strong { font-size: 27px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc *, .sc *::before, .sc *::after { animation: none !important; }
+}

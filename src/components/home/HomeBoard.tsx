@@ -1,17 +1,20 @@
 import { type CSSProperties } from 'react';
-import { ChevronDown, ChevronRight, Pencil, Play } from 'lucide-react';
+import { ChevronDown, ChevronRight, Play, Swords } from 'lucide-react';
 import { Chiluka, type ChilukaMood } from '../mascot/Chiluka';
 import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
 import { localDateStr } from '../../lib/stats';
 import { type CatalogSummary, type CommissionMap } from '../../types';
+import { ScoreCard } from './ScoreCard';
+import { type ParikshaScore } from '../../lib/parikshaScore';
 import './home-board.css';
 
-/* The home page, shared by phone and laptop. It has four clearly named parts:
-   1. Today      – Chiluka's greeting and the one thing to do now
-   2. Quick play – Sprint and subjects as small tiles
-   3. Your progress – streak, today's goal, accuracy and this week
-   4. Exam papers – full previous-year papers by exam board
-   On laptop, "Your progress" sits in a column on the right. */
+/* Phone home. Five clearly named parts, top to bottom:
+   1. Today          – Chiluka's greeting and the one thing to do now
+   2. Play           – Battle (featured), Sprint and Study Hall
+   3. Practise by subject – subject tiles
+   4. Pariksha Score – one readiness number and how to raise it
+   5. Exam papers    – full previous-year papers by exam board
+   (Laptop uses DesktopHome, built from the same pieces.) */
 
 export interface HomeTask {
   title: string;
@@ -91,21 +94,19 @@ export function greetingFor(date = new Date()) {
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
 
 export interface HomeBoardProps {
-  layout: 'phone' | 'desktop';
+  layout: 'phone';
   firstName: string;
   mascotLine: string;
   mascotMood: ChilukaMood;
   exam: string;
   onChangeExam: () => void;
   task: HomeTask;
+  battle: { record: string | null; onStart: () => void };
+  onSprint: () => void;
+  onStudyHall: () => void;
   tiles: HomeTile[];
   onAllSubjects: () => void;
-  streak: number;
-  todayCount: number;
-  dailyGoal: number;
-  /** Null until the student has answered something. */
-  accuracy: number | null;
-  week: WeekDay[];
+  score: ParikshaScore;
   onOpenProgress: () => void;
   papers: PaperRow[];
   onOpenBoard: (commission: string) => void;
@@ -115,55 +116,7 @@ export interface HomeBoardProps {
 export function HomeBoard(props: HomeBoardProps) {
   const { layout, task } = props;
   const pct = task.finished ? 100 : Math.round((Math.min(task.done, task.total) / Math.max(1, task.total)) * 100);
-  const goalPct = Math.min(100, Math.round((props.todayCount / Math.max(1, props.dailyGoal)) * 100));
-  const activeDays = props.week.filter(day => day.active).length;
-  const papers = layout === 'phone' ? props.papers.slice(0, 4) : props.papers;
-
-  const progress = (
-    <section className="hb-card hb-progress ph-rise" style={{ '--i': layout === 'phone' ? 2 : 1 } as CSSProperties} aria-labelledby="hb-progress-title">
-      <div className="hb-head">
-        <div>
-          <h2 id="hb-progress-title">Your progress</h2>
-          <p>Practise daily to keep your streak.</p>
-        </div>
-        <button type="button" className="hb-link" onClick={props.onOpenProgress}>Details <ChevronRight size={14} /></button>
-      </div>
-      <div className="hb-stats">
-        <div className="hb-stat" data-tone="amber">
-          <span className="hb-stat-icon hb-flame" aria-hidden="true">🔥</span>
-          <strong>{props.streak}</strong>
-          <small>day streak</small>
-        </div>
-        <div className="hb-stat" data-tone="teal">
-          <span className="hb-stat-ring" style={{ '--pct': goalPct } as CSSProperties} aria-hidden="true"><i>✅</i></span>
-          <strong>{props.todayCount}<em>/{props.dailyGoal}</em></strong>
-          <small>today’s goal</small>
-        </div>
-        <div className="hb-stat" data-tone="violet">
-          <span className="hb-stat-icon" aria-hidden="true">🎯</span>
-          <strong>{props.accuracy === null ? '–' : `${props.accuracy}%`}</strong>
-          <small>accuracy</small>
-        </div>
-      </div>
-      <div className="hb-week" aria-label={`Practised ${activeDays} of the last 7 days`}>
-        <div className="hb-week-head">
-          <span>This week</span>
-          <span>{activeDays === 7 ? 'Perfect week 🏆' : `${activeDays} of 7 days`}</span>
-        </div>
-        <div className="hb-week-days">
-          {props.week.map((day, i) => (
-            <span key={day.key} className="hb-day" data-active={day.active || undefined} data-today={day.isToday || undefined} style={{ '--d': i } as CSSProperties}>
-              <i aria-hidden="true">{day.active ? '🔥' : ''}</i>
-              <small>{day.isToday ? 'Today' : day.label}</small>
-            </span>
-          ))}
-        </div>
-      </div>
-      <button type="button" className="hb-goal-edit" onClick={props.onChangeExam}>
-        <Pencil size={13} /> Daily goal: {props.dailyGoal} questions · Exam: {props.exam}
-      </button>
-    </section>
-  );
+  const papers = props.papers.slice(0, 4);
 
   return (
     <div className={`hb hb-${layout}`}>
@@ -179,7 +132,7 @@ export function HomeBoard(props: HomeBoardProps) {
             </button>
           </div>
           <div className="hb-today-hello">
-            <Chiluka mood={props.mascotMood} size={layout === 'phone' ? 74 : 92} className="hb-mascot" />
+            <Chiluka mood={props.mascotMood} size={74} className="hb-mascot" />
             <div className="hb-speech">
               <strong>{greetingFor()}, {props.firstName}!</strong>
               <span>{props.mascotLine}</span>
@@ -204,12 +157,45 @@ export function HomeBoard(props: HomeBoardProps) {
           </div>
         </section>
 
-        {/* 2. Quick play */}
+        {/* 2. Play */}
         <section className="hb-section ph-rise" style={{ '--i': 1 } as CSSProperties} aria-labelledby="hb-play-title">
           <div className="hb-head">
             <div>
-              <h2 id="hb-play-title">Quick play</h2>
-              <p>Real exam questions, by subject.</p>
+              <h2 id="hb-play-title">Play</h2>
+              <p>Games and focus tools, with real exam questions.</p>
+            </div>
+          </div>
+          <button type="button" className="hb-battle" onClick={props.battle.onStart}>
+            <span className="hb-battle-copy">
+              <span className="hb-battle-tag">NEW · Battle</span>
+              <strong>Challenge ParikshaBot</strong>
+              <small>7 questions · 15 s each · faster scores more</small>
+            </span>
+            <span className="hb-battle-art" aria-hidden="true">
+              <span className="hb-battle-you">{props.firstName.slice(0, 1).toUpperCase() || 'Y'}</span>
+              <span className="hb-battle-vs"><Swords size={14} /></span>
+              <span className="hb-battle-bot">🤖</span>
+            </span>
+            {props.battle.record && <span className="hb-battle-record">{props.battle.record}</span>}
+          </button>
+          <div className="hb-mini-row">
+            <button type="button" className="hb-mini" data-tone="amber" onClick={props.onSprint}>
+              <span className="hb-mini-icon" aria-hidden="true">⚡</span>
+              <span><strong>Sprint</strong><small>3-minute speed game</small></span>
+            </button>
+            <button type="button" className="hb-mini" data-tone="indigo" onClick={props.onStudyHall}>
+              <span className="hb-mini-icon" aria-hidden="true">⏱️</span>
+              <span><strong>Study Hall</strong><small>Focus timer</small></span>
+            </button>
+          </div>
+        </section>
+
+        {/* 3. Practise by subject */}
+        <section className="hb-section ph-rise" style={{ '--i': 2 } as CSSProperties} aria-labelledby="hb-subjects-title">
+          <div className="hb-head">
+            <div>
+              <h2 id="hb-subjects-title">Practise by subject</h2>
+              <p>Real exam questions, one subject at a time.</p>
             </div>
             <button type="button" className="hb-link" onClick={props.onAllSubjects}>All subjects <ChevronRight size={14} /></button>
           </div>
@@ -225,10 +211,11 @@ export function HomeBoard(props: HomeBoardProps) {
           </div>
         </section>
 
-        {layout === 'phone' && progress}
+        {/* 4. Pariksha Score */}
+        <ScoreCard result={props.score} onOpenProgress={props.onOpenProgress} compact className="ph-rise" style={{ '--i': 3 } as CSSProperties} />
 
-        {/* 4. Exam papers */}
-        <section className="hb-section ph-rise" style={{ '--i': 3 } as CSSProperties} aria-labelledby="hb-papers-title">
+        {/* 5. Exam papers */}
+        <section className="hb-section ph-rise" style={{ '--i': 4 } as CSSProperties} aria-labelledby="hb-papers-title">
           <div className="hb-head">
             <div>
               <h2 id="hb-papers-title">Exam papers</h2>
@@ -257,15 +244,13 @@ export function HomeBoard(props: HomeBoardProps) {
               );
             })}
           </div>
-          {layout === 'phone' && props.papers.length > papers.length && (
+          {props.papers.length > papers.length && (
             <button type="button" className="hb-more" onClick={props.onAllPapers}>
               See all {props.papers.length} exam boards <ChevronRight size={15} />
             </button>
           )}
         </section>
       </div>
-
-      {layout === 'desktop' && <aside className="hb-side">{progress}</aside>}
     </div>
   );
 }

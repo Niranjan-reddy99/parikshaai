@@ -6,7 +6,8 @@ import { getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
-import { HomeBoard, buildPaperRows, lastSevenDays, type HomeTask, type HomeTile } from '../components/home/HomeBoard';
+import { HomeBoard, buildPaperRows, type HomeTask, type HomeTile } from '../components/home/HomeBoard';
+import { computeParikshaScore } from '../lib/parikshaScore';
 import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
 
@@ -178,7 +179,6 @@ export function HomeView({
     (result, item) => ({ correct: result.correct + item.correct, total: result.total + item.total }),
     { correct: 0, total: 0 },
   );
-  const accuracy = totals.total ? Math.round((totals.correct / totals.total) * 100) : 0;
   const hasStarted = totals.total > 0;
 
   const FLAGSHIP_KEYWORDS = ['prelims', 'group', 'cse', 'civil', 'cgl'];
@@ -286,8 +286,14 @@ export function HomeView({
     window.location.assign(SPRINT_URL);
   };
 
+  const battleRecord = (() => {
+    try {
+      const r = JSON.parse(localStorage.getItem(`pyq_battle_record_${userId}`) || 'null');
+      return r && (r.wins || r.losses || r.draws) ? `${r.wins}W · ${r.losses}L` : null;
+    } catch { return null; }
+  })();
+
   const tiles: HomeTile[] = [
-    { key: 'sprint', name: 'Sprint', hint: '3-min game', emoji: '⚡', tone: 'sprint', badge: 'LIVE', onClick: openSprint },
     ...SUBJECTS.map(subject => ({ key: subject.name, name: subject.short, hint: 'Practise', emoji: getSubjectEmoji(subject.name), tone: subject.tone, onClick: () => openPractice(subject.feed) })),
     ...(hasStarted && freePaper ? [{
       key: 'free-paper', name: 'Free paper', hint: String(freePaper.year), emoji: '📄', tone: 'paper', badge: 'FREE',
@@ -317,11 +323,10 @@ export function HomeView({
         task={task}
         tiles={tiles}
         onAllSubjects={() => openPractice()}
-        streak={streak}
-        todayCount={todayCount}
-        dailyGoal={dailyGoal}
-        accuracy={hasStarted ? accuracy : null}
-        week={lastSevenDays(stats.dailyActivity)}
+        battle={{ record: battleRecord, onStart: () => { phCapture('battle_card_clicked', { placement: 'home-phone' }); setView('battle'); } }}
+        onSprint={openSprint}
+        onStudyHall={() => setView('study-hall')}
+        score={computeParikshaScore(stats)}
         onOpenProgress={() => setView('dashboard')}
         papers={buildPaperRows(commissions, catalogSummary, commissionMap)}
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}

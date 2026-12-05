@@ -6,9 +6,10 @@ import { getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
-import { buildPaperRows, lastSevenDays } from '../components/home/HomeBoard';
-import { DesktopHome, type DayCount, type DesktopMode, type DesktopSubject, type DesktopTask } from '../components/home/DesktopHome';
-import { BookOpen, FileText, Library, Zap } from 'lucide-react';
+import { buildPaperRows } from '../components/home/HomeBoard';
+import { DesktopHome, type DesktopMode, type DesktopSubject, type DesktopTask } from '../components/home/DesktopHome';
+import { BookOpen, FileText, Library, Timer } from 'lucide-react';
+import { computeParikshaScore } from '../lib/parikshaScore';
 import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
 
@@ -279,9 +280,17 @@ export function HomeView({
   const modes: DesktopMode[] = [
     { key: 'papers', icon: <FileText size={20} />, tone: 'teal', title: 'Full past papers', desc: 'Attempt a real previous-year paper, timed like the exam.', cta: 'Pick a paper', onClick: () => (openCommission ? openCommission(targetCommission) : openQuestionBankHome()) },
     { key: 'subjects', icon: <BookOpen size={20} />, tone: 'sky', title: 'Subject practice', desc: 'Choose one subject and answer its past questions.', cta: 'Choose subject', onClick: () => openSubject('') },
-    { key: 'sprint', icon: <Zap size={20} />, tone: 'violet', title: 'Sprint', desc: 'A 3-minute speed game. Beat today’s leaderboard.', cta: 'Play now', badge: 'NEW', onClick: openSprint },
     { key: 'study', icon: <Library size={20} />, tone: 'amber', title: 'Study material', desc: 'Free notes and syllabus to revise before you practise.', cta: 'Open notes', badge: 'FREE', onClick: () => setView('study-material') },
+    { key: 'hall', icon: <Timer size={20} />, tone: 'indigo', title: 'Study Hall', desc: 'A focus timer for distraction-free study sessions.', cta: 'Start focusing', badge: 'NEW', onClick: () => setView('study-hall') },
   ];
+
+  const battleRecord = (() => {
+    try {
+      const r = JSON.parse(localStorage.getItem(`pyq_battle_record_${userId}`) || 'null');
+      return r && (r.wins || r.losses || r.draws) ? `Your record: ${r.wins}W · ${r.losses}L` : null;
+    } catch { return null; }
+  })();
+  const score = computeParikshaScore(stats);
 
   const subjects: DesktopSubject[] = CANONICAL_SUBJECTS.map(subj => {
     const seen = Object.entries(stats.bySubject || {})
@@ -297,13 +306,6 @@ export function HomeView({
       onClick: () => openSubject(subj.feedSubject),
     };
   });
-
-  const days: DayCount[] = lastSevenDays(stats.dailyActivity).map(day => ({
-    key: day.key,
-    label: new Date(`${day.key}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' }),
-    count: stats.dailyActivity?.[day.key] || 0,
-    isToday: day.isToday,
-  }));
 
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
@@ -328,10 +330,10 @@ export function HomeView({
         mascotMood={mascotMood}
         mascotLine={mascotLine}
         task={task}
-        days={days}
-        accuracy={totals.total > 0 ? overallAccuracy : null}
-        totalAnswered={totals.total}
+        score={score}
         onOpenProgress={() => setView('dashboard')}
+        battle={{ record: battleRecord, onStart: () => { phCapture('battle_card_clicked', { placement: 'home-desktop' }); setView('battle'); } }}
+        sprint={{ onPlay: openSprint }}
         modes={modes}
         subjects={subjects}
         onAllSubjects={() => openSubject('')}

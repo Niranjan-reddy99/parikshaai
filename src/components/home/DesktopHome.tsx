@@ -1,15 +1,18 @@
 import { type CSSProperties, type ReactNode } from 'react';
-import { ArrowRight, ChevronDown, ChevronRight, Play } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, Play, Swords } from 'lucide-react';
 import { Chiluka, type ChilukaMood } from '../mascot/Chiluka';
 import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
 import { greetingFor, type PaperRow } from './HomeBoard';
+import { ScoreCard } from './ScoreCard';
+import { type ParikshaScore } from '../../lib/parikshaScore';
 import './desktop-home.css';
 
 /* Laptop home. Built around what a student comes to do, in this order:
-   1. Header      – who they are, which exam, streak and today's count
-   2. Today       – the one recommended task (today's 10), next to "This week"
-   3. Ways to practise – every practice mode, explained in one line each
-   4. Subjects (with the student's accuracy) and Exam boards (full papers) */
+   1. Header   – who they are, which exam, streak and today's count
+   2. Today    – the one recommended task (today's 10), next to the Pariksha Score
+   3. Play     – Battle (featured) and Sprint
+   4. Practise – full papers, subject practice, study material, Study Hall
+   5. Subjects (with the student's accuracy) and Exam boards (full papers) */
 
 export interface DesktopTask {
   eyebrow: string;
@@ -26,7 +29,7 @@ export interface DesktopTask {
 export interface DesktopMode {
   key: string;
   icon: ReactNode;
-  tone: 'teal' | 'violet' | 'amber' | 'sky';
+  tone: 'teal' | 'violet' | 'amber' | 'sky' | 'indigo';
   title: string;
   desc: string;
   cta: string;
@@ -45,13 +48,6 @@ export interface DesktopSubject {
   onClick: () => void;
 }
 
-export interface DayCount {
-  key: string;
-  label: string;
-  count: number;
-  isToday: boolean;
-}
-
 export interface DesktopHomeProps {
   firstName: string;
   dateLabel: string;
@@ -63,10 +59,10 @@ export interface DesktopHomeProps {
   mascotMood: ChilukaMood;
   mascotLine: string;
   task: DesktopTask;
-  days: DayCount[];
-  accuracy: number | null;
-  totalAnswered: number;
+  score: ParikshaScore;
   onOpenProgress: () => void;
+  battle: { record: string | null; onStart: () => void };
+  sprint: { onPlay: () => void };
   modes: DesktopMode[];
   subjects: DesktopSubject[];
   onAllSubjects: () => void;
@@ -81,8 +77,6 @@ export function DesktopHome(p: DesktopHomeProps) {
   const { task } = p;
   const pips = Math.min(task.total, 10);
   const filled = task.finished ? pips : Math.round((Math.min(task.done, task.total) / Math.max(1, task.total)) * pips);
-  const maxDay = Math.max(1, ...p.days.map(day => day.count));
-  const activeDays = p.days.filter(day => day.count > 0).length;
   const goalPct = Math.min(100, Math.round((p.todayCount / Math.max(1, p.dailyGoal)) * 100));
 
   return (
@@ -136,33 +130,42 @@ export function DesktopHome(p: DesktopHomeProps) {
           </div>
         </section>
 
-        <section className="dh-card dh-week ph-rise" style={{ '--i': 2 } as CSSProperties} aria-labelledby="dh-week-title">
-          <div className="dh-card-head">
-            <h2 id="dh-week-title">This week</h2>
-            <button type="button" className="dh-link" onClick={p.onOpenProgress}>My progress <ChevronRight size={14} /></button>
-          </div>
-          <div className="dh-bars" aria-label={`Practised on ${activeDays} of the last 7 days`}>
-            {p.days.map((day, i) => (
-              <div key={day.key} className="dh-bar" data-today={day.isToday || undefined} title={`${day.count} questions`}>
-                <span className="dh-bar-track">
-                  <span className="dh-bar-fill" style={{ '--h': `${day.count ? Math.max(12, (day.count / maxDay) * 100) : 0}%`, '--n': i } as CSSProperties} />
-                </span>
-                <small>{day.isToday ? 'Today' : day.label}</small>
-              </div>
-            ))}
-          </div>
-          <div className="dh-week-stats">
-            <div><strong>{activeDays}/7</strong><small>days practised</small></div>
-            <div><strong>{p.accuracy === null ? '–' : `${p.accuracy}%`}</strong><small>accuracy</small></div>
-            <div><strong>{short(p.totalAnswered)}</strong><small>answered</small></div>
-          </div>
-        </section>
+        <ScoreCard result={p.score} onOpenProgress={p.onOpenProgress} className="ph-rise" style={{ '--i': 2 } as CSSProperties} />
       </div>
 
-      {/* 3. Ways to practise */}
-      <section className="dh-section ph-rise" style={{ '--i': 3 } as CSSProperties} aria-labelledby="dh-modes-title">
+      {/* 3. Play */}
+      <section className="dh-section ph-rise" style={{ '--i': 3 } as CSSProperties} aria-labelledby="dh-play-title">
         <div className="dh-section-head">
-          <h2 id="dh-modes-title">Ways to practise</h2>
+          <h2 id="dh-play-title">Play</h2>
+        </div>
+        <div className="dh-play">
+          <button type="button" className="dh-battle" onClick={p.battle.onStart}>
+            <span className="dh-battle-copy">
+              <span className="dh-battle-tag">NEW · Battle</span>
+              <strong>Challenge ParikshaBot</strong>
+              <small>7 real exam questions, 15 seconds each. Faster right answers score more.</small>
+              <span className="dh-battle-cta"><Swords size={16} /> Start a battle</span>
+            </span>
+            <span className="dh-battle-art" aria-hidden="true">
+              <span className="dh-battle-avatar dh-battle-you">{p.firstName.slice(0, 1).toUpperCase() || 'Y'}</span>
+              <span className="dh-battle-vs">VS</span>
+              <span className="dh-battle-avatar dh-battle-bot">🤖</span>
+              {p.battle.record && <span className="dh-battle-record">{p.battle.record}</span>}
+            </span>
+          </button>
+          <button type="button" className="dh-card dh-sprint" onClick={p.sprint.onPlay}>
+            <span className="dh-sprint-icon" aria-hidden="true">⚡</span>
+            <strong>Sprint</strong>
+            <small>A 3-minute speed game. Beat today’s leaderboard.</small>
+            <span className="dh-mode-cta">Play now <ArrowRight size={14} /></span>
+          </button>
+        </div>
+      </section>
+
+      {/* 4. Practise */}
+      <section className="dh-section ph-rise" style={{ '--i': 4 } as CSSProperties} aria-labelledby="dh-modes-title">
+        <div className="dh-section-head">
+          <h2 id="dh-modes-title">Practise</h2>
         </div>
         <div className="dh-modes">
           {p.modes.map((mode, i) => (
@@ -177,9 +180,9 @@ export function DesktopHome(p: DesktopHomeProps) {
         </div>
       </section>
 
-      {/* 4. Subjects + Exam boards */}
+      {/* 5. Subjects + Exam boards */}
       <div className="dh-row dh-row-browse">
-        <section className="dh-section ph-rise" style={{ '--i': 4 } as CSSProperties} aria-labelledby="dh-subjects-title">
+        <section className="dh-section ph-rise" style={{ '--i': 5 } as CSSProperties} aria-labelledby="dh-subjects-title">
           <div className="dh-section-head">
             <h2 id="dh-subjects-title">Subjects</h2>
             <button type="button" className="dh-link" onClick={p.onAllSubjects}>All subjects <ChevronRight size={14} /></button>
@@ -205,7 +208,7 @@ export function DesktopHome(p: DesktopHomeProps) {
           </div>
         </section>
 
-        <section className="dh-section ph-rise" style={{ '--i': 5 } as CSSProperties} aria-labelledby="dh-boards-title">
+        <section className="dh-section ph-rise" style={{ '--i': 6 } as CSSProperties} aria-labelledby="dh-boards-title">
           <div className="dh-section-head">
             <h2 id="dh-boards-title">Exam boards</h2>
             <button type="button" className="dh-link" onClick={p.onAllBoards}>All papers <ChevronRight size={14} /></button>
