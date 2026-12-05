@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   ArrowUp,
-  ArrowRight,
   ArrowLeft,
   ChevronDown,
-  Plus,
   RotateCcw,
   Copy,
   Check,
@@ -15,10 +13,7 @@ import {
   Mic,
   MicOff,
   Zap,
-  History,
-  AlertTriangle,
   FileText,
-  BookOpen,
   HelpCircle,
   Sparkles,
   RotateCw,
@@ -27,104 +22,10 @@ import { API_BASE, apiFetch } from "../lib/api";
 import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 import { MathText } from "../lib/MathText";
+import { Chiluka } from "../components/mascot/Chiluka";
+import "../styles/play/copilot.css";
 
 // ── Original Pariksha AI Animated Celestial Neural Core Logo ─────────────────
-
-function ParikshaAiLogoSvg({ size = 66, isThinking = false }: { size?: number; isThinking?: boolean }) {
-  return (
-    <div className={`pat-hero-celestial-wrap ${isThinking ? "is-thinking" : ""}`} style={{ width: size, height: size }}>
-      <svg
-        viewBox="0 0 120 120"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="pat-hero-vector-art"
-      >
-        {/* Outer Gyro Orbit Ring */}
-        <circle cx="60" cy="60" r="48" stroke="url(#hero-grad-outer)" strokeWidth="1.4" strokeDasharray="8 6" className="pat-ring-spin-cw" />
-        
-        {/* Middle Counter-rotating Ellipse Orbit */}
-        <ellipse cx="60" cy="60" rx="42" ry="18" stroke="url(#hero-grad-mid1)" strokeWidth="1.4" className="pat-orbit-tilt-1" />
-        
-        {/* Complementary Ellipse Orbit */}
-        <ellipse cx="60" cy="60" rx="18" ry="42" stroke="url(#hero-grad-mid2)" strokeWidth="1.4" className="pat-orbit-tilt-2" />
-
-        {/* Inner Resonator Ring */}
-        <circle cx="60" cy="60" r="26" stroke="url(#hero-grad-inner)" strokeWidth="1.2" strokeDasharray="4 4" className="pat-ring-spin-ccw" />
-
-        {/* Central Radiant Intelligence Core Sphere */}
-        <circle cx="60" cy="60" r="16" fill="url(#hero-core-radial)" className="pat-core-pulse" />
-        <circle cx="60" cy="60" r="11" fill="url(#hero-core-inner-glow)" />
-        <circle cx="60" cy="60" r="5" fill="#ffffff" opacity="0.9" />
-
-        {/* Gradients */}
-        <defs>
-          <linearGradient id="hero-grad-outer" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#38bdf8" />
-            <stop offset="0.5" stopColor="#818cf8" />
-            <stop offset="1" stopColor="#c084fc" />
-          </linearGradient>
-          <linearGradient id="hero-grad-mid1" x1="18" y1="40" x2="102" y2="80" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#6366f1" />
-            <stop offset="1" stopColor="#ec4899" />
-          </linearGradient>
-          <linearGradient id="hero-grad-mid2" x1="40" y1="18" x2="80" y2="102" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#06b6d4" />
-            <stop offset="1" stopColor="#3b82f6" />
-          </linearGradient>
-          <linearGradient id="hero-grad-inner" x1="34" y1="34" x2="86" y2="86" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#a855f7" />
-            <stop offset="1" stopColor="#38bdf8" />
-          </linearGradient>
-          <radialGradient id="hero-core-radial" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 60) scale(16)">
-            <stop stopColor="#60a5fa" />
-            <stop offset="0.7" stopColor="#2563eb" />
-            <stop offset="1" stopColor="#1d4ed8" />
-          </radialGradient>
-          <radialGradient id="hero-core-inner-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(58 58) scale(11)">
-            <stop stopColor="#ffffff" stopOpacity="0.8" />
-            <stop offset="0.4" stopColor="#93c5fd" stopOpacity="0.6" />
-            <stop offset="1" stopColor="#3b82f6" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-      </svg>
-    </div>
-  );
-}
-
-function NeuralCoreSvg({ isThinking = false, size = 22 }: { isThinking?: boolean; size?: number }) {
-  return (
-    <div className={`pat-neural-svg-wrap ${isThinking ? "is-thinking" : ""}`} style={{ width: size, height: size }}>
-      <svg
-        viewBox="0 0 44 44"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="pat-neural-svg"
-      >
-        <circle cx="22" cy="22" r="20" stroke="url(#copilot-grad-outer)" strokeWidth="1.2" strokeDasharray="3 3" className="pat-svg-ring-outer" />
-        <ellipse cx="22" cy="22" rx="15" ry="7" stroke="url(#copilot-grad-mid)" strokeWidth="1.2" className="pat-svg-orbit-1" />
-        <ellipse cx="22" cy="22" rx="7" ry="15" stroke="url(#copilot-grad-mid)" strokeWidth="1.2" className="pat-svg-orbit-2" />
-        <circle cx="22" cy="22" r="5.5" fill="url(#copilot-grad-center)" className="pat-svg-center-glow" />
-        <circle cx="22" cy="22" r="3" fill="#ffffff" />
-        <defs>
-          <linearGradient id="copilot-grad-outer" x1="2" y1="2" x2="42" y2="42" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#38bdf8" />
-            <stop offset="1" stopColor="#818cf8" />
-          </linearGradient>
-          <linearGradient id="copilot-grad-mid" x1="7" y1="7" x2="37" y2="37" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#6366f1" />
-            <stop offset="1" stopColor="#ec4899" />
-          </linearGradient>
-          <radialGradient id="copilot-grad-center" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22 22) scale(6)">
-            <stop stopColor="#60a5fa" />
-            <stop offset="1" stopColor="#2563eb" />
-          </radialGradient>
-        </defs>
-      </svg>
-    </div>
-  );
-}
-
-// ── Commission Scope & Modern Partitioned Topic Pills ────────────────────────
 
 export type TargetCommission = "ALL" | "UPSC" | "TSPSC" | "APPSC";
 
@@ -175,31 +76,23 @@ export const COMMISSION_SCOPES: CommissionScope[] = [
 const AI_COPILOT_TOUR_STEPS: TourStep[] = [
   {
     targetId: "tour-commission-selector",
-    badge: "Step 1 of 4: Target Commission",
-    title: "Civil Services Exam Scope",
-    description: "Switch between UPSC CSE, TSPSC, and APPSC to ground your inquiry in state-specific materials and questions without cross-exam contamination.",
+    badge: "Step 1 of 3: Your exam",
+    title: "Pick the exam you are preparing for",
+    description: "Choose UPSC, TSPSC or APPSC to get questions from that exam's papers, or keep All to search every paper.",
     icon: Sparkles,
   },
   {
-    targetId: "tour-mode-selector",
-    badge: "Step 2 of 4: Mode Toggle",
-    title: "Explainer Mode vs Question Mode",
-    description: "Choose Explainer Mode for ready-made revision notes, matrices & examiner traps, or switch to Question Mode to practice real exam MCQs & PYQs.",
-    icon: BookOpen,
-    hint: "Click Question Mode if you only want questions without long notes!",
-  },
-  {
     targetId: "tour-input-console",
-    badge: "Step 3 of 4: Topic Query",
-    title: "Ask Any Civil Services Topic",
-    description: "Inquire about any syllabus concept, dynasty, constitutional article, or economic metric (e.g. 'Gupta Empire', 'Article 21', 'FRBM Act'). Press Enter to analyze.",
+    badge: "Step 2 of 3: Ask a topic",
+    title: "Type any syllabus topic",
+    description: "For example 'Gupta Empire', 'Article 21' or 'FRBM Act'. Press Enter and Pariksha AI finds previous-year questions on it.",
     icon: FileText,
   },
   {
     targetId: "tour-mic-btn",
-    badge: "Step 4 of 4: Voice Input",
-    title: "Hands-Free Voice Query",
-    description: "Tap the mic icon to speak questions aloud naturally in English or Hindi. Tap 'Listen' on any generated answer for an audio briefing.",
+    badge: "Step 3 of 3: Speak instead",
+    title: "Ask by voice",
+    description: "Tap the mic and say the topic in English or Hindi. Tap 'Listen' on an answer to hear it read aloud.",
     icon: Mic,
   },
 ];
@@ -584,7 +477,7 @@ export function AICopilotView({
       {/* Prompt Starters (Shown when query is empty on empty state) */}
       {messages.length === 0 && !inputQuery.trim() && (
         <div className="pat-sk-starters-ribbon">
-          <div className="pat-sk-starters-label">Suggested topics:</div>
+          <div className="pat-sk-starters-label">Try one of these</div>
           <div className="pat-sk-starters-scroll">
             {QUICK_TOPIC_PROMPTS.map((starter, i) => (
               <button
@@ -622,16 +515,16 @@ export function AICopilotView({
             } catch {}
           }}
           className="pat-sk-micro-pill pat-sk-scope-pill"
-          title="Click to cycle scope: All / UPSC / TSPSC / APPSC"
+          title="Change exam: All, UPSC, TSPSC or APPSC"
         >
           <span className="pat-sk-pill-text">
             {targetCommission === "ALL"
-              ? "🌐 All Civil Services"
+              ? "🌐 All exams"
               : targetCommission === "TSPSC"
-              ? "🌾 TSPSC Scope"
+              ? "🌾 TSPSC"
               : targetCommission === "APPSC"
-              ? "🌊 APPSC Scope"
-              : "🏛️ UPSC Scope"}
+              ? "🌊 APPSC"
+              : "🏛️ UPSC"}
           </span>
           <ChevronDown size={11} className="pat-sk-pill-chevron" />
         </button>
@@ -647,16 +540,16 @@ export function AICopilotView({
             } catch {}
           }}
           className="pat-sk-micro-pill pat-sk-batch-pill-btn"
-          title="Click to toggle questions per batch (5 → 10 → 15)"
+          title="Questions per answer: 5, 10 or 15"
         >
           <Zap size={11} className="pat-sk-zap-icon" />
-          <span>Batch: <strong>{questionBatchSize} Qs</strong></span>
+          <span><strong>{questionBatchSize}</strong> questions at a time</span>
         </button>
 
         {/* Mode Tag */}
         <div className="pat-sk-micro-pill pat-sk-mode-pill-tag">
           <span className="pat-sk-green-pulse" />
-          <span>MCQs &amp; PYQs</span>
+          <span>Previous-year questions</span>
         </div>
       </div>
 
@@ -685,10 +578,10 @@ export function AICopilotView({
           }}
           placeholder={
             !isPremium
-              ? "Upgrade to Premium to practice topic-wise official exam questions..."
+              ? "Ask Pariksha AI is part of Premium"
               : isListening
               ? "Listening… speak your query aloud"
-              : "Ask any civil services topic (e.g. Indus Valley, Preamble, Repo Rate)..."
+              : "Type a topic, like Indus Valley, Preamble or Repo Rate"
           }
           rows={1}
           className="pat-sk-textarea"
@@ -704,7 +597,7 @@ export function AICopilotView({
                   <span className="pat-sk-pulse-dot" /> Listening...
                 </span>
               ) : (
-                <span className="pat-sk-hint-desktop">Press <kbd>↵ Enter</kbd> to search questions</span>
+                <span className="pat-sk-hint-desktop">Press <kbd>Enter</kbd> to find questions</span>
               )}
             </span>
           </div>
@@ -747,7 +640,7 @@ export function AICopilotView({
   );
 
   return (
-    <div className={`pat-sk-page ${messages.length === 0 ? "is-empty-state" : "has-active-chat"}`}>
+    <div className={`pat-sk-page cp ${messages.length === 0 ? "is-empty-state" : "has-active-chat"}`}>
       {/* Top Bar with Back, Queries Pill & History Controls */}
       <header className="pat-sk-topbar">
         <div className="pat-sk-topbar-left">
@@ -765,10 +658,10 @@ export function AICopilotView({
 
         <div className="pat-sk-topbar-center">
           {/* Purple Queries / Pro Badge Pill */}
-          <div className="pat-sk-queries-pill">
+          <div className="pat-sk-queries-pill" data-locked={!isPremium || undefined}>
             <Zap size={13} className="pat-sk-zap-icon" />
-            <span className="pat-sk-pill-text-full">Unlimited Queries</span>
-            <span className="pat-sk-pill-text-short">Unlimited</span>
+            <span className="pat-sk-pill-text-full">{isPremium ? "Premium · unlimited questions" : "Premium feature"}</span>
+            <span className="pat-sk-pill-text-short">{isPremium ? "Unlimited" : "Premium"}</span>
           </div>
         </div>
 
@@ -785,27 +678,13 @@ export function AICopilotView({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (messages.length > 0) {
-                navigator.clipboard.writeText(window.location.href);
-                alert("Session URL copied to clipboard!");
-              }
-            }}
-            className="pat-sk-topbar-action-btn pat-sk-history-btn"
-            title="Session History"
-          >
-            <History size={14} />
-            <span className="pat-sk-topbar-btn-text">History</span>
-          </button>
 
           <button
             type="button"
             onClick={() => setShowTour(true)}
             className="pat-sk-topbar-action-btn pat-sk-guide-btn"
-            title="Interactive Feature Guide"
-            aria-label="Interactive Feature Guide"
+            title="How it works"
+            aria-label="How it works"
           >
             <HelpCircle size={14} />
             <span className="pat-sk-topbar-btn-text">Guide</span>
@@ -819,55 +698,26 @@ export function AICopilotView({
           <div className="pat-sk-hero-view">
             {/* Pariksha AI Animated Logo & Clean Title */}
             <div className="pat-sk-hero-branding">
-              <ParikshaAiLogoSvg size={74} isThinking={isLoading} />
-              <h1 className="pat-sk-hero-title">Ask Pariksha AI — Question Copilot</h1>
+              <Chiluka mood={isLoading ? "think" : "wave"} size={96} className="cp-hero-mascot" />
+              <span className="cp-kicker"><Sparkles size={13} /> Ask Pariksha AI</span>
+              <h1 className="pat-sk-hero-title">What topic do you want to practise?</h1>
               <p className="pat-sk-hero-tagline">
-                Practice verified civil services MCQs & PYQs by syllabus topic with instant examiner trap insights, concept explanations, and official answers.
+                Type any syllabus topic. Pariksha AI finds real previous-year questions on it, with answers and explanations.
               </p>
             </div>
 
             {!isPremium && (
-              <div
-                style={{
-                  maxWidth: '640px',
-                  margin: '0 auto 20px',
-                  padding: '16px 20px',
-                  borderRadius: '16px',
-                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(217, 119, 6, 0.08))',
-                  border: '1.5px solid rgba(245, 158, 11, 0.35)',
-                  textAlign: 'center',
-                }}
-              >
-                <div style={{ fontSize: '1.5rem', marginBottom: '4px' }}>👑</div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 6px', color: 'var(--text-primary)' }}>
-                  Pariksha AI Question Copilot (Premium Exclusive)
-                </h3>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.5 }}>
-                  Topic-wise MCQ & PYQ practice with examiner trap analysis is exclusively available for Pariksha Premium members.
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenPremium || (() => setView?.('premium'))}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '8px 20px',
-                    borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '0.875rem',
-                    border: 'none',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(217, 119, 6, 0.35)',
-                  }}
-                >
-                  <Sparkles size={15} /> Upgrade to Access Question Copilot
+              <div className="cp-upsell">
+                <span className="cp-upsell-badge" aria-hidden="true"><Sparkles size={18} /></span>
+                <div>
+                  <h3>Ask Pariksha AI is part of Premium</h3>
+                  <p>Premium lets you ask about any topic and practise its previous-year questions, with explanations.</p>
+                </div>
+                <button type="button" className="cp-btn" onClick={onOpenPremium || (() => setView?.('premium'))}>
+                  See Premium plans
                 </button>
               </div>
             )}
-
             {/* Commission Scope Selector */}
             <div id="tour-commission-selector" className="pat-sk-commission-selector" role="tablist" aria-label="Select Target Commission">
               <div className="pat-sk-comm-tabs">
@@ -912,8 +762,8 @@ export function AICopilotView({
                     {/* Header with Pariksha badge & Action buttons */}
                     <div className="pat-sk-agent-header">
                       <div className="pat-sk-agent-badge">
-                        <NeuralCoreSvg size={22} />
-                        <span className="pat-sk-agent-title">Pariksha Strategy Engine</span>
+                        <Chiluka mood="idle" size={30} className="cp-agent-mascot" />
+                        <span className="pat-sk-agent-title">Pariksha AI</span>
                       </div>
 
                       <div className="pat-sk-agent-actions">
@@ -977,8 +827,8 @@ export function AICopilotView({
                             />
                             <span>
                               {loadingMoreId === msg.id
-                                ? "Fetching More Questions..."
-                                : "More Questions"}
+                                ? "Finding more questions…"
+                                : "More questions"}
                             </span>
                           </button>
                         ) : (
@@ -996,8 +846,8 @@ export function AICopilotView({
             {/* SuperKalam-Style Animated "Thinking.." state */}
             {isLoading && (
               <div className="pat-sk-thinking-row">
-                <span className="pat-sk-thinking-dot" />
-                <span className="pat-sk-thinking-label">Thinking..</span>
+                <Chiluka mood="think" size={34} className="cp-agent-mascot" />
+                <span className="pat-sk-thinking-label">Finding questions<span className="cp-dots" aria-hidden="true"><i /><i /><i /></span></span>
               </div>
             )}
             <div ref={messagesEndRef} />

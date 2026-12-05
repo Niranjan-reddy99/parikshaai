@@ -1,25 +1,25 @@
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Download,
-  Lock,
-  CheckCircle2,
-  BookOpen,
-  Sparkles,
-  Eye,
-  X,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Layers,
-  Zap,
-  ArrowRight,
-  FileText,
   Clock,
-  Check,
+  Download,
+  Eye,
+  FileText,
+  Lock,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { type AppUser, type View } from '../types';
 import { phCapture } from '../lib/posthog';
 import { useAuth } from '../contexts/AuthContext';
 import { API_BASE } from '../lib/api';
+import { Chiluka } from '../components/mascot/Chiluka';
+import '../styles/play/study-material.css';
+
+/* Free study notes in the "Play" design, shared by phone and laptop. Class prefix: sm-. */
 
 interface StudyMaterialViewProps {
   user: AppUser | null;
@@ -265,6 +265,19 @@ const STUDY_MATERIALS: MaterialItem[] = [
   },
 ];
 
+const SHORT_LABEL: Record<MaterialItem['category'], string> = {
+  biology: 'Biology',
+  physics: 'Physics',
+  chemistry: 'Chemistry',
+  'current-affairs': 'PIB monthly',
+  'exam-analysis': 'SI paper analysis',
+  history: 'Telangana',
+};
+const CATEGORY_ICON: Record<MaterialItem['category'], string> = {
+  biology: '🧬', physics: '⚡', chemistry: '🧪', 'current-affairs': '📰', 'exam-analysis': '🎯', history: '🏛️',
+};
+const CHAPTER_PREVIEW = 4;
+
 export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowToast }: StudyMaterialViewProps) {
   const { getApiToken } = useAuth();
   const [activeIdx, setActiveIdx] = useState<number>(0);
@@ -272,29 +285,28 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
   const [previewItem, setPreviewItem] = useState<MaterialItem | null>(null);
   const [previewPageIndex, setPreviewPageIndex] = useState<number>(0);
   const [downloading, setDownloading] = useState(false);
+  const [showAllChapters, setShowAllChapters] = useState(false);
 
   const current = STUDY_MATERIALS[activeIdx];
+  const available = current.status === 'available';
+  const hasPreview = current.previewImages.length > 0;
+  const chapters = showAllChapters ? current.chapters : current.chapters.slice(0, CHAPTER_PREVIEW);
 
-  const handleNext = () => {
-    setActiveIdx((prev) => (prev + 1) % STUDY_MATERIALS.length);
+  const select = (idx: number) => {
+    setActiveIdx(idx);
+    setShowAllChapters(false);
   };
-
-  const handlePrev = () => {
-    setActiveIdx((prev) => (prev - 1 + STUDY_MATERIALS.length) % STUDY_MATERIALS.length);
-  };
+  const handleNext = () => select((activeIdx + 1) % STUDY_MATERIALS.length);
+  const handlePrev = () => select((activeIdx - 1 + STUDY_MATERIALS.length) % STUDY_MATERIALS.length);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0].clientX;
   };
-
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartXRef.current === null) return;
     const diff = touchStartXRef.current - e.changedTouches[0].clientX;
-    if (diff > 40) {
-      handleNext();
-    } else if (diff < -40) {
-      handlePrev();
-    }
+    if (diff > 50) handleNext();
+    else if (diff < -50) handlePrev();
     touchStartXRef.current = null;
   };
 
@@ -303,9 +315,8 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
       onOpenAuth();
       return;
     }
-
     if (material.status === 'coming_soon') {
-      onShowToast?.('This handbook is currently being curated and will be available soon!', 'info');
+      onShowToast?.('These notes are still being written. They will be here soon.', 'info');
       return;
     }
 
@@ -321,7 +332,6 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
       const res = await fetch(`${API_BASE}/study-material/${material.id}/download`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-
       if (!res.ok) {
         if (res.status === 401) {
           onOpenAuth();
@@ -329,7 +339,6 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
         }
         throw new Error('Download failed');
       }
-
       const blob = await res.blob();
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -339,11 +348,10 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
-
-      onShowToast?.('Download complete! Saved to your downloads.', 'success');
+      onShowToast?.('Downloaded. You will find it in your downloads.', 'success');
     } catch (err) {
       console.error('Download error:', err);
-      onShowToast?.('Download failed. Please check your connection and try again.', 'error');
+      onShowToast?.('The download did not finish. Check your connection and try again.', 'error');
     } finally {
       setDownloading(false);
     }
@@ -358,973 +366,202 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
     });
   };
 
+  useEffect(() => {
+    if (!previewItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewItem(null);
+      if (e.key === 'ArrowRight') setPreviewPageIndex(p => Math.min(previewItem.previewImages.length - 1, p + 1));
+      if (e.key === 'ArrowLeft') setPreviewPageIndex(p => Math.max(0, p - 1));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewItem]);
+
+  const availableCount = STUDY_MATERIALS.filter(m => m.status === 'available').length;
+  const previewPage = previewItem?.previewImages[previewPageIndex];
+
   return (
-    <div className="study-notes-container">
-      <style>{`
-        .study-notes-container {
-          max-width: 1080px;
-          margin: 0 auto;
-          padding: 20px 16px 80px;
-          font-family: var(--font-sans);
-          color: var(--text);
-        }
-
-        .sn-header {
-          margin-bottom: 28px;
-        }
-
-        .sn-badge {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 4px 10px;
-          border-radius: 99px;
-          font-size: 11px;
-          font-weight: 750;
-          letter-spacing: 0.05em;
-          text-transform: uppercase;
-          background: rgba(16, 185, 129, 0.12);
-          color: #059669;
-          margin-bottom: 10px;
-        }
-
-        .sn-title {
-          font-size: clamp(24px, 4vw, 32px);
-          font-weight: 850;
-          color: var(--text);
-          letter-spacing: -0.02em;
-          line-height: 1.2;
-          margin: 0 0 8px 0;
-        }
-
-        .sn-subtitle {
-          font-size: 14.5px;
-          color: var(--text-sec);
-          margin: 0;
-          line-height: 1.6;
-          max-width: 720px;
-        }
-
-        /* Filter Tabs */
-        .sn-filter-bar {
-          display: flex;
-          gap: 8px;
-          overflow-x: auto;
-          padding-bottom: 6px;
-          margin-bottom: 28px;
-          scrollbar-width: none;
-        }
-        .sn-filter-bar::-webkit-scrollbar { display: none; }
-
-        .sn-filter-btn {
-          border: 1px solid var(--border);
-          background: var(--bg);
-          color: var(--text-sec);
-          padding: 7px 15px;
-          border-radius: 99px;
-          font-size: 12.5px;
-          font-weight: 600;
-          cursor: pointer;
-          white-space: nowrap;
-          transition: all 0.15s ease;
-        }
-        .sn-filter-btn.active {
-          background: var(--text);
-          color: var(--bg);
-          border-color: var(--text);
-        }
-
-        /* Featured Hero Card */
-        .sn-featured-card {
-          background: var(--bg);
-          border: 1px solid var(--border);
-          border-radius: 20px;
-          padding: clamp(20px, 3.5vw, 36px);
-          box-shadow: 0 10px 30px -10px rgba(0,0,0,0.06);
-          margin-bottom: 36px;
-          position: relative;
-        }
-
-        .sn-card-grid {
-          display: grid;
-          grid-template-columns: 280px 1fr;
-          gap: clamp(24px, 4vw, 40px);
-          align-items: start;
-        }
-
-        @media (max-width: 820px) {
-          .sn-card-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        /* Book Mockup */
-        .sn-book-wrapper {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 14px;
-        }
-
-        .sn-book-frame {
-          position: relative;
-          width: 100%;
-          max-width: 280px;
-          aspect-ratio: 1 / 1.414;
-          border-radius: 14px;
-          overflow: hidden;
-          background: #ffffff;
-          border: 1px solid rgba(0,0,0,0.12);
-          box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(0,0,0,0.04);
-          cursor: pointer;
-          transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-        .sn-book-frame:hover {
-          transform: translateY(-4px);
-          box-shadow: 0 22px 48px -12px rgba(37, 99, 235, 0.28);
-        }
-
-        .sn-book-img {
-          width: 100%;
-          height: 100%;
-          object-fit: contain;
-          display: block;
-        }
-
-        .sn-book-overlay {
-          position: absolute;
-          inset: 0;
-          background: rgba(15, 23, 42, 0.4);
-          backdrop-filter: blur(2px);
-          opacity: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          color: #ffffff;
-          font-weight: 700;
-          font-size: 13px;
-          transition: opacity 0.2s ease;
-        }
-        .sn-book-frame:hover .sn-book-overlay {
-          opacity: 1;
-        }
-
-        .sn-book-badge {
-          position: absolute;
-          top: 10px;
-          left: 10px;
-          background: #10b981;
-          color: #ffffff;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 0.05em;
-          text-transform: uppercase;
-          padding: 3px 8px;
-          border-radius: 5px;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.2);
-        }
-
-        .sn-preview-btn {
-          width: 100%;
-          max-width: 280px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 7px;
-          padding: 10px 16px;
-          background: var(--bg-alt);
-          border: 1px solid var(--border);
-          border-radius: 10px;
-          font-size: 13px;
-          font-weight: 650;
-          color: var(--text);
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .sn-preview-btn:hover {
-          border-color: #2563eb;
-          color: #2563eb;
-        }
-
-        /* Content Column */
-        .sn-content-col {
-          display: flex;
-          flex-direction: column;
-        }
-
-        .sn-pill-row {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-wrap: wrap;
-          margin-bottom: 10px;
-        }
-
-        .sn-cat-tag {
-          font-size: 11.5px;
-          font-weight: 750;
-          padding: 2px 9px;
-          border-radius: 6px;
-        }
-
-        .sn-card-title {
-          font-size: clamp(20px, 3vw, 26px);
-          font-weight: 850;
-          color: var(--text);
-          line-height: 1.25;
-          margin: 0 0 8px 0;
-        }
-
-        .sn-card-desc {
-          font-size: 14px;
-          color: var(--text-sec);
-          line-height: 1.6;
-          margin: 0 0 20px 0;
-        }
-        .sn-accuracy-note {
-          margin: 2px 0 0;
-          padding: 10px 12px;
-          border-left: 3px solid #f59e0b;
-          border-radius: 8px;
-          background: rgba(245, 158, 11, 0.09);
-          color: var(--text-sec);
-          font-size: 12px;
-          line-height: 1.55;
-        }
-
-        /* 2x2 Feature Grid */
-        .sn-features-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 10px;
-          margin-bottom: 22px;
-        }
-        @media (max-width: 600px) {
-          .sn-features-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        .sn-feat-box {
-          background: var(--bg-alt);
-          border: 1px solid var(--border);
-          border-radius: 12px;
-          padding: 12px 14px;
-        }
-        .sn-feat-title {
-          font-size: 12.5px;
-          font-weight: 750;
-          color: var(--text);
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          margin-bottom: 4px;
-        }
-        .sn-feat-desc {
-          font-size: 11.5px;
-          color: var(--text-sec);
-          line-height: 1.45;
-          margin: 0;
-        }
-
-        /* Target Exam Chips */
-        .sn-exams-wrap {
-          margin-bottom: 24px;
-        }
-        .sn-section-label {
-          font-size: 11px;
-          font-weight: 750;
-          text-transform: uppercase;
-          letter-spacing: 0.06em;
-          color: var(--text-tert);
-          margin-bottom: 8px;
-        }
-        .sn-chips {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-        }
-        .sn-chip {
-          font-size: 11.5px;
-          font-weight: 550;
-          padding: 3px 9px;
-          border-radius: 6px;
-          background: var(--bg-alt);
-          border: 1px solid var(--border);
-          color: var(--text-sec);
-        }
-
-        /* Download Button CTA */
-        .sn-cta-btn {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          padding: 14px 24px;
-          border-radius: 12px;
-          font-size: 14.5px;
-          font-weight: 750;
-          border: none;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .sn-cta-primary {
-          background: #2563eb;
-          color: #ffffff;
-          box-shadow: 0 8px 24px -4px rgba(37, 99, 235, 0.4);
-        }
-        .sn-cta-primary:hover {
-          background: #1d4ed8;
-          transform: translateY(-1px);
-        }
-        .sn-cta-subtext {
-          text-align: center;
-          font-size: 12px;
-          color: var(--text-tert);
-          margin-top: 8px;
-        }
-
-        .sn-cta-disabled {
-          background: var(--bg-alt);
-          color: var(--text-tert);
-          border: 1px solid var(--border);
-          cursor: not-allowed;
-          box-shadow: none;
-        }
-
-        /* Top Carousel Navigation */
-        .sn-nav-controls {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 18px;
-          flex-wrap: wrap;
-        }
-        .sn-nav-arrows {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin-left: auto;
-        }
-        .sn-nav-counter {
-          font-size: 12px;
-          font-weight: 700;
-          color: var(--text-sec);
-          margin-right: 4px;
-        }
-        .sn-nav-arrow-btn {
-          width: 36px;
-          height: 36px;
-          border-radius: 99px;
-          border: 1px solid var(--border);
-          background: var(--bg);
-          color: var(--text);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .sn-nav-arrow-btn:hover {
-          border-color: #2563eb;
-          color: #2563eb;
-          background: var(--bg-alt);
-        }
-
-        /* Swipe Indicator Dots */
-        .sn-dots-bar {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          gap: 8px;
-          margin-top: 18px;
-          margin-bottom: 36px;
-        }
-        .sn-dot {
-          height: 8px;
-          border-radius: 99px;
-          border: none;
-          cursor: pointer;
-          padding: 0;
-          transition: all 0.2s ease;
-        }
-
-        /* Bottom Deck Strip */
-        .sn-deck-grid {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 16px;
-          margin-top: 14px;
-        }
-        @media (max-width: 860px) {
-          .sn-deck-grid {
-            display: flex;
-            overflow-x: auto;
-            scroll-snap-type: x mandatory;
-            padding-bottom: 8px;
-            scrollbar-width: none;
-          }
-          .sn-deck-grid::-webkit-scrollbar { display: none; }
-          .sn-deck-card {
-            min-width: 220px;
-            scroll-snap-align: start;
-          }
-        }
-        .sn-deck-card {
-          background: var(--bg);
-          border: 1px solid var(--border);
-          border-radius: 14px;
-          padding: 14px;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          cursor: pointer;
-          transition: all 0.2s ease;
-        }
-        .sn-deck-card:hover {
-          border-color: #2563eb;
-          transform: translateY(-2px);
-        }
-        .sn-deck-card.active {
-          border-color: #2563eb;
-          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
-          background: var(--bg-alt);
-        }
-
-        /* Preview Modal */
-        .sn-modal-backdrop {
-          position: fixed;
-          inset: 0;
-          z-index: 1200;
-          background: rgba(15, 23, 42, 0.78);
-          backdrop-filter: blur(8px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 16px;
-        }
-        .sn-modal-card {
-          width: min(840px, 100%);
-          max-height: 92vh;
-          background: var(--bg);
-          border-radius: 20px;
-          border: 1px solid var(--border);
-          box-shadow: 0 25px 70px rgba(0,0,0,0.4);
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-        }
-        .sn-modal-header {
-          padding: 14px 20px;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          background: var(--bg-alt);
-        }
-        .sn-modal-body {
-          flex: 1;
-          overflow-y: auto;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 16px;
-          background: rgba(0,0,0,0.03);
-        }
-        .sn-modal-img {
-          max-width: 100%;
-          max-height: 65vh;
-          border-radius: 8px;
-          box-shadow: 0 12px 30px rgba(0,0,0,0.18);
-          object-fit: contain;
-        }
-        .sn-modal-footer {
-          padding: 14px 20px;
-          border-top: 1px solid var(--border);
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 12px;
-          background: var(--bg);
-        }
-      `}</style>
-
-      {/* Header */}
-      <div className="sn-header">
-        <div className="sn-badge">
-          <Sparkles size={13} />
-          Free Revision Resources
+    <div className="sm">
+      <header className="sm-head ph-rise">
+        <div className="sm-head-copy">
+          <span className="sm-kicker"><Sparkles size={13} /> Free study notes</span>
+          <h1>Revision notes you can download free</h1>
+          <p>Hand-made PDF notes for quick revision before your exam. Free to download once you sign in.</p>
         </div>
-        <h1 className="sn-title">Study Material &amp; Master Notes</h1>
-        <p className="sn-subtitle">
-          Hand-crafted visual revision handbooks, comparative cheat sheets, and official PYQ blueprints.
-          Free to download for all registered <strong style={{ color: 'var(--text)' }}>ParikshaGPT</strong> aspirants.
-        </p>
-      </div>
-
-      {/* Carousel Navigation Bar */}
-      <div className="sn-nav-controls">
-        {/* Quick-switch Category Pills */}
-        <div className="sn-filter-bar" style={{ margin: 0 }}>
-          {STUDY_MATERIALS.map((item, idx) => {
-            const active = activeIdx === idx;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveIdx(idx)}
-                className={`sn-filter-btn ${active ? 'active' : ''}`}
-              >
-                {item.category === 'biology' && `🧬 Biology (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-                {item.category === 'physics' && `⚡ Physics (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-                {item.category === 'chemistry' && `🧪 Chemistry (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-                {item.category === 'current-affairs' && `📰 PIB Monthly (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-                {item.category === 'exam-analysis' && `🎯 SI PYQ Analysis (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-                {item.category === 'history' && `🏛️ Telangana (${item.status === 'available' ? 'Available' : 'Coming Soon'})`}
-              </button>
-            );
-          })}
+        <div className="sm-head-art" aria-hidden="true">
+          <Chiluka mood="wave" size={86} />
+          <span className="sm-head-stat"><b>{availableCount}</b> notes ready</span>
         </div>
+      </header>
 
-        {/* Next / Prev Controls */}
-        <div className="sn-nav-arrows">
-          <span className="sn-nav-counter">
-            {activeIdx + 1} / {STUDY_MATERIALS.length}
-          </span>
+      <div className="sm-shelf ph-rise" style={{ '--i': 1 } as CSSProperties} role="tablist" aria-label="Study notes">
+        {STUDY_MATERIALS.map((item, idx) => (
           <button
+            key={item.id}
             type="button"
-            className="sn-nav-arrow-btn"
-            onClick={handlePrev}
-            aria-label="Previous handbook"
+            role="tab"
+            aria-selected={activeIdx === idx}
+            className="sm-book"
+            data-on={activeIdx === idx || undefined}
+            style={{ '--tone': item.categoryColor } as CSSProperties}
+            onClick={() => select(idx)}
           >
-            <ChevronLeft size={18} />
+            <span className="sm-book-cover"><img src={item.coverImage} alt="" loading="lazy" /></span>
+            <span className="sm-book-copy">
+              <b>{CATEGORY_ICON[item.category]} {SHORT_LABEL[item.category]}</b>
+              <small data-soon={item.status !== 'available' || undefined}>
+                {item.status === 'available' ? `${item.pages} pages` : 'Coming soon'}
+              </small>
+            </span>
           </button>
-          <button
-            type="button"
-            className="sn-nav-arrow-btn"
-            onClick={handleNext}
-            aria-label="Next handbook"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      </div>
-
-      {/* Swipeable Slide Card */}
-      <div
-        className="sn-featured-card"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        style={{ userSelect: 'none' }}
-      >
-        <div className="sn-card-grid">
-          
-          {/* Left: Book Cover Mockup & Preview */}
-          <div className="sn-book-wrapper">
-            <div
-              className="sn-book-frame"
-              onClick={() => {
-                if (current.previewImages.length > 0) {
-                  handleOpenPreview(current);
-                }
-              }}
-              style={{ cursor: current.previewImages.length > 0 ? 'pointer' : 'default' }}
-              title={current.previewImages.length > 0 ? "Click to preview sample pages" : current.title}
-            >
-              <img
-                src={current.coverImage}
-                alt={current.title}
-                className="sn-book-img"
-                loading="eager"
-              />
-              <div
-                className="sn-book-badge"
-                style={{
-                  background: current.status === 'available' ? '#10b981' : current.categoryColor,
-                }}
-              >
-                {current.status === 'available' ? `${current.pages} Pages • PDF` : 'COMING SOON'}
-              </div>
-
-              {current.previewImages.length > 0 && (
-                <div className="sn-book-overlay">
-                  <Eye size={18} />
-                  <span>Preview Pages</span>
-                </div>
-              )}
-            </div>
-
-            {current.previewImages.length > 0 ? (
-              <button
-                type="button"
-                className="sn-preview-btn"
-                onClick={() => handleOpenPreview(current)}
-              >
-                <Eye size={15} />
-                <span>View Sample Pages</span>
-              </button>
-            ) : (
-              <div style={{ fontSize: 12, color: 'var(--text-tert)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Clock size={13} />
-                <span>Sample preview coming soon</span>
-              </div>
-            )}
-          </div>
-
-          {/* Right: Metadata & Actions */}
-          <div className="sn-content-col">
-            <div className="sn-pill-row">
-              <span
-                className="sn-cat-tag"
-                style={{
-                  background: `${current.categoryColor}18`,
-                  color: current.categoryColor,
-                }}
-              >
-                {current.categoryLabel}
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>•</span>
-              <span style={{ fontSize: 12, color: 'var(--text-sec)', fontWeight: 600 }}>{current.fileSize}</span>
-              <span style={{ fontSize: 12, color: 'var(--text-tert)' }}>•</span>
-              <span
-                style={{
-                  fontSize: 12,
-                  color: current.status === 'available' ? '#10b981' : 'var(--text-tert)',
-                  fontWeight: 700,
-                }}
-              >
-                {current.status === 'available' ? '100% Free' : 'In Preparation'}
-              </span>
-            </div>
-
-            <h2 className="sn-card-title">{current.title}</h2>
-            <p className="sn-card-desc">{current.description}</p>
-            {current.accuracyNote && (
-              <p className="sn-accuracy-note">{current.accuracyNote}</p>
-            )}
-
-            {/* 2x2 Feature Highlights */}
-            <div className="sn-features-grid">
-              {current.features.map((feat, idx) => (
-                <div key={idx} className="sn-feat-box">
-                  <div className="sn-feat-title">
-                    <span>{feat.icon}</span>
-                    <span>{feat.title}</span>
-                  </div>
-                  <p className="sn-feat-desc">{feat.desc}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Target Exams */}
-            <div className="sn-exams-wrap">
-              <div className="sn-section-label">Target Exams:</div>
-              <div className="sn-chips">
-                {current.examTags.map((tag) => (
-                  <span key={tag} className="sn-chip">{tag}</span>
-                ))}
-              </div>
-            </div>
-
-            {/* Action CTA Button */}
-            {current.status === 'available' ? (
-              user ? (
-                <div>
-                  <button
-                    type="button"
-                    className="sn-cta-btn sn-cta-primary"
-                    onClick={() => handleDownload(current)}
-                    disabled={downloading}
-                  >
-                    <Download size={18} />
-                    <span>{downloading ? 'Preparing Download...' : `Download Free PDF (${current.fileSize})`}</span>
-                  </button>
-                  <div className="sn-cta-subtext">Verified high-resolution PDF with printable layout.</div>
-                </div>
-              ) : (
-                <div>
-                  <button
-                    type="button"
-                    className="sn-cta-btn sn-cta-primary"
-                    onClick={onOpenAuth}
-                  >
-                    <Lock size={17} />
-                    <span>Sign In to Download Free PDF ({current.fileSize})</span>
-                  </button>
-                  <div className="sn-cta-subtext">Free instant unlock upon signing in with your Google account.</div>
-                </div>
-              )
-            ) : (
-              <div>
-                <button
-                  type="button"
-                  disabled
-                  className="sn-cta-btn sn-cta-disabled"
-                >
-                  <Clock size={16} />
-                  <span>Curating Questions &amp; Traps — Coming Soon</span>
-                </button>
-                <div className="sn-cta-subtext">
-                  This handbook is in active curation. Swipe or click another subject to explore.
-                </div>
-              </div>
-            )}
-
-          </div>
-
-        </div>
-      </div>
-
-      {/* Swipe Indicator Dots */}
-      <div className="sn-dots-bar">
-        {STUDY_MATERIALS.map((_, dotIdx) => (
-          <button
-            key={dotIdx}
-            type="button"
-            onClick={() => setActiveIdx(dotIdx)}
-            aria-label={`Go to slide ${dotIdx + 1}`}
-            className="sn-dot"
-            style={{
-              width: activeIdx === dotIdx ? 24 : 8,
-              background: activeIdx === dotIdx ? '#2563eb' : 'var(--border)',
-            }}
-          />
         ))}
       </div>
 
-      {/* Horizontal Deck Overview Strip */}
-      <div style={{ marginTop: 24 }}>
-        <div className="sn-section-label">All Available &amp; Upcoming Handbooks:</div>
-        <div className="sn-deck-grid">
-          {STUDY_MATERIALS.map((item, idx) => {
-            const isSelected = activeIdx === idx;
-            return (
-              <div
-                key={item.id}
-                className={`sn-deck-card ${isSelected ? 'active' : ''}`}
-                onClick={() => setActiveIdx(idx)}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 750,
-                      color: item.categoryColor,
-                      background: `${item.categoryColor}15`,
-                      padding: '2px 7px',
-                      borderRadius: 4,
-                    }}
-                  >
-                    {item.categoryLabel.split(' ')[0]}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: item.status === 'available' ? '#059669' : 'var(--text-tert)',
-                      background: item.status === 'available' ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-alt)',
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                    }}
-                  >
-                    {item.status === 'available' ? 'Available' : 'Coming Soon'}
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <div
-                    style={{
-                      width: 44,
-                      height: 60,
-                      borderRadius: 6,
-                      overflow: 'hidden',
-                      flexShrink: 0,
-                      border: '1px solid var(--border)',
-                      background: '#fff',
-                    }}
-                  >
-                    <img
-                      src={item.coverImage}
-                      alt={item.title}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-                  </div>
-                  <div>
-                    <h4
-                      style={{
-                        margin: '0 0 3px 0',
-                        fontSize: 12.5,
-                        fontWeight: 750,
-                        color: 'var(--text)',
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      {item.title.split('—')[0].trim()}
-                    </h4>
-                    <span style={{ fontSize: 11, color: 'var(--text-tert)' }}>
-                      {item.pages} Pages • {item.fileSize}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+      <article
+        key={current.id}
+        className="sm-detail ph-rise"
+        style={{ '--i': 2, '--tone': current.categoryColor } as CSSProperties}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        aria-live="polite"
+      >
+        <div className="sm-cover-col">
+          <button
+            type="button"
+            className="sm-cover"
+            onClick={() => hasPreview && handleOpenPreview(current)}
+            disabled={!hasPreview}
+            aria-label={hasPreview ? `Preview pages of ${current.title}` : current.title}
+          >
+            <img src={current.coverImage} alt="" loading="eager" />
+            <span className="sm-cover-badge" data-soon={!available || undefined}>
+              {available ? `${current.pages} pages · PDF` : 'Coming soon'}
+            </span>
+            {hasPreview && <span className="sm-cover-hover"><Eye size={18} /> Preview pages</span>}
+          </button>
+          {hasPreview ? (
+            <button type="button" className="sm-btn sm-btn-ghost" onClick={() => handleOpenPreview(current)}>
+              <Eye size={16} /> See sample pages
+            </button>
+          ) : (
+            <p className="sm-cover-note"><Clock size={14} /> Sample pages coming soon</p>
+          )}
         </div>
-      </div>
 
-      {/* Interactive In-App Page Preview Modal */}
-      {previewItem && (
-        <div className="sn-modal-backdrop" onClick={() => setPreviewItem(null)}>
-          <div className="sn-modal-card" onClick={(e) => e.stopPropagation()}>
-            
-            {/* Modal Header */}
-            <div className="sn-modal-header">
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>
-                  {previewItem.title}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>
-                  Sample Page {previewPageIndex + 1} of {previewItem.previewImages.length}: {previewItem.previewImages[previewPageIndex]?.label}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewItem(null)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-tert)',
-                  cursor: 'pointer',
-                  padding: 6,
-                  borderRadius: 8,
-                }}
-              >
-                <X size={20} />
-              </button>
-            </div>
+        <div className="sm-info">
+          <div className="sm-info-top">
+            <span className="sm-cat">{current.categoryLabel}</span>
+            <span className="sm-nav">
+              <span>{activeIdx + 1} of {STUDY_MATERIALS.length}</span>
+              <button type="button" onClick={handlePrev} aria-label="Previous notes"><ChevronLeft size={18} /></button>
+              <button type="button" onClick={handleNext} aria-label="Next notes"><ChevronRight size={18} /></button>
+            </span>
+          </div>
+          <h2>{current.title}</h2>
+          <ul className="sm-facts">
+            <li><FileText size={15} /> {current.pages} pages</li>
+            <li><Download size={15} /> {current.fileSize}</li>
+            <li data-tone={available ? 'green' : 'amber'}>{available ? <><Check size={15} /> Free</> : <><Clock size={15} /> Being written</>}</li>
+          </ul>
+          <p className="sm-desc">{current.description}</p>
+          {current.accuracyNote && <p className="sm-warn">{current.accuracyNote}</p>}
 
-            {/* Modal Body: High Res Page Image */}
-            <div className="sn-modal-body">
-              {previewItem.previewImages[previewPageIndex] && (
-                <img
-                  src={previewItem.previewImages[previewPageIndex].src}
-                  alt={previewItem.previewImages[previewPageIndex].label}
-                  className="sn-modal-img"
-                />
+          <h3 className="sm-sub">What you get</h3>
+          <ul className="sm-features">
+            {current.features.map((feat) => (
+              <li key={feat.title}>
+                <span aria-hidden="true">{feat.icon}</span>
+                <span><b>{feat.title}</b><small>{feat.desc}</small></span>
+              </li>
+            ))}
+          </ul>
+
+          {current.chapters.length > 0 && (
+            <>
+              <h3 className="sm-sub">Inside ({current.chapters.length} {current.chapters.length === 1 ? 'section' : 'sections'})</h3>
+              <ol className="sm-chapters">
+                {chapters.map((ch) => (
+                  <li key={ch.number}>
+                    <span className="sm-ch-no">{ch.number}</span>
+                    <span><b>{ch.title}</b><small>{ch.subtopics}</small></span>
+                  </li>
+                ))}
+              </ol>
+              {current.chapters.length > CHAPTER_PREVIEW && (
+                <button type="button" className="sm-more" aria-expanded={showAllChapters} onClick={() => setShowAllChapters(v => !v)}>
+                  {showAllChapters ? 'Show fewer' : `Show all ${current.chapters.length} sections`}
+                  <ChevronDown size={15} data-open={showAllChapters || undefined} />
+                </button>
               )}
-            </div>
+            </>
+          )}
 
-            {/* Modal Footer */}
-            <div className="sn-modal-footer">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button
-                  type="button"
-                  disabled={previewPageIndex === 0}
-                  onClick={() => setPreviewPageIndex((p) => Math.max(0, p - 1))}
-                  style={{
-                    background: 'var(--bg-alt)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: '6px 12px',
-                    cursor: previewPageIndex === 0 ? 'not-allowed' : 'pointer',
-                    opacity: previewPageIndex === 0 ? 0.4 : 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12.5,
-                    color: 'var(--text)',
-                  }}
-                >
-                  <ChevronLeft size={16} /> Prev
+          <h3 className="sm-sub">Useful for</h3>
+          <div className="sm-tags">
+            {current.examTags.map((tag) => <span key={tag}>{tag}</span>)}
+          </div>
+
+          <div className="sm-cta">
+            {available ? (
+              user ? (
+                <>
+                  <button type="button" className="sm-btn sm-btn-lg" onClick={() => handleDownload(current)} disabled={downloading}>
+                    <Download size={18} /> {downloading ? 'Getting your PDF…' : `Download free PDF · ${current.fileSize}`}
+                  </button>
+                  <small>A printable PDF, saved to your device.</small>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="sm-btn sm-btn-lg" onClick={onOpenAuth}>
+                    <Lock size={17} /> Sign in to download free
+                  </button>
+                  <small>Sign in with Google. The notes stay free.</small>
+                </>
+              )
+            ) : (
+              <>
+                <button type="button" className="sm-btn sm-btn-lg" disabled>
+                  <Clock size={17} /> Coming soon
                 </button>
+                <small>These notes are still being written. Pick another set above.</small>
+              </>
+            )}
+          </div>
+        </div>
+      </article>
 
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-sec)' }}>
-                  {previewPageIndex + 1} / {previewItem.previewImages.length}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={previewPageIndex === previewItem.previewImages.length - 1}
-                  onClick={() => setPreviewPageIndex((p) => Math.min(previewItem.previewImages.length - 1, p + 1))}
-                  style={{
-                    background: 'var(--bg-alt)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: '6px 12px',
-                    cursor: previewPageIndex === previewItem.previewImages.length - 1 ? 'not-allowed' : 'pointer',
-                    opacity: previewPageIndex === previewItem.previewImages.length - 1 ? 0.4 : 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: 12.5,
-                    color: 'var(--text)',
-                  }}
-                >
-                  Next <ChevronRight size={16} />
-                </button>
-              </div>
-
+      {previewItem && previewPage && (
+        <div className="sm-modal" role="dialog" aria-modal="true" aria-label={`Sample pages of ${previewItem.title}`} onClick={() => setPreviewItem(null)}>
+          <div className="sm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <header className="sm-modal-head">
               <div>
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewItem(null);
-                      handleDownload(previewItem);
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '8px 18px',
-                      background: '#2563eb',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: 10,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Download size={15} />
-                    <span>Download Full 22-Page PDF ({previewItem.fileSize})</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewItem(null);
-                      onOpenAuth();
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '8px 18px',
-                      background: '#2563eb',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: 10,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Lock size={15} />
-                    <span>Sign In to Download Full PDF</span>
-                  </button>
-                )}
+                <b>{previewItem.title}</b>
+                <small>Sample page {previewPageIndex + 1} of {previewItem.previewImages.length} · {previewPage.label}</small>
               </div>
+              <button type="button" className="sm-icon-btn" onClick={() => setPreviewItem(null)} aria-label="Close preview"><X size={20} /></button>
+            </header>
+            <div className="sm-modal-body">
+              <img src={previewPage.src} alt={previewPage.label} />
             </div>
-
+            <footer className="sm-modal-foot">
+              <div className="sm-modal-pager">
+                <button type="button" className="sm-icon-btn" disabled={previewPageIndex === 0} onClick={() => setPreviewPageIndex(p => Math.max(0, p - 1))} aria-label="Previous page"><ChevronLeft size={18} /></button>
+                <span>{previewPageIndex + 1} / {previewItem.previewImages.length}</span>
+                <button type="button" className="sm-icon-btn" disabled={previewPageIndex === previewItem.previewImages.length - 1} onClick={() => setPreviewPageIndex(p => Math.min(previewItem.previewImages.length - 1, p + 1))} aria-label="Next page"><ChevronRight size={18} /></button>
+              </div>
+              {user ? (
+                <button type="button" className="sm-btn" onClick={() => { const item = previewItem; setPreviewItem(null); void handleDownload(item); }}>
+                  <Download size={16} /> Download all {previewItem.pages} pages
+                </button>
+              ) : (
+                <button type="button" className="sm-btn" onClick={() => { setPreviewItem(null); onOpenAuth(); }}>
+                  <Lock size={16} /> Sign in to download
+                </button>
+              )}
+            </footer>
           </div>
         </div>
       )}
-
     </div>
   );
 }

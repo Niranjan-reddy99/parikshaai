@@ -1,7 +1,14 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { Bookmark, BookmarkX, ChevronDown, ChevronLeft, ChevronRight, Play, Trash2 } from 'lucide-react';
 import { type Question } from '../types';
-import { C } from '../lib/tokens';
 import { MathText } from '../lib/MathText';
+import { Chiluka } from '../components/mascot/Chiluka';
+import { displayPaperName } from '../components/papers/paperUtils';
+import '../styles/play/bank.css';
+import '../styles/play/saved.css';
+
+/* Saved questions in the "Play" design, shared by phone and laptop. Class prefix: sv-
+   (buttons, chips and tags come from the Question Bank styles, prefix qb-). */
 
 interface BookmarksViewProps {
   bookmarkMap: Record<string, Question>;
@@ -12,19 +19,43 @@ interface BookmarksViewProps {
 
 const PAGE_SIZE = 20;
 
-function BookmarkIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-    </svg>
-  );
-}
+function SavedCard({ q, index, onRemove }: { q: Question; index: number; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  const text = q.question || '';
+  const opts = Object.entries(q.options || {}).filter(([, v]) => v);
+  const source = [q.exam ? displayPaperName(q.exam) : '', q.year || ''].filter(Boolean).join(' · ');
 
-function ChevronDown() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
+    <li className="sv-card ph-rise" style={{ '--i': Math.min(index, 8) + 2 } as CSSProperties}>
+      <div className="sv-card-head">
+        <span className="sv-card-mark" aria-hidden="true"><Bookmark size={15} fill="currentColor" /></span>
+        <span className="sv-card-tags">
+          {q.subject && <span className="qb-tag" data-tone="teal">{q.subject}</span>}
+          {q.topic && <span className="qb-tag" data-tone="line">{q.topic}</span>}
+        </span>
+        <button type="button" className="sv-remove" onClick={onRemove} aria-label="Remove from saved" title="Remove from saved">
+          <BookmarkX size={17} />
+        </button>
+      </div>
+      <div className="sv-card-text">
+        <MathText text={text.length > 260 && !open ? `${text.slice(0, 260)}…` : text} />
+      </div>
+      {source && <p className="sv-card-source">{source}</p>}
+      {opts.length > 0 && (
+        <>
+          {open && (
+            <ul className="sv-opts">
+              {opts.map(([key, val]) => (
+                <li key={key}><b>{key}</b><span><MathText text={val} /></span></li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="sv-toggle" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+            {open ? 'Hide options' : 'Show options'} <ChevronDown size={15} data-open={open || undefined} />
+          </button>
+        </>
+      )}
+    </li>
   );
 }
 
@@ -33,270 +64,105 @@ export function BookmarksView({ bookmarkMap, onRemove, onClearAll, onPracticeAll
   const [filterSubject, setFilterSubject] = useState('All');
   const [page, setPage] = useState(1);
 
-  const allQuestions = Object.values(bookmarkMap);
-
+  const allQuestions = useMemo(() => Object.values(bookmarkMap).filter(q => q && q.id), [bookmarkMap]);
   const subjects = useMemo(() => {
-    const s = new Set(allQuestions.map(q => q.subject).filter(Boolean));
-    return ['All', ...Array.from(s).sort()];
+    const counts = new Map<string, number>();
+    allQuestions.forEach(q => { if (q.subject) counts.set(q.subject, (counts.get(q.subject) || 0) + 1); });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [allQuestions]);
+  const filtered = useMemo(
+    () => (filterSubject === 'All' ? allQuestions : allQuestions.filter(q => q.subject === filterSubject)),
+    [allQuestions, filterSubject],
+  );
 
-  const filtered = useMemo(() => {
-    if (filterSubject === 'All') return allQuestions;
-    return allQuestions.filter(q => q.subject === filterSubject);
-  }, [allQuestions, filterSubject]);
-
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
-  const safePage = Math.min(page, Math.max(1, totalPages));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
   const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pickSubject = (s: string) => { setFilterSubject(s); setPage(1); };
+  const count = allQuestions.length;
 
-  const handleSubjectChange = (s: string) => {
-    setFilterSubject(s);
-    setPage(1);
-  };
+  if (count === 0) {
+    return (
+      <div className="qb sv">
+        <header className="qb-head ph-rise">
+          <div>
+            <span className="qb-kicker">Saved</span>
+            <h1>Your saved questions</h1>
+          </div>
+        </header>
+        <div className="qb-empty sv-empty ph-rise" style={{ '--i': 1 } as CSSProperties}>
+          <Chiluka mood="think" size={96} />
+          <h2>Nothing saved yet</h2>
+          <p>While you practise, tap the bookmark on any question you want to come back to. It will wait for you here.</p>
+          <div className="sv-howto" aria-hidden="true">
+            <span className="sv-howto-q"><i /><i /><i /></span>
+            <span className="sv-howto-mark"><Bookmark size={18} fill="currentColor" /></span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="bookmarks-shell" style={{ fontFamily: 'var(--font-sans)', maxWidth: 760, margin: '0 auto' }}>
-
-      {/* Header */}
-      <div className="bookmarks-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
+    <div className="qb sv">
+      <header className="qb-head ph-rise">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0, color: 'var(--text)', letterSpacing: '-0.3px' }}>Bookmarks</h1>
-            {allQuestions.length > 0 && (
-              <span style={{ padding: '2px 9px', background: C.accentDim, color: C.accent, borderRadius: 99, fontSize: 12, fontWeight: 700 }}>
-                {allQuestions.length}
-              </span>
-            )}
-          </div>
-          <p style={{ fontSize: 13, color: 'var(--text-sec)', margin: 0 }}>
-            Saved questions — skipped in regular practice sessions.
-          </p>
+          <span className="qb-kicker">Saved</span>
+          <h1>Your saved questions <span className="sv-count">{count}</span></h1>
+          <p>Questions you bookmarked while practising. Practise them together whenever you like.</p>
         </div>
-        {allQuestions.length > 0 && (
-          <div className="bookmarks-actions" style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-            {confirmClear ? (
-              <>
-                <button
-                  onClick={() => setConfirmClear(false)}
-                  style={{ padding: '8px 14px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 7, cursor: 'pointer', color: 'var(--text-sec)', fontFamily: 'inherit' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => { onClearAll(); setConfirmClear(false); }}
-                  style={{ padding: '8px 14px', fontSize: 12, background: C.dangerDim, border: `1px solid ${C.danger}`, borderRadius: 7, cursor: 'pointer', color: C.danger, fontFamily: 'inherit', fontWeight: 600 }}
-                >
-                  Confirm Clear
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() => setConfirmClear(true)}
-                  style={{ padding: '8px 14px', fontSize: 12, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 7, cursor: 'pointer', color: 'var(--text-tert)', fontFamily: 'inherit' }}
-                >
-                  Clear All
-                </button>
-                <button
-                  onClick={onPracticeAll}
-                  style={{ padding: '8px 16px', fontSize: 13, fontWeight: 600, background: C.accent, border: 'none', borderRadius: 7, cursor: 'pointer', color: 'white', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="5 3 19 12 5 21 5 3" />
-                  </svg>
-                  Practice All
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+        <div className="sv-actions">
+          <button type="button" className="qb-btn" onClick={onPracticeAll}><Play size={16} fill="currentColor" /> Practise all {count}</button>
+          {!confirmClear && (
+            <button type="button" className="qb-btn qb-btn-ghost" onClick={() => setConfirmClear(true)}><Trash2 size={16} /> Clear all</button>
+          )}
+        </div>
+      </header>
 
-      {/* Subject filter */}
-      {allQuestions.length > 0 && subjects.length >= 2 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12, color: 'var(--text-tert)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Filter:</span>
-          {subjects.map(s => (
-            <button
-              key={s}
-              onClick={() => handleSubjectChange(s)}
-              style={{
-                padding: '5px 12px', borderRadius: 99,
-                fontSize: 12, fontWeight: s === filterSubject ? 700 : 500,
-                background: s === filterSubject ? C.accent : 'var(--bg-alt)',
-                color: s === filterSubject ? 'white' : 'var(--text-sec)',
-                border: s === filterSubject ? 'none' : '1px solid var(--border)',
-                cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.12s',
-              }}
-            >
-              {s}
-              {s !== 'All' && (
-                <span style={{ marginLeft: 5, opacity: 0.75, fontSize: 10.5 }}>
-                  ({allQuestions.filter(q => q.subject === s).length})
-                </span>
-              )}
+      {confirmClear && (
+        <div className="sv-confirm ph-rise" role="alertdialog" aria-label="Remove all saved questions">
+          <p><b>Remove all {count} saved questions?</b> You can’t undo this.</p>
+          <div>
+            <button type="button" className="qb-btn qb-btn-ghost qb-btn-sm" onClick={() => setConfirmClear(false)}>Keep them</button>
+            <button type="button" className="qb-btn qb-btn-danger qb-btn-sm" onClick={() => { onClearAll(); setConfirmClear(false); }}>Remove all</button>
+          </div>
+        </div>
+      )}
+
+      {subjects.length > 1 && (
+        <div className="qb-chips qb-chips-scroll ph-rise" style={{ '--i': 1 } as CSSProperties} aria-label="Subjects">
+          <button type="button" className="qb-chip" data-on={filterSubject === 'All' || undefined} onClick={() => pickSubject('All')}>All <i>{count}</i></button>
+          {subjects.map(([subject, n]) => (
+            <button key={subject} type="button" className="qb-chip" data-on={filterSubject === subject || undefined} onClick={() => pickSubject(subject)}>
+              {subject} <i>{n}</i>
             </button>
           ))}
         </div>
       )}
 
-      {/* Empty state */}
-      {allQuestions.length === 0 && (
-        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 14, padding: '72px 32px', textAlign: 'center' }}>
-          <div style={{ fontSize: 44, marginBottom: 16 }}>🔖</div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>No bookmarks yet</div>
-          <div style={{ fontSize: 13, color: 'var(--text-sec)', maxWidth: 320, margin: '0 auto' }}>
-            While practising, tap the bookmark icon on any question to save it here for focused review.
-          </div>
+      {filtered.length === 0 ? (
+        <div className="qb-empty ph-rise">
+          <Chiluka mood="think" size={80} />
+          <h2>No saved questions in {filterSubject}</h2>
+          <button type="button" className="qb-btn qb-btn-ghost" onClick={() => pickSubject('All')}>Show all</button>
         </div>
+      ) : (
+        <ul className="sv-list">
+          {pageItems.map((q, i) => <SavedCard key={q.id} q={q} index={i} onRemove={() => onRemove(q.id)} />)}
+        </ul>
       )}
 
-      {/* Filtered empty */}
-      {allQuestions.length > 0 && filtered.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-tert)', fontSize: 13 }}>
-          No bookmarks in <strong>{filterSubject}</strong>.
-        </div>
-      )}
-
-      {/* Question list */}
-      {pageItems.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {pageItems.map((q) => (
-            <BookmarkCard key={q.id} q={q} onRemove={() => onRemove(q.id)} />
-          ))}
-        </div>
-      )}
-
-      {/* Pagination */}
       {totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24 }}>
-          <button
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={safePage === 1}
-            style={{
-              padding: '7px 14px', borderRadius: 8,
-              background: 'var(--bg)', border: '1px solid var(--border)',
-              fontSize: 13, fontWeight: 600, color: safePage === 1 ? 'var(--text-tert)' : 'var(--text-sec)',
-              cursor: safePage === 1 ? 'default' : 'pointer', fontFamily: 'inherit',
-              opacity: safePage === 1 ? 0.5 : 1,
-            }}
-          >
-            ← Prev
+        <nav className="sv-pages" aria-label="Pages">
+          <button type="button" className="qb-btn qb-btn-ghost qb-btn-sm" disabled={safePage === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+            <ChevronLeft size={16} /> Previous
           </button>
-          <span style={{ fontSize: 13, color: 'var(--text-tert)' }}>
-            Page {safePage} of {totalPages}
-          </span>
-          <button
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            disabled={safePage === totalPages}
-            style={{
-              padding: '7px 14px', borderRadius: 8,
-              background: 'var(--bg)', border: '1px solid var(--border)',
-              fontSize: 13, fontWeight: 600, color: safePage === totalPages ? 'var(--text-tert)' : 'var(--text-sec)',
-              cursor: safePage === totalPages ? 'default' : 'pointer', fontFamily: 'inherit',
-              opacity: safePage === totalPages ? 0.5 : 1,
-            }}
-          >
-            Next →
+          <span>Page {safePage} of {totalPages}</span>
+          <button type="button" className="qb-btn qb-btn-ghost qb-btn-sm" disabled={safePage === totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
+            Next <ChevronRight size={16} />
           </button>
-        </div>
+        </nav>
       )}
-    </div>
-  );
-}
-
-function BookmarkCard({ q, onRemove }: { q: Question; onRemove: () => void }) {
-  const [expanded, setExpanded] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const preview = q.question.length > 180 ? q.question.slice(0, 180) + '…' : q.question;
-  const opts = Object.entries(q.options || {}).filter(([, v]) => v);
-
-  return (
-    <div
-      className="bookmark-card"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        background: hovered ? 'var(--bg-alt)' : 'var(--bg)',
-        border: '1px solid var(--border)',
-        borderRadius: 12,
-        padding: '16px 18px',
-        transition: 'background 0.12s',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-        {/* Bookmark icon */}
-        <div style={{ paddingTop: 2, color: C.accent, flexShrink: 0 }}>
-          <BookmarkIcon filled />
-        </div>
-
-        {/* Content */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 10.5, fontWeight: 700, color: C.accent, background: C.accentDim, padding: '2px 8px', borderRadius: 99 }}>{q.subject}</span>
-            <span style={{ fontSize: 10.5, color: 'var(--text-tert)' }}>{q.topic}</span>
-            <span style={{ fontSize: 10.5, color: 'var(--text-tert)' }}>·</span>
-            <span style={{ fontSize: 10.5, color: 'var(--text-tert)' }}>{q.exam} {q.year}</span>
-          </div>
-          <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.55, fontWeight: 400, marginBottom: opts.length > 0 ? 10 : 0 }}>
-            <MathText text={preview} />
-          </div>
-
-          {/* Options */}
-          {opts.length > 0 && (
-            <>
-              {expanded ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 6 }}>
-                  {opts.map(([key, val]) => (
-                    <div key={key} style={{ display: 'flex', gap: 8, fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.5 }}>
-                      <span style={{
-                        width: 20, height: 20, borderRadius: 5, flexShrink: 0,
-                        background: 'var(--bg-canvas)', border: '1px solid var(--border)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 11, fontWeight: 700, color: 'var(--text-tert)',
-                      }}>
-                        {key}
-                      </span>
-                      <span style={{ paddingTop: 1 }}><MathText text={val} /></span>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <button
-                onClick={() => setExpanded(v => !v)}
-                style={{
-                  background: 'none', border: 'none', padding: 0,
-                  fontSize: 12, color: C.accent, cursor: 'pointer',
-                  fontFamily: 'inherit', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 4,
-                }}
-              >
-                {expanded ? 'Hide options' : 'Show options'}
-                <span style={{ display: 'flex', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
-                  <ChevronDown />
-                </span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Remove */}
-        <button
-          onClick={onRemove}
-          title="Remove bookmark"
-          style={{
-            padding: 7, background: 'transparent', border: `1px solid ${hovered ? 'var(--border)' : 'transparent'}`,
-            borderRadius: 6, cursor: 'pointer', color: 'var(--text-tert)', flexShrink: 0,
-            display: 'flex', transition: 'all 0.15s', marginTop: 0,
-          }}
-          onMouseEnter={e => { e.currentTarget.style.color = C.danger; e.currentTarget.style.borderColor = C.danger; }}
-          onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-tert)'; e.currentTarget.style.borderColor = hovered ? 'var(--border)' : 'transparent'; }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
     </div>
   );
 }

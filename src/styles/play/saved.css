@@ -1,0 +1,111 @@
+/* Saved questions in the "Play" design. Class prefix: sv-. Shared pieces come from bank.css (qb-). */
+
+.sv { width: min(100%, 860px); }
+.sv-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 30px;
+  margin-left: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--pl-teal-soft);
+  color: var(--pl-teal-deep);
+  font-size: 15px;
+  vertical-align: 4px;
+}
+html[data-theme="dark"] .sv-count { color: #5eead4; }
+.sv-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.sv-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid color-mix(in srgb, var(--pl-coral) 45%, transparent);
+  border-radius: 18px;
+  background: var(--pl-coral-soft);
+}
+.sv-confirm p { margin: 0; font-size: 14px; color: var(--pl-ink-2); }
+.sv-confirm b { color: var(--pl-ink); }
+.sv-confirm div { display: flex; gap: 8px; }
+
+.sv-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sv-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 20px;
+  background: var(--pl-card);
+  box-shadow: 0 10px 24px -22px rgba(15, 23, 42, 0.5);
+}
+.sv-card-head { display: flex; align-items: center; gap: 10px; }
+.sv-card-mark { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 10px; background: var(--pl-amber-soft); color: var(--pl-amber); }
+.sv-card-tags { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.sv-remove {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: var(--pl-ink-3);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.sv-remove:hover { color: var(--pl-coral); border-color: color-mix(in srgb, var(--pl-coral) 40%, transparent); background: var(--pl-coral-soft); }
+.sv-card-text { font-size: 15px; font-weight: 600; line-height: 1.55; }
+.sv-card-source { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--pl-ink-3); }
+.sv-opts { display: grid; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+.sv-opts li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1.5px solid var(--pl-line); border-radius: 13px; font-size: 14px; line-height: 1.45; color: var(--pl-ink-2); }
+.sv-opts b { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 8px; background: var(--pl-page); font-size: 12px; font-weight: 900; color: var(--pl-ink-2); }
+.sv-opts span { padding-top: 2px; }
+.sv-toggle { justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; color: var(--pl-teal-deep); font-size: 13.5px; font-weight: 800; cursor: pointer; }
+html[data-theme="dark"] .sv-toggle { color: #5eead4; }
+.sv-toggle svg { transition: transform 0.2s var(--pl-spring); }
+.sv-toggle svg[data-open] { transform: rotate(180deg); }
+.sv-remove:focus-visible, .sv-toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+
+.sv-pages { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13.5px; font-weight: 700; color: var(--pl-ink-3); }
+.sv-pages .qb-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+/* Empty state: a small picture of a question being bookmarked. */
+.sv-empty { padding-bottom: 40px; }
+.sv-howto { position: relative; width: 210px; height: 92px; margin-top: 8px; }
+.sv-howto-q { position: absolute; inset: 0 22px 0 0; display: grid; align-content: center; gap: 9px; padding: 0 18px; border: 1.5px solid var(--pl-line); border-radius: 18px; background: var(--pl-page); }
+.sv-howto-q i { display: block; height: 9px; border-radius: 99px; background: var(--pl-line); }
+.sv-howto-q i:nth-child(2) { width: 80%; }
+.sv-howto-q i:nth-child(3) { width: 55%; }
+.sv-howto-mark {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--pl-amber);
+  color: #fff;
+  box-shadow: 0 4px 0 0 #b45309;
+  animation: sv-tap 2.4s var(--pl-spring) infinite;
+}
+@keyframes sv-tap {
+  0%, 60%, 100% { transform: scale(1) rotate(0); }
+  70% { transform: scale(0.86) rotate(-8deg); }
+  80% { transform: scale(1.08) rotate(4deg); }
+}
+
+@media (max-width: 760px) {
+  .sv-actions { display: grid; grid-template-columns: 1fr auto; }
+  .sv-card { padding: 14px; }
+  .sv-card-text { font-size: 14.5px; }
+  .sv-confirm div { width: 100%; }
+  .sv-confirm .qb-btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .sv-howto-mark { animation: none; } }

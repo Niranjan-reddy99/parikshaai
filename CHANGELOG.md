@@ -23,6 +23,18 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Daily study pages redesigned (Question Bank, Saved, Practise by topic, Study notes, Ask
+  Pariksha AI).** All five now use the new playful design on phone and laptop, in light and dark
+  mode. The Question Bank lists exam boards by size with their paper and question counts, and a
+  paper's questions show as tidy cards with search and subject filters. Saved questions can be
+  practised together, and clearing them now asks for confirmation. The topic feed shows every
+  subject's top topics straight away, marks topics asked in five or more years as "Often asked",
+  and lets students drill from exam board to paper to topic. Study notes now list what is inside
+  each PDF, and Ask Pariksha AI has a clearer start screen with Chiluka.
+- Ask Pariksha AI: removed a "History" button that only copied the page link, removed a guide
+  step about an "Explainer mode" that no longer exists, and named the answers "Pariksha AI"
+  instead of "Pariksha Strategy Engine".
+- Study notes: the preview window always said "22-Page PDF"; it now shows the real page count.
 - **Public website (landing page) redesigned, phone and laptop.** The page went from about 18
   sections, several repeating the same point, to 11 clear ones: hero with a live-looking example
   question, launch offer, how it works, Sprint, a features grid (practice, exam mode, results,
