@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Check, ChevronRight, FileText, Play, Settings2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Play } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
 import { getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
-import { SprintCard } from '../components/sprint/SprintCard';
+import { SPRINT_URL } from '../components/sprint/SprintCard';
+import { Chiluka } from '../components/mascot/Chiluka';
+import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
-import '../styles/play/home-phone.css';
+import '../styles/play/home-compact.css';
 
 interface HomeViewProps {
   catalogSummary?: CatalogSummary | null;
@@ -32,10 +34,10 @@ const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC',
 const PRIMARY_COMMISSIONS = ['APPSC', 'TSPSC', 'UPSC'];
 
 const SUBJECTS = [
-  { name: 'History & Culture', feed: 'History', tone: 'amber' },
-  { name: 'Polity', feed: 'Polity', tone: 'violet' },
-  { name: 'Economy', feed: 'Economy', tone: 'green' },
-  { name: 'Geography', feed: 'Geography', tone: 'sky' },
+  { name: 'History & Culture', short: 'History', feed: 'History', tone: 'amber' },
+  { name: 'Polity', short: 'Polity', feed: 'Polity', tone: 'violet' },
+  { name: 'Economy', short: 'Economy', feed: 'Economy', tone: 'green' },
+  { name: 'Geography', short: 'Geography', feed: 'Geography', tone: 'sky' },
 ];
 
 function defaultCommission(commissions: string[]) {
@@ -253,30 +255,56 @@ export function HomeView({
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const streak = stats.streak || 0;
-  const goalPct = Math.min(100, Math.round((todayCount / Math.max(1, dailyGoal)) * 100));
-  const pips = daily ? Array.from({ length: daily.size }, (_, i) => i < daily.answered) : null;
+  const answered = daily?.answered ?? 0;
+  const size = daily?.size ?? 10;
+  const dailyDone = Boolean(daily?.completed);
+  const isFreePaperCard = !daily && !dailyLoading && !hasStarted;
 
-  const heroEyebrow = dailyLoading || daily ? `Today’s 10 · ${activeCommission}` : hasStarted ? `Today’s practice · ${activeCommission}` : `Free paper · ${activeCommission}`;
-  const heroTitle = dailyLoading ? 'Getting today’s questions…' : daily
-    ? (daily.completed ? 'Today’s 10 done! 🎉' : daily.answered > 0 ? `${daily.answered} of ${daily.size} done` : '10 real exam questions, picked for you')
-    : hasStarted ? `Continue ${activeCommission} practice` : (freePaper ? `${freePaper.examName} · ${freePaper.year}` : `Explore ${activeCommission} papers`);
-  const heroText = dailyLoading ? 'Picking 10 questions from real papers for you.' : daily
-    ? (daily.completed
-        ? `A new set unlocks tomorrow.${doneAction ? ` ${doneAction.detail}` : ''}`
-        : daily.streak > 0
-          ? `Finish today’s 10 to keep your ${daily.streak}-day streak alive.`
-          : 'Polity, History, Economy and more · about 8 minutes.')
+  // What Chiluka says, based on where the student is today.
+  const mascotLine = dailyLoading
+    ? 'Picking today’s questions for you…'
+    : dailyDone
+      ? 'Superb! Today’s 10 is done 🎉 See you tomorrow.'
+      : daily && answered > 0
+        ? `${answered}/${size} done. Keep going, you’re on a roll!`
+        : daily && streak > 0
+          ? `${streak}-day streak 🔥 Don’t break it today!`
+          : daily
+            ? 'Today’s 10 is ready. Just 8 minutes!'
+            : hasStarted
+              ? `Let’s hit ${dailyGoal} questions today 💪`
+              : 'I’m Chiluka 🦜 Let’s start with your free paper!';
+  const mascotMood = dailyDone ? 'cheer' : dailyLoading ? 'think' : 'wave';
+
+  const cardTitle = dailyLoading ? 'Loading today’s 10…' : daily
+    ? (dailyDone ? 'Today’s 10 done' : 'Today’s 10')
+    : hasStarted ? `${activeCommission} practice` : 'Your free paper';
+  const cardSub = dailyLoading ? 'Real exam questions' : daily
+    ? (dailyDone ? (doneAction?.detail ?? 'New set tomorrow') : `${activeCommission} · real exam questions · ~8 min`)
     : hasStarted
-      ? `Daily target ${todayCount}/${dailyGoal}${bankLabel ? ` · ${bankLabel} verified PYQs` : ''}`
-      : freePaper
-        ? `${freePaper.count} official questions with AI explanations.`
-        : `Choose an official paper from ${bankLabel ? `our ${bankLabel} question bank` : 'our question bank'}.`;
-  const heroCta = dailyLoading ? 'Loading…' : daily
-    ? (daily.completed ? (doneAction?.label ?? 'Practise 20 more') : daily.answered > 0 ? `Continue · ${daily.remaining} left` : 'Start today’s 10')
-    : hasStarted ? 'Continue practice' : 'Start free paper';
+      ? `${todayCount}/${dailyGoal} today${bankLabel ? ` · ${bankLabel} PYQs` : ''}`
+      : freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`;
+  const cardCta = dailyLoading ? '…' : daily
+    ? (dailyDone ? (doneAction?.label ?? 'Practise more') : answered > 0 ? 'Continue' : 'Start')
+    : hasStarted ? 'Continue' : 'Start';
+  const ringPct = daily ? Math.round((answered / Math.max(1, size)) * 100) : Math.min(100, Math.round((todayCount / Math.max(1, dailyGoal)) * 100));
+
+  // The last 7 days, oldest first, lit when the student practised that day.
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    const key = localDateStr(d);
+    return { key, label: d.toLocaleDateString('en-IN', { weekday: 'narrow' }), active: (stats.dailyActivity?.[key] || 0) > 0, isToday: i === 6 };
+  });
+  const activeDays = week.filter(day => day.active).length;
+
+  const openSprint = () => {
+    phCapture('sprint_card_clicked', { placement: 'home-phone', played: false });
+    window.location.assign(SPRINT_URL);
+  };
 
   return (
-    <main className="ph">
+    <main className="hx">
       {celebrateOpen && <Confetti />}
       {showSettings && (
         <GoalSheet
@@ -288,100 +316,114 @@ export function HomeView({
         />
       )}
 
-      <header className="ph-hud ph-rise" style={{ '--i': 0 } as CSSProperties}>
-        <div>
-          <span className="ph-hello">{greeting}</span>
-          <h1>Hi {firstName} <span className="ph-wave" aria-hidden="true">👋</span></h1>
+      {/* Chiluka greets the student */}
+      <section className="hx-greet ph-rise" style={{ '--i': 0 } as CSSProperties}>
+        <Chiluka mood={mascotMood} size={86} className="hx-mascot" />
+        <div className="hx-bubble">
+          <span className="hx-bubble-hello">{greeting}, {firstName}!</span>
+          <span className="hx-bubble-line">{mascotLine}</span>
         </div>
-        <button type="button" className="ph-icon-btn" onClick={() => setShowSettings(true)} aria-label="Practice settings">
-          <Settings2 size={18} />
-        </button>
-      </header>
-
-      <div className="ph-stats ph-rise" style={{ '--i': 1 } as CSSProperties}>
-        <button type="button" className="ph-stat ph-stat-fire" onClick={() => setView('dashboard')}>
-          <span className="ph-stat-icon" aria-hidden="true">🔥</span>
-          <span><strong>{streak}</strong><small>day streak</small></span>
-        </button>
-        <button type="button" className="ph-stat ph-stat-goal" onClick={() => setView('dashboard')}>
-          <span className="ph-ring" style={{ '--pct': goalPct } as CSSProperties} aria-hidden="true"><i>🎯</i></span>
-          <span><strong>{todayCount}/{dailyGoal}</strong><small>today</small></span>
-        </button>
-        <button type="button" className="ph-stat ph-stat-acc" onClick={() => setView('dashboard')}>
-          <span className="ph-stat-icon" aria-hidden="true">✅</span>
-          <span><strong>{hasStarted ? `${accuracy}%` : '—'}</strong><small>accuracy</small></span>
-        </button>
-      </div>
-
-      <div className="ph-exams ph-rise" style={{ '--i': 2 } as CSSProperties} aria-label="Choose target exam">
-        {PRIMARY_COMMISSIONS.filter(item => commissions.includes(item)).map(item => (
-          <button type="button" key={item} data-active={item === activeCommission} onClick={() => saveSettings(item, dailyGoal)}>
-            {item}
-          </button>
-        ))}
-        <button type="button" data-active={!PRIMARY_COMMISSIONS.includes(activeCommission)} onClick={() => setShowSettings(true)}>
-          {PRIMARY_COMMISSIONS.includes(activeCommission) ? 'More +' : `${activeCommission} ✓`}
-        </button>
-      </div>
-
-      <section className={`ph-hero ph-rise${daily?.completed ? ' is-done' : ''}`} style={{ '--i': 3 } as CSSProperties}>
-        <span className="ph-hero-blob ph-hero-blob-a" aria-hidden="true" />
-        <span className="ph-hero-blob ph-hero-blob-b" aria-hidden="true" />
-        <span className="ph-hero-glyph" aria-hidden="true">{daily?.completed ? '🏆' : '📝'}</span>
-        <span className="ph-hero-eyebrow">{heroEyebrow}</span>
-        <h2>{heroTitle}</h2>
-        <p>{heroText}</p>
-        {pips && (
-          <div className="ph-pips" aria-label={`${daily?.answered ?? 0} of ${daily?.size ?? 10} answered`}>
-            {pips.map((done, i) => <i key={i} data-done={done} style={{ '--i': i } as CSSProperties} />)}
-          </div>
-        )}
-        <button type="button" className="ph-btn-3d" onClick={startMainAction} disabled={dailyLoading} aria-busy={dailyLoading || undefined}>
-          <Play size={17} fill="currentColor" />
-          {heroCta}
-        </button>
       </section>
 
-      <div className="ph-rise" style={{ '--i': 4 } as CSSProperties}>
-        <SprintCard placement="home-phone" />
+      {/* One compact row: streak, accuracy, exam */}
+      <div className="hx-chips ph-rise" style={{ '--i': 1 } as CSSProperties}>
+        <button type="button" className="hx-chip hx-chip-fire" onClick={() => setView('dashboard')} aria-label={`${streak}-day streak`}>
+          <span aria-hidden="true">🔥</span>{streak}
+        </button>
+        <button type="button" className="hx-chip hx-chip-acc" onClick={() => setView('dashboard')} aria-label="Accuracy">
+          <span aria-hidden="true">🎯</span>{hasStarted ? `${accuracy}%` : '—'}
+        </button>
+        <button type="button" className="hx-chip hx-chip-xp" onClick={() => setView('dashboard')} aria-label="Questions today">
+          <span aria-hidden="true">✅</span>{todayCount} today
+        </button>
+        <button type="button" className="hx-chip hx-chip-exam" onClick={() => setShowSettings(true)} aria-label="Change exam">
+          {activeCommission} <ChevronDown size={14} />
+        </button>
       </div>
 
-      <section className="ph-section ph-rise" style={{ '--i': 5 } as CSSProperties}>
-        <div className="ph-section-head">
-          <h2>Practice by subject</h2>
-          <button type="button" onClick={() => openPractice()}>See all <ChevronRight size={15} /></button>
+      {/* Today's main task, as one slim card */}
+      <button
+        type="button"
+        className={`hx-today ph-rise${dailyDone ? ' is-done' : ''}`}
+        style={{ '--i': 2 } as CSSProperties}
+        onClick={startMainAction}
+        disabled={dailyLoading}
+        aria-busy={dailyLoading || undefined}
+      >
+        <span className="hx-ring" style={{ '--pct': isFreePaperCard ? 100 : ringPct } as CSSProperties} aria-hidden="true">
+          <span>{isFreePaperCard ? '📄' : dailyDone ? '🏆' : daily ? `${answered}/${size}` : `${ringPct}%`}</span>
+        </span>
+        <span className="hx-today-copy">
+          <strong>{cardTitle}</strong>
+          <small>{cardSub}</small>
+        </span>
+        <span className="hx-today-go">
+          <Play size={14} fill="currentColor" />{cardCta}
+        </span>
+      </button>
+
+      {/* Quick play: small, colourful game-like tiles */}
+      <section className="hx-section ph-rise" style={{ '--i': 3 } as CSSProperties}>
+        <div className="hx-section-head">
+          <h2>Quick play</h2>
+          <button type="button" onClick={() => openPractice()}>All subjects <ChevronRight size={14} /></button>
         </div>
-        <div className="ph-subjects">
-          {SUBJECTS.map(subject => (
-            <button type="button" key={subject.name} className="ph-subject" data-tone={subject.tone} onClick={() => openPractice(subject.feed)}>
-              <span className="ph-subject-emoji" aria-hidden="true">{getSubjectEmoji(subject.name)}</span>
-              <strong>{subject.name}</strong>
-              <small>Practise now <ChevronRight size={13} /></small>
+        <div className="hx-tiles">
+          <button type="button" className="hx-tile" data-tone="sprint" onClick={openSprint} style={{ '--t': 0 } as CSSProperties}>
+            <span className="hx-tile-badge">LIVE</span>
+            <span className="hx-tile-emoji" aria-hidden="true">⚡</span>
+            <strong>Sprint</strong>
+            <small>3-min game</small>
+          </button>
+          {SUBJECTS.map((subject, i) => (
+            <button type="button" key={subject.name} className="hx-tile" data-tone={subject.tone} onClick={() => openPractice(subject.feed)} style={{ '--t': i + 1 } as CSSProperties}>
+              <span className="hx-tile-emoji" aria-hidden="true">{getSubjectEmoji(subject.name)}</span>
+              <strong>{subject.short}</strong>
+              <small>Practise</small>
             </button>
+          ))}
+          {hasStarted && freePaper && (
+            <button
+              type="button"
+              className="hx-tile"
+              data-tone="paper"
+              onClick={() => openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)}
+              style={{ '--t': SUBJECTS.length + 1 } as CSSProperties}
+            >
+              <span className="hx-tile-badge">FREE</span>
+              <span className="hx-tile-emoji" aria-hidden="true">📄</span>
+              <strong>Free paper</strong>
+              <small>{freePaper.year}</small>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* This week: one flame per day practised */}
+      <section className="hx-week ph-rise" style={{ '--i': 4 } as CSSProperties} aria-label={`Practised ${activeDays} of the last 7 days`}>
+        <div className="hx-week-head">
+          <strong>Your week</strong>
+          <span>{activeDays === 7 ? 'Perfect week! 🏆' : activeDays > 0 ? `${activeDays}/7 days` : 'Light up today 🔥'}</span>
+        </div>
+        <div className="hx-week-days">
+          {week.map((day, i) => (
+            <span key={day.key} className="hx-day" data-active={day.active || undefined} data-today={day.isToday || undefined} style={{ '--d': i } as CSSProperties}>
+              <i aria-hidden="true">{day.active ? '🔥' : day.isToday ? '·' : ''}</i>
+              <small>{day.label}</small>
+            </span>
           ))}
         </div>
       </section>
 
-      <section className="ph-section ph-rise" style={{ '--i': 6 } as CSSProperties}>
-        <div className="ph-section-head">
-          <h2>Your free paper</h2>
-          <button type="button" onClick={openQuestionBankHome}>All papers <ChevronRight size={15} /></button>
-        </div>
-        <button
-          type="button"
-          className="ph-ticket"
-          onClick={() => freePaper
-            ? openExam(freePaper.examName, activeCommission, freePaper.examType, freePaper.year)
-            : openQuestionBankHome()}
-        >
-          <span className="ph-ticket-icon" aria-hidden="true"><FileText size={22} /></span>
-          <span className="ph-ticket-body">
-            <strong>{freePaper ? `${freePaper.examName} · ${freePaper.year}` : `${activeCommission} papers`}</strong>
-            <small>{freePaper ? `${freePaper.count} questions · included free` : 'View available papers'}</small>
-          </span>
-          <span className="ph-ticket-go" aria-hidden="true"><ChevronRight size={18} /></span>
-        </button>
-      </section>
+      {/* Full papers */}
+      <button type="button" className="hx-papers ph-rise" style={{ '--i': 5 } as CSSProperties} onClick={openQuestionBankHome}>
+        <span className="hx-papers-stack" aria-hidden="true"><i /><i /><i /></span>
+        <span className="hx-papers-copy">
+          <strong>Previous-year papers</strong>
+          <small>{bankLabel ? `${bankLabel} questions · ` : ''}APPSC, TSPSC, UPSC & more</small>
+        </span>
+        <ChevronRight size={18} />
+      </button>
     </main>
   );
 }

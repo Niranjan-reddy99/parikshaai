@@ -168,3 +168,6 @@ html .app-shell .practice-bottom-dock .practice-bottom-action:disabled > span {
   html .app-shell .practice-option-list .practice-option-button[data-state] { animation: none !important; }
   .pl-feedback-emoji { animation: none; }
 }
+
+.pl-feedback-mascot { margin: -10px 0 -10px -4px; }
+html .app-shell .pl-feedback { gap: 8px !important; }

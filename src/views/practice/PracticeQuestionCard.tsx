@@ -17,6 +17,7 @@ import { MathText } from '../../lib/MathText';
 import { StructuredExplanation } from '../../components/StructuredExplanation';
 import { type Question, type View } from '../../types';
 import '../../styles/play/practice.css';
+import { Chiluka } from '../../components/mascot/Chiluka';
 import {
   BLOCKED_EXPLANATION,
   DELETED_QUESTION_NOTE,
@@ -287,11 +288,11 @@ export function PracticeQuestionCard({
               </>
             ) : selectedIsAccepted ? (
               <>
-                <span className="pl-feedback-emoji" aria-hidden="true">🎉</span> {multiAnswerQuestion ? `Accepted — official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}
+                <Chiluka mood="cheer" size={46} className="pl-feedback-mascot" /> {multiAnswerQuestion ? `Accepted — official key allows ${formatAcceptedAnswerDetails(question)}` : 'Correct!'}
               </>
             ) : (
               <>
-                <span className="pl-feedback-emoji" aria-hidden="true">💡</span> Incorrect — correct answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong>
+                <Chiluka mood="sad" size={46} className="pl-feedback-mascot" /> Incorrect — correct answer is <strong>{multiAnswerQuestion ? formatAcceptedAnswerDetails(question) : question.answer}</strong>
               </>
             )}
           </div>

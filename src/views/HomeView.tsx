@@ -1,13 +1,16 @@
 import { useState, type CSSProperties } from 'react';
 import '../styles/play/home-phone.css';
 import '../styles/play/home-desktop.css';
-import { ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
+import '../styles/play/home-compact.css';
+import { ChevronDown, ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
-import { SprintCard } from '../components/sprint/SprintCard';
+import { SPRINT_URL } from '../components/sprint/SprintCard';
+import { Chiluka } from '../components/mascot/Chiluka';
+import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
 
 interface HomeViewProps {
@@ -47,13 +50,13 @@ const COMMISSION_META: Record<string, { gradient: string; label: string }> = {
 };
 
 const CANONICAL_SUBJECTS = [
-  { num: 1, name: 'History & Culture',     feedSubject: 'History',             keys: ['history', 'culture', 'art'],        color: '#92400e', bg: '#fef3c7', softBg: 'rgba(146,64,14,0.08)' , tone: 'amber' },
-  { num: 2, name: 'Polity & Governance',   feedSubject: 'Polity',              keys: ['polity', 'governance', 'constitu'], color: '#1d4ed8', bg: '#dbeafe', softBg: 'rgba(29,78,216,0.08)' , tone: 'violet' },
-  { num: 3, name: 'Geography',             feedSubject: 'Geography',           keys: ['geography', 'geo'],                 color: '#065f46', bg: '#d1fae5', softBg: 'rgba(6,95,70,0.08)'   , tone: 'sky' },
-  { num: 4, name: 'Indian Economy',        feedSubject: 'Economy',             keys: ['economy', 'economic', 'finance'],   color: '#c2410c', bg: '#ffedd5', softBg: 'rgba(194,65,12,0.08)' , tone: 'green' },
-  { num: 5, name: 'Science & Technology',  feedSubject: 'Science & Technology', keys: ['science', 'tech', 'biology', 'physics', 'chemistry'], color: '#6d28d9', bg: '#ede9fe', softBg: 'rgba(109,40,217,0.08)' , tone: 'coral' },
-  { num: 6, name: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  , tone: 'green' },
-  { num: 7, name: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' , tone: 'coral' },
+  { num: 1, name: 'History & Culture', short: 'History',     feedSubject: 'History',             keys: ['history', 'culture', 'art'],        color: '#92400e', bg: '#fef3c7', softBg: 'rgba(146,64,14,0.08)' , tone: 'amber' },
+  { num: 2, name: 'Polity & Governance', short: 'Polity',   feedSubject: 'Polity',              keys: ['polity', 'governance', 'constitu'], color: '#1d4ed8', bg: '#dbeafe', softBg: 'rgba(29,78,216,0.08)' , tone: 'violet' },
+  { num: 3, name: 'Geography', short: 'Geography',             feedSubject: 'Geography',           keys: ['geography', 'geo'],                 color: '#065f46', bg: '#d1fae5', softBg: 'rgba(6,95,70,0.08)'   , tone: 'sky' },
+  { num: 4, name: 'Indian Economy', short: 'Economy',        feedSubject: 'Economy',             keys: ['economy', 'economic', 'finance'],   color: '#c2410c', bg: '#ffedd5', softBg: 'rgba(194,65,12,0.08)' , tone: 'green' },
+  { num: 5, name: 'Science & Technology', short: 'Science',  feedSubject: 'Science & Technology', keys: ['science', 'tech', 'biology', 'physics', 'chemistry'], color: '#6d28d9', bg: '#ede9fe', softBg: 'rgba(109,40,217,0.08)' , tone: 'coral' },
+  { num: 6, name: 'Environment', short: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  , tone: 'green' },
+  { num: 7, name: 'Current Affairs', short: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' , tone: 'coral' },
 ];
 
 function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
@@ -314,6 +317,33 @@ export function HomeView({
 
   const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const streak = stats.streak || 0;
+  const isDone = Boolean(nextStep.done ?? goalPct >= 100);
+  const ringPct = daily && !daily.completed ? Math.round((daily.answered / Math.max(1, daily.size)) * 100) : isDone ? 100 : goalPct;
+
+  // What Chiluka says, based on where the student is today.
+  const mascotLine = nextStep.loading
+    ? 'Picking today’s questions for you…'
+    : isDone
+      ? 'Superb! Today’s work is done 🎉 See you tomorrow.'
+      : daily && daily.answered > 0
+        ? `${daily.answered}/${daily.size} done. Keep going, you’re on a roll!`
+        : streak > 0
+          ? `${streak}-day streak 🔥 Don’t break it today!`
+          : daily
+            ? 'Today’s 10 is ready. Just 8 minutes!'
+            : totals.total > 0
+              ? `Let’s hit ${dailyGoal} questions today 💪`
+              : 'I’m Chiluka 🦜 Let’s answer your first questions!';
+  const mascotMood = isDone ? 'cheer' : nextStep.loading ? 'think' : 'wave';
+
+  const openSprint = () => {
+    phCapture('sprint_card_clicked', { placement: 'home-desktop', played: false });
+    window.location.assign(SPRINT_URL);
+  };
+
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
       {celebrateOpen && <Confetti />}
@@ -332,68 +362,80 @@ export function HomeView({
       {/* ── LEFT: main content ─────────────────────────────────────────── */}
       <div className="home-main-column">
 
-        {/* Greeting + quick stats */}
-        <header className="ph-hud ph-rise hd-hud" style={{ '--i': 0 } as CSSProperties}>
-          <div>
-            <span className="ph-hello">{dateLabel}</span>
-            <h1>{totals.total > 0 ? `Welcome back, ${firstName}` : `Hi ${firstName}`} <span className="ph-wave" aria-hidden="true">👋</span></h1>
-          </div>
-          <div className="ph-stats hd-stats">
-            <button type="button" className="ph-stat ph-stat-fire" onClick={() => setView('dashboard')}>
-              <span className="ph-stat-icon" aria-hidden="true">🔥</span>
-              <span><strong>{stats.streak || 0}</strong><small>day streak</small></span>
-            </button>
-            <button type="button" className="ph-stat ph-stat-goal" onClick={() => setShowGoals(true)}>
-              <span className="ph-ring" style={{ '--pct': goalPct } as CSSProperties} aria-hidden="true"><i>🎯</i></span>
-              <span><strong>{todayCount}/{dailyGoal}</strong><small>today’s goal</small></span>
-            </button>
-          </div>
-        </header>
-
-        {/* Today's main action */}
-        <section className={`ph-hero ph-rise hd-hero${(nextStep.done ?? goalPct >= 100) ? ' is-done' : ''}`} style={{ '--i': 1 } as CSSProperties}>
-          <span className="ph-hero-blob ph-hero-blob-a" aria-hidden="true" />
-          <span className="ph-hero-blob ph-hero-blob-b" aria-hidden="true" />
-          <span className="ph-hero-glyph" aria-hidden="true">{(nextStep.done ?? goalPct >= 100) ? '🏆' : '📝'}</span>
-          <span className="ph-hero-eyebrow">{nextStep.chip}</span>
-          <h2>{nextStep.heading}</h2>
-          <p>{nextStep.sub}</p>
-          <div className="hd-hero-actions">
-            <button type="button" className="ph-btn-3d" onClick={() => nextStep.primaryAction?.()} disabled={nextStep.loading} aria-busy={nextStep.loading || undefined}>
-              <Play size={17} fill="currentColor" />
-              {nextStep.primaryLabel}
-            </button>
-            <button type="button" className="hd-hero-ghost" onClick={() => setShowGoals(true)}>
-              {nextStep.secondaryLabel} · Edit
-            </button>
+        {/* Chiluka greets the student */}
+        <section className="hx-greet hd2-greet ph-rise" style={{ '--i': 0 } as CSSProperties}>
+          <Chiluka mood={mascotMood} size={104} className="hx-mascot" />
+          <div className="hx-bubble">
+            <span className="hx-bubble-date">{dateLabel}</span>
+            <span className="hx-bubble-hello">{greeting}, {firstName}!</span>
+            <span className="hx-bubble-line">{mascotLine}</span>
           </div>
         </section>
 
-        {/* Daily Sprint */}
-        <div className="ph-rise" style={{ '--i': 2, marginBottom: 26 } as CSSProperties}>
-          <SprintCard placement="home-desktop" />
+        {/* Compact stats row */}
+        <div className="hx-chips hd2-chips ph-rise" style={{ '--i': 1 } as CSSProperties}>
+          <button type="button" className="hx-chip hx-chip-fire" onClick={() => setView('dashboard')} aria-label={`${streak}-day streak`}>
+            <span aria-hidden="true">🔥</span>{streak > 0 ? `${streak}-day streak` : 'Start a streak'}
+          </button>
+          <button type="button" className="hx-chip hx-chip-acc" onClick={() => setView('dashboard')} aria-label="Accuracy">
+            <span aria-hidden="true">🎯</span>{totals.total > 0 ? `${overallAccuracy}% accuracy` : 'No answers yet'}
+          </button>
+          <button type="button" className="hx-chip hx-chip-xp" onClick={() => setShowGoals(true)} aria-label="Today's goal">
+            <span aria-hidden="true">✅</span>{todayCount}/{dailyGoal} today
+          </button>
+          <button type="button" className="hx-chip hx-chip-exam" onClick={() => setShowGoals(true)} aria-label="Change exam">
+            {targetCommission} <ChevronDown size={14} />
+          </button>
         </div>
 
-        {/* Practice by subject */}
-        <section className="ph-section ph-rise" style={{ '--i': 3, marginBottom: 28 } as CSSProperties}>
-          <div className="ph-section-head">
-            <h2>Practice by subject</h2>
+        {/* Today's main task, as one slim card */}
+        <button
+          type="button"
+          className={`hx-today hd2-today ph-rise${isDone ? ' is-done' : ''}`}
+          style={{ '--i': 2 } as CSSProperties}
+          onClick={() => nextStep.primaryAction?.()}
+          disabled={nextStep.loading}
+          aria-busy={nextStep.loading || undefined}
+        >
+          <span className="hx-ring" style={{ '--pct': ringPct } as CSSProperties} aria-hidden="true">
+            <span>{isDone ? '🏆' : daily ? `${daily.answered}/${daily.size}` : `${ringPct}%`}</span>
+          </span>
+          <span className="hx-today-copy">
+            <strong>{nextStep.heading}</strong>
+            <small>{nextStep.sub}</small>
+          </span>
+          <span className="hx-today-go">
+            <Play size={14} fill="currentColor" />{nextStep.primaryLabel}
+          </span>
+        </button>
+
+        {/* Quick play: Sprint and subjects as game tiles */}
+        <section className="hx-section ph-rise" style={{ '--i': 3 } as CSSProperties}>
+          <div className="hx-section-head">
+            <h2>Quick play</h2>
             <button type="button" onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}>
-              See all <ChevronRight size={15} />
+              All subjects <ChevronRight size={14} />
             </button>
           </div>
-          <div className="ph-subjects hd-subjects">
-            {CANONICAL_SUBJECTS.map(subj => (
+          <div className="hx-tiles hd2-tiles">
+            <button type="button" className="hx-tile" data-tone="sprint" onClick={openSprint} style={{ '--t': 0 } as CSSProperties}>
+              <span className="hx-tile-badge">LIVE</span>
+              <span className="hx-tile-emoji" aria-hidden="true">⚡</span>
+              <strong>Sprint</strong>
+              <small>3-min game</small>
+            </button>
+            {CANONICAL_SUBJECTS.map((subj, i) => (
               <button
                 type="button"
                 key={subj.num}
-                className="ph-subject"
+                className="hx-tile"
                 data-tone={subj.tone}
                 onClick={() => openFeedWithSubject ? openFeedWithSubject(subj.feedSubject) : openQuestionBankHome()}
+                style={{ '--t': i + 1 } as CSSProperties}
               >
-                <span className="ph-subject-emoji" aria-hidden="true">{getSubjectEmoji(subj.name)}</span>
-                <strong>{subj.name}</strong>
-                <small>Practise now <ChevronRight size={13} /></small>
+                <span className="hx-tile-emoji" aria-hidden="true">{getSubjectEmoji(subj.name)}</span>
+                <strong>{subj.short}</strong>
+                <small>Practise</small>
               </button>
             ))}
           </div>

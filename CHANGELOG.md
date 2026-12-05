@@ -6,6 +6,16 @@ is organized — not every commit.
 
 ## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
 
+### Added
+- **Chiluka, a parrot mascot, and a more compact home (redesign v2).** Feedback on the first preview
+  was that the home page felt cluttered and not playful. Chiluka, a parrot in a graduation cap
+  drawn for the app, now greets students on the phone and laptop home with a line that changes
+  with their day (streak, progress, done). Chiluka blinks, bobs and waves, and jumps when today's
+  work is done. The big start card is now one slim bar with a progress ring. Sprint and the
+  subjects are small game-like tiles under "Quick play". Phone home also has a "Your week" strip
+  with one flame per day practised, and a smaller "Previous-year papers" row. On the practice
+  screen, Chiluka cheers in the "Correct!" banner and looks sad in the "Incorrect" banner.
+
 ### Changed
 - **Started a playful redesign of the app (first screens).** A shared set of colours, depth and
   animations now drives the phone home, laptop home, bottom menu and practice question screen:
