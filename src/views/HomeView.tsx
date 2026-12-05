@@ -1,15 +1,12 @@
-import { useState, type CSSProperties } from 'react';
-import '../styles/play/home-phone.css';
+import { useState } from 'react';
 import '../styles/play/home-desktop.css';
-import '../styles/play/home-compact.css';
-import { ChevronDown, ChevronRight, Play, Target, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
-import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
+import { getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
-import { Chiluka } from '../components/mascot/Chiluka';
+import { HomeBoard, buildPaperRows, lastSevenDays, type HomeTask, type HomeTile } from '../components/home/HomeBoard';
 import { phCapture } from '../lib/posthog';
 import { useDailyTen } from '../lib/daily';
 
@@ -58,45 +55,6 @@ const CANONICAL_SUBJECTS = [
   { num: 6, name: 'Environment', short: 'Environment',           feedSubject: 'Environment',         keys: ['environment', 'ecology', 'enviro'], color: '#047857', bg: '#d1fae5', softBg: 'rgba(4,120,87,0.08)'  , tone: 'green' },
   { num: 7, name: 'Current Affairs', short: 'Current Affairs',       feedSubject: 'Current Affairs',     keys: ['current', 'affairs', 'news'],       color: '#be185d', bg: '#fce7f3', softBg: 'rgba(190,24,93,0.08)' , tone: 'coral' },
 ];
-
-function StreakDots({ dailyActivity }: { dailyActivity: Record<string, number> }) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(Date.now() - (6 - i) * 86_400_000);
-    const key = localDateStr(d);
-    const label = d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 1);
-    return { key, label, count: dailyActivity[key] || 0, isToday: i === 6 };
-  });
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        {days.map(({ key, label }) => (
-          <span key={key} style={{ fontSize: 10, color: 'var(--text-tert)', fontWeight: 600, width: 28, textAlign: 'center' }}>{label}</span>
-        ))}
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-        {days.map(({ key, count, isToday }) => (
-          <div
-            key={key}
-            title={`${count} questions`}
-            style={{
-              width: 28, height: 28, borderRadius: 8,
-              background: count > 0 ? '#2563eb' : 'var(--bg-canvas)',
-              border: isToday ? '2px solid #2563eb' : '2px solid transparent',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              transition: 'all 0.15s',
-            }}
-          >
-            {count > 0 && (
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12"/>
-              </svg>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function GoalsModal({ dailyGoal, targetCommission, commissions, onSave, onClose }: {
   dailyGoal: number;
@@ -167,7 +125,6 @@ export function HomeView({
   setView, openQuestionBankHome, openFeedWithSubject,
   stats, userDisplayName, userId,
 }: HomeViewProps) {
-  const [hoveredCommission, setHoveredCommission] = useState<string | null>(null);
   const [showGoals, setShowGoals] = useState(false);
   const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
 
@@ -191,17 +148,6 @@ export function HomeView({
   );
   const overallAccuracy = totals.total > 0 ? Math.round((totals.correct / totals.total) * 100) : 0;
 
-  // Strongest / weakest subject from stats
-  const subjectEntries = Object.entries(stats.bySubject || {})
-    .filter(([, v]) => v.total >= 5)
-    .map(([name, v]) => ({ name, pct: Math.round((v.correct / v.total) * 100) }));
-  const strongest = subjectEntries.length > 0
-    ? subjectEntries.reduce((a, b) => (a.pct >= b.pct ? a : b))
-    : null;
-  const weakest = subjectEntries.length > 0
-    ? subjectEntries.reduce((a, b) => (a.pct <= b.pct ? a : b))
-    : null;
-
   const lastSubject = stats.recentAttempts?.[0]?.subject;
   const hasActivityToday = todayCount > 0;
 
@@ -216,26 +162,6 @@ export function HomeView({
     if (ai !== -1) return -1; if (bi !== -1) return 1;
     return a.localeCompare(b);
   });
-  const summaryByCommission = new Map(summaryCommissions.map((item) => [item.commission, item]));
-  const commissionStats = commissions.map(c => {
-    const summary = summaryByCommission.get(c);
-    if (summary) {
-      return {
-        commission: c,
-        totalQs: summary.questions,
-        yearCount: summary.years,
-        papers: summary.papers,
-        meta: COMMISSION_META[c] || { gradient: 'linear-gradient(135deg,#334155,#64748b)', label: summary.full_name },
-        label: summary.full_name,
-      };
-    }
-    const exams = commissionMap[c] || {};
-    const totalQs = Object.values(exams).reduce((s, e) => s + e.count, 0);
-    const allYears = [...new Set(Object.values(exams).flatMap(e => e.years))].sort((a, b) => b - a);
-    const papers = Object.keys(exams).length;
-    return { commission: c, totalQs, yearCount: allYears.length, papers, meta: COMMISSION_META[c], label: COMMISSION_META[c]?.label || c };
-  });
-
   // Next step card content: today's 10 when it has loaded, else the older daily-target card.
   const dailyTen = useDailyTen(userId, targetCommission, Boolean(startDailyPractice && userId));
   const daily = dailyTen.summary;
@@ -315,34 +241,43 @@ export function HomeView({
     setShowGoals(false);
   };
 
-  const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const streak = stats.streak || 0;
   const isDone = Boolean(nextStep.done ?? goalPct >= 100);
-  const ringPct = daily && !daily.completed ? Math.round((daily.answered / Math.max(1, daily.size)) * 100) : isDone ? 100 : goalPct;
 
   // What Chiluka says, based on where the student is today.
   const mascotLine = nextStep.loading
     ? 'Picking today’s questions for you…'
     : isDone
-      ? 'Superb! Today’s work is done 🎉 See you tomorrow.'
+      ? 'Superb! Today’s work is done 🎉'
       : daily && daily.answered > 0
-        ? `${daily.answered}/${daily.size} done. Keep going, you’re on a roll!`
+        ? `${daily.answered} done, ${daily.remaining} to go. You’ve got this!`
         : streak > 0
           ? `${streak}-day streak 🔥 Don’t break it today!`
           : daily
-            ? 'Today’s 10 is ready. Just 8 minutes!'
+            ? 'Your 10 questions for today are ready.'
             : totals.total > 0
               ? `Let’s hit ${dailyGoal} questions today 💪`
               : 'I’m Chiluka 🦜 Let’s answer your first questions!';
   const mascotMood = isDone ? 'cheer' : nextStep.loading ? 'think' : 'wave';
 
+  const task: HomeTask = nextStep.loading
+    ? { title: 'Today’s 10', sub: 'Getting today’s questions ready…', cta: 'Loading', done: 0, total: 10, finished: false, loading: true, onStart: () => {} }
+    : daily && startDailyPractice
+      ? daily.completed
+        ? { title: 'Today’s 10 done', sub: doneAction?.detail ?? 'A new set unlocks tomorrow.', cta: nextStep.primaryLabel, done: daily.size, total: daily.size, finished: true, loading: false, onStart: nextStep.primaryAction }
+        : { title: 'Today’s 10', sub: `10 real ${targetCommission} exam questions, with revision of past mistakes · about 8 minutes`, cta: daily.answered > 0 ? 'Continue' : 'Start', done: daily.answered, total: daily.size, finished: false, loading: false, onStart: nextStep.primaryAction }
+      : { title: `${targetCommission} practice`, sub: `Answer ${dailyGoal} questions from real ${targetCommission} papers to reach today’s goal.`, cta: todayCount > 0 ? 'Continue' : 'Start', done: todayCount, total: dailyGoal, finished: isDone, loading: false, onStart: nextStep.primaryAction };
+
   const openSprint = () => {
     phCapture('sprint_card_clicked', { placement: 'home-desktop', played: false });
     window.location.assign(SPRINT_URL);
   };
+  const openSubject = (subject: string) => (openFeedWithSubject ? openFeedWithSubject(subject) : openQuestionBankHome());
+
+  const tiles: HomeTile[] = [
+    { key: 'sprint', name: 'Sprint', hint: '3-min game', emoji: '⚡', tone: 'sprint', badge: 'LIVE', onClick: openSprint },
+    ...CANONICAL_SUBJECTS.map(subj => ({ key: subj.name, name: subj.short, hint: 'Practise', emoji: getSubjectEmoji(subj.name), tone: subj.tone, onClick: () => openSubject(subj.feedSubject) })),
+  ];
 
   return (
     <div style={{ position: 'relative', minHeight: '100%' }}>
@@ -356,330 +291,26 @@ export function HomeView({
           onClose={() => setShowGoals(false)}
         />
       )}
-
-      <div className="home-layout" style={{ fontFamily: 'var(--font-sans)' }}>
-
-      {/* ── LEFT: main content ─────────────────────────────────────────── */}
-      <div className="home-main-column">
-
-        {/* Chiluka greets the student */}
-        <section className="hx-greet hd2-greet ph-rise" style={{ '--i': 0 } as CSSProperties}>
-          <Chiluka mood={mascotMood} size={104} className="hx-mascot" />
-          <div className="hx-bubble">
-            <span className="hx-bubble-date">{dateLabel}</span>
-            <span className="hx-bubble-hello">{greeting}, {firstName}!</span>
-            <span className="hx-bubble-line">{mascotLine}</span>
-          </div>
-        </section>
-
-        {/* Compact stats row */}
-        <div className="hx-chips hd2-chips ph-rise" style={{ '--i': 1 } as CSSProperties}>
-          <button type="button" className="hx-chip hx-chip-fire" onClick={() => setView('dashboard')} aria-label={`${streak}-day streak`}>
-            <span aria-hidden="true">🔥</span>{streak > 0 ? `${streak}-day streak` : 'Start a streak'}
-          </button>
-          <button type="button" className="hx-chip hx-chip-acc" onClick={() => setView('dashboard')} aria-label="Accuracy">
-            <span aria-hidden="true">🎯</span>{totals.total > 0 ? `${overallAccuracy}% accuracy` : 'No answers yet'}
-          </button>
-          <button type="button" className="hx-chip hx-chip-xp" onClick={() => setShowGoals(true)} aria-label="Today's goal">
-            <span aria-hidden="true">✅</span>{todayCount}/{dailyGoal} today
-          </button>
-          <button type="button" className="hx-chip hx-chip-exam" onClick={() => setShowGoals(true)} aria-label="Change exam">
-            {targetCommission} <ChevronDown size={14} />
-          </button>
-        </div>
-
-        {/* Today's main task, as one slim card */}
-        <button
-          type="button"
-          className={`hx-today hd2-today ph-rise${isDone ? ' is-done' : ''}`}
-          style={{ '--i': 2 } as CSSProperties}
-          onClick={() => nextStep.primaryAction?.()}
-          disabled={nextStep.loading}
-          aria-busy={nextStep.loading || undefined}
-        >
-          <span className="hx-ring" style={{ '--pct': ringPct } as CSSProperties} aria-hidden="true">
-            <span>{isDone ? '🏆' : daily ? `${daily.answered}/${daily.size}` : `${ringPct}%`}</span>
-          </span>
-          <span className="hx-today-copy">
-            <strong>{nextStep.heading}</strong>
-            <small>{nextStep.sub}</small>
-          </span>
-          <span className="hx-today-go">
-            <Play size={14} fill="currentColor" />{nextStep.primaryLabel}
-          </span>
-        </button>
-
-        {/* Quick play: Sprint and subjects as game tiles */}
-        <section className="hx-section ph-rise" style={{ '--i': 3 } as CSSProperties}>
-          <div className="hx-section-head">
-            <h2>Quick play</h2>
-            <button type="button" onClick={() => openFeedWithSubject ? openFeedWithSubject('') : openQuestionBankHome()}>
-              All subjects <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="hx-tiles hd2-tiles">
-            <button type="button" className="hx-tile" data-tone="sprint" onClick={openSprint} style={{ '--t': 0 } as CSSProperties}>
-              <span className="hx-tile-badge">LIVE</span>
-              <span className="hx-tile-emoji" aria-hidden="true">⚡</span>
-              <strong>Sprint</strong>
-              <small>3-min game</small>
-            </button>
-            {CANONICAL_SUBJECTS.map((subj, i) => (
-              <button
-                type="button"
-                key={subj.num}
-                className="hx-tile"
-                data-tone={subj.tone}
-                onClick={() => openFeedWithSubject ? openFeedWithSubject(subj.feedSubject) : openQuestionBankHome()}
-                style={{ '--t': i + 1 } as CSSProperties}
-              >
-                <span className="hx-tile-emoji" aria-hidden="true">{getSubjectEmoji(subj.name)}</span>
-                <strong>{subj.short}</strong>
-                <small>Practise</small>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* ── Commission Library ── */}
-        <div>
-          <div className="home-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.09em', marginBottom: 3 }}>YOUR COMMISSIONS</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>All question banks</div>
-            </div>
-            <button
-              className="home-link-button"
-              onClick={openQuestionBankHome}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}
-            >
-              Browse all <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div className="home-commission-grid">
-            {commissionStats.map(({ commission, totalQs, yearCount, papers, meta, label }) => {
-              const hov = hoveredCommission === commission;
-              const emblemSrc = getCommissionEmblemSrc(commission);
-              const mark = getCommissionMark(commission);
-              return (
-                <div
-                  className="home-commission-card"
-                  key={commission}
-                  onClick={() => openCommission ? openCommission(commission) : openQuestionBankHome()}
-                  onMouseEnter={() => setHoveredCommission(commission)}
-                  onMouseLeave={() => setHoveredCommission(null)}
-                  style={{
-                    borderRadius: 16, overflow: 'hidden', cursor: 'pointer',
-                    background: 'var(--bg)', border: `1px solid ${hov ? '#94a3b8' : 'var(--border)'}`,
-                    transform: hov ? 'translateY(-2px)' : 'none',
-                    boxShadow: hov ? '0 12px 28px -16px rgba(15,23,42,0.18)' : '0 2px 8px -4px rgba(15,23,42,0.06)',
-                    transition: 'transform 0.15s, box-shadow 0.15s, border-color 0.12s',
-                  }}
-                >
-                  <div style={{ height: 4, background: meta?.gradient || '#475569' }} />
-                  <div style={{ padding: '14px 15px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 10 }}>
-                      <div style={{
-                        width: 30, height: 30, borderRadius: 8, flexShrink: 0,
-                        background: emblemSrc ? '#fff' : (meta?.gradient || '#475569'),
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        padding: emblemSrc ? 3 : '0 5px',
-                        textAlign: 'center',
-                        fontSize: mark.length > 5 ? 7.5 : 9.5,
-                        lineHeight: 1,
-                        letterSpacing: '0.02em',
-                        fontWeight: 900,
-                        color: '#fff',
-                        boxShadow: emblemSrc ? 'inset 0 0 0 1px rgba(15,23,42,0.08)' : 'none',
-                      }}>
-                        {emblemSrc ? (
-                          <img
-                            src={emblemSrc}
-                            alt={`${commission} emblem`}
-                            loading="lazy"
-                            style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                          />
-                        ) : mark}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text)' }}>{commission}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-tert)', marginTop: 1 }}>{label || meta?.label || commission}</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 14 }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
-                          {totalQs >= 1000 ? `${(totalQs / 1000).toFixed(1)}k` : totalQs}
-                        </div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Qs</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{yearCount}</div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>years</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{papers}</div>
-                        <div style={{ fontSize: 9, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>papers</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* ── RIGHT: sticky sidebar ──────────────────────────────────────── */}
-      <div className="home-sidebar">
-
-        {/* Profile Context */}
-        <div className="surface-card home-profile-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
-                Prep plan
-              </div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', lineHeight: 1.25 }}>
-                Tune Today's Focus
-              </div>
-            </div>
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '5px 9px', borderRadius: 999,
-              background: strongest ? 'var(--green-soft)' : 'var(--warn-soft)',
-              border: `1px solid ${strongest ? 'rgba(15,159,140,0.2)' : 'rgba(212,138,23,0.22)'}`,
-              fontSize: 11, fontWeight: 800,
-              color: strongest ? 'var(--green)' : 'var(--warn)',
-              whiteSpace: 'nowrap',
-            }}>
-              <span className={strongest ? undefined : 'status-dot-live'} style={{ width: 6, height: 6, borderRadius: '50%', background: strongest ? 'var(--green)' : 'var(--warn)' }} />
-              {strongest ? 'Personalized' : 'Set up'}
-            </span>
-          </div>
-
-          <p style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6, margin: '0 0 14px' }}>
-            Choose your target exam and daily question count. ParikshaGPT uses this to shape your daily practice mix.
-          </p>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--blue-soft)', color: 'var(--blue)', fontSize: 11.5, fontWeight: 800 }}>
-              {targetCommission}
-            </span>
-            <span style={{ padding: '6px 9px', borderRadius: 999, background: 'var(--bg-alt)', border: '1px solid var(--border)', color: 'var(--text-sec)', fontSize: 11.5, fontWeight: 800 }}>
-              {dailyGoal} questions/day
-            </span>
-          </div>
-
-          {[
-            {
-              label: 'Target exam',
-              value: `${targetCommission} (${COMMISSION_META[targetCommission]?.label || targetCommission})`,
-              icon: <Target size={13} color="#2563eb" />,
-            },
-            {
-              label: 'Daily target',
-              value: `${dailyGoal} questions`,
-              icon: <Zap size={13} color="#f59e0b" />,
-            },
-            ...(strongest ? [{
-              label: 'Strongest',
-              value: strongest.name.split(' ')[0],
-              icon: <TrendingUp size={13} color="#16a34a" />,
-            }] : []),
-            ...(weakest && weakest.name !== strongest?.name ? [{
-              label: 'Needs work',
-              value: weakest.name.split(' ')[0],
-              icon: <TrendingDown size={13} color="#dc2626" />,
-            }] : []),
-          ].map(item => (
-            <div
-              key={item.label}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '10px 12px', borderRadius: 12, marginBottom: 8,
-                background: 'var(--bg-alt)', border: '1px solid var(--border)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {item.icon}
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-sec)' }}>
-                  {item.label}
-                </span>
-              </div>
-              <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text)', textAlign: 'right', marginLeft: 8 }}>
-                {item.value}
-              </span>
-            </div>
-          ))}
-
-          <button
-            className="app-button"
-            onClick={() => setShowGoals(true)}
-            style={{
-              width: '100%', marginTop: 4, padding: '9px 0',
-              border: '1px solid var(--border)', borderRadius: 10,
-              background: 'transparent', fontSize: 12.5, fontWeight: 600,
-              color: 'var(--text-sec)', cursor: 'pointer', fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
-            }}
-          >
-            Update goals
-          </button>
-        </div>
-
-        {/* Progress Signals */}
-        <div className="surface-card home-signals-card" style={{ borderRadius: 20, padding: '18px 20px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tert)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
-            PROGRESS SIGNALS
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 8 }}>Weekly consistency</div>
-            <StreakDots dailyActivity={stats.dailyActivity || {}} />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            {[
-              {
-                label: 'Total answered',
-                value: totals.total > 999 ? `${(totals.total / 1000).toFixed(1)}k` : String(totals.total),
-                color: '#2563eb',
-              },
-              {
-                label: 'Accuracy',
-                value: totals.total > 0 ? `${overallAccuracy}%` : '—',
-                color: overallAccuracy >= 65 ? '#16a34a' : overallAccuracy >= 45 ? '#d97706' : '#dc2626',
-              },
-              {
-                label: 'Streak',
-                value: stats.streak > 0 ? `${stats.streak}d` : '0d',
-                color: '#f59e0b',
-              },
-              {
-                label: 'Daily Goal',
-                value: `${todayCount}/${dailyGoal}`,
-                color: goalPct >= 100 ? '#16a34a' : '#2563eb',
-              },
-            ].map(item => (
-              <div key={item.label} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--bg-alt)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-tert)', marginBottom: 4 }}>{item.label}</div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: item.color, letterSpacing: '-0.02em' }}>{item.value}</div>
-              </div>
-            ))}
-          </div>
-
-          {stats.streak > 0 && (
-            <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="#fbbf24" stroke="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#d97706' }}>{stats.streak}-day streak — keep it alive!</span>
-            </div>
-          )}
-        </div>
-
-      </div>
-    </div>
+      <HomeBoard
+        layout="desktop"
+        firstName={firstName}
+        mascotLine={mascotLine}
+        mascotMood={mascotMood}
+        exam={targetCommission}
+        onChangeExam={() => setShowGoals(true)}
+        task={task}
+        tiles={tiles}
+        onAllSubjects={() => openSubject('')}
+        streak={streak}
+        todayCount={todayCount}
+        dailyGoal={dailyGoal}
+        accuracy={totals.total > 0 ? overallAccuracy : null}
+        week={lastSevenDays(stats.dailyActivity)}
+        onOpenProgress={() => setView('dashboard')}
+        papers={buildPaperRows(commissions, catalogSummary, commissionMap)}
+        onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
+        onAllPapers={openQuestionBankHome}
+      />
     </div>
   );
 }

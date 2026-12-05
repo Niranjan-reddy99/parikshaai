@@ -6,6 +6,17 @@ is organized — not every commit.
 
 ## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
 
+### Changed
+- **Home page rebuilt into four clearly named parts (redesign v3).** Feedback was that home was still
+  cluttered and hard to understand, and that the laptop "Prep plan" and "Progress signals" panels
+  and the old question-bank cards made no sense. Phone and laptop now share one home layout:
+  **Today** (Chiluka's greeting, the exam picker, today's task with a progress bar and one Start
+  button), **Quick play** (Sprint and subject tiles), **Your progress** (streak, today's goal,
+  accuracy, this week, and the daily goal and exam in one line), and **Exam papers** (one card per
+  exam board with its question and paper count). Each part has a one-line note saying what it is.
+  "Prep plan" and "Progress signals" are gone; on laptop, "Your progress" sits on the right. The
+  older home styles that this replaces were removed.
+
 ### Added
 - **Chiluka, a parrot mascot, and a more compact home (redesign v2).** Feedback on the first preview
   was that the home page felt cluttered and not playful. Chiluka, a parrot in a graduation cap
