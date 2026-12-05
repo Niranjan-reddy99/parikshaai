@@ -17,6 +17,10 @@ is organized — not every commit.
   fixed at the bottom. In the Android app the pay button still opens the website, with a
   "Check my subscription" button for after paying.
 
+- **Practise by topic: subjects and topics now look different.** Each subject (Polity, History…)
+  is a coloured heading band labelled "Subject", and its topics hang under it on a tree line in
+  smaller text. "Often asked" moved into the small line under each topic so the list is calmer.
+
 ### Fixed
 - **Battle "Getting ready" screen on phone.** The student, VS and ParikshaBot now sit on one row
   with the text below, so the bot and the text stay inside the card.

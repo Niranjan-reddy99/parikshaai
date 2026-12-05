@@ -69,19 +69,22 @@ function YearsBadge({ years }: { years: number }) {
   return null;
 }
 
-function TopicRow({ item, showSubject, onClick }: { item: TopicItem; showSubject?: boolean; onClick: () => void }) {
+function TopicRow({ item, showSubject, nested, onClick }: { item: TopicItem; showSubject?: boolean; nested?: boolean; onClick: () => void }) {
+  const often = item.yearCount >= OFTEN_ASKED_YEARS;
   return (
     <li>
-      <button type="button" className="fd-topic" onClick={onClick}>
-        <span className="fd-topic-icon" data-tone={subjectTone(item.subject)} aria-hidden="true">{getTopicEmoji(item.topic, item.subject)}</span>
+      <button type="button" className="fd-topic" data-nested={nested || undefined} onClick={onClick}>
+        {!nested && <span className="fd-topic-icon" data-tone={subjectTone(item.subject)} aria-hidden="true">{getTopicEmoji(item.topic, item.subject)}</span>}
         <span className="fd-topic-copy">
           <b>{item.topic}</b>
           <small>
             {showSubject && <>{item.subject} · </>}
             {item.count} {item.count === 1 ? 'question' : 'questions'}
+            {nested && often && <span className="fd-often-inline"><Flame size={11} /> Often asked</span>}
+            {nested && !often && item.yearCount >= 2 && <span className="fd-years-inline">· asked in {item.yearCount} years</span>}
           </small>
         </span>
-        <YearsBadge years={item.yearCount} />
+        {!nested && <YearsBadge years={item.yearCount} />}
         <span className="fd-topic-go" aria-hidden="true"><ArrowRight size={16} /></span>
       </button>
     </li>
@@ -100,13 +103,16 @@ function SubjectCard({
       <header className="fd-subject-head">
         <span className="fd-subject-icon" aria-hidden="true">{getSubjectEmoji(subject)}</span>
         <span className="fd-subject-copy">
+          <span className="fd-subject-kicker">Subject</span>
           <h2>{subject}</h2>
-          <small>{topics.length} topics · {total.toLocaleString('en-IN')} questions</small>
+          <small>
+            {topics.length} {topics.length === 1 ? 'topic' : 'topics'} · {total.toLocaleString('en-IN')} questions
+            {often > 0 && <span className="fd-often-inline"><Flame size={12} /> {often} often asked</span>}
+          </small>
         </span>
-        {often > 0 && <span className="fd-often fd-often-lg"><Flame size={13} /> {often} often asked</span>}
       </header>
-      <ul className="fd-topics">
-        {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} onClick={() => onPractice(item)} />)}
+      <ul className="fd-topics fd-topics-tree" aria-label={`${subject} topics`}>
+        {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} nested onClick={() => onPractice(item)} />)}
       </ul>
       {topics.length > PREVIEW_TOPICS && (
         <button type="button" className="fd-more" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
