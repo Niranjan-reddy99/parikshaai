@@ -6,9 +6,14 @@ import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 import { LandingSprint } from '../components/sprint/LandingSprint';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
 import { formatQuestionCount, getCatalogStats } from './landing/landingData';
-import { HeroStage } from './landing/LandingVisuals';
-import { Exams, Faq, Features, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
+import { HeroDemo } from './landing/HeroDemo';
+import { TryQuestions } from './landing/TryQuestions';
+import { FeatureTour } from './landing/FeatureTour';
+import { HabitSection } from './landing/HabitSection';
+import { useCountUp } from './landing/landingHooks';
+import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
 import '../styles/play/landing.css';
+import '../styles/play/landing-motion.css';
 
 /* Public landing page (and the SEO pages that share it) in the "Play" design.
    Numbers come from the live catalogue; there are no invented users, reviews or claims. */
@@ -26,12 +31,81 @@ interface LandingPageProps {
 }
 
 const NAV = [
-  { href: '/#how', label: 'How it works' },
   { href: '/#features', label: 'Features' },
+  { href: '/#try', label: 'Try it' },
+  { href: '/#play', label: 'Daily habit' },
   { href: '/#commissions', label: 'Exams' },
   { href: '/#study-notes', label: 'Free notes' },
   { href: '/#pricing', label: 'Pricing' },
 ];
+
+const HERO_WORDS = ['UPSC', 'APPSC', 'TSPSC', 'Police SI'];
+
+/** The exam name in the headline changes every few seconds, and its box eases to each word's width.
+    Screen readers get one fixed sentence. */
+function RotatingWord() {
+  const [i, setI] = useState(0);
+  const [widths, setWidths] = useState<number[]>([]);
+  const refs = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    const measure = () => setWidths(refs.current.map(el => el?.offsetWidth ?? 0));
+    measure();
+    document.fonts?.ready.then(measure).catch(() => {});
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const t = window.setInterval(() => setI(n => (n + 1) % HERO_WORDS.length), 2400);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <>
+      <span className="ln-sr">exam</span>
+      <span className="ln-rotor" aria-hidden="true" style={widths[i] ? { width: widths[i] } : undefined}>
+        {HERO_WORDS.map((w, n) => (
+          <span
+            key={w}
+            ref={el => { refs.current[n] = el; }}
+            data-on={n === i || undefined}
+            data-past={n === (i - 1 + HERO_WORDS.length) % HERO_WORDS.length || undefined}
+          >{w}</span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+/** A hero fact whose number counts up when the page opens. */
+function CountFact({ value, suffix = '', label, format }: { value: number; suffix?: string; label: string; format?: (n: number) => string }) {
+  const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const shown = useCountUp(value, true, 1500, reduce);
+  return <li><b>{format ? format(shown) : shown.toLocaleString('en-IN')}{suffix}</b><small>{label}</small></li>;
+}
+
+/** Thin bar under the header that fills as the visitor scrolls, and a shadow once they leave the top. */
+function useScrollChrome(headerRef: React.RefObject<HTMLElement | null>, barRef: React.RefObject<HTMLSpanElement | null>) {
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const share = Math.min(1, Math.max(0, window.scrollY / max));
+      if (barRef.current) barRef.current.style.transform = `scaleX(${share})`;
+      if (headerRef.current) headerRef.current.toggleAttribute('data-scrolled', window.scrollY > 8);
+    };
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [headerRef, barRef]);
+}
 
 function LogoMark({ size = 32 }: { size?: number }) {
   return <img src="/pwa-192x192.png?v=original-logo" alt="" width={size} height={size} aria-hidden="true" className="ln-logo" />;
@@ -65,6 +139,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
   const { totalQuestions, commissionCount, yearCount, questionsFor } = getCatalogStats(catalogSummary);
   const pricingFeatures = getLandingPricingFeatures(totalQuestions);
   const rootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
   const [publicPath, setPublicPath] = useState<PublicLandingPath>(() => {
     const path = window.location.pathname as PublicLandingPath;
     return PUBLIC_PAGE_CONFIG[path] ? path : '/';
@@ -75,6 +151,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
   const heroConfig = isSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
 
   useReveal(rootRef);
+  useScrollChrome(headerRef, barRef);
 
   useEffect(() => {
     const syncPath = () => {
@@ -126,7 +203,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
 
   return (
     <div className="ln" ref={rootRef}>
-      <header className="ln-header">
+      <header className="ln-header" ref={headerRef}>
+        <span className="ln-scrollbar" ref={barRef} aria-hidden="true" />
         <div className="ln-header-inner">
           <a href="/" className="ln-brand" aria-label="ParikshaGPT home">
             <LogoMark />
@@ -158,7 +236,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
               </span>
               <h1 id="ln-hero-title">
                 {isHome ? (
-                  <>Practise real exam papers. <span>Know exactly what to revise next.</span></>
+                  <>Practise real<br /><RotatingWord /> papers. <span className="ln-hero-grad">Know exactly what to revise next.</span></>
                 ) : heroConfig.title}
               </h1>
               <p className="ln-hero-text">
@@ -173,14 +251,14 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                 <a href={heroConfig.secondaryHref} className="ln-btn ln-btn-ghost ln-btn-lg">{heroConfig.secondaryLabel}</a>
               </div>
               <ul className="ln-facts" aria-label="What is inside">
-                <li><b>{formatQuestionCount(totalQuestions)}</b><small>questions from official papers</small></li>
-                <li><b>{commissionCount}</b><small>exam boards</small></li>
-                <li><b>{yearCount}+</b><small>years of papers</small></li>
+                <CountFact value={totalQuestions} format={formatQuestionCount} label="questions from official papers" />
+                <CountFact value={commissionCount} label="exam boards" />
+                <CountFact value={yearCount} suffix="+" label="years of papers" />
               </ul>
             </div>
             <div className="ln-hero-visual">
-              <HeroStage />
-              <p className="ln-hero-caption">Screens shown with example data.</p>
+              <HeroDemo />
+              <p className="ln-hero-caption">A short demo with example questions.</p>
             </div>
           </div>
         </section>
@@ -202,6 +280,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
           </section>
         )}
 
+        <ExamMarquee />
+
         <div className="ln-offer">
           <div className="ln-inner ln-offer-inner">
             <span className="ln-offer-badge">{PREMIUM_OFFER.discount}</span>
@@ -211,8 +291,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
         </div>
 
         <HowItWorks />
+        <FeatureTour />
+        <TryQuestions onLogin={onLogin} />
+        <HabitSection />
         <div className="ln-sprint"><LandingSprint /></div>
-        <Features />
         <VideoDemo onLogin={onLogin} />
         <Exams questionsFor={questionsFor} />
         <StudyNotes onLogin={onLogin} />

@@ -1,14 +1,12 @@
 import { useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import {
-  ArrowRight, Bot, Check, ChevronLeft, ChevronRight, Clock, Lock, MessageCircle, Plus, Sparkles, Timer,
+  ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Lock, Plus, Sparkles,
 } from 'lucide-react';
 import { Chiluka } from '../../components/mascot/Chiluka';
 import { getCommissionEmblemSrc } from '../../lib/displayMeta';
 import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
 import { COMMISSIONS, FAQ_ITEMS, STUDY_NOTES } from './landingData';
-import {
-  MiniBars, MiniExamChips, MiniOptions, MiniSteps, MiniTags, MiniTimer, MiniWeek, ScoreGauge,
-} from './LandingVisuals';
+import { MiniBars, MiniExamChips, MiniOptions } from './LandingVisuals';
 
 const rise = (i: number) => ({ '--i': i } as CSSProperties);
 
@@ -49,80 +47,25 @@ export function HowItWorks() {
   );
 }
 
-/* ── Features ─────────────────────────────────────────────── */
+/* ── Exam boards strip ─────────────────────────────────────── */
 
-export function Features() {
+export function ExamMarquee() {
+  const items = [...COMMISSIONS, ...COMMISSIONS];
   return (
-    <section className="ln-section ln-section-alt" id="features" aria-labelledby="ln-features-title">
-      <div className="ln-inner">
-        <SectionHead
-          id="ln-features-title"
-          kicker="Features"
-          title="Everything you need to prepare, in one place"
-          text="Built around how examiners actually set papers, for every commission we cover."
-        />
-        <div className="ln-bento">
-          <article className="ln-tile ln-tile-wide ln-reveal" data-tone="teal" style={rise(0)}>
-            <div className="ln-tile-copy">
-              <span className="ln-tile-label">Practice mode</span>
-              <h3>Every answer explained, step by step</h3>
-              <p>Answer a question, then see the key idea, why the answer is right and why the other options are wrong.</p>
-            </div>
-            <div className="ln-tile-pair">
-              <div><small className="ln-mini-q">Which Article protects life and personal liberty?</small><MiniOptions /></div>
-              <MiniSteps />
-            </div>
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="violet" style={rise(1)}>
-            <span className="ln-tile-label">Exam mode</span>
-            <h3>Sit the full paper, timed</h3>
-            <p>A countdown, a question map and mark-for-review, just like exam day.</p>
-            <MiniTimer />
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="green" style={rise(2)}>
-            <span className="ln-tile-label">Results</span>
-            <h3>See where your marks went</h3>
-            <p>Right, wrong and skipped for every subject, with a review of each question.</p>
-            <MiniBars rows={[['Economy', 72, '#22c55e'], ['Science', 48, '#f43f5e']]} />
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="sky" style={rise(3)}>
-            <span className="ln-tile-label">Pariksha Score</span>
-            <h3>One number for how ready you are</h3>
-            <p>From 300 to 900, built only from your own practice. It is not a prediction of your result.</p>
-            <div className="ln-mini ln-mini-score" aria-hidden="true"><ScoreGauge value={633} size={96} /><span>On track</span></div>
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="amber" style={rise(4)}>
-            <span className="ln-tile-label">Pattern tags</span>
-            <h3>Spot the examiner’s traps</h3>
-            <p>Each question is tagged with how it is framed, the trap in it and the skill it needs.</p>
-            <MiniTags />
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="coral" style={rise(5)}>
-            <span className="ln-tile-label">Daily 10</span>
-            <h3>Ten questions a day, streaks that stick</h3>
-            <p>A short daily set keeps you practising, and your week shows how often you showed up.</p>
-            <MiniWeek />
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="violet" style={rise(6)}>
-            <span className="ln-tile-label"><Bot size={13} /> Battle</span>
-            <h3>Duel ParikshaBot</h3>
-            <p>A quick seven-question match against our practice bot. The faster you answer right, the more points you get.</p>
-            <div className="ln-mini ln-mini-vs" aria-hidden="true"><b>You</b><span>640 – 520</span><b>Bot</b></div>
-          </article>
-          <article className="ln-tile ln-reveal" data-tone="teal" style={rise(7)}>
-            <span className="ln-tile-label"><Timer size={13} /> Study Hall</span>
-            <h3>A focus timer for deep study</h3>
-            <p>Pick 25, 50 or 90 minutes and focus. Your study minutes are saved on this device.</p>
-            <div className="ln-mini ln-mini-focus" aria-hidden="true"><b>24:59</b><span>Focus</span></div>
-          </article>
-          <article className="ln-tile ln-tile-strip ln-reveal" data-tone="sky" style={rise(8)}>
-            <span className="ln-tile-icon"><MessageCircle size={20} /></span>
-            <div>
-              <h3>Ask Pariksha AI <em>Premium</em></h3>
-              <p>Stuck on a topic? Ask follow-up questions and get a simple explanation.</p>
-            </div>
-          </article>
-        </div>
+    <section className="ln-marquee" aria-label="Exam boards covered">
+      <p className="ln-marquee-title">Official previous-year papers from</p>
+      <div className="ln-marquee-track">
+        <ul className="ln-marquee-row">
+          {items.map((c, i) => {
+            const emblem = getCommissionEmblemSrc(c.key);
+            return (
+              <li key={`${c.key}-${i}`} aria-hidden={i >= COMMISSIONS.length || undefined} style={{ '--c': c.color } as CSSProperties}>
+                <span className="ln-marquee-emblem">{emblem ? <img src={emblem} alt="" loading="lazy" /> : c.label.slice(0, 2)}</span>
+                <span><b>{c.label}</b><small>{c.full}</small></span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
