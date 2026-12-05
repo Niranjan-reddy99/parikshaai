@@ -4,7 +4,7 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
-## 2026-12-05 — on branch `claude/playful-redesign` (design preview, not on main)
+## 2026-12-05 — on branch `main` (merged from `claude/playful-redesign`)
 
 ### Added
 - **Battle: a quick quiz match against ParikshaBot.** The student and the bot answer 7 real
