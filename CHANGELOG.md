@@ -23,6 +23,14 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Papers pages redesigned (exam list and exam page), phone and laptop.** The exam list for a
+  board now has a coloured header with the board's emblem and totals. Free papers appear first,
+  each with Practice and Exam mode buttons, and Premium papers follow in their own section with a
+  calm "Unlock with Premium" button. Paper names written in capitals are shown in readable form
+  ("APPSC Agriculture Officer Exam"). The exam page has a year picker, two large cards for Practice
+  and Exam mode, the subjects the paper covers with a Practice button for each subject and topic,
+  and the student's past Exam-mode attempts with a score ring and a Review button. Phone and laptop
+  now share one version of each page, and the old separate versions were removed.
 - **Battle review explanations redesigned.** The opened question is now its own card. It lists all
   four options, marking the correct one green and a wrong pick red, with small "You", "Correct" and
   "Bot" tags. The explanation reads as labelled steps ("Key idea", "Why this is right", "Why the
