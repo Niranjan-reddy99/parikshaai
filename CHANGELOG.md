@@ -23,6 +23,12 @@ is organized — not every commit.
   worked out from practice on this device and is not a prediction of exam marks.
 
 ### Changed
+- **Exam results and answer review redesigned, phone and laptop.** The results page now opens with
+  a score ring, a plain verdict ("Good work!", "Keep going"…), the subject to work on next, and
+  tiles for correct, wrong, skipped, accuracy and time. Subjects show coloured right/wrong/skipped
+  bars and open into topics. Answer review is its own page with All / Wrong / Skipped / Correct
+  tabs; each question marks the correct option and your answer, and the step-by-step explanation
+  opens on tap. Confetti now only plays for scores of 55% or more.
 - **Exam mode (timed mock test) redesigned, phone and laptop.** Exam mode now uses violet so it
   looks different from Practice. The top bar shows the paper name, a timer that turns amber in
   the last 10 minutes and red in the last 5, a "Submit exam" button, and how many questions are

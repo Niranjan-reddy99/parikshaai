@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Download } from 'lucide-react';
 import { Spinner } from '../components/ui/Spinner';
-import { C } from '../lib/tokens';
+import { displayPaperName } from '../components/papers/paperUtils';
 import { API_BASE } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { type ExamSession, type View } from '../types';
 import { ResultsQuestionReview } from './results/ResultsQuestionReview';
+import { reviewOutcome, type ReviewFilter } from './results/resultsTypes';
+import '../styles/play/results.css';
 
 interface ResultsQuestionReviewPageProps {
   examSession: ExamSession;
@@ -24,6 +26,7 @@ export function ResultsQuestionReviewPage({ examSession, loadMoreResults, setVie
   const [loadingExp, setLoadingExp] = useState<Set<string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(20);
   const [loadingMoreResults, setLoadingMoreResults] = useState(false);
+  const [filter, setFilter] = useState<ReviewFilter>('all');
 
   useEffect(() => {
     setVisibleCount((prev) => Math.min(Math.max(prev, 20), qs.length || 20));
@@ -96,25 +99,73 @@ export function ResultsQuestionReviewPage({ examSession, loadMoreResults, setVie
   };
 
   const visibleQs = qs.slice(0, visibleCount);
+  const counts = qs.reduce(
+    (acc, question, index) => {
+      const outcome = reviewOutcome(question, answers[index]);
+      if (outcome !== 'deleted') acc[outcome] += 1;
+      return acc;
+    },
+    { correct: 0, wrong: 0, skipped: 0 },
+  );
+  const filters: { key: ReviewFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'All', count: qs.length },
+    { key: 'wrong', label: 'Wrong', count: counts.wrong },
+    { key: 'skipped', label: 'Skipped', count: counts.skipped },
+    { key: 'correct', label: 'Correct', count: counts.correct },
+  ];
+  // Filters look at every loaded question; "All" pages through them 20 at a time.
+  const showingAll = filter === 'all';
+  const canShowMore = showingAll && visibleCount < qs.length;
+  const canLoadMore = Boolean(examSession.hasMore) && (!showingAll || visibleCount >= qs.length);
+  const title = examName && !examName.includes('::') ? displayPaperName(examName) : '';
+
+  const showMore = async () => {
+    if (canShowMore) {
+      setVisibleCount((prev) => Math.min(prev + 20, qs.length));
+      return;
+    }
+    if (!examSession.hasMore || loadingMoreResults) return;
+    setLoadingMoreResults(true);
+    try {
+      const before = qs.length;
+      await loadMoreResults();
+      setVisibleCount((prev) => Math.max(prev, before + 20));
+    } finally {
+      setLoadingMoreResults(false);
+    }
+  };
 
   return (
-    <div className="results-review-shell" style={{ maxWidth: 900, margin: '0 auto', paddingBottom: 60 }}>
-      <button
-        type="button"
-        onClick={() => setView('results')}
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          padding: '8px 14px', marginBottom: 14,
-          background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10,
-          color: C.textSec, fontSize: 13, fontWeight: 650, fontFamily: 'inherit', cursor: 'pointer',
-        }}
-      >
-        <ArrowLeft style={{ width: 14, height: 14 }} />
-        Back to Results
+    <div className="rs rs-review-page">
+      <button type="button" className="rs-back" onClick={() => setView('results')}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to results
       </button>
 
+      <header className="rs-review-head ph-rise">
+        <div>
+          <h1>Answer review</h1>
+          {title && <p>{title}{examSession.year ? ` · ${examSession.year}` : ''}</p>}
+        </div>
+        <div className="rs-filters" role="tablist" aria-label="Show">
+          {filters.map(({ key, label, count }) => (
+            <button
+              type="button"
+              role="tab"
+              key={key}
+              aria-selected={filter === key}
+              data-kind={key}
+              className="rs-filter"
+              onClick={() => setFilter(key)}
+            >
+              {label} <b>{count}</b>
+            </button>
+          ))}
+        </div>
+      </header>
+
       <ResultsQuestionReview
-        questions={visibleQs}
+        questions={showingAll ? visibleQs : qs}
         answers={answers}
         explanations={explanations}
         loadingExp={loadingExp}
@@ -126,37 +177,16 @@ export function ResultsQuestionReviewPage({ examSession, loadMoreResults, setVie
             return next;
           });
         }}
+        filter={filter}
       />
 
-      {(visibleCount < qs.length || examSession.hasMore) && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 18 }}>
-          <button
-            onClick={async () => {
-              if (visibleCount < qs.length) {
-                setVisibleCount((prev) => Math.min(prev + 20, qs.length));
-                return;
-              }
-              if (!examSession.hasMore || loadingMoreResults) return;
-              setLoadingMoreResults(true);
-              try {
-                const before = qs.length;
-                await loadMoreResults();
-                setVisibleCount((prev) => Math.max(prev, before + 20));
-              } finally {
-                setLoadingMoreResults(false);
-              }
-            }}
-            disabled={loadingMoreResults}
-            style={{
-              padding: '10px 18px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
-              fontSize: 13, fontWeight: 600, color: C.text,
-              cursor: loadingMoreResults ? 'default' : 'pointer', opacity: loadingMoreResults ? 0.7 : 1,
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-            }}
-          >
-            {loadingMoreResults ? <Spinner size={14} /> : null}
-            {visibleCount < qs.length ? 'Show Next 20 Questions' : 'Load Next 20 Questions'}
+      {(canShowMore || canLoadMore) && (
+        <div className="rs-more">
+          <button type="button" className="rs-more-btn" onClick={showMore} disabled={loadingMoreResults}>
+            {loadingMoreResults ? <Spinner size={14} /> : <Download size={15} aria-hidden="true" />}
+            {canShowMore ? 'Show next 20 questions' : 'Load next 20 questions'}
           </button>
+          {!showingAll && <small>Filters cover the questions loaded so far.</small>}
         </div>
       )}
     </div>

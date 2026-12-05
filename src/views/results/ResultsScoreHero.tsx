@@ -1,7 +1,9 @@
-import { Trophy } from 'lucide-react';
+import { CheckCircle2, Clock3, MinusCircle, Target, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
-import { C } from '../../lib/tokens';
+import { Chiluka, type ChilukaMood } from '../../components/mascot/Chiluka';
+import { displayPaperName } from '../../components/papers/paperUtils';
 import { formatTime } from '../../lib/utils';
+import '../../styles/play/results.css';
 
 interface ResultsScoreHeroProps {
   correct: number;
@@ -13,7 +15,20 @@ interface ResultsScoreHeroProps {
   timeTaken: number;
   examName: string;
   year: number;
+  /** Subject with the lowest accuracy (at least two questions), if any. */
+  focusSubject?: string | null;
 }
+
+function band(scorePct: number, attempted: number): { title: string; note: string; mood: ChilukaMood; tone: string } {
+  if (attempted === 0) return { title: 'No answers this time', note: 'Try the paper again and answer what you can.', mood: 'think', tone: 'low' };
+  if (scorePct >= 75) return { title: 'Excellent work!', note: 'You are scoring like a topper on this paper.', mood: 'cheer', tone: 'high' };
+  if (scorePct >= 55) return { title: 'Good work!', note: 'A little more practice and you are there.', mood: 'cheer', tone: 'good' };
+  if (scorePct >= 35) return { title: 'Getting there', note: 'Review the wrong answers below — that is where marks come from.', mood: 'think', tone: 'mid' };
+  return { title: 'Keep going', note: 'Every attempt shows you what to study next.', mood: 'think', tone: 'low' };
+}
+
+const RADIUS = 52;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 export function ResultsScoreHero({
   correct,
@@ -25,71 +40,61 @@ export function ResultsScoreHero({
   timeTaken,
   examName,
   year,
+  focusSubject,
 }: ResultsScoreHeroProps) {
+  const verdict = band(scorePct, correct + wrong);
+  const name = examName && !examName.includes('::') ? displayPaperName(examName) : 'Exam';
+  const stats = [
+    { label: 'Correct', value: String(correct), Icon: CheckCircle2, tone: 'green' },
+    { label: 'Wrong', value: String(wrong), Icon: XCircle, tone: 'coral' },
+    { label: 'Skipped', value: String(skipped), Icon: MinusCircle, tone: 'grey' },
+    { label: 'Accuracy', value: `${accuracy}%`, Icon: Target, tone: 'sky' },
+    { label: 'Time', value: formatTime(Math.max(0, timeTaken)), Icon: Clock3, tone: 'violet' },
+  ];
+
   return (
-    <motion.div
-      className="results-hero"
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      style={{
-        background: C.surface,
-        border: `1px solid ${C.border}`,
-        borderRadius: 20,
-        padding: '28px 24px',
-        textAlign: 'center',
-        marginBottom: 16,
-      }}
-    >
-      <div style={{
-        width: 64,
-        height: 64,
-        borderRadius: 18,
-        background: 'var(--blue-soft)',
-        border: '2px solid rgba(37,99,235,0.25)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        margin: '0 auto 14px',
-      }}>
-        <Trophy style={{ width: 34, height: 34, color: '#2563eb' }} />
-      </div>
-
-      <div style={{ fontSize: 52, fontWeight: 800, color: C.text, fontFamily: 'var(--font-mono)', lineHeight: 1 }}>
-        {correct}<span style={{ fontSize: 26, color: C.textSec }}>/{totalQuestions}</span>
-      </div>
-      <div style={{ fontSize: 13, color: C.textSec, marginTop: 4, marginBottom: 20 }}>{examName} · {year}</div>
-
-      <div style={{ height: 8, background: C.border, borderRadius: 99, overflow: 'hidden', maxWidth: 440, margin: '0 auto 20px' }}>
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${scorePct}%` }}
-          transition={{ duration: 1, ease: 'easeOut' }}
-          style={{
-            height: '100%',
-            borderRadius: 99,
-            background: scorePct >= 60
-              ? 'linear-gradient(90deg, #00af9b, #34d399)'
-              : scorePct >= 40
-                ? `linear-gradient(90deg, ${C.warn}, #f59e0b)`
-                : `linear-gradient(90deg, ${C.danger}, #fb923c)`,
-          }}
-        />
-      </div>
-
-      <div className="results-score-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, maxWidth: 560, margin: '0 auto' }}>
-        {[
-          { label: 'Correct', value: correct, color: '#00af9b' },
-          { label: 'Wrong', value: wrong, color: C.danger },
-          { label: 'Skipped', value: skipped, color: C.textTert },
-          { label: 'Accuracy', value: `${accuracy}%`, color: accuracy >= 60 ? C.accent : accuracy >= 40 ? C.warn : C.danger },
-          { label: 'Time', value: formatTime(timeTaken), color: C.blue },
-        ].map(({ label, value, color }) => (
-          <div key={label} style={{ padding: '10px 6px', background: C.bg, borderRadius: 10, border: `1px solid ${C.border}` }}>
-            <p style={{ fontSize: 18, fontWeight: 800, color, fontFamily: 'var(--font-mono)' }}>{value}</p>
-            <p style={{ fontSize: 9, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 2 }}>{label}</p>
+    <section className="rs-hero ph-rise" data-tone={verdict.tone} aria-label="Your score">
+      <div className="rs-hero-top">
+        <div className="rs-ring" role="img" aria-label={`${correct} of ${totalQuestions} correct, ${scorePct} percent`}>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r={RADIUS} className="rs-ring-track" />
+            {scorePct > 0 && <motion.circle
+              cx="60"
+              cy="60"
+              r={RADIUS}
+              className="rs-ring-fill"
+              strokeDasharray={CIRCUMFERENCE}
+              initial={{ strokeDashoffset: CIRCUMFERENCE }}
+              animate={{ strokeDashoffset: CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, scorePct)) / 100) }}
+              transition={{ duration: 1.1, ease: 'easeOut', delay: 0.15 }}
+            />}
+          </svg>
+          <div className="rs-ring-copy">
+            <b>{correct}<small>/{totalQuestions}</small></b>
+            <span>{scorePct}% score</span>
           </div>
-        ))}
+        </div>
+
+        <div className="rs-hero-copy">
+          <small>{name}{year > 0 ? ` · ${year}` : ''}</small>
+          <h1>{verdict.title}</h1>
+          <p>{verdict.note}</p>
+          {focusSubject && (
+            <p className="rs-focus"><Target size={14} aria-hidden="true" /><span>Work on <b>{focusSubject}</b> next</span></p>
+          )}
+        </div>
+        <Chiluka mood={verdict.mood} size={92} className="rs-mascot" />
       </div>
-    </motion.div>
+
+      <ul className="rs-stats">
+        {stats.map(({ label, value, Icon, tone }) => (
+          <li key={label} data-tone={tone}>
+            <span aria-hidden="true"><Icon size={16} /></span>
+            <b>{value}</b>
+            <small>{label}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

@@ -1,9 +1,6 @@
-import React, { useState } from 'react';
-import {
-  ArrowLeft, ArrowRight,
-} from 'lucide-react';
-import { motion } from 'motion/react';
-import { C } from '../lib/tokens';
+import { useState } from 'react';
+import { ArrowLeft, ChevronRight, Clock3, ListChecks } from 'lucide-react';
+import { displayPaperName } from '../components/papers/paperUtils';
 import {
   isAcceptedAnswer,
   isDeletedQuestion,
@@ -13,6 +10,7 @@ import { ResultsBreakdown } from './results/ResultsBreakdown';
 import { ResultsScoreHero } from './results/ResultsScoreHero';
 import { type SubjectRow } from './results/resultsTypes';
 import { Confetti } from '../components/ui/Confetti';
+import '../styles/play/results.css';
 
 interface ResultsViewProps {
   examSession: ExamSession;
@@ -78,53 +76,40 @@ export function ResultsView({ examSession, examTimer, setExamSession, setView }:
 
   const sortedSubjects = Object.values(subjectMap).sort((a, b) => b.total - a.total);
 
+  // The weakest subject worth naming: at least two questions and under 60%.
+  const focusSubject = sortedSubjects.length > 1
+    ? [...sortedSubjects]
+        .filter(row => row.total >= 2 && row.correct / row.total < 0.6)
+        .sort((a, b) => a.correct / a.total - b.correct / b.total)[0]?.subject ?? null
+    : null;
+  const backLabel = examName && !examName.includes('::') ? displayPaperName(examName) : 'paper';
+
   const toggleSubject = (sub: string) => {
     setExpandedSubjects(prev => {
       const n = new Set(prev);
-      n.has(sub) ? n.delete(sub) : n.add(sub);
+      if (n.has(sub)) n.delete(sub); else n.add(sub);
       return n;
     });
   };
 
   return (
-    <div className="results-shell" style={{ maxWidth: 900, margin: '0 auto', paddingBottom: 60 }}>
-      {celebrate && <Confetti onDone={() => setCelebrate(false)} />}
+    <div className="rs">
+      {celebrate && scorePct >= 55 && <Confetti durationMs={2600} particleCount={90} onDone={() => setCelebrate(false)} />}
 
-      {/* ── Back to exam paper ─────────────────────────────────────────────── */}
       <button
         type="button"
+        className="rs-back"
         onClick={() => { setExamSession(null); setView('exam-detail'); }}
-        className="results-back-button"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '8px 14px',
-          marginBottom: 14,
-          background: 'transparent',
-          border: `1px solid ${C.border}`,
-          borderRadius: 10,
-          color: C.textSec,
-          fontSize: 13,
-          fontWeight: 650,
-          fontFamily: 'inherit',
-          cursor: 'pointer',
-        }}
       >
-        <ArrowLeft style={{ width: 14, height: 14 }} />
-        Back to {examName}
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to {backLabel}
       </button>
 
-      {/* ── Time's up banner ────────────────────────────────────────────────── */}
       {examTimer === 0 && (
-        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', borderRadius: 10, marginBottom: 12,
-            background: 'var(--warn-soft)', border: '1px solid rgba(212,138,23,0.25)', color: 'var(--warn)' }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-          </svg>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Time's up — exam auto-submitted</span>
-        </motion.div>
+        <p className="rs-timeup" role="status">
+          <Clock3 size={16} aria-hidden="true" />
+          <span>Time's up — exam auto-submitted</span>
+        </p>
       )}
 
       <ResultsScoreHero
@@ -137,29 +122,27 @@ export function ResultsView({ examSession, examTimer, setExamSession, setView }:
         timeTaken={timeTaken}
         examName={examName}
         year={year}
+        focusSubject={focusSubject}
       />
 
-      <ResultsBreakdown
-        subjects={sortedSubjects}
-        expandedSubjects={expandedSubjects}
-        onToggleSubject={toggleSubject}
-      />
+      <div className="rs-grid">
+        <ResultsBreakdown
+          subjects={sortedSubjects}
+          expandedSubjects={expandedSubjects}
+          onToggleSubject={toggleSubject}
+        />
 
-      {/* ── Question review lives on its own page — nothing below loads or
-          renders every question up front on this summary screen. ────────── */}
-      <button
-        type="button"
-        onClick={() => setView('results-review')}
-        style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-          width: '100%', padding: '14px 18px', marginTop: 18,
-          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12,
-          fontSize: 14, fontWeight: 700, color: '#2563eb', fontFamily: 'inherit', cursor: 'pointer',
-        }}
-      >
-        View Full Question Review
-        <ArrowRight style={{ width: 15, height: 15 }} />
-      </button>
+        {/* The question review is its own page, so this summary never loads
+            or renders every question up front. */}
+        <button type="button" className="rs-review-cta ph-rise" onClick={() => setView('results-review')}>
+          <span className="rs-review-icon" aria-hidden="true"><ListChecks size={22} /></span>
+          <span className="rs-review-copy">
+            <b>View full question review</b>
+            <small>Every question with your answer, the right answer and an explanation.</small>
+          </span>
+          <ChevronRight size={20} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }
