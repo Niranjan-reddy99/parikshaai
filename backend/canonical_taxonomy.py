@@ -3,6 +3,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+try:
+    from taxonomy_v2 import is_v2_tag
+except ImportError:  # imported as backend.canonical_taxonomy
+    from backend.taxonomy_v2 import is_v2_tag
+
 
 _GENERIC_LABELS = {"", "general", "unclassified", "miscellaneous", "basics", "mixed"}
 
@@ -289,6 +294,10 @@ def canonical_subject_family(subject: Any, topic: Any, subtopic: Any) -> str:
     clean_topic = normalize_loose_label(clean_bucket_label(topic, "General"))
     clean_subtopic = normalize_loose_label(clean_bucket_label(subtopic, clean_topic))
 
+    # Questions tagged from the December 2026 subject list are already correct: keep the subject.
+    if is_v2_tag(subject, topic):
+        return str(subject).strip()
+
     # Topic-based subject overrides — topic name unambiguously signals the right subject
     topic_lc = clean_topic.lower()
     state_topic = _STATE_TOPIC_SUBJECTS.get(topic_lc)
@@ -503,6 +512,14 @@ def canonical_subtopic_family(topic_family: Any, subtopic: Any) -> str:
 
 
 def derive_canonical_taxonomy(subject: Any, topic: Any, subtopic: Any) -> dict[str, str]:
+    # December 2026 tags are the final word: keep subject, topic and subtopic exactly as tagged.
+    if is_v2_tag(subject, topic):
+        kept_topic = str(topic).strip()
+        return {
+            "canonical_subject": str(subject).strip(),
+            "canonical_topic_family": kept_topic,
+            "canonical_subtopic_family": str(subtopic or "").strip() or kept_topic,
+        }
     raw_subject = normalize_loose_label(clean_bucket_label(subject, "General Knowledge"))
     raw_topic = normalize_loose_label(clean_bucket_label(topic, "General"))
     raw_subtopic = normalize_loose_label(clean_bucket_label(subtopic, raw_topic))
