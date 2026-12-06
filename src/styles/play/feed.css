@@ -42,7 +42,8 @@
 .fd-subject-copy small { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--pl-ink-2); }
 
 /* Topics hang under the subject on a tree line, smaller and lighter than the subject. */
-.fd-topics-tree { position: relative; gap: 0; padding: 6px 10px 4px 30px; }
+/* Doubled class: .fd-topics below has the same weight and sets padding: 0, which pulled the text under the tree line. */
+.fd-topics.fd-topics-tree { position: relative; gap: 0; padding: 6px 10px 4px 30px; }
 .fd-topics-tree::before { content: ""; position: absolute; top: 0; bottom: 30px; left: 39px; width: 2px; border-radius: 2px; background: color-mix(in srgb, var(--tone) 35%, var(--pl-line)); }
 .fd-topics-tree > li { position: relative; }
 .fd-topics-tree > li::before { content: ""; position: absolute; top: 50%; left: 9px; width: 14px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--tone) 35%, var(--pl-line)); }
@@ -146,7 +147,7 @@ html[data-theme="dark"] .fd-paper-year { color: color-mix(in srgb, var(--accent)
   .fd-subject-head { padding: 12px 14px; }
   .fd-subject-icon { width: 44px; height: 44px; font-size: 22px; }
   .fd-subject-copy h2 { font-size: 20px; }
-  .fd-topics-tree { padding: 4px 8px 4px 26px; }
+  .fd-topics.fd-topics-tree { padding: 4px 8px 4px 26px; }
   .fd-topics-tree::before { left: 35px; }
   .fd-topic { gap: 10px; padding: 8px 6px; }
   .fd-topic .fd-years { display: none; }

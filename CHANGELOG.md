@@ -11,6 +11,7 @@ is organized — not every commit.
 - **New subject: Education & Pedagogy.** The Deputy Educational Officer papers ask about child psychology, teaching methods and evaluation, which had no subject of their own and were scattered into Public Administration, Professional Skill and General Knowledge. 228 such questions now sit under Education & Pedagogy; education policy and scheme questions stay under Social Issues. Farming questions from general papers also moved out of Agriculture into Geography or Economy, and soft-skill questions from police papers out of Professional Skill.
 
 ### Fixed
+- Question Bank "By subject" list: the tree line ran through the first digit of each topic's question count ("2|73 questions"). The list's left padding was being cancelled by another style; the topics now sit clear of the line on laptop and phone.
 - Agriculture questions were shown under History in the app, because "agriculture" contains the word "culture". Agriculture now shows as its own subject with a 🌾 icon, and Education & Pedagogy gets a 🎓 icon. (Code change, not live yet.)
 
 ## 2026-12-06 — on branch `claude/playful-redesign` (not on main yet)
