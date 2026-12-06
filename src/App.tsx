@@ -1588,7 +1588,9 @@ function AppContent() {
 
       if (!initialRows.length) {
         setPracticeInitLoading(false);
-        setGlobalError(`No questions found for ${subject} → ${topic}.`);
+        // The topic list on screen is older than the questions: fetch the current one.
+        void fetchFeedData({ background: true });
+        setGlobalError(`"${topic}" has no questions right now. The topic list has been refreshed, please pick a topic again.`);
         return;
       }
 
@@ -2260,9 +2262,9 @@ function AppContent() {
       return;
     }
     setFeedInitialSubject(subject || "All");
-    if (!feedSummary) {
-      void fetchFeedData({ background: false });
-    }
+    // Show the saved copy at once, but always fetch the latest topic list too:
+    // topics change when questions are re-tagged or papers are added.
+    void fetchFeedData({ background: Boolean(feedSummary) });
     setView("feed");
   };
 

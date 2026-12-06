@@ -153,6 +153,11 @@ jobs:
             echo
             gcloud artifacts docker tags add "$IMAGE" "$LATEST" --quiet
             echo "Deployed $IMAGE to $SERVICE ($URL)"
+            # Rebuild the saved catalog and topic feed from the database with the new code,
+            # so changes to how questions are grouped show up without waiting for a publish.
+            curl --fail --silent --show-error --max-time 170 "$URL/meta/warm" \
+              || echo "::warning::Catalog and feed rebuild failed; they refresh on the next publish"
+            echo
             exit 0
           fi
           echo "::error::$URL/readyz failed after deploy"

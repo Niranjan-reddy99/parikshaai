@@ -6,7 +6,7 @@ import { type CatalogCommissionDetail, type CatalogSummary, type CommissionMap, 
 // ── Cache helpers (shared with consumers) ────────────────────────────────────
 
 export const CATALOG_CACHE_KEY = "catalog_summary_v17_light";
-export const FEED_CACHE_KEY = "feed_summary_v16_taxonomy";
+export const FEED_CACHE_KEY = "feed_summary_v17_taxonomy";
 const COMMISSION_CATALOG_CACHE_PREFIX = "catalog_commission_v1:";
 const META_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const META_FOREGROUND_TIMEOUT_MS = 12000;

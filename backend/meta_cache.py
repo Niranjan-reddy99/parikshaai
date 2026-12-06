@@ -105,6 +105,9 @@ _catalog_summary_cache_ts: float = 0.0
 _commission_catalog_detail_cache: dict[str, dict] = {}
 _feed_cache: dict | None = None
 _feed_cache_ts: float = 0.0
+# Each instance re-reads the one-row feed_summary this often, so a rebuild made by
+# any instance (publish, /meta/warm after a deploy) reaches all of them.
+_FEED_MEMORY_TTL_S = 600
 _meta_snapshot_lock = threading.Lock()
 _meta_warm_thread: threading.Thread | None = None
 _PUBLIC_META_CACHE_FILE = Path(__file__).parent / "cache" / "public_meta_snapshot.json"
@@ -606,7 +609,7 @@ def _get_public_feed_summary() -> dict[str, Any]:
     """Return the premium PYQ feed payload without blocking behind startup warmup."""
     global _feed_cache, _feed_cache_ts
 
-    if _feed_cache is not None:
+    if _feed_cache is not None and time.time() - _feed_cache_ts < _FEED_MEMORY_TTL_S:
         meta_cache_logger.info(
             "[public-meta] feed memory hit subjects=%d exams=%d",
             len(_feed_cache.get("subjects") or []),

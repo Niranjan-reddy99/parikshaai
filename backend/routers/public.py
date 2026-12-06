@@ -367,7 +367,8 @@ async def get_feed_summary(
         if not uid or not _get_subscription_cached(uid).get("is_premium"):
             raise HTTPException(403, "PYQ Feed requires a premium subscription.")
         feed = _get_public_feed_summary()
-        response.headers["Cache-Control"] = _meta_cache_control_header()
+        # Premium-only, so never "public"; the app keeps its own copy and refreshes it.
+        response.headers["Cache-Control"] = "private, no-cache"
         return feed
     except HTTPException:
         raise
