@@ -742,8 +742,14 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
 // Browsers that run JavaScript get the `seo-boot` class before the body is parsed,
 // so they show the branded loader instead of flashing the plain semantic page
 // while the app bundle downloads. Crawlers and no-JS browsers still get the full
-// semantic page. If the app has not replaced #root after 8 seconds (a failed or
-// very slow bundle), the class is removed again so the page text becomes visible.
+// semantic page.
+//
+// If the app does not start, the most common cause is an old copy of this HTML
+// (a restored or long-open tab) pointing at bundle files that a newer deploy has
+// replaced. So when a bundle file fails to load, or the app has not replaced
+// #root after 8 seconds, the page reloads itself once to fetch the current HTML.
+// Only if that reload also fails is the `seo-boot` class removed, so the plain
+// page text becomes visible instead of an endless loader.
 const BOOT_HEAD = `
     <style id="seo-boot-styles">
       .seo-boot-loader { display: none; }
@@ -753,18 +759,42 @@ const BOOT_HEAD = `
     <script id="seo-boot-script">
       (function () {
         var root = document.documentElement;
+        var KEY = 'pariksha_boot_retry';
+        var done = false;
         root.classList.add('seo-boot');
-        window.setTimeout(function () {
+        function notStarted() {
           var app = document.getElementById('root');
-          if (app && app.querySelector('.prerender-page')) root.classList.remove('seo-boot');
-        }, 8000);
+          return !!(app && app.querySelector('.prerender-page'));
+        }
+        function recover() {
+          if (done || !notStarted()) return;
+          done = true;
+          try {
+            if (sessionStorage.getItem(KEY) !== location.href) {
+              sessionStorage.setItem(KEY, location.href);
+              location.reload();
+              return;
+            }
+          } catch (e) { /* storage blocked: show the page text instead */ }
+          root.classList.remove('seo-boot');
+        }
+        window.addEventListener('error', function (event) {
+          var el = event.target;
+          if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+          var url = el.src || el.href || '';
+          if (url.indexOf('/assets/') !== -1) recover();
+        }, true);
+        window.setTimeout(recover, 8000);
       })();
     </script>`;
 
 function injectPrerenderIntoHtml(html: string, path: PublicLandingPath): string {
   // 1. Inject prerender CSS and the boot switch before </head> if not already present
   if (!html.includes('id="prerender-styles"')) {
-    html = html.replace('</head>', `${PRERENDER_CSS}\n${BOOT_HEAD}\n  </head>`);
+    // The boot switch goes first in <head> so its error listener is in place
+    // before the bundle's <script>/<link> tags start loading.
+    html = html.replace(/<head>/, `<head>${BOOT_HEAD}`);
+    html = html.replace('</head>', `${PRERENDER_CSS}\n  </head>`);
   }
 
   // 2. Replace root element body with the original boot loader (shown to JS browsers)

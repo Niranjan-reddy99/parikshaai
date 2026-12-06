@@ -111,12 +111,13 @@ function DailyCard() {
 
 /* ── Leaderboard ────────────────────────────────────────────── */
 
+// Example names: the section is captioned "Pictures use example data".
 const OTHERS = [
-  { id: 'a', pts: 1320, hue: 172 },
-  { id: 'b', pts: 1245, hue: 262 },
-  { id: 'c', pts: 1180, hue: 32 },
-  { id: 'd', pts: 1090, hue: 200 },
-  { id: 'e', pts: 1015, hue: 340 },
+  { id: 'a', name: 'Sravani', pts: 1320, hue: 172 },
+  { id: 'b', name: 'Karthik', pts: 1245, hue: 262 },
+  { id: 'c', name: 'Lavanya', pts: 1180, hue: 32 },
+  { id: 'd', name: 'Mahesh', pts: 1090, hue: 200 },
+  { id: 'e', name: 'Divya', pts: 1015, hue: 340 },
 ];
 
 function LeaderboardCard() {
@@ -127,7 +128,7 @@ function LeaderboardCard() {
     const t = window.setTimeout(() => setYouPts(1210), 900);
     return () => window.clearTimeout(t);
   }, [on, reduce]);
-  const rows = [...OTHERS.map(o => ({ ...o, you: false })), { id: 'you', pts: youPts, hue: 0, you: true }]
+  const rows = [...OTHERS.map(o => ({ ...o, you: false })), { id: 'you', name: 'You', pts: youPts, hue: 0, you: true }]
     .sort((x, y) => y.pts - x.pts)
     .slice(0, 5);
   return (
@@ -139,8 +140,10 @@ function LeaderboardCard() {
         {rows.map((r, i) => (
           <motion.li key={r.id} layout={!reduce} transition={{ type: 'spring', stiffness: 260, damping: 26 }} data-you={r.you || undefined}>
             <span className="ln-board-rank">{i + 1}</span>
-            {r.you ? <span className="ln-board-avatar ln-board-me">You</span> : <span className="ln-board-avatar" style={{ '--h': r.hue } as CSSProperties} />}
-            {r.you ? <b className="ln-board-name">You</b> : <i className="ln-board-name-bar" />}
+            {r.you
+              ? <span className="ln-board-avatar ln-board-me">You</span>
+              : <span className="ln-board-avatar ln-board-initial" style={{ '--h': r.hue } as CSSProperties}>{r.name[0]}</span>}
+            <b className="ln-board-name">{r.name}</b>
             <span className="ln-board-pts">{r.pts.toLocaleString('en-IN')}</span>
           </motion.li>
         ))}

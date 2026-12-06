@@ -219,14 +219,18 @@ function ExamScreen() {
   return (
     <div className="ln-scr ln-scr-exam">
       <div className="ln-scr-examtop">
-        <span className="ln-scr-paper"><b>APPSC Group II</b><small>General Studies · 150 questions</small></span>
+        <span className="ln-scr-paper"><b>APPSC Group II · 2023</b><small>Prelims · 150 questions</small></span>
         <span className="ln-scr-clock"><Timer size={16} /> {hh}:{mm}:{ss}</span>
       </div>
       <div className="ln-scr-exambody">
         <div className="ln-scr-examq">
           <span className="ln-qno">Q 23</span>
-          <i /><i /><i style={{ width: '62%' }} />
-          <div className="ln-scr-examopts"><span /><span data-on /><span /><span /></div>
+          <p className="ln-scr-examtext">Romaka Siddhanta written by Varahamihira deals with:</p>
+          <div className="ln-scr-examopts">
+            {['Chemistry', 'Mathematics', 'Astronomy', 'Medicine'].map((o, i) => (
+              <span key={o} data-on={i === 2 || undefined}><b>{'ABCD'[i]}</b>{o}</span>
+            ))}
+          </div>
           <div className="ln-scr-exambtns"><span className="ln-scr-mark">Mark for review</span><span className="ln-scr-next">Save &amp; next</span></div>
         </div>
         <div className="ln-scr-map">

@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-06 — on branch `claude/playful-redesign` (not on main yet)
+
+### Fixed
+- The website sometimes showed a plain text page (the copy made for Google) instead of the app, for example in a tab left open from before a new release. When the app's files fail to load, the page now reloads itself once to get the current version. The plain page shows only if that reload also fails.
+
+### Changed
+- The landing page pictures look real now. The exam-mode picture shows a real APPSC Group II 2023 question with its options, on phone too, instead of grey bars. The leaderboard picture shows example names instead of blank bars, under the existing "Pictures use example data" note.
+
 ## 2026-12-05 — phone layout fixes, on branch `claude/playful-redesign` (not on main yet)
 
 ### Changed

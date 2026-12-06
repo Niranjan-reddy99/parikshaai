@@ -211,6 +211,8 @@ void androidCssReady.catch(() => { /* fall through to render regardless */ }).th
     try {
       sessionStorage.removeItem(CHUNK_RELOAD_KEY);
       sessionStorage.removeItem(MOBILE_UI_RELOAD_KEY);
+      // Set by the boot script in the pre-rendered HTML when it had to reload once.
+      sessionStorage.removeItem('pariksha_boot_retry');
     } catch {
       // ignore sessionStorage failures
     }
