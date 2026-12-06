@@ -77,7 +77,7 @@ export function ReminderPrompt({ commission }: { commission: string | null }) {
     <div className="practice-summary-reminder">
       <Bell size={18} aria-hidden="true" />
       <div className="practice-summary-reminder-body">
-        <p><strong>Don't break your streak.</strong> Get one reminder at 7 PM on days you haven't done your 10.</p>
+        <p><strong>Don't break your streak.</strong> Get one reminder at 7 PM on days you haven't done your 10, and a heads-up when new papers are added.</p>
         {error && <p className="practice-summary-reminder-error" role="alert">{error}</p>}
         <button type="button" className="practice-summary-reminder-btn" onClick={turnOn} disabled={busy}>
           {busy ? 'Turning on…' : 'Turn on reminders'}

@@ -8,6 +8,7 @@ is organized — not every commit.
 
 ### Added
 - **Daily reminder switch on the Profile page.** A new "Notifications" card lets students turn the 7 PM reminder on or off at any time, not only from the Today's 10 results screen. If the browser has blocked notifications, or cannot show them (the Android app, or iPhone Safari outside the Home Screen), the card says what to do instead.
+- **Update notifications.** Besides the daily reminder, students can now get a notification when a new paper for their exam board goes live, and when the team sends an announcement. Several new papers for one board on the same day arrive as one notification, and updates are only sent between 9 AM and 9 PM. The Profile card now has two switches, "Daily reminder" and "Updates", so each can be turned off on its own. Needs the database change in `backend/migrations/20261206_push_updates.sql`; announcements are sent by adding a row to the new `push_broadcasts` table.
 
 ### Changed
 - **Every question now has a proper subject, topic and subtopic (live in the database).** All 11,875 active questions were re-tagged by AI against one fixed list of 20 subjects, about 200 topics and about 1,170 subtopics, replacing about 30 messy subject names (like "General Studies & Arithmetic" or "General Awareness"). Each question's difficulty was set again too. Students' past answers were updated to the same tags, so their progress pages match. The old tags are saved in a backup table, so the change can be undone. Cost: about ₹370 of Google Cloud credits in total.

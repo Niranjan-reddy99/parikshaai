@@ -425,7 +425,7 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
               <span data-tone="coral"><Bell size={18} /></span>
               <div>
                 <h2>Notifications</h2>
-                <p>A reminder so you don't miss a day.</p>
+                <p>Reminders and news, on this device.</p>
               </div>
             </header>
             <ReminderSetting commission={targetExam || null} />

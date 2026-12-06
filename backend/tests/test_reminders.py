@@ -245,3 +245,114 @@ def test_public_key_is_generated_once_and_stored(client, fake_db):
     key = client.get("/reminders/push/key").json()["public_key"]
     assert len(key) == 87 and "=" not in key  # 65-byte uncompressed point, base64url
     assert client.get("/reminders/push/key").json()["public_key"] == key  # cached
+
+
+# ── Switches and update notifications ────────────────────────────────────────
+
+def test_subscribe_rejects_a_switch_that_is_not_true_or_false(app, client):
+    _authed(app)
+    res = client.post("/reminders/push/subscribe", json={
+        "endpoint": ENDPOINT, "keys": {"p256dh": "k", "auth": "a"}, "updates": "yes",
+    })
+    assert res.status_code == 400
+
+
+def test_preferences_read_and_change(app, client, fake_db):
+    _authed(app)
+    fake_db.queue(ExecuteResult(data=[{"daily_reminder": True, "updates": None}]))
+    assert client.get("/reminders/push/preferences", params={"endpoint": ENDPOINT}).json() == {
+        "subscribed": True, "daily_reminder": True, "updates": True,
+    }
+    fake_db.queue(ExecuteResult(data=[{"daily_reminder": False, "updates": True}]))
+    res = client.post("/reminders/push/preferences", json={"endpoint": ENDPOINT, "daily_reminder": False})
+    assert res.json() == {"subscribed": True, "daily_reminder": False, "updates": True}
+
+
+def test_preferences_for_an_unknown_browser(app, client, fake_db):
+    _authed(app)
+    fake_db.queue(ExecuteResult(data=[]))
+    assert client.get("/reminders/push/preferences", params={"endpoint": ENDPOINT}).json()["subscribed"] is False
+    fake_db.queue(ExecuteResult(data=[]))
+    assert client.post("/reminders/push/preferences", json={"endpoint": ENDPOINT, "updates": True}).status_code == 404
+    assert client.post("/reminders/push/preferences", json={"endpoint": ENDPOINT}).status_code == 400
+
+
+def test_new_papers_for_one_board_become_one_notification():
+    one = mod.new_papers_message("APPSC", [{"id": 7, "title": "APPSC Group 2 Prelims 2025"}])
+    assert one["title"] == "New paper: APPSC Group 2 Prelims 2025"
+    assert one["url"].startswith("/commission/APPSC")
+    many = mod.new_papers_message("TSPSC", [{"id": i, "title": f"Paper {i}"} for i in (1, 2, 3)])
+    assert many["title"] == "3 new TSPSC papers added"
+    assert many["body"] == "Paper 1, Paper 2 and 1 more."
+
+
+def test_announcement_links_stay_on_the_site():
+    assert mod.announcement_message({"id": 1, "title": "t", "url": "https://evil.example"})["url"] == "/"
+    assert mod.announcement_message({"id": 1, "title": "t", "url": "//evil.example"})["url"] == "/"
+    assert mod.announcement_message({"id": 1, "title": "t", "url": "/premium"})["url"] == "/premium"
+
+
+def test_plan_updates_matches_boards_and_respects_the_switch():
+    broadcasts = [
+        {"id": 1, "kind": "new_paper", "title": "APPSC Group 2 Prelims 2025", "exam_name": "APPSC Group 2 Prelims"},
+        {"id": 2, "kind": "new_paper", "title": "APPSC Group 1 Prelims 2025", "exam_name": "APPSC Group 1 Prelims"},
+        {"id": 3, "kind": "announcement", "title": "For everyone", "commission": None},
+        {"id": 4, "kind": "announcement", "title": "TSPSC only", "commission": "TSPSC"},
+    ]
+    subs = [
+        {"id": "a", "commission": "APPSC"},
+        {"id": "t", "commission": "TSPSC"},
+        {"id": "off", "commission": "APPSC", "updates": False},
+        {"id": "none", "commission": None},
+    ]
+    plan = mod.plan_updates(broadcasts, subs)
+    sent = {(sub["id"], msg["title"]) for sub, msg, _ in plan}
+    assert sent == {
+        ("a", "For everyone"), ("a", "2 new APPSC papers added"),
+        ("t", "For everyone"), ("t", "TSPSC only"),
+        ("none", "For everyone"),
+    }
+    paper_ids = next(ids for sub, msg, ids in plan if msg["title"].startswith("2 new"))
+    assert sorted(paper_ids) == [1, 2]
+
+
+def test_updates_wait_for_daytime(client, fake_db, monkeypatch):
+    fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
+    monkeypatch.setattr(mod, "_now", lambda: datetime(2026, 12, 3, 17, 0, tzinfo=timezone.utc))  # 22:30 IST
+    body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
+    assert body["skipped"] == "outside sending hours"
+
+
+def test_updates_run_sends_claimed_broadcasts(client, fake_db, monkeypatch):
+    monkeypatch.setattr(mod, "_now", lambda: NOW)  # 19:00 IST
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(mod, "_send_push", lambda sub, msg, ttl=0: sent.append((sub["id"], msg["title"])) or "sent")
+    row = {"id": 9, "kind": "announcement", "title": "Mock test is live", "body": "Try it", "url": "/", "commission": None}
+    fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
+    fake_db.queue_for("push_broadcasts",
+        ExecuteResult(data=[row]),          # pending
+        ExecuteResult(data=[{"id": 9}]),    # claim
+        ExecuteResult(data=[{}]),           # mark sent
+    )
+    fake_db.queue_for("push_subscriptions", ExecuteResult(data=[
+        {"id": "s1", "firebase_uid": "u1", "commission": "APPSC", "updates": True, "failure_count": 0},
+        {"id": "s2", "firebase_uid": "u2", "commission": "TSPSC", "updates": False, "failure_count": 0},
+    ]))
+    fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
+    body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
+    assert sent == [("s1", "Mock test is live")]
+    assert body == {"broadcasts": 1, "sent": 1, "failed": 0, "removed": 0}
+
+
+def test_daily_run_skips_browsers_with_the_daily_reminder_off(client, fake_db, monkeypatch):
+    monkeypatch.setattr(mod, "ist_today", lambda: TODAY)
+    monkeypatch.setattr(mod, "_send_push", lambda sub, msg: (_ for _ in ()).throw(AssertionError("should not send")))
+    fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
+    fake_db.queue_for("push_subscriptions", ExecuteResult(data=[
+        {"id": "1", "firebase_uid": "u", "endpoint": ENDPOINT, "p256dh": "k", "auth": "a",
+         "daily_reminder": False, "failure_count": 0, "last_sent_date": None},
+    ]))
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
+    fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
+    body = client.post("/reminders/run", headers={"X-Cron-Key": "cron"}).json()
+    assert body["push"]["sent"] == 0

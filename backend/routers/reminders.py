@@ -3,12 +3,19 @@
 GET  /reminders/push/key          the public VAPID key browsers need to subscribe
 POST /reminders/push/subscribe    saves this browser's push subscription (signed in)
 POST /reminders/push/unsubscribe  removes it
+GET  /reminders/push/preferences  this browser's switches (daily reminder, updates)
+POST /reminders/push/preferences  changes them
 POST /reminders/run               the daily job (called by pg_cron at 19:00 IST with
                                   the X-Cron-Key header; see migrations/20261203_reminders.sql)
+POST /reminders/updates/run       the hourly job that sends update notifications queued in
+                                  push_broadcasts (see migrations/20261206_push_updates.sql)
 GET  /reminders/unsubscribe       email opt-out page (token from the email's link)
 POST /reminders/unsubscribe       one-click opt-out (RFC 8058, used by Gmail and others)
 
-Push goes to every subscribed student who has not finished today's 10. Email goes
+Daily push goes to every subscribed browser with daily_reminder on whose student has
+not finished today's 10. Update push (new papers for the student's exam, and
+announcements) goes to browsers with updates on, between 9 AM and 9 PM IST; several
+new papers for one exam board are combined into one notification. Email goes
 only to students who never answered a question or have not practised for 2+ days,
 at most once every EMAIL_GAP_DAYS, and stops after EMAIL_MAX_UNANSWERED emails that
 did not bring them back. Email is off until app_settings.reminders_email_enabled is
@@ -37,6 +44,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from auth import _resolve_uid_pair, get_current_user
 from config import supabase
+from public_metadata_helpers import _catalog_commission_and_exam_type
 from routers.daily import compute_current_streak, ist_today
 
 router = APIRouter()
@@ -46,6 +54,10 @@ EMAIL_MAX_UNANSWERED = 3
 INACTIVE_DAYS = 2
 PUSH_TTL_S = 4 * 3600          # a 7 PM reminder must not arrive after midnight
 PUSH_MAX_FAILURES = 5
+UPDATE_TTL_S = 24 * 3600       # an update is still worth showing the next day
+UPDATE_HOURS_IST = (9, 21)     # updates go out from 9 AM until 9 PM IST, never at night
+UPDATE_BATCH = 50
+IST = timezone(timedelta(hours=5, minutes=30))
 SECRET_TTL_S = 600
 VAPID_SUB = "mailto:support@parikshagpt.in"
 _APP_URL = os.getenv("APP_PUBLIC_URL", "https://parikshagpt.in").rstrip("/")
@@ -167,15 +179,62 @@ def push_subscribe(
     if not _valid_endpoint(endpoint) or not p256dh or not auth or len(endpoint) > 1000:
         raise HTTPException(400, "This browser's notification details were not valid.")
     commission = str(payload.get("commission") or "").strip().upper()[:12] or None
-    supabase.table("push_subscriptions").upsert(
-        {
-            "firebase_uid": key, "endpoint": endpoint, "p256dh": p256dh[:200], "auth": auth[:100],
-            "commission": commission, "user_agent": (user_agent or "")[:300],
-            "updated_at": datetime.now(timezone.utc).isoformat(), "failure_count": 0,
-        },
-        on_conflict="endpoint",
-    ).execute()
+    row = {
+        "firebase_uid": key, "endpoint": endpoint, "p256dh": p256dh[:200], "auth": auth[:100],
+        "commission": commission, "user_agent": (user_agent or "")[:300],
+        "updated_at": datetime.now(timezone.utc).isoformat(), "failure_count": 0,
+    }
+    # Only switches the caller names are written, so re-subscribing keeps the rest.
+    row.update(_pref_values(payload))
+    supabase.table("push_subscriptions").upsert(row, on_conflict="endpoint").execute()
     return {"subscribed": True}
+
+
+_PREF_FIELDS = ("daily_reminder", "updates")
+
+
+def _pref_values(payload: dict) -> dict:
+    out = {}
+    for field in _PREF_FIELDS:
+        if field in payload:
+            value = payload[field]
+            if not isinstance(value, bool):
+                raise HTTPException(400, f"{field} must be true or false.")
+            out[field] = value
+    return out
+
+
+def _prefs_of(row: dict) -> dict:
+    return {field: row.get(field) is not False for field in _PREF_FIELDS}
+
+
+@router.get("/reminders/push/preferences")
+def push_preferences(endpoint: str = Query(..., max_length=1000), user: dict = Depends(get_current_user)):
+    key = _stats_key(user)
+    rows = (
+        supabase.table("push_subscriptions").select("daily_reminder, updates")
+        .eq("endpoint", endpoint).eq("firebase_uid", key).limit(1).execute().data or []
+    )
+    if not rows:
+        return {"subscribed": False, "daily_reminder": False, "updates": False}
+    return {"subscribed": True, **_prefs_of(rows[0])}
+
+
+@router.post("/reminders/push/preferences")
+def set_push_preferences(payload: dict = Body(...), user: dict = Depends(get_current_user)):
+    key = _stats_key(user)
+    endpoint = str(payload.get("endpoint") or "")
+    values = _pref_values(payload)
+    if not endpoint or not values:
+        raise HTTPException(400, "Nothing to change.")
+    rows = (
+        supabase.table("push_subscriptions")
+        .update({**values, "updated_at": datetime.now(timezone.utc).isoformat()})
+        .eq("endpoint", endpoint).eq("firebase_uid", key).execute().data or []
+    )
+    if not rows:
+        raise HTTPException(404, "Notifications are not on for this browser.")
+    return {"subscribed": True, **_prefs_of(rows[0])}
 
 
 @router.post("/reminders/push/unsubscribe")
@@ -211,6 +270,36 @@ def push_message(streak: int, answered_today: int, commission: Optional[str]) ->
         board = f"real {commission} papers" if commission else "real exam papers"
         title, body = "Your Today's 10 is ready", f"10 questions from {board}: Polity, History, Economy and more."
     return {"title": title, "body": body, "url": "/?utm_source=reminder&utm_medium=push", "tag": "todays-10"}
+
+
+def paper_commission(exam_name: str) -> str:
+    return _catalog_commission_and_exam_type(exam_name)[0]
+
+
+def new_papers_message(commission: str, papers: list[dict]) -> dict:
+    """One notification for every new paper of one exam board."""
+    url = f"/commission/{commission}?utm_source=update&utm_medium=push"
+    titles = [str(p.get("title") or "").strip() for p in papers if str(p.get("title") or "").strip()]
+    if len(titles) <= 1:
+        name = titles[0] if titles else f"A new {commission} paper"
+        title = f"New paper: {name}"[:80]
+        body = "Real questions with answers and explanations. Practise it now."
+    else:
+        title = f"{len(titles)} new {commission} papers added"
+        shown = ", ".join(titles[:2])
+        body = f"{shown} and {len(titles) - 2} more." if len(titles) > 2 else f"{shown}."
+    ids = sorted(str(p.get("id")) for p in papers)
+    return {"title": title, "body": body[:200], "url": url, "tag": f"papers-{commission}-{ids[0]}"}
+
+
+def announcement_message(row: dict) -> dict:
+    url = str(row.get("url") or "/")
+    if not url.startswith("/") or url.startswith("//"):
+        url = "/"
+    return {
+        "title": str(row.get("title") or "")[:80], "body": str(row.get("body") or "")[:200],
+        "url": url, "tag": f"update-{row.get('id')}",
+    }
 
 
 def email_content(kind: str, name: str, days_away: int, unsubscribe_url: str) -> dict:
@@ -278,7 +367,7 @@ def _parse_ts(value: Any) -> Optional[datetime]:
 
 # ── Sending ──────────────────────────────────────────────────────────────────
 
-def _send_push(sub: dict, message: dict) -> str:
+def _send_push(sub: dict, message: dict, ttl: int = PUSH_TTL_S) -> str:
     """'sent', 'gone' (subscription expired) or 'failed'."""
     import json
     from pywebpush import WebPushException, webpush
@@ -290,7 +379,7 @@ def _send_push(sub: dict, message: dict) -> str:
             data=json.dumps(message),
             vapid_private_key=vapid,
             vapid_claims={"sub": VAPID_SUB},
-            ttl=PUSH_TTL_S,
+            ttl=ttl,
             timeout=10,
         )
         return "sent"
@@ -352,8 +441,39 @@ def _select_all(table: str, columns: str, page: int = 1000, eq: Optional[dict] =
         offset += page
 
 
+_SUB_COLUMNS = "id, firebase_uid, endpoint, p256dh, auth, commission, last_sent_date, failure_count"
+
+
+def _select_subscriptions() -> list[dict]:
+    """Every push subscription with its switches (switches read as on if the
+    columns are not there yet, so the daily reminder keeps working)."""
+    try:
+        return _select_all("push_subscriptions", _SUB_COLUMNS + ", daily_reminder, updates")
+    except Exception as exc:
+        print(f"WARN push switches unreadable, treating them as on: {str(exc)[:200]}")
+        return _select_all("push_subscriptions", _SUB_COLUMNS)
+
+
+def _record_outcome(sub: dict, outcome: str, counts: dict, on_sent: Optional[dict] = None) -> None:
+    """Counts one send and keeps the subscription row in step with it."""
+    failures = int(sub.get("failure_count") or 0)
+    if outcome == "sent":
+        counts["sent"] += 1
+        update = dict(on_sent or {})
+        if failures:
+            update["failure_count"] = 0
+        if update:
+            supabase.table("push_subscriptions").update(update).eq("id", sub["id"]).execute()
+    elif outcome == "gone" or failures + 1 >= PUSH_MAX_FAILURES:
+        counts["removed"] += 1
+        supabase.table("push_subscriptions").delete().eq("id", sub["id"]).execute()
+    else:
+        counts["failed"] += 1
+        supabase.table("push_subscriptions").update({"failure_count": failures + 1}).eq("id", sub["id"]).execute()
+
+
 def _run_push(today: date) -> dict:
-    subs = _select_all("push_subscriptions", "id, firebase_uid, endpoint, p256dh, auth, commission, last_sent_date, failure_count")
+    subs = [s for s in _select_subscriptions() if s.get("daily_reminder") is not False]
     pending = [s for s in subs if str(s.get("last_sent_date") or "") != today.isoformat()]
     if not pending:
         return {"sent": 0, "failed": 0, "skipped_done": 0, "removed": 0}
@@ -379,19 +499,91 @@ def _run_push(today: date) -> dict:
     counts = {"sent": 0, "failed": 0, "skipped_done": len(pending) - len(to_send), "removed": 0}
     with ThreadPoolExecutor(max_workers=8) as executor:
         for sub, outcome in executor.map(send, to_send):
-            if outcome == "sent":
-                counts["sent"] += 1
-                supabase.table("push_subscriptions").update(
-                    {"last_sent_date": today.isoformat(), "failure_count": 0}
-                ).eq("id", sub["id"]).execute()
-            elif outcome == "gone" or int(sub.get("failure_count") or 0) + 1 >= PUSH_MAX_FAILURES:
-                counts["removed"] += 1
-                supabase.table("push_subscriptions").delete().eq("id", sub["id"]).execute()
-            else:
-                counts["failed"] += 1
-                supabase.table("push_subscriptions").update(
-                    {"failure_count": int(sub.get("failure_count") or 0) + 1}
-                ).eq("id", sub["id"]).execute()
+            _record_outcome(sub, outcome, counts, on_sent={"last_sent_date": today.isoformat()})
+    return counts
+
+
+def plan_updates(broadcasts: list[dict], subs: list[dict]) -> list[tuple[dict, dict, list]]:
+    """(subscription, message, broadcast ids) for every update notification to send.
+
+    Announcements go to every browser with updates on (or only to one exam
+    board's, when the row names one). New papers go to browsers whose exam
+    board matches, combined into one notification per board.
+    """
+    announcements = [b for b in broadcasts if b.get("kind") == "announcement"]
+    papers_by_board: dict[str, list[dict]] = {}
+    for b in broadcasts:
+        if b.get("kind") == "new_paper":
+            board = str(b.get("commission") or "").strip().upper() or paper_commission(str(b.get("exam_name") or ""))
+            papers_by_board.setdefault(board, []).append(b)
+    paper_messages = {board: new_papers_message(board, rows) for board, rows in papers_by_board.items()}
+
+    plan: list[tuple[dict, dict, list]] = []
+    for sub in subs:
+        if sub.get("updates") is False:
+            continue
+        board = str(sub.get("commission") or "").strip().upper()
+        for row in announcements:
+            target = str(row.get("commission") or "").strip().upper()
+            if not target or target == board:
+                plan.append((sub, announcement_message(row), [row["id"]]))
+        if board in paper_messages:
+            plan.append((sub, paper_messages[board], [r["id"] for r in papers_by_board[board]]))
+    return plan
+
+
+def _run_updates(now: datetime) -> dict:
+    hour = now.astimezone(IST).hour
+    if not UPDATE_HOURS_IST[0] <= hour < UPDATE_HOURS_IST[1]:
+        return {"skipped": "outside sending hours", "sent": 0}
+    pending = (
+        supabase.table("push_broadcasts").select("id, kind, title, body, url, commission, exam_name, exam_year")
+        .eq("status", "pending").order("created_at").limit(UPDATE_BATCH).execute().data or []
+    )
+    if not pending:
+        return {"broadcasts": 0, "sent": 0}
+    # Claim the rows first, so two overlapping runs never send the same update twice.
+    claimed_ids = {
+        r["id"] for r in (
+            supabase.table("push_broadcasts").update({"status": "sending"})
+            .in_("id", [r["id"] for r in pending]).eq("status", "pending").execute().data or []
+        )
+    }
+    broadcasts = [r for r in pending if r["id"] in claimed_ids]
+    if not broadcasts:
+        return {"broadcasts": 0, "sent": 0}
+
+    counts = {"broadcasts": len(broadcasts), "sent": 0, "failed": 0, "removed": 0}
+    per_broadcast = {b["id"]: {"sent": 0, "failed": 0} for b in broadcasts}
+    try:
+        plan = plan_updates(broadcasts, _select_subscriptions())
+        removed: set = set()
+
+        def send(item: tuple[dict, dict, list]) -> tuple[tuple[dict, dict, list], str]:
+            return item, _send_push(item[0], item[1], ttl=UPDATE_TTL_S)
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            for (sub, _message, ids), outcome in executor.map(send, plan):
+                for bid in ids:
+                    per_broadcast[bid]["sent" if outcome == "sent" else "failed"] += 1
+                if sub["id"] in removed:
+                    continue
+                before = counts["removed"]
+                _record_outcome(sub, outcome, counts)
+                if counts["removed"] > before:
+                    removed.add(sub["id"])
+                elif outcome == "sent":
+                    sub["failure_count"] = 0
+        status, error = "sent", None
+    except Exception as exc:
+        status, error = "failed", str(exc)[:300]
+        counts["error"] = error
+    sent_at = _now().isoformat()
+    for bid, tally in per_broadcast.items():
+        supabase.table("push_broadcasts").update({
+            "status": status, "sent_count": tally["sent"], "failed_count": tally["failed"],
+            "sent_at": sent_at, "error": error,
+        }).eq("id", bid).execute()
     return counts
 
 
@@ -483,6 +675,22 @@ def run_reminders(x_cron_key: Optional[str] = Header(None)):
     except Exception as exc:
         print(f"WARN reminder run log failed: {exc}")
     print(f"[reminders] {detail}")
+    return detail
+
+
+@router.post("/reminders/updates/run")
+def run_updates(x_cron_key: Optional[str] = Header(None)):
+    _check_cron_key(x_cron_key)
+    detail = _run_updates(_now())
+    if detail.get("broadcasts"):
+        try:
+            supabase.table("reminder_runs").insert({
+                "push_sent": int(detail.get("sent", 0)), "push_failed": int(detail.get("failed", 0)),
+                "detail": {"kind": "updates", **detail},
+            }).execute()
+        except Exception as exc:
+            print(f"WARN update run log failed: {exc}")
+        print(f"[updates] {detail}")
     return detail
 
 

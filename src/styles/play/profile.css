@@ -329,6 +329,7 @@ html[data-theme="dark"] .pf-note a { color: #5eead4; }
 
 /* ── Daily reminder switch ─────────────────────────────── */
 .pf-reminder { display: grid; gap: 6px; }
+.pf-reminder > .pf-row + .pf-row { border-top: 1px solid var(--pl-line); border-radius: 0; }
 .pf-reminder .pf-row-copy small { white-space: normal; }
 .pf-switch {
   position: relative;

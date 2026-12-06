@@ -5,13 +5,19 @@ import { API_BASE, apiFetch } from './api';
  * public/push-sw.js only shows notifications; it is registered with the narrow
  * scope /reminders/ so it never controls or caches app pages. The backend
  * (backend/routers/reminders.py) sends one reminder at 7 PM IST to students who
- * have not finished Today's 10.
+ * have not finished Today's 10, and update notifications (new papers for their
+ * exam, announcements). Each browser has its own two switches for these.
  */
 const SW_URL = '/push-sw.js';
 const SW_SCOPE = '/reminders/';
 const DISMISS_KEY = 'pyq_reminder_prompt_dismissed';
 
 export type ReminderState = 'unsupported' | 'denied' | 'on' | 'off';
+
+export interface PushPrefs {
+  daily_reminder: boolean;
+  updates: boolean;
+}
 
 export function pushSupported(): boolean {
   return typeof window !== 'undefined'
@@ -50,7 +56,10 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
  * Asks for notification permission and saves this browser's subscription.
  * Must be called from a tap (browsers only show the permission prompt then).
  */
-export async function enableReminders(commission: string | null): Promise<ReminderState> {
+export async function enableReminders(
+  commission: string | null,
+  prefs: PushPrefs = { daily_reminder: true, updates: true },
+): Promise<ReminderState> {
   if (!pushSupported()) return 'unsupported';
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off';
@@ -77,13 +86,15 @@ export async function enableReminders(commission: string | null): Promise<Remind
   const res = await apiFetch(`${API_BASE}/reminders/push/subscribe`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...subscription.toJSON(), commission }),
+    body: JSON.stringify({ ...subscription.toJSON(), commission, ...prefs }),
   });
   if (!res.ok) throw new Error('Could not turn on reminders. Please try again.');
 
   try {
-    await registration.showNotification('Reminders are on', {
-      body: "We'll remind you at 7 PM if Today's 10 isn't done yet.",
+    await registration.showNotification(prefs.daily_reminder ? 'Reminders are on' : 'Updates are on', {
+      body: prefs.daily_reminder
+        ? "We'll remind you at 7 PM if Today's 10 isn't done yet."
+        : "We'll let you know when new papers for your exam are added.",
       icon: '/pwa-192x192.png',
       tag: 'reminders-on',
     });
@@ -106,6 +117,43 @@ export async function disableReminders(): Promise<ReminderState> {
     await subscription.unsubscribe().catch(() => false);
   }
   return 'off';
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  const registration = await existingRegistration();
+  return (await registration?.pushManager.getSubscription().catch(() => null)) ?? null;
+}
+
+/** This browser's switches, or null when notifications are not on here. */
+export async function getPushPrefs(): Promise<PushPrefs | null> {
+  if (!pushSupported()) return null;
+  const subscription = await currentSubscription();
+  if (!subscription) return null;
+  const res = await apiFetch(
+    `${API_BASE}/reminders/push/preferences?endpoint=${encodeURIComponent(subscription.endpoint)}`,
+  );
+  if (!res.ok) return { daily_reminder: true, updates: true };
+  const body = (await res.json()) as PushPrefs & { subscribed: boolean };
+  return body.subscribed ? { daily_reminder: body.daily_reminder, updates: body.updates } : null;
+}
+
+/** Changes this browser's switches; turning both off stops notifications here. */
+export async function setPushPrefs(prefs: PushPrefs): Promise<PushPrefs | null> {
+  if (!prefs.daily_reminder && !prefs.updates) {
+    await disableReminders();
+    return null;
+  }
+  const subscription = await currentSubscription();
+  if (!subscription) return null;
+  const res = await apiFetch(`${API_BASE}/reminders/push/preferences`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: subscription.endpoint, ...prefs }),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Could not save that change. Please try again.');
+  const body = (await res.json()) as PushPrefs;
+  return { daily_reminder: body.daily_reminder, updates: body.updates };
 }
 
 function waitForActive(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
