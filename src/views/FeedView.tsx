@@ -69,12 +69,13 @@ function YearsBadge({ years }: { years: number }) {
   return null;
 }
 
-function TopicRow({ item, showSubject, nested, onClick }: { item: TopicItem; showSubject?: boolean; nested?: boolean; onClick: () => void }) {
+function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicItem; showSubject?: boolean; nested?: boolean; rank?: number; onClick: () => void }) {
   const often = item.yearCount >= OFTEN_ASKED_YEARS;
   return (
     <li>
       <button type="button" className="fd-topic" data-nested={nested || undefined} onClick={onClick}>
         {!nested && <span className="fd-topic-icon" data-tone={subjectTone(item.subject)} aria-hidden="true">{getTopicEmoji(item.topic, item.subject)}</span>}
+        {nested && rank !== undefined && <span className="fd-topic-num" aria-hidden="true">{rank}</span>}
         <span className="fd-topic-copy">
           <b>{item.topic}</b>
           <small>
@@ -111,8 +112,8 @@ function SubjectCard({
           </small>
         </span>
       </header>
-      <ul className="fd-topics fd-topics-tree" aria-label={`${subject} topics`}>
-        {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} nested onClick={() => onPractice(item)} />)}
+      <ul className="fd-topics fd-topics-list" aria-label={`${subject} topics`}>
+        {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} nested rank={i + 1} onClick={() => onPractice(item)} />)}
       </ul>
       {topics.length > PREVIEW_TOPICS && (
         <button type="button" className="fd-more" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>

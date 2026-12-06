@@ -12,6 +12,7 @@ is organized — not every commit.
 
 ### Fixed
 - Question Bank "By subject" list: the tree line ran through the first digit of each topic's question count ("2|73 questions"). The list's left padding was being cancelled by another style; the topics now sit clear of the line on laptop and phone.
+- The tree line under each subject was then removed. Topics now show as plain numbered rows (1, 2, 3…) split by thin lines, in the subject's colour, so they still look different from the subject header.
 - Agriculture questions were shown under History in the app, because "agriculture" contains the word "culture". Agriculture now shows as its own subject with a 🌾 icon, and Education & Pedagogy gets a 🎓 icon. (Code change, not live yet.)
 
 ## 2026-12-06 — on branch `claude/playful-redesign` (not on main yet)
