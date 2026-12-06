@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, formatTime, normalizeSubject } from './utils';
+import { cn, formatTime, normalizeSubject, MAIN_SUBJECTS, subjectGroup, subjectGroupOrder, matchesSubjectFilter } from './utils';
 
 describe('cn', () => {
   it('merges class names and resolves tailwind conflicts', () => {
@@ -64,5 +64,29 @@ describe('normalizeSubject', () => {
 
   it('falls back to General Knowledge for empty input', () => {
     expect(normalizeSubject('')).toBe('General Knowledge');
+  });
+});
+
+describe('subjectGroup', () => {
+  it('keeps the nine main subjects', () => {
+    for (const s of MAIN_SUBJECTS) expect(subjectGroup(s)).toBe(s);
+    expect(subjectGroup('polity')).toBe('Polity');
+    expect(subjectGroup('Science & Tech')).toBe('Science & Technology');
+  });
+  it('puts every other or missing subject under Others', () => {
+    for (const s of ['Current Affairs', 'Agriculture', 'Education & Pedagogy', 'Social Issues', '', null, undefined]) {
+      expect(subjectGroup(s)).toBe('Others');
+    }
+  });
+  it('orders main subjects first, Others last', () => {
+    expect(subjectGroupOrder('Polity')).toBe(0);
+    expect(subjectGroupOrder('English Language')).toBe(8);
+    expect(subjectGroupOrder('Others')).toBe(9);
+  });
+  it('matches a question to its chip', () => {
+    expect(matchesSubjectFilter('Agriculture', 'Others')).toBe(true);
+    expect(matchesSubjectFilter('Agriculture', 'Agriculture')).toBe(true);
+    expect(matchesSubjectFilter('Polity', 'Others')).toBe(false);
+    expect(matchesSubjectFilter('Polity', 'All')).toBe(true);
   });
 });

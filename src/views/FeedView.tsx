@@ -5,6 +5,7 @@ import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji, getTopicEmo
 import { Chiluka } from '../components/mascot/Chiluka';
 import { boardAccent } from '../components/papers/BoardPapers';
 import { displayPaperName } from '../components/papers/paperUtils';
+import { OTHER_SUBJECTS, subjectGroup, subjectGroupOrder } from '../lib/utils';
 import { COMMISSION_INFO } from './browse/browseConfig';
 import '../styles/play/bank.css';
 import '../styles/play/feed.css';
@@ -52,7 +53,7 @@ const SUBJECT_TONES: Record<string, string> = {
   'English Language': 'coral', Environment: 'green', 'Social Issues': 'amber', 'General Knowledge': 'teal',
   'General Awareness': 'teal', 'Education & Pedagogy': 'violet', 'Computer Knowledge': 'sky', Agriculture: 'green',
   Law: 'sky', 'Professional Skill': 'teal', 'Public Administration': 'violet', Forestry: 'green',
-  'Accountancy & Auditing': 'amber',
+  'Accountancy & Auditing': 'amber', Others: 'teal',
 };
 const TONE_ORDER = ['teal', 'violet', 'amber', 'sky', 'green', 'coral'];
 function subjectTone(subject: string): string {
@@ -98,6 +99,7 @@ function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicIte
 function SubjectCard({
   subject, topics, expanded, index, onPractice,
 }: { subject: string; topics: TopicItem[]; expanded: boolean; index: number; onPractice: (item: TopicItem) => void }) {
+  const mixed = subject === OTHER_SUBJECTS;
   const [showAll, setShowAll] = useState(expanded);
   const total = topics.reduce((sum, t) => sum + t.count, 0);
   const often = topics.filter(t => t.yearCount >= OFTEN_ASKED_YEARS).length;
@@ -116,7 +118,7 @@ function SubjectCard({
         </span>
       </header>
       <ul className="fd-topics fd-topics-list" aria-label={`${subject} topics`}>
-        {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} nested rank={i + 1} onClick={() => onPractice(item)} />)}
+        {shown.map((item, i) => <TopicRow key={`${item.subject}::${item.topic}::${i}`} item={item} nested showSubject={mixed} rank={i + 1} onClick={() => onPractice(item)} />)}
       </ul>
       <footer className="fd-subject-foot">
         {topics.length > PREVIEW_TOPICS ? (
@@ -158,7 +160,7 @@ export function FeedView({
   onRetryLoad,
 }: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
-  const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? initialSubject : 'All');
+  const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? subjectGroup(initialSubject) : 'All');
   const [selectedCommission, setSelectedCommission] = useState<string | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [examSubject, setExamSubject] = useState('All');
@@ -177,20 +179,24 @@ export function FeedView({
     return items;
   }, [subjects]);
 
-  const subjectNames = useMemo(() => subjects.map(s => s.subject), [subjects]);
+  const subjectNames = useMemo(
+    () => Array.from(new Set(subjects.map(s => subjectGroup(s.subject)))).sort((a, b) => subjectGroupOrder(a) - subjectGroupOrder(b)),
+    [subjects],
+  );
 
   const subjectGroups = useMemo(() => {
     const map = new Map<string, TopicItem[]>();
     for (const item of allTopics) {
-      const arr = map.get(item.subject) ?? [];
+      const group = subjectGroup(item.subject);
+      const arr = map.get(group) ?? [];
       arr.push(item);
-      map.set(item.subject, arr);
+      map.set(group, arr);
     }
     for (const [, arr] of map) arr.sort((a, b) => b.count - a.count || b.yearCount - a.yearCount);
     return Array.from(map.entries())
       .map(([subject, topics]) => ({ subject, topics, totalQs: topics.reduce((s, t) => s + t.count, 0) }))
       .filter(g => filterSubject === 'All' || g.subject === filterSubject)
-      .sort((a, b) => b.totalQs - a.totalQs);
+      .sort((a, b) => subjectGroupOrder(a.subject) - subjectGroupOrder(b.subject));
   }, [allTopics, filterSubject]);
 
   // Built from real per-exam coverage. topic.latest_exam only means "newest paper where
@@ -242,13 +248,13 @@ export function FeedView({
   const examTopics = useMemo(() => {
     if (!selectedExam) return [];
     let items = examMap.get(selectedExam)?.topics || [];
-    if (examSubject !== 'All') items = items.filter(i => i.subject === examSubject);
+    if (examSubject !== 'All') items = items.filter(i => subjectGroup(i.subject) === examSubject);
     return [...items].sort((a, b) => b.count - a.count);
   }, [examMap, selectedExam, examSubject]);
 
   const examSubjectNames = useMemo(() => {
     if (!selectedExam) return [];
-    return Array.from(new Set((examMap.get(selectedExam)?.topics || []).map(i => i.subject))).sort();
+    return Array.from(new Set((examMap.get(selectedExam)?.topics || []).map(i => subjectGroup(i.subject)))).sort((a, b) => subjectGroupOrder(a) - subjectGroupOrder(b));
   }, [examMap, selectedExam]);
 
   const totalQuestions = useMemo(() => allTopics.reduce((sum, item) => sum + item.count, 0), [allTopics]);
@@ -383,7 +389,7 @@ export function FeedView({
         </div>
         {subjects.length > 0 && (
           <ul className="qb-head-stats" aria-label="Summary">
-            <li><b>{subjects.length}</b><small>subjects</small></li>
+            <li><b>{subjectNames.length}</b><small>subjects</small></li>
             <li><b>{totalQuestions.toLocaleString('en-IN')}</b><small>questions</small></li>
             <li><b>{oftenAsked}</b><small>often asked</small></li>
           </ul>

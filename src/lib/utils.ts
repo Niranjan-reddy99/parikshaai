@@ -58,3 +58,49 @@ export function normalizeSubject(raw: string): string {
   const first = raw.split('/')[0].trim();
   return first || 'General Knowledge';
 }
+
+/**
+ * The subjects students pick from. Every other subject (Current Affairs, Social Issues,
+ * Agriculture, Education & Pedagogy…) is grouped under "Others" in subject lists.
+ * Order is the order the chips and cards are shown in.
+ */
+export const MAIN_SUBJECTS = [
+  'Polity',
+  'Economy',
+  'Science & Technology',
+  'Geography',
+  'History',
+  'Environment',
+  'Logical Reasoning',
+  'Quantitative Aptitude',
+  'English Language',
+] as const;
+export const OTHER_SUBJECTS = 'Others';
+
+const MAIN_SUBJECT_ALIASES: Record<string, string> = {
+  'science & tech': 'Science & Technology',
+  'science and technology': 'Science & Technology',
+  'english': 'English Language',
+  'quant': 'Quantitative Aptitude',
+  'reasoning': 'Logical Reasoning',
+};
+
+/** One of MAIN_SUBJECTS, or "Others" for any other (or missing) subject. */
+export function subjectGroup(subject: string | null | undefined): string {
+  const s = (subject || '').trim();
+  if (!s) return OTHER_SUBJECTS;
+  const main = MAIN_SUBJECTS.find((m) => m.toLowerCase() === s.toLowerCase());
+  if (main) return main;
+  return MAIN_SUBJECT_ALIASES[s.toLowerCase()] ?? OTHER_SUBJECTS;
+}
+
+/** Sort key for subject groups: main subjects in their fixed order, "Others" last. */
+export function subjectGroupOrder(group: string): number {
+  const i = (MAIN_SUBJECTS as readonly string[]).indexOf(group);
+  return i === -1 ? MAIN_SUBJECTS.length : i;
+}
+
+/** True when a question's subject belongs to the chosen subject chip ("All", a main subject, or "Others"). */
+export function matchesSubjectFilter(subject: string | null | undefined, filter: string): boolean {
+  return filter === 'All' || subject === filter || subjectGroup(subject) === filter;
+}

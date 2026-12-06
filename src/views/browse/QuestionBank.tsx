@@ -5,6 +5,7 @@ import { StableLoadingPanel } from '../../components/skeletons/StableLoadingPane
 import { Chiluka } from '../../components/mascot/Chiluka';
 import { boardAccent } from '../../components/papers/BoardPapers';
 import { displayPaperName } from '../../components/papers/paperUtils';
+import { subjectGroup, subjectGroupOrder } from '../../lib/utils';
 import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
 import {
   CATEGORY_MAP,
@@ -200,8 +201,8 @@ function QuestionList(props: QuestionBankProps) {
   } = props;
   const subjects = useMemo(() => {
     const counts = new Map<string, number>();
-    examYearQs.forEach(q => { if (q.subject) counts.set(q.subject, (counts.get(q.subject) || 0) + 1); });
-    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    examYearQs.forEach(q => { const g = subjectGroup(q.subject); counts.set(g, (counts.get(g) || 0) + 1); });
+    return [...counts.entries()].sort((a, b) => subjectGroupOrder(a[0]) - subjectGroupOrder(b[0]));
   }, [examYearQs]);
   const title = displayPaperName(selectedExamName || selectedExamType);
   const shown = filteredQs.length;

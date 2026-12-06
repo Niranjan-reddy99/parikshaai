@@ -41,8 +41,8 @@ export function getSubjectEmoji(subject: string): string {
   if (key.includes('chemistry')) return '🧪';
   if (key.includes('environment') || key.includes('ecology')) return '🌿';
   if (key.includes('current') || key.includes('affairs') || key.includes('news')) return '📰';
-  if (key.includes('csat') || key.includes('aptitude') || key.includes('reasoning')) return '🧮';
   if (key.includes('quant') || key.includes('math')) return '🔢';
+  if (key.includes('csat') || key.includes('aptitude') || key.includes('reasoning')) return '🧮';
   if (key.includes('mental ability') || key.includes('intelligence')) return '🧠';
   if (key.includes('english') || key.includes('language')) return '📖';
   if (key.includes('telugu')) return '✍️';

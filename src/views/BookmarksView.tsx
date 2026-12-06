@@ -4,6 +4,7 @@ import { type Question } from '../types';
 import { MathText } from '../lib/MathText';
 import { Chiluka } from '../components/mascot/Chiluka';
 import { displayPaperName } from '../components/papers/paperUtils';
+import { matchesSubjectFilter, subjectGroup, subjectGroupOrder } from '../lib/utils';
 import '../styles/play/bank.css';
 import '../styles/play/saved.css';
 
@@ -67,11 +68,11 @@ export function BookmarksView({ bookmarkMap, onRemove, onClearAll, onPracticeAll
   const allQuestions = useMemo(() => Object.values(bookmarkMap).filter(q => q && q.id), [bookmarkMap]);
   const subjects = useMemo(() => {
     const counts = new Map<string, number>();
-    allQuestions.forEach(q => { if (q.subject) counts.set(q.subject, (counts.get(q.subject) || 0) + 1); });
-    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    allQuestions.forEach(q => { const g = subjectGroup(q.subject); counts.set(g, (counts.get(g) || 0) + 1); });
+    return [...counts.entries()].sort((a, b) => subjectGroupOrder(a[0]) - subjectGroupOrder(b[0]));
   }, [allQuestions]);
   const filtered = useMemo(
-    () => (filterSubject === 'All' ? allQuestions : allQuestions.filter(q => q.subject === filterSubject)),
+    () => (filterSubject === 'All' ? allQuestions : allQuestions.filter(q => matchesSubjectFilter(q.subject, filterSubject))),
     [allQuestions, filterSubject],
   );
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } 
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
 import { API_BASE, apiFetch, readApiError, studentErrorMessage } from "./lib/api";
-import { withTimeout, syncThemeColorMeta } from "./lib/utils";
+import { withTimeout, syncThemeColorMeta, matchesSubjectFilter } from "./lib/utils";
 import {
   getAcceptedAnswers,
   getPrimaryAcceptedAnswer,
@@ -2531,7 +2531,7 @@ function AppContent() {
         (q) =>
           (q.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
             q.topic.toLowerCase().includes(searchQuery.toLowerCase())) &&
-          (filterSubject === "All" || q.subject === filterSubject) &&
+          matchesSubjectFilter(q.subject, filterSubject) &&
           (filterTopic === "All" || q.topic === filterTopic) &&
           (filterSubtopic === "All" || q.subtopic === filterSubtopic)
       ),
