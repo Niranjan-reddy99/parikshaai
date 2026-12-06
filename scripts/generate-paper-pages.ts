@@ -15,11 +15,14 @@
  * explanations. The rest of the paper stays in the app, behind sign-in and the
  * usual free/Premium rules.
  *
- * Data comes from Supabase with the public (anon) key, which the deploy build
- * already has as VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Row-level security
- * lets that key read active questions and explanations. If the variables are
- * missing or Supabase cannot be reached, the script logs a warning and exits
- * without failing the build: the rest of the site still deploys.
+ * Data comes from the backend's public endpoint GET /meta/paper-pages
+ * (backend/routers/paper_pages.py). The backend reads the database with its own
+ * server-side key and returns only the counts plus the 10 sample answers per
+ * paper, so the database never has to be readable with the public key. Set
+ * PAPER_PAGES_API_URL (or VITE_API_URL) to point at another backend; it defaults
+ * to the production API. If the endpoint cannot be reached (for example the
+ * backend has not been deployed yet), the script logs a warning and exits without
+ * failing the build: the rest of the site still deploys.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,44 +30,41 @@ import { COMMISSION_FULL_NAMES, parseExamName } from '../src/lib/examUtils';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const SITE_URL = 'https://parikshagpt.in';
+const DEFAULT_API_URL = 'https://api.parikshagpt.in';
 const SAMPLE_COUNT = 10;
-const MIN_PAPER_QUESTIONS = 20;
-const FETCH_TIMEOUT_MS = 25_000;
+// The first call after a backend restart builds the data from the whole question
+// bank, which can take a while; later calls are served from the backend's cache.
+const FETCH_TIMEOUT_MS = 120_000;
 
 // ── Types ─────────────────────────────────────────────────────
 
-interface QuestionRow {
-  id: string;
-  exam_name: string | null;
-  exam_year: number | null;
+type Format = 'statement' | 'howMany' | 'match' | 'assertion' | 'direct';
+type Letter = 'A' | 'B' | 'C' | 'D';
+
+/** One sample question, as GET /meta/paper-pages returns it. */
+interface Sample {
   question_number: number | null;
-  question_text: string | null;
-  option_a: string | null;
-  option_b: string | null;
-  option_c: string | null;
-  option_d: string | null;
-  correct_answer: string | null;
-  answer_status: string | null;
   subject: string | null;
   topic: string | null;
-  question_type: string | null;
-  public_visibility: string | null;
-  needs_review: boolean | null;
-  has_image: boolean | null;
-  passage: string | null;
-}
-
-type Format = 'statement' | 'howMany' | 'match' | 'assertion' | 'direct';
-
-interface Sample {
-  row: QuestionRow;
-  answer: 'A' | 'B' | 'C' | 'D';
+  question_text: string;
+  options: Record<Letter, string>;
+  answer: Letter;
   explanation: string;
   unofficial: boolean;
 }
 
+/** One paper, as GET /meta/paper-pages returns it. */
+interface ApiPaper {
+  exam_name: string;
+  exam_year: number;
+  total: number;
+  subjects: { name: string; count: number }[];
+  topics: { name: string; subject: string; count: number }[];
+  formats: Record<Format, number>;
+  samples: Sample[];
+}
+
 interface Paper {
-  key: string;
   examName: string;
   year: number;
   slug: string;
@@ -72,64 +72,44 @@ interface Paper {
   commission: string;
   commissionLabel: string;
   examType: string;
-  rows: QuestionRow[];
+  total: number;
   subjects: { name: string; count: number }[];
   topics: { name: string; subject: string; count: number }[];
   formats: Record<Format, number>;
   samples: Sample[];
 }
 
-// ── Supabase (REST, public key) ───────────────────────────────
+// ── Backend ───────────────────────────────────────────────────
 
-const QUESTION_COLUMNS = [
-  'id', 'exam_name', 'exam_year', 'question_number', 'question_text',
-  'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'answer_status',
-  'subject', 'topic', 'question_type', 'public_visibility', 'needs_review', 'has_image', 'passage',
-].join(',');
-
-async function fetchJson<T>(url: string, key: string, attempt = 1): Promise<T> {
+async function fetchJson<T>(url: string, attempt = 1): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
-      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url.split('?')[0]}`);
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
     return (await res.json()) as T;
   } catch (error) {
     if (attempt >= 3) throw error;
-    await new Promise(r => setTimeout(r, 1500 * attempt));
-    return fetchJson<T>(url, key, attempt + 1);
+    await new Promise(r => setTimeout(r, 3000 * attempt));
+    return fetchJson<T>(url, attempt + 1);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function fetchAllQuestions(base: string, key: string): Promise<QuestionRow[]> {
-  const all: QuestionRow[] = [];
-  const page = 1000;
-  for (let offset = 0; offset < 100_000; offset += page) {
-    const url = `${base}/rest/v1/questions?select=${QUESTION_COLUMNS}&is_active=eq.true&order=id.asc&limit=${page}&offset=${offset}`;
-    const rows = await fetchJson<QuestionRow[]>(url, key);
-    all.push(...rows);
-    if (rows.length < page) break;
-  }
-  return all;
-}
+const LETTERS: Letter[] = ['A', 'B', 'C', 'D'];
+const FORMATS: Format[] = ['statement', 'howMany', 'match', 'assertion', 'direct'];
 
-async function fetchExplanations(base: string, key: string, ids: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 60) {
-    const chunk = ids.slice(i, i + 60);
-    const url = `${base}/rest/v1/explanations?select=question_id,explanation,created_at&question_id=in.(${chunk.join(',')})&order=created_at.desc`;
-    const rows = await fetchJson<{ question_id: string; explanation: string | null }[]>(url, key);
-    for (const r of rows) {
-      // Newest first, so keep the first one seen for each question.
-      if (r.explanation && r.explanation.trim() && !out.has(r.question_id)) out.set(r.question_id, r.explanation.trim());
-    }
-  }
-  return out;
+/** Keep only well-formed samples, so a bad row can never break a page. */
+function cleanSamples(samples: unknown): Sample[] {
+  if (!Array.isArray(samples)) return [];
+  return samples.filter((s): s is Sample =>
+    !!s && typeof s === 'object' &&
+    typeof s.question_text === 'string' && s.question_text.trim() !== '' &&
+    LETTERS.includes(s.answer) &&
+    typeof s.explanation === 'string' && s.explanation.trim() !== '' &&
+    !!s.options && LETTERS.every(l => typeof s.options[l] === 'string' && s.options[l].trim() !== ''),
+  ).slice(0, SAMPLE_COUNT);
 }
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -183,18 +163,6 @@ function commissionLongName(commission: string): string {
   return COMMISSION_FULL_NAMES[commission] || commission;
 }
 
-const isVisible = (r: QuestionRow) => r.public_visibility !== 'hidden_structural' && r.public_visibility !== 'hidden_quality';
-
-function detectFormat(r: QuestionRow): Format {
-  const type = (r.question_type || '').toLowerCase();
-  const text = r.question_text || '';
-  if (type === 'assertionreason' || /\bassertion\b|\(A\)\s*:.*\(R\)\s*:/is.test(text)) return 'assertion';
-  if (type === 'match' || /\bmatch the following\b|\bmatch list|\blist[- ]?i\b.*\blist[- ]?ii\b/is.test(text)) return 'match';
-  if (/how many of the (above|following|given)/i.test(text)) return 'howMany';
-  if (type === 'statement' || /consider the following statements?|which of the (above|following|given) statements?|following statements? (is|are)|statement[- ]?(i|1)\b/i.test(text)) return 'statement';
-  return 'direct';
-}
-
 const FORMAT_LABELS: Record<Format, string> = {
   statement: 'Statement-based (numbered statements with answer codes)',
   howMany: '“How many of the above” questions',
@@ -203,140 +171,34 @@ const FORMAT_LABELS: Record<Format, string> = {
   direct: 'Direct single-answer questions',
 };
 
-// Subjects whose questions often need a figure, table or long working,
-// which a short static preview cannot show well.
-const SKIP_SAMPLE_SUBJECTS = new Set([
-  'Arithmetic & Reasoning', 'Quantitative Aptitude', 'Logical Reasoning', 'English Language', 'General English',
-]);
-
-function sampleCandidate(r: QuestionRow, allowAnySubject = false): boolean {
-  const text = (r.question_text || '').trim();
-  const options = [r.option_a, r.option_b, r.option_c, r.option_d].map(o => (o || '').trim());
-  if (!isVisible(r) || r.needs_review || r.has_image || (r.passage && r.passage.trim())) return false;
-  if (!/^[ABCD]$/.test((r.correct_answer || '').trim().toUpperCase())) return false;
-  if (!['verified', 'unknown'].includes(r.answer_status || '')) return false;
-  if (!allowAnySubject && SKIP_SAMPLE_SUBJECTS.has(r.subject || '')) return false;
-  if (text.length < 25 || text.length > 700) return false;
-  if (/deleted by the commission|figure|diagram|graph|table given|given table|shown below|image/i.test(text)) return false;
-  if (options.some(o => !o || o.length > 220)) return false;
-  return true;
-}
-
-/** Pick questions spread across subjects, in the paper's own order. */
-function spreadAcrossSubjects(rows: QuestionRow[], count: number, subjectOrder: string[]): QuestionRow[] {
-  const bySubject = new Map<string, QuestionRow[]>();
-  for (const r of rows) {
-    const s = r.subject || 'Other';
-    if (!bySubject.has(s)) bySubject.set(s, []);
-    bySubject.get(s)!.push(r);
-  }
-  for (const list of bySubject.values()) list.sort((a, b) => (a.question_number ?? 9999) - (b.question_number ?? 9999));
-  const order = subjectOrder.filter(s => bySubject.has(s)).concat([...bySubject.keys()].filter(s => !subjectOrder.includes(s)));
-  const picked: QuestionRow[] = [];
-  let round = 0;
-  while (picked.length < count) {
-    let added = false;
-    for (const s of order) {
-      const list = bySubject.get(s)!;
-      // Take from evenly spaced points in each subject, not just its first questions.
-      const idx = Math.floor((round * list.length) / Math.max(1, Math.ceil(count / order.length) + 1));
-      const item = list.find((r, i) => i >= idx && !picked.includes(r)) || list.find(r => !picked.includes(r));
-      if (item) { picked.push(item); added = true; }
-      if (picked.length >= count) break;
-    }
-    if (!added) break;
-    round += 1;
-  }
-  return picked.sort((a, b) => (a.question_number ?? 9999) - (b.question_number ?? 9999));
-}
-
 // ── Build the paper list ─────────────────────────────────────
 
-function buildPapers(all: QuestionRow[]): Paper[] {
-  const groups = new Map<string, QuestionRow[]>();
-  for (const r of all) {
-    if (!r.exam_name || !r.exam_year) continue;
-    const key = `${r.exam_name.trim().replace(/\s+/g, ' ')}::${r.exam_year}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(r);
-  }
-
+function toPapers(api: ApiPaper[]): Paper[] {
   const papers: Paper[] = [];
   const usedSlugs = new Set<string>();
-  for (const [key, rowsAll] of groups) {
-    const rows = rowsAll.filter(isVisible);
-    if (rows.length < MIN_PAPER_QUESTIONS) continue;
-    const examName = rowsAll[0].exam_name!.trim().replace(/\s+/g, ' ');
-    const year = rowsAll[0].exam_year!;
+  for (const a of api) {
+    if (!a || typeof a.exam_name !== 'string' || !Number.isInteger(a.exam_year)) continue;
+    if (!Array.isArray(a.subjects) || a.subjects.length === 0 || !(a.total > 0)) continue;
+    const examName = a.exam_name.trim().replace(/\s+/g, ' ');
+    const year = a.exam_year;
     const { commission, examType } = parseExamName(examName);
     let slug = slugify(`${examName} ${year}`);
     while (usedSlugs.has(slug)) slug += '-paper';
     usedSlugs.add(slug);
-
-    const subjectCounts = new Map<string, number>();
-    const topicCounts = new Map<string, { subject: string; count: number }>();
-    const formats: Record<Format, number> = { statement: 0, howMany: 0, match: 0, assertion: 0, direct: 0 };
-    for (const r of rows) {
-      const s = (r.subject || 'Other').trim();
-      subjectCounts.set(s, (subjectCounts.get(s) || 0) + 1);
-      const t = (r.topic || '').trim();
-      if (t && t.toLowerCase() !== s.toLowerCase() && !/^(general|other|misc)/i.test(t)) {
-        const k = `${t}::${s}`;
-        const cur = topicCounts.get(k) || { subject: s, count: 0 };
-        cur.count += 1;
-        topicCounts.set(k, cur);
-      }
-      formats[detectFormat(r)] += 1;
-    }
-    const subjects = [...subjectCounts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-    const topics = [...topicCounts.entries()]
-      .map(([k, v]) => ({ name: k.split('::')[0], subject: v.subject, count: v.count }))
-      .filter(t => t.count >= 2)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 8);
-
     papers.push({
-      key, examName, year, slug,
+      examName, year, slug,
       title: `${prettyExamName(examName)} ${year}`,
       commission,
       commissionLabel: commissionLabel(commission),
       examType,
-      rows,
-      subjects,
-      topics,
-      formats,
-      samples: [],
+      total: a.total,
+      subjects: a.subjects,
+      topics: Array.isArray(a.topics) ? a.topics : [],
+      formats: Object.fromEntries(FORMATS.map(f => [f, Number(a.formats?.[f]) || 0])) as Record<Format, number>,
+      samples: cleanSamples(a.samples),
     });
   }
   return papers.sort((a, b) => a.commission.localeCompare(b.commission) || b.year - a.year || a.title.localeCompare(b.title));
-}
-
-async function attachSamples(papers: Paper[], base: string, key: string): Promise<void> {
-  const shortlist = new Map<string, QuestionRow[]>();
-  for (const p of papers) {
-    // A paper that is mostly maths or reasoning has few general-studies questions,
-    // so it falls back to its own reasoning questions (still no figures or tables).
-    let candidates = p.rows.filter(r => sampleCandidate(r));
-    if (candidates.length < SAMPLE_COUNT * 2) candidates = p.rows.filter(r => sampleCandidate(r, true));
-    const verified = candidates.filter(r => r.answer_status === 'verified');
-    // Prefer answers checked against a key. Use the others only when a paper has
-    // too few checked answers, and label them as from an unofficial source.
-    const pool = verified.length >= SAMPLE_COUNT ? verified : candidates;
-    shortlist.set(p.key, spreadAcrossSubjects(pool, SAMPLE_COUNT * 3, p.subjects.map(s => s.name)));
-  }
-  const ids = [...shortlist.values()].flat().map(r => r.id);
-  const explanations = await fetchExplanations(base, key, ids);
-
-  for (const p of papers) {
-    const withExplanation = (shortlist.get(p.key) || []).filter(r => explanations.has(r.id));
-    const chosen = spreadAcrossSubjects(withExplanation, SAMPLE_COUNT, p.subjects.map(s => s.name));
-    p.samples = chosen.map(row => ({
-      row,
-      answer: (row.correct_answer || '').trim().toUpperCase() as Sample['answer'],
-      explanation: explanations.get(row.id)!,
-      unofficial: row.answer_status !== 'verified',
-    }));
-  }
 }
 
 // ── HTML ─────────────────────────────────────────────────────
@@ -490,7 +352,7 @@ function appLink(p: Paper): string {
 }
 
 function renderPaperPage(p: Paper, all: Paper[]): string {
-  const total = p.rows.length;
+  const total = p.total;
   const top = p.subjects[0];
   const statementLike = p.formats.statement + p.formats.howMany + p.formats.match + p.formats.assertion;
   const path = `/papers/${p.slug}`;
@@ -520,15 +382,11 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
   ).join('');
 
   const sampleHtml = p.samples.map((s, i) => {
-    const r = s.row;
-    const opts = (['A', 'B', 'C', 'D'] as const).map(letter => {
-      const value = (r[`option_${letter.toLowerCase()}` as 'option_a'] || '').trim();
-      return `<li><b>${letter}</b><span>${esc(value)}</span></li>`;
-    }).join('');
-    const answerText = (r[`option_${s.answer.toLowerCase()}` as 'option_a'] || '').trim();
+    const opts = LETTERS.map(letter => `<li><b>${letter}</b><span>${esc(s.options[letter].trim())}</span></li>`).join('');
+    const answerText = s.options[s.answer].trim();
     return `<article class="q" id="q${i + 1}">
-  <div class="q-head"><span class="no">Q${r.question_number ?? i + 1}</span><span>${esc(r.subject || 'General')}</span>${r.topic ? `<span>${esc(r.topic)}</span>` : ''}</div>
-  <p class="q-text">${esc((r.question_text || '').trim())}</p>
+  <div class="q-head"><span class="no">Q${s.question_number ?? i + 1}</span><span>${esc(s.subject || 'General')}</span>${s.topic ? `<span>${esc(s.topic)}</span>` : ''}</div>
+  <p class="q-text">${esc(s.question_text.trim())}</p>
   <ul class="opts">${opts}</ul>
   <details>
     <summary>Show answer and explanation</summary>
@@ -546,7 +404,7 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
   const related = [...sameExam, ...sameCommission.filter(o => !sameExam.includes(o))].slice(0, 12);
   const relatedHtml = related.length
     ? `<section class="card"><h2>More ${esc(p.commissionLabel)} papers</h2><p class="sub">Solved questions and analysis for other papers.</p><ul class="links">${related
-      .map(o => `<li><a href="/papers/${o.slug}">${esc(o.title)}<small>${o.rows.length} questions</small></a></li>`).join('')}</ul></section>`
+      .map(o => `<li><a href="/papers/${o.slug}">${esc(o.title)}<small>${o.total} questions</small></a></li>`).join('')}</ul></section>`
     : '';
 
   const faqs: [string, string][] = [
@@ -618,14 +476,14 @@ function renderIndexPage(papers: Paper[]): string {
     const ia = order.indexOf(a), ib = order.indexOf(b);
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
   });
-  const totalQuestions = papers.reduce((n, p) => n + p.rows.length, 0);
+  const totalQuestions = papers.reduce((n, p) => n + p.total, 0);
 
   const sections = commissions.map(c => {
     const list = byCommission.get(c)!;
     return `<section class="card" id="${slugify(c)}">
   <h2>${esc(commissionLabel(c))} papers</h2>
   <p class="sub">${esc(commissionLongName(c))} · ${list.length} paper${list.length === 1 ? '' : 's'}</p>
-  <ul class="links">${list.map(p => `<li><a href="/papers/${p.slug}">${esc(p.title)}<small>${p.rows.length} questions · ${p.samples.length} solved here</small></a></li>`).join('')}</ul>
+  <ul class="links">${list.map(p => `<li><a href="/papers/${p.slug}">${esc(p.title)}<small>${p.total} questions · ${p.samples.length} solved here</small></a></li>`).join('')}</ul>
 </section>`;
   }).join('\n');
 
@@ -675,30 +533,24 @@ function addToSitemap(papers: Paper[]): void {
 // ── Main ─────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  const base = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
-  if (!base || !key || base.includes('placeholder')) {
-    console.warn('generate-paper-pages: no Supabase URL/key in the environment; skipping paper pages.');
-    return;
-  }
+  const api = (process.env.PAPER_PAGES_API_URL || process.env.VITE_API_URL || DEFAULT_API_URL).trim().replace(/\/+$/, '');
   if (!existsSync(DIST_DIR)) {
     console.warn('generate-paper-pages: dist/ not found; run vite build first. Skipping.');
     return;
   }
 
-  let rows: QuestionRow[];
+  let data: { papers?: ApiPaper[] };
   try {
-    rows = await fetchAllQuestions(base, key);
+    data = await fetchJson<{ papers?: ApiPaper[] }>(`${api}/meta/paper-pages`);
   } catch (error) {
-    console.warn(`generate-paper-pages: could not read questions (${(error as Error).message}); skipping paper pages.`);
+    console.warn(`generate-paper-pages: could not read ${api}/meta/paper-pages (${(error as Error).message}); skipping paper pages.`);
     return;
   }
 
-  const papers = buildPapers(rows);
-  try {
-    await attachSamples(papers, base, key);
-  } catch (error) {
-    console.warn(`generate-paper-pages: could not read explanations (${(error as Error).message}); pages will have no sample questions.`);
+  const papers = toPapers(Array.isArray(data?.papers) ? data.papers : []);
+  if (papers.length === 0) {
+    console.warn('generate-paper-pages: the backend returned no papers; skipping paper pages.');
+    return;
   }
 
   mkdirSync(join(DIST_DIR, 'papers'), { recursive: true });
@@ -708,8 +560,9 @@ async function main(): Promise<void> {
   writeFileSync(join(DIST_DIR, 'papers.html'), renderIndexPage(papers), 'utf-8');
   addToSitemap(papers);
 
+  const questions = papers.reduce((n, p) => n + p.total, 0);
   const thin = papers.filter(p => p.samples.length < SAMPLE_COUNT);
-  console.log(`generate-paper-pages: wrote ${papers.length} paper pages from ${rows.length} questions, plus /papers.`);
+  console.log(`generate-paper-pages: wrote ${papers.length} paper pages covering ${questions} questions, plus /papers.`);
   if (thin.length) console.log(`  ${thin.length} pages have fewer than ${SAMPLE_COUNT} sample questions: ${thin.map(p => `${p.slug} (${p.samples.length})`).join(', ')}`);
 }
 

@@ -189,6 +189,7 @@ from routers import ai_layer as _ai_layer_router
 from routers import daily as _daily_router
 from routers import reminders as _reminders_router
 from routers import sprint as _sprint_router
+from routers import paper_pages as _paper_pages_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
@@ -198,6 +199,7 @@ app.include_router(_ai_layer_router.router)
 app.include_router(_daily_router.router)
 app.include_router(_reminders_router.router)
 app.include_router(_sprint_router.router)
+app.include_router(_paper_pages_router.router)
 
 
 @app.on_event("startup")
