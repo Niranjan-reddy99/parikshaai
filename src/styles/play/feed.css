@@ -14,11 +14,13 @@
 .fd-tabs button:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
 
 /* ── Subject cards ─────────────────────────────────────── */
-.fd-subjects { columns: 2; column-gap: 16px; }
-.fd-subjects > .fd-subject { break-inside: avoid; margin-bottom: 16px; }
-.fd-subjects[data-single] { columns: 1; }
+.fd-subjects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.fd-subjects[data-single] { grid-template-columns: minmax(0, 1fr); }
+/* An opened card takes the whole row, so the card beside it never stretches with empty space. */
+.fd-subjects > .fd-subject[data-open] { grid-column: 1 / -1; }
 .fd-subject {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   overflow: hidden;
   border: 1.5px solid var(--pl-line);
@@ -48,9 +50,17 @@
 .fd-topic[data-nested] { min-height: 58px; padding: 8px 6px; border-radius: 10px; }
 .fd-topic[data-nested]:hover { border-color: transparent; }
 .fd-topic[data-nested] .fd-topic-copy b { font-size: 14.5px; font-weight: 700; color: var(--pl-ink); }
-.fd-subject .fd-more { margin: 0 0 8px; }
+.fd-subject-foot { display: flex; justify-content: center; align-items: center; min-height: 46px; margin-top: auto; padding: 4px 14px 8px; }
+.fd-subject .fd-more { margin: 0; }
+.fd-subject-foot-note { font-size: 12.5px; font-weight: 700; color: var(--pl-ink-3); }
+/* Opened card on a wide screen: topics in two columns. */
+@media (min-width: 1081px) {
+  .fd-subjects > .fd-subject[data-open] .fd-topics-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .fd-subjects > .fd-subject[data-open] .fd-topics-list > li:nth-child(2) { border-top: 0; }
+}
 .fd-often-inline { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--pl-coral); font-weight: 800; }
 .fd-years-inline { margin-left: 4px; }
+.fd-topic[data-nested] .fd-topic-copy small { display: flex; flex-wrap: wrap; align-items: center; }
 
 .fd-often { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 3px 9px; border-radius: 999px; background: var(--pl-coral-soft); color: var(--pl-coral); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
 .fd-often-lg { padding: 5px 11px; font-size: 12.5px; }
@@ -138,7 +148,7 @@ html[data-theme="dark"] .fd-paper-year { color: color-mix(in srgb, var(--accent)
 .fd-paper-copy small { font-size: 13px; font-weight: 600; color: var(--pl-ink-3); }
 
 @media (max-width: 1080px) {
-  .fd-subjects { columns: 1; }
+  .fd-subjects { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .fd-tabs { justify-self: stretch; }

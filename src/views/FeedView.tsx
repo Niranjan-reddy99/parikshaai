@@ -47,9 +47,12 @@ const OFTEN_ASKED_YEARS = 5;
 const PREVIEW_TOPICS = 5;
 
 const SUBJECT_TONES: Record<string, string> = {
-  Polity: 'sky', History: 'amber', Geography: 'green', Economy: 'violet', Environment: 'green',
-  'Science & Technology': 'sky', 'Science & Tech': 'sky', 'Current Affairs': 'coral', 'Logical Reasoning': 'violet',
-  'Quantitative Aptitude': 'teal', 'English Language': 'coral', 'General Awareness': 'teal',
+  History: 'amber', Polity: 'sky', 'Logical Reasoning': 'violet', 'Current Affairs': 'coral', Economy: 'violet',
+  Geography: 'green', 'Quantitative Aptitude': 'teal', 'Science & Technology': 'sky', 'Science & Tech': 'sky',
+  'English Language': 'coral', Environment: 'green', 'Social Issues': 'amber', 'General Knowledge': 'teal',
+  'General Awareness': 'teal', 'Education & Pedagogy': 'violet', 'Computer Knowledge': 'sky', Agriculture: 'green',
+  Law: 'sky', 'Professional Skill': 'teal', 'Public Administration': 'violet', Forestry: 'green',
+  'Accountancy & Auditing': 'amber',
 };
 const TONE_ORDER = ['teal', 'violet', 'amber', 'sky', 'green', 'coral'];
 function subjectTone(subject: string): string {
@@ -81,8 +84,8 @@ function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicIte
           <small>
             {showSubject && <>{item.subject} · </>}
             {item.count} {item.count === 1 ? 'question' : 'questions'}
+            {nested && item.yearCount >= 1 && <span className="fd-years-inline">· {item.yearCount} {item.yearCount === 1 ? 'year' : 'years'}</span>}
             {nested && often && <span className="fd-often-inline"><Flame size={11} /> Often asked</span>}
-            {nested && !often && item.yearCount >= 2 && <span className="fd-years-inline">· asked in {item.yearCount} years</span>}
           </small>
         </span>
         {!nested && <YearsBadge years={item.yearCount} />}
@@ -100,7 +103,7 @@ function SubjectCard({
   const often = topics.filter(t => t.yearCount >= OFTEN_ASKED_YEARS).length;
   const shown = showAll ? topics : topics.slice(0, PREVIEW_TOPICS);
   return (
-    <section className="fd-subject ph-rise" data-tone={subjectTone(subject)} style={{ '--i': Math.min(index, 6) + 3 } as CSSProperties}>
+    <section className="fd-subject ph-rise" data-tone={subjectTone(subject)} data-open={(showAll && topics.length > PREVIEW_TOPICS) || undefined} style={{ '--i': Math.min(index, 6) + 3 } as CSSProperties}>
       <header className="fd-subject-head">
         <span className="fd-subject-icon" aria-hidden="true">{getSubjectEmoji(subject)}</span>
         <span className="fd-subject-copy">
@@ -115,11 +118,15 @@ function SubjectCard({
       <ul className="fd-topics fd-topics-list" aria-label={`${subject} topics`}>
         {shown.map((item, i) => <TopicRow key={`${item.topic}::${i}`} item={item} nested rank={i + 1} onClick={() => onPractice(item)} />)}
       </ul>
-      {topics.length > PREVIEW_TOPICS && (
-        <button type="button" className="fd-more" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
-          {showAll ? 'Show fewer topics' : `Show all ${topics.length} topics`} <ChevronDown size={15} data-open={showAll || undefined} />
-        </button>
-      )}
+      <footer className="fd-subject-foot">
+        {topics.length > PREVIEW_TOPICS ? (
+          <button type="button" className="fd-more" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
+            {showAll ? 'Show fewer topics' : `Show all ${topics.length} topics`} <ChevronDown size={15} data-open={showAll || undefined} />
+          </button>
+        ) : (
+          <span className="fd-subject-foot-note">All {topics.length} {topics.length === 1 ? 'topic' : 'topics'} shown</span>
+        )}
+      </footer>
     </section>
   );
 }
