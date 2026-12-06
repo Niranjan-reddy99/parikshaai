@@ -113,7 +113,7 @@ function DailyCard() {
 
 // Example names: the section is captioned "Pictures use example data".
 const OTHERS = [
-  { id: 'a', name: 'Sravani', pts: 1320, hue: 172 },
+  { id: 'a', name: 'Anusha', pts: 1320, hue: 172 },
   { id: 'b', name: 'Karthik', pts: 1245, hue: 262 },
   { id: 'c', name: 'Lavanya', pts: 1180, hue: 32 },
   { id: 'd', name: 'Mahesh', pts: 1090, hue: 200 },
