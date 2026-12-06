@@ -326,3 +326,40 @@ html[data-theme="dark"] .pf-note a { color: #5eead4; }
 @media (prefers-reduced-motion: reduce) {
   .pf-xp-bar span, .pf-toast span { animation: none; }
 }
+
+/* ── Daily reminder switch ─────────────────────────────── */
+.pf-reminder { display: grid; gap: 6px; }
+.pf-reminder .pf-row-copy small { white-space: normal; }
+.pf-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 50px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pl-ink-3) 35%, var(--pl-line));
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.pf-switch[aria-checked="true"] { background: var(--pl-teal); }
+.pf-switch:disabled { cursor: not-allowed; opacity: 0.55; }
+.pf-switch:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+.pf-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.2s var(--pl-spring);
+}
+.pf-switch[aria-checked="true"] .pf-switch-knob { transform: translateX(20px); }
+.pf-reminder-status { margin: 0 0 0 58px; font-size: 12.5px; font-weight: 800; color: var(--pl-ink-3); }
+.pf-reminder-status[data-on] { color: var(--pl-teal-deep); }
+html[data-theme="dark"] .pf-reminder-status[data-on] { color: #5eead4; }
+.pf-reminder-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--pl-page); font-size: 13px; color: var(--pl-ink-2); }
+.pf-reminder-note[data-error] { background: var(--pl-coral-soft); color: #be123c; }
+@media (prefers-reduced-motion: reduce) { .pf-switch, .pf-switch-knob { transition: none; } }

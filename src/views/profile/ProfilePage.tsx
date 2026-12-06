@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BarChart3, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail,
+  AlertTriangle, BarChart3, Bell, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail,
   Pencil, ShieldCheck, Target, Trophy, UserRound, X,
 } from 'lucide-react';
 import { type AppUser, type CommissionMap, type View } from '../../types';
@@ -10,6 +10,7 @@ import { supabase } from '../../supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { Avatar } from '../../components/avatar/Avatar';
 import { AvatarPicker } from '../../components/avatar/AvatarPicker';
+import { ReminderSetting } from './ReminderSetting';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../../lib/displayMeta';
 import '../../styles/play/bank.css';
 import '../../styles/play/profile.css';
@@ -418,8 +419,20 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
             </ul>
           </section>
 
-          {/* ── Help ────────────────────────────────────────── */}
+          {/* ── Notifications ───────────────────────────────── */}
           <section className="pf-card ph-rise" style={{ ['--i' as string]: 5 }}>
+            <header className="pf-card-head">
+              <span data-tone="coral"><Bell size={18} /></span>
+              <div>
+                <h2>Notifications</h2>
+                <p>A reminder so you don't miss a day.</p>
+              </div>
+            </header>
+            <ReminderSetting commission={targetExam || null} />
+          </section>
+
+          {/* ── Help ────────────────────────────────────────── */}
+          <section className="pf-card ph-rise" style={{ ['--i' as string]: 6 }}>
             <header className="pf-card-head">
               <span data-tone="green"><Mail size={18} /></span>
               <div>
@@ -452,7 +465,7 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
             </div>
           </section>
 
-          <section className="pf-signout ph-rise" style={{ ['--i' as string]: 6 }}>
+          <section className="pf-signout ph-rise" style={{ ['--i' as string]: 7 }}>
             <div>
               <b>Signed in with Google</b>
               <small>Use the same Google account to sign back in.</small>

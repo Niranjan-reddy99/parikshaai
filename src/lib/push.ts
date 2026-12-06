@@ -91,6 +91,23 @@ export async function enableReminders(commission: string | null): Promise<Remind
   return 'on';
 }
 
+/** Stops reminders on this browser: removes the saved subscription and unsubscribes. */
+export async function disableReminders(): Promise<ReminderState> {
+  if (!pushSupported()) return 'unsupported';
+  const registration = await existingRegistration();
+  const subscription = await registration?.pushManager.getSubscription().catch(() => null);
+  if (subscription) {
+    const res = await apiFetch(`${API_BASE}/reminders/push/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
+    });
+    if (!res.ok) throw new Error('Could not turn off reminders. Please try again.');
+    await subscription.unsubscribe().catch(() => false);
+  }
+  return 'off';
+}
+
 function waitForActive(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
   const worker = registration.installing ?? registration.waiting;
   if (!worker) return Promise.resolve(registration.active);
