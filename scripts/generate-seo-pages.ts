@@ -412,6 +412,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/tspsc-pyq">TSPSC PYQ</a>
           <a href="/police-si-pyq">Police SI</a>
           <a href="/exams">All Exams</a>
+          <a href="/papers">Solved Papers</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Notes</a>
           <a href="/about">About</a>
@@ -482,6 +483,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
         <div>&copy; 2026 ParikshaGPT. All rights reserved. Sourced from official commission exam papers.</div>
         <div class="prerender-footer-links">
           <a href="/exams">Exams</a>
+          <a href="/papers">Solved papers</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Material</a>
           <a href="/about">About Us</a>

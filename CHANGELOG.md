@@ -6,6 +6,9 @@ is organized — not every commit.
 
 ## 2026-12-06 — on branch `claude/playful-redesign` (not on main yet)
 
+### Added
+- A free public page for every previous-year paper we have (84 papers), plus a list of them at /papers, so students can find ParikshaGPT on Google. Each page shows how the paper's questions were split by subject, the most-asked topics, how the questions were framed, and 10 solved sample questions with answers and explanations. The rest of each paper stays in the app behind sign-in and the usual free/Premium rules. Samples use only questions with a checked answer and no images or figures; where a paper has too few, the answer is labelled as from an unofficial key. The pages are rebuilt from the database on every website deploy.
+
 ### Fixed
 - The website sometimes showed a plain text page (the copy made for Google) instead of the app, for example in a tab left open from before a new release. When the app's files fail to load, the page now reloads itself once to get the current version. The plain page shows only if that reload also fails.
 

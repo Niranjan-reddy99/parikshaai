@@ -380,6 +380,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                 <a href="/appsc-pyq">APPSC</a>
                 <a href="/tspsc-pyq">TSPSC</a>
                 <a href="/police-si-pyq">Police SI</a>
+                <a href="/papers">Solved papers</a>
               </div>
               <div>
                 <h3>Help</h3>
