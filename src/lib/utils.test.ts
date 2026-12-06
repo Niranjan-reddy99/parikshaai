@@ -30,6 +30,13 @@ describe('formatTime', () => {
 });
 
 describe('normalizeSubject', () => {
+  it('keeps Agriculture and Education as their own subjects', () => {
+    // 'agriculture' contains 'culture', which used to send it to History.
+    expect(normalizeSubject('Agriculture')).toBe('Agriculture');
+    expect(normalizeSubject('Education & Pedagogy')).toBe('Education & Pedagogy');
+    expect(normalizeSubject('Art & Culture')).toBe('History');
+  });
+
   it.each([
     ['Indian Polity', 'Polity'],
     ['Constitution of India', 'Polity'],

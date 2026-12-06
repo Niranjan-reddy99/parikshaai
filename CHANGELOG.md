@@ -4,6 +4,15 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-06 — question subjects cleaned up (live database) + display fix on branch `claude/serene-newton-011m9r`
+
+### Changed
+- **Every question now has a proper subject, topic and subtopic (live in the database).** All 11,875 active questions were re-tagged by AI against one fixed list of 20 subjects, about 200 topics and about 1,170 subtopics, replacing about 30 messy subject names (like "General Studies & Arithmetic" or "General Awareness"). Each question's difficulty was set again too. Students' past answers were updated to the same tags, so their progress pages match. The old tags are saved in a backup table, so the change can be undone. Cost: about ₹370 of Google Cloud credits in total.
+- **New subject: Education & Pedagogy.** The Deputy Educational Officer papers ask about child psychology, teaching methods and evaluation, which had no subject of their own and were scattered into Public Administration, Professional Skill and General Knowledge. 228 such questions now sit under Education & Pedagogy; education policy and scheme questions stay under Social Issues. Farming questions from general papers also moved out of Agriculture into Geography or Economy, and soft-skill questions from police papers out of Professional Skill.
+
+### Fixed
+- Agriculture questions were shown under History in the app, because "agriculture" contains the word "culture". Agriculture now shows as its own subject with a 🌾 icon, and Education & Pedagogy gets a 🎓 icon. (Code change, not live yet.)
+
 ## 2026-12-06 — on branch `claude/playful-redesign` (not on main yet)
 
 ### Added

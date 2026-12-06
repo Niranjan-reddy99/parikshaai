@@ -27,6 +27,8 @@ export function getCommissionMark(commission: string): string {
 
 export function getSubjectEmoji(subject: string): string {
   const key = (subject || '').toLowerCase();
+  if (key.includes('agricultur')) return '🌾';
+  if (key.includes('education') || key.includes('pedagogy')) return '🎓';
   if (key.includes('art') || key.includes('culture')) return '🎨';
   if (key.includes('history')) return '📜';
   if (key.includes('polity') || key.includes('governance') || key.includes('constitution')) return '🏛️';
@@ -76,6 +78,7 @@ export function getTopicEmoji(topic: string, subject = ''): string {
   if (key.includes('modern') || key.includes('freedom') || key.includes('national movement')) return '🇮🇳';
   if (key.includes('gandhi')) return '🕊️';
   if (key.includes('telangana movement') || key.includes('statehood')) return '✊';
+  if (key.includes('agricultur')) return '🌾';
   if (key.includes('art') || key.includes('culture') || key.includes('architecture')) return '🎨';
 
   if (key.includes('river') || key.includes('basin') || key.includes('tributary')) return '🌊';

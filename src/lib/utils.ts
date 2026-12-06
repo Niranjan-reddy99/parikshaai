@@ -41,6 +41,9 @@ export function formatTime(seconds: number): string {
 
 export function normalizeSubject(raw: string): string {
   const s = (raw || '').toLowerCase();
+  // Checked first: 'agriculture' contains 'culture', which would otherwise send it to History.
+  if (s.includes('agricultur')) return 'Agriculture';
+  if (s.includes('education') || s.includes('pedagogy')) return 'Education & Pedagogy';
   if (s.includes('polity') || s.includes('constitution') || s.includes('governance') || s.includes('political science')) return 'Polity';
   if (s.includes('history') || s.includes('art') || s.includes('culture') || s.includes('heritage') || s.includes('medieval') || s.includes('ancient') || s.includes('modern')) return 'History';
   if (s.includes('environment') || s.includes('ecology') || s.includes('biodiversity') || s.includes('climate') || s.includes('forest') || s.includes('wildlife')) return 'Environment';

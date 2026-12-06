@@ -33,6 +33,12 @@ describe('getCommissionMark', () => {
 });
 
 describe('getSubjectEmoji', () => {
+  it('gives Agriculture and Education their own icons', () => {
+    expect(getSubjectEmoji('Agriculture')).toBe('🌾');
+    expect(getSubjectEmoji('Education & Pedagogy')).toBe('🎓');
+    expect(getTopicEmoji('Agricultural Economics & Marketing', 'Agriculture')).toBe('🌾');
+  });
+
   it('returns representative emoji for known subjects', () => {
     expect(getSubjectEmoji('Polity and Governance')).toBe('🏛️');
     expect(getSubjectEmoji('Ancient History')).toBe('📜');
