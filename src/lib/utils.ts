@@ -60,7 +60,7 @@ export function normalizeSubject(raw: string): string {
 }
 
 /**
- * The subjects students pick from. Every other subject (Current Affairs, Social Issues,
+ * The subjects students pick from. Every other subject (Social Issues, General Knowledge,
  * Agriculture, Education & Pedagogy…) is grouped under "Others" in subject lists.
  * Order is the order the chips and cards are shown in.
  */
@@ -71,6 +71,7 @@ export const MAIN_SUBJECTS = [
   'Geography',
   'History',
   'Environment',
+  'Current Affairs',
   'Logical Reasoning',
   'Quantitative Aptitude',
   'English Language',

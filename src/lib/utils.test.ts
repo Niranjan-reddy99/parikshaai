@@ -74,14 +74,15 @@ describe('subjectGroup', () => {
     expect(subjectGroup('Science & Tech')).toBe('Science & Technology');
   });
   it('puts every other or missing subject under Others', () => {
-    for (const s of ['Current Affairs', 'Agriculture', 'Education & Pedagogy', 'Social Issues', '', null, undefined]) {
+    for (const s of ['General Knowledge', 'Agriculture', 'Education & Pedagogy', 'Social Issues', '', null, undefined]) {
       expect(subjectGroup(s)).toBe('Others');
     }
   });
   it('orders main subjects first, Others last', () => {
     expect(subjectGroupOrder('Polity')).toBe(0);
-    expect(subjectGroupOrder('English Language')).toBe(8);
-    expect(subjectGroupOrder('Others')).toBe(9);
+    expect(subjectGroupOrder('Current Affairs')).toBe(6);
+    expect(subjectGroupOrder('English Language')).toBe(9);
+    expect(subjectGroupOrder('Others')).toBe(10);
   });
   it('matches a question to its chip', () => {
     expect(matchesSubjectFilter('Agriculture', 'Others')).toBe(true);
