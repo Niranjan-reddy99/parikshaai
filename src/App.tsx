@@ -3217,7 +3217,15 @@ function AppContent() {
                   )}
                   {view === "current-affairs" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading current affairs..." />}>
-                      <CurrentAffairsView signedIn={Boolean(user)} setView={setView} />
+                      <CurrentAffairsView
+                        signedIn={Boolean(user)}
+                        setView={setView}
+                        isPremium={hasPremiumAccess}
+                        onPractiseTopic={(subject, topic) => {
+                          if (hasPremiumAccess) void startTopicPractice(subject, topic);
+                          else { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }
+                        }}
+                      />
                     </Suspense>
                   )}
                   {view === "study-hall" && user && (

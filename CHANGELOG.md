@@ -4,6 +4,15 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — current affairs cards linked to the syllabus (branch `claude/serene-newton-011m9r`, not live yet)
+
+### Added
+- Each current affairs card can now show the **syllabus topic** it connects to (for example "Economy › Andhra Pradesh Economy"), picked only from the question bank's own topic list, with a **"Practise N past questions"** button that opens real past questions on that topic (Pro; free users see the plans).
+- Policy, economy, environment and AP/Telangana cards can carry one **Mains practice question** (Group 1 / UPSC style). It goes through the same source check as the facts and is translated to Telugu.
+
+### Changed
+- The card's "Syllabus link" line is now called "Background", since the new syllabus row does that job.
+
 ## 2026-12-07 — daily current affairs on branch `claude/serene-newton-011m9r` (not live yet)
 
 ### Added

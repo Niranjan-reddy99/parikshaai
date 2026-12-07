@@ -91,11 +91,12 @@ def test_publish_time_is_six_pm_ist():
 
 # ── full build with a fake Gemini ────────────────────────────────────────────
 
-def _card(pid, headline, facts, kf=None, category="schemes"):
+def _card(pid, headline, facts, kf=None, category="schemes", syllabus=None, mains=""):
     return {
         "pid": pid, "category": category, "tags": ["UPSC", "APPSC", "TGPSC"],
         "headline": headline, "summary": headline + ".", "facts": facts,
         "key_fact": kf, "exam_angle": "Asked as a scheme-objective question.", "static_link": "",
+        "syllabus": syllabus, "mains_question": mains,
     }
 
 
@@ -124,11 +125,18 @@ class FakeLLM:
         if prompt.startswith("Write today's"):
             cards = [
                 _card("p1", "Cabinet approves PM-SETU for ITIs",
-                      ["Outlay of **₹1,500 crore**", "Covers **1,000 ITIs**"], {"label": "Outlay", "value": "₹1,500 crore"}),
+                      ["Outlay of **₹1,500 crore**", "Covers **1,000 ITIs**"], {"label": "Outlay", "value": "₹1,500 crore"},
+                      syllabus={"subject": "Social Issues", "topic": "Education"},
+                      mains="Examine how PM-SETU can improve the quality of skilling in ITIs."),
                 _card("p2", "AP signs green hydrogen MoU at Kakinada",
-                      ["MoU worth **₹12,000 crore**", "Hub at **Kakinada**"], category="andhra-pradesh"),
+                      ["MoU worth **₹12,000 crore**", "Hub at **Kakinada**"], category="andhra-pradesh",
+                      # a topic outside the list, and a Mains question with an invented number: both dropped
+                      syllabus={"subject": "Economy", "topic": "Hydrogen Studies"},
+                      mains="Discuss how 40,000 jobs from green hydrogen can change coastal Andhra Pradesh."),
                 _card("p3", "RBI keeps repo rate unchanged",
-                      ["Repo rate at **5.5 per cent**", "Decision by the **MPC**"], category="economy"),
+                      ["Repo rate at **5.5 per cent**", "Decision by the **MPC**"], category="economy",
+                      syllabus={"subject": "Economy", "topic": "Money, Banking & Financial System"},
+                      mains="Analyse why the RBI paused rate cuts despite slowing growth."),
                 # one outlet only: dropped by the source rule
                 _card("p4", "Hyderabad Metro phase 2 approved", ["**76 km** of new lines", "Approved by the **State**"],
                       category="telangana"),
@@ -156,6 +164,8 @@ class FakeLLM:
                 verdicts["F2"] = "unsupported"
             if "Who decides" in prompt:
                 verdicts["Q1"] = "unsupported"
+            if "paused rate cuts" in prompt:
+                verdicts["M"] = "unsupported"
             return ca.LLMResult(json.dumps({"verdicts": verdicts}))
         if prompt.startswith("Translate"):
             data = json.loads(prompt[prompt.index("{"):])
@@ -198,6 +208,15 @@ def test_full_build_keeps_only_checked_cards():
     assert [c["rank"] for c in cards] == [1, 2, 3]
     assert state["written_count"] == 5
     assert "99,999" not in json.dumps(cards)
+    # syllabus link only from the question-bank list; Mains question only when checked
+    assert cards[0]["syllabus"] == {"subject": "Social Issues", "topic": "Education"}
+    assert cards[0]["mains_question"].startswith("Examine how PM-SETU")
+    assert cards[1]["syllabus"] is None and cards[1]["mains_question"] == ""
+    assert cards[2]["syllabus"]["topic"] == "Money, Banking & Financial System"
+    assert cards[2]["mains_question"] == ""
+    assert state["te_cards"]["1"]["mains_question"].startswith("Examine how PM-SETU")
+    items, _ = ca.final_rows(state, DAY)
+    assert items[0]["en"]["syllabus"]["topic"] == "Education" and items[0]["en"]["mains_question"]
     # official source alone, or two different outlets
     assert "pib.gov.in" in cards[0]["sources"]
     assert {"thehindu.com", "deccanchronicle.com"} <= set(cards[1]["sources"])
@@ -378,6 +397,7 @@ def test_run_build_end_to_end_and_publish(monkeypatch, fake_db):
     now = datetime(2026, 12, 7, 12, 40, tzinfo=timezone.utc)  # 6:10 PM IST
     edition = {"edition_date": "2026-12-07", "status": "building", "stage": "collect", "state": {}, "attempts": 0}
     ready = dict(edition, status="ready", stats={"cards": 2})
+    fake_db.queue_for("questions", ExecuteResult(count=37), ExecuteResult(count=0))  # past questions per topic
     fake_db.queue(
         ExecuteResult(data=[edition]),          # _ensure_edition -> existing
         ExecuteResult(data=[edition]),          # _take_lock
@@ -435,3 +455,31 @@ def test_hidden_mode_never_publishes(monkeypatch, fake_db):
     now = datetime(2026, 12, 7, 12, 40, tzinfo=timezone.utc)
     fake_db.queue(ExecuteResult(data=[{"edition_date": "2026-12-07", "status": "ready", "stats": {}}]))
     assert mod._publish(DAY, now) == {"published": False, "reason": "ca_mode is hidden"}
+
+
+def test_mains_question_and_syllabus_rules():
+    ev = "The Union Cabinet approved a scheme worth Rs 1,500 crore for ITIs."
+    ok = ca._extras_from_raw({"syllabus": {"subject": "Economy", "topic": "Budget & Fiscal Policy"},
+                              "mains_question": "Discuss the role of ITIs in India's skilling mission."}, ev)
+    assert ok["syllabus"] == {"subject": "Economy", "topic": "Budget & Fiscal Policy"} and ok["mains_question"]
+    # wrong subject for the topic, not a question form, too long
+    bad = ca._extras_from_raw({"syllabus": {"subject": "Polity", "topic": "Budget & Fiscal Policy"},
+                               "mains_question": "ITIs are important for exams."}, ev)
+    assert bad == {"syllabus": None, "mains_question": ""}
+    long_q = "Discuss " + "skilling " * 40
+    assert ca._extras_from_raw({"mains_question": long_q}, ev)["mains_question"] == ""
+    # syllabus must never name a "Current Affairs" topic
+    assert "Current Affairs" not in ca.SYLLABUS
+
+
+def test_pyq_counts_attach_to_syllabus(fake_db):
+    fake_db.queue_for("questions", ExecuteResult(count=12), RuntimeError("db down"))
+    items = [
+        {"en": {"syllabus": {"subject": "Economy", "topic": "Telangana Economy"}}},
+        {"en": {"syllabus": {"subject": "Economy", "topic": "Telangana Economy"}}},  # cached, no second query
+        {"en": {"syllabus": {"subject": "Polity", "topic": "Judiciary"}}},           # query fails: no count
+        {"en": {"syllabus": None}},
+    ]
+    mod._attach_pyq_counts(items)
+    assert items[0]["en"]["syllabus"]["pyqs"] == 12 and items[1]["en"]["syllabus"]["pyqs"] == 12
+    assert "pyqs" not in items[2]["en"]["syllabus"]

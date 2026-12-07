@@ -24,6 +24,7 @@ built every day so they can be checked); 'live' publishes at 6 PM.
 from __future__ import annotations
 
 import hashlib
+import logging
 import random
 import threading
 import time
@@ -38,6 +39,7 @@ from config import supabase
 from routers import reminders as _rem
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 RUN_BUDGET_S = 120.0
 LOCK_S = 285
@@ -158,8 +160,34 @@ def _update_edition(day: date, fields: dict) -> None:
     ).execute()
 
 
+def _pyq_count(subject: str, topic: str, cache: dict) -> Optional[int]:
+    """Active past questions on a syllabus topic, so a card can offer real practice."""
+    key = (subject, topic)
+    if key not in cache:
+        try:
+            res = (supabase.table("questions").select("id", count="exact")
+                   .eq("subject", subject).eq("topic", topic).eq("is_active", True).limit(1).execute())
+            cache[key] = int(res.count or 0)
+        except Exception as e:
+            logger.warning("ca pyq count failed for %s / %s: %s", subject, topic, e)
+            cache[key] = None
+    return cache[key]
+
+
+def _attach_pyq_counts(items: list[dict]) -> None:
+    cache: dict = {}
+    for item in items:
+        syl = (item.get("en") or {}).get("syllabus")
+        if not syl:
+            continue
+        count = _pyq_count(syl["subject"], syl["topic"], cache)
+        if count:
+            syl["pyqs"] = count
+
+
 def _save_final(day: date, state: dict) -> dict:
     items, mcqs = ca.final_rows(state, day)
+    _attach_pyq_counts(items)
     supabase.table("ca_mcqs").delete().eq("edition_date", day.isoformat()).execute()
     supabase.table("ca_items").delete().eq("edition_date", day.isoformat()).execute()
     if items:

@@ -109,6 +109,44 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
     ]
 ]
 
+# Static syllabus areas a card can point to. They are the subject/topic names of
+# the question bank, so "Practise PYQs" opens real past questions on that topic.
+SYLLABUS: dict[str, list[str]] = {
+    "Polity": [
+        "Constitutional Framework & Preamble", "Constitutional & Statutory Bodies", "Fundamental Rights & Duties",
+        "Constitutional Development & Acts", "Parliament & State Legislature", "Union & State Executive",
+        "Local Government & Panchayati Raj", "Judiciary", "Criminal Laws & Justice System",
+        "State Reorganisation & Special Provisions", "Elections & Political Dynamics",
+        "Directive Principles of State Policy", "Telangana Polity & Governance", "Andhra Pradesh Polity & Governance",
+    ],
+    "Economy": [
+        "Telangana Economy", "Andhra Pradesh Economy", "National Income & Growth", "Planning & Economic Development",
+        "Money, Banking & Financial System", "Poverty, Unemployment & Human Development", "Agriculture & Rural Economy",
+        "Budget & Fiscal Policy", "Industries & Industrial Policy", "External Sector & International Trade",
+    ],
+    "Environment": [
+        "Biodiversity & Protected Areas", "Ecology & Sustainable Development", "Environmental Pollution & Degradation",
+        "Disaster Management", "Environmental Laws, Treaties & Institutions", "Climate Change & Global Warming",
+    ],
+    "Geography": [
+        "Physical Geography of India", "Natural Resources, Soils & Minerals", "Drainage System & Water Bodies",
+        "Telangana Geography", "Andhra Pradesh Geography", "Population, Urbanization & Demography",
+        "Climate, Monsoon & Rainfall", "Economic & Human Geography",
+    ],
+    "History": [
+        "Telangana History", "Telangana Movement", "Andhra Pradesh History", "Art, Culture & Heritage",
+        "Telangana Culture", "Andhra Pradesh Culture", "Modern History", "Indian National Movement",
+    ],
+    "Science & Technology": [
+        "Health & Medicine", "Information & Communication Technology", "Space Technology",
+        "Defence & Nuclear Technology", "Biotechnology & Emerging Tech",
+    ],
+    "Social Issues": [
+        "Welfare Schemes & Policies", "Education", "Women & Child Welfare", "SC/ST & Social Justice",
+        "Health & Nutrition", "Rural Development",
+    ],
+}
+
 OFFICIAL_SUFFIXES = (".gov.in", ".nic.in")
 OFFICIAL_DOMAINS = {"pib.gov.in", "rbi.org.in", "isro.gov.in", "mea.gov.in", "sebi.gov.in", "prsindia.org", "un.org", "who.int"}
 
@@ -519,6 +557,7 @@ def write_prompt(picks: list[dict]) -> str:
             f"### {p['pid']} | category: {p['category']} | tags: {', '.join(p['tags'])}\n{p['evidence'][:EVIDENCE_CHARS]}"
         )
     cats = ", ".join(CATEGORIES)
+    syllabus = "; ".join(f"{subject}: {', '.join(topics)}" for subject, topics in SYLLABUS.items())
     return f"""Write today's current affairs cards for APPSC, TGPSC and UPSC aspirants. Use ONLY facts in the evidence below. Never add a fact, number, name or date from memory.
 
 Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write one card each:
@@ -527,18 +566,40 @@ Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write
 - facts: 2 to 4 bullets, one fact each, at most 25 words each. Wrap the 1-2 words to memorise in **double asterisks**.
 - key_fact: the single number, date, rank or name to remember, as {{"label": "short label", "value": "short value"}}, e.g. {{"label": "Outlay", "value": "₹1,500 crore"}}. Omit it if there is none.
 - exam_angle: one line (at most 25 words) on how it can be asked and what to remember. Name the syllabus hook. Never write "important for exams".
-- static_link: optional, one line connecting it to a static syllabus fact (e.g. an Article, the body that publishes an index, where a place is). Only if the evidence states it; otherwise leave it empty.
+- static_link: optional background line connecting it to a static fact (e.g. an Article, the body that publishes an index, where a place is). Only if the evidence states it; otherwise leave it empty.
+- syllabus: the one static syllabus area this news connects to, as {{"subject": "...", "topic": "..."}}, chosen ONLY from this list (subject: topics): {syllabus}. Omit it if none fits well.
+- mains_question: only when the news suits a descriptive answer (policy, governance, economy, environment, international relations, AP or Telangana development): one Group 1 / UPSC Mains-style question, at most 30 words, starting with Discuss, Examine, Analyse, Explain or Critically evaluate. Otherwise "". Skip it for appointments, awards, sports and days.
 - category: one of [{cats}]; tags: from the pick, adjust only if clearly wrong.
 Copy every number exactly as written in the evidence (same digits and units). Write in your own words: no outlet names, no "according to", no links. Neutral tone.
 
 Then write {MAX_MCQS} MCQs from the cards: four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
 
 Return ONLY JSON:
-{{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "..."}}],
+{{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "...", "syllabus": {{"subject": "...", "topic": "..."}}, "mains_question": "..."}}],
  "mcqs": [{{"pid": "p1", "question": "...", "options": {{"A": "...", "B": "...", "C": "...", "D": "..."}}, "answer": "A", "explanation": "..."}}]}}
 
 Evidence:
 """ + "\n\n".join(blocks)
+
+
+_MAINS_START = ("discuss", "examine", "analyse", "analyze", "explain", "critically", "evaluate", "comment", "assess")
+
+
+def _extras_from_raw(raw: dict, evidence: str) -> dict:
+    """Optional syllabus link and Mains question; invalid ones are dropped, never the card."""
+    extras: dict[str, Any] = {"syllabus": None, "mains_question": ""}
+    syl = raw.get("syllabus")
+    if isinstance(syl, dict):
+        subject, topic = clean_text(syl.get("subject"), 60), clean_text(syl.get("topic"), 80)
+        if topic in SYLLABUS.get(subject, []):
+            extras["syllabus"] = {"subject": subject, "topic": topic}
+    question = strip_markup(clean_text(raw.get("mains_question"), 600))
+    if (
+        question and len(question.split()) <= 35 and len(question) <= 260 and question.lower().startswith(_MAINS_START)
+        and not has_forbidden(question) and not unsupported_numbers(question, evidence)
+    ):
+        extras["mains_question"] = question
+    return extras
 
 
 def _card_from_raw(raw: dict, pick: dict) -> Optional[dict]:
@@ -572,6 +633,7 @@ def _card_from_raw(raw: dict, pick: dict) -> Optional[dict]:
             return None
     category = str(raw.get("category") or pick["category"]).strip().lower()
     return {
+        **_extras_from_raw(raw, evidence),
         "pid": pick["pid"],
         "category": category if category in CATEGORIES else pick["category"],
         "tags": order_tags(raw.get("tags")) or pick["tags"],
@@ -648,6 +710,8 @@ def verify_prompt(card: dict, evidence: str, mcqs: list[dict]) -> str:
         lines.append(f"K: {card['key_fact']['label']}: {card['key_fact']['value']}")
     if card.get("static_link"):
         lines.append(f"L: {card['static_link']}")
+    if card.get("mains_question"):
+        lines.append(f"M: {card['mains_question']}")
     for i, m in enumerate(mcqs, 1):
         lines.append(f"Q{i}: {m['question']} Answer: {m['options'][m['answer']]}")
     keys = ", ".join(f'"{line.split(":", 1)[0]}": "supported"' for line in lines)
@@ -655,6 +719,7 @@ def verify_prompt(card: dict, evidence: str, mcqs: list[dict]) -> str:
 For each line answer "supported" only if the SOURCE TEXT below states it (same names, numbers, dates, ranks, places, ministries; a fair paraphrase is fine).
 Answer "unsupported" if the source does not say it, says something different, or you are unsure. Do not use your own knowledge.
 For Q lines: "supported" only if the source text makes that answer correct.
+For the M line (a practice question): "supported" if every fact it takes for granted is in the source text.
 
 LINES:
 {chr(10).join(lines)}
@@ -685,6 +750,7 @@ def apply_verdicts(card: dict, verdict: dict, pick: dict) -> Optional[dict]:
         "facts": facts,
         "key_fact": card.get("key_fact") if card.get("key_fact") and ok("K") else None,
         "static_link": card.get("static_link") if card.get("static_link") and ok("L") else "",
+        "mains_question": card.get("mains_question") if card.get("mains_question") and ok("M") else "",
         "sources": sorted(sources)[:8],
         "mcq_ok": [i for i in range(1, 10) if ok(f"Q{i}")],
     }
@@ -736,7 +802,7 @@ TELUGU_RULES = """Write natural Telugu the way a good Telugu exam-prep teacher e
 def translate_prompt(cards: list[dict], mcqs: list[dict]) -> str:
     payload = {
         "cards": [
-            {k: c.get(k) for k in ("rank", "headline", "summary", "facts", "key_fact", "exam_angle", "static_link")}
+            {k: c.get(k) for k in ("rank", "headline", "summary", "facts", "key_fact", "exam_angle", "static_link", "mains_question")}
             for c in cards
         ],
         "mcqs": [{k: m.get(k) for k in ("rank", "question", "options", "explanation")} for m in mcqs],
@@ -757,6 +823,7 @@ def _card_text(card: dict) -> str:
     return " ".join([
         card.get("headline", ""), card.get("summary", ""), *(card.get("facts") or []),
         kf.get("label", ""), kf.get("value", ""), card.get("exam_angle", ""), card.get("static_link", ""),
+        card.get("mains_question", ""),
     ])
 
 
@@ -790,8 +857,12 @@ def step_translate(state: dict, *, llm: LLM, model: str) -> dict:
             ),
             "exam_angle": clean_text(raw.get("exam_angle"), 400),
             "static_link": clean_text(raw.get("static_link"), 400) if en.get("static_link") else "",
+            "mains_question": clean_text(raw.get("mains_question"), 400) if en.get("mains_question") else "",
         }
-        complete = te["headline"] and te["summary"] and len(te["facts"]) == len(en["facts"]) and te["exam_angle"]
+        complete = (
+            te["headline"] and te["summary"] and len(te["facts"]) == len(en["facts"]) and te["exam_angle"]
+            and bool(te["mains_question"]) == bool(en.get("mains_question"))
+        )
         if complete and (te["key_fact"] is not None) == bool(en.get("key_fact")) and _same_numbers(_card_text(en), _card_text(te)):
             te_cards[raw["rank"]] = te
     en_mcqs = {m["rank"]: m for m in mcqs}
@@ -866,7 +937,8 @@ def final_rows(state: dict, day: date) -> tuple[list[dict], list[dict]]:
     te_mcqs = state.get("te_mcqs") or {}
     items = []
     for c in state.get("cards") or []:
-        en = {k: c.get(k) for k in ("headline", "summary", "facts", "key_fact", "exam_angle", "static_link")}
+        en = {k: c.get(k) for k in ("headline", "summary", "facts", "key_fact", "exam_angle", "static_link",
+                                     "mains_question", "syllabus")}
         items.append({
             "edition_date": day.isoformat(),
             "rank": c["rank"],

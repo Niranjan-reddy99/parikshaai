@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, Award, BookOpen, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
+  ArrowLeft, Award, BookOpen, ChevronRight, Crown, PenLine, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
   HandCoins, IndianRupee, Landmark, Leaf, MapPin, Newspaper, Rocket, Scale, Shield, Target, Trophy,
 } from 'lucide-react';
 import { type View } from '../types';
@@ -23,6 +23,9 @@ interface CardText {
   key_fact: { label: string; value: string } | null;
   exam_angle: string;
   static_link?: string;
+  mains_question?: string;
+  /** English only: the question-bank subject/topic this news connects to. */
+  syllabus?: { subject: string; topic: string; pyqs?: number } | null;
 }
 
 interface CaItem {
@@ -90,7 +93,11 @@ const UI = {
     all: 'All',
     keyFact: 'Remember',
     examAngle: 'Exam angle',
-    syllabusLink: 'Syllabus link',
+    background: 'Background',
+    syllabus: 'Syllabus',
+    practisePyqs: (n?: number) => (n ? `Practise ${n} past questions` : 'Practise past questions'),
+    mains: 'Mains practice',
+    mainsSub: 'Group 1 / UPSC — write 150 words',
     report: 'Report an error',
     reportAsk: 'What is wrong?',
     reasons: ['Wrong fact', 'Outdated', 'Not exam-relevant'],
@@ -118,7 +125,11 @@ const UI = {
     all: 'అన్నీ',
     keyFact: 'గుర్తుంచుకోండి',
     examAngle: 'పరీక్ష కోణం',
-    syllabusLink: 'సిలబస్ లింక్',
+    background: 'నేపథ్యం',
+    syllabus: 'సిలబస్',
+    practisePyqs: (n?: number) => (n ? `${n} గత ప్రశ్నలు ప్రాక్టీస్ చేయండి` : 'గత ప్రశ్నలు ప్రాక్టీస్ చేయండి'),
+    mains: 'మెయిన్స్ ప్రాక్టీస్',
+    mainsSub: 'Group 1 / UPSC — 150 పదాల్లో రాయండి',
     report: 'తప్పు ఉందా? తెలియజేయండి',
     reportAsk: 'ఏం తప్పు?',
     reasons: ['తప్పు సమాచారం', 'పాత సమాచారం', 'పరీక్షకు సంబంధం లేదు'],
@@ -200,9 +211,12 @@ interface Props {
   setView?: (view: View) => void;
   signedIn: boolean;
   onSignIn?: () => void;
+  /** Opens past questions on a syllabus topic (premium; free users see the plans). */
+  onPractiseTopic?: (subject: string, topic: string) => void;
+  isPremium?: boolean;
 }
 
-export function CurrentAffairsView({ setView, signedIn, onSignIn }: Props) {
+export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
   const [lang, setLang] = useState<Lang>(readLang);
   const [date, setDate] = useState<string | null>(initialDate);
   const [edition, setEdition] = useState<Edition | null>(null);
@@ -481,7 +495,38 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn }: Props) {
                     ) : null}
 
                     {body.static_link ? (
-                      <p className="ca-static"><BookOpen size={14} /><span><b>{cardUi.syllabusLink}:</b> {plain(body.static_link)}</span></p>
+                      <p className="ca-static"><BookOpen size={14} /><span><b>{cardUi.background}:</b> {plain(body.static_link)}</span></p>
+                    ) : null}
+
+                    {body.mains_question ? (
+                      <div className="ca-mains">
+                        <span className="ca-mains-label"><PenLine size={14} />{cardUi.mains}<em>{cardUi.mainsSub}</em></span>
+                        <p>{plain(body.mains_question)}</p>
+                      </div>
+                    ) : null}
+
+                    {item.en.syllabus ? (
+                      <div className="ca-syllabus">
+                        <span className="ca-syllabus-path">
+                          <b>{cardUi.syllabus}</b>
+                          {item.en.syllabus.subject}<ChevronRight size={13} aria-hidden />{item.en.syllabus.topic}
+                        </span>
+                        {(item.en.syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
+                          <button
+                            type="button"
+                            className="ca-practise"
+                            onClick={() => {
+                              const syl = item.en.syllabus!;
+                              phCapture('ca_practise_topic', { subject: syl.subject, topic: syl.topic, signed_in: signedIn });
+                              if (!signedIn || !onPractiseTopic) onSignIn?.();
+                              else onPractiseTopic(syl.subject, syl.topic);
+                            }}
+                          >
+                            {cardUi.practisePyqs(item.en.syllabus.pyqs)}
+                            {signedIn && !isPremium ? <span className="ca-pro"><Crown size={11} />PRO</span> : <ChevronRight size={15} aria-hidden />}
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
 
                     {englishFallback ? <p className="ca-note">{UI.te.englishOnly}</p> : null}
