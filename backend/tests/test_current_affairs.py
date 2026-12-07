@@ -33,7 +33,7 @@ FEEDS = {
         ("Andhra Pradesh signs MoU for green hydrogen hub at Kakinada",
          "The state signed an MoU worth Rs 12,000 crore.", "https://www.thehindu.com/ap/1", NOW, ""),
         ("Hyderabad Metro phase 2 gets nod for 76 km",
-         "The State approved 76 km of new lines.", "https://www.thehindu.com/ts/2", NOW, ""),
+         "The State approved 76 km of new lines.", "https://telanganatoday.com/ts/2", NOW, ""),
     ),
     "gnews": _rss(
         ("AP inks Rs 12,000 crore green hydrogen deal for Kakinada - Deccan Chronicle",
@@ -383,6 +383,11 @@ def test_verdicts_need_a_trusted_source():
     assert ca.apply_verdicts(card, verdict, {"domains": ["onlyone.com"], "official": False}) is None
     assert ca.apply_verdicts(card, verdict, {"domains": ["one.com", "two.com"], "official": False})
     assert ca.apply_verdicts(card, verdict, {"domains": [], "official": True})
+    # a national paper of record can stand alone; other single outlets cannot
+    assert ca.apply_verdicts(card, verdict, {"domains": ["thehindu.com"], "official": False})
+    assert ca.apply_verdicts(card, verdict, {"domains": ["www.indianexpress.com"], "official": False})
+    assert ca.apply_verdicts(card, verdict, {"domains": ["telanganatoday.com"], "official": False}) is None
+    assert ca.apply_verdicts(card, verdict, {"domains": ["fakethehindu.com"], "official": False}) is None
     weak = {"verdicts": {"H": "supported", "S": "unsupported", "F1": "supported", "F2": "supported"}}
     assert ca.apply_verdicts(card, weak, {"domains": [], "official": True}) is None
 

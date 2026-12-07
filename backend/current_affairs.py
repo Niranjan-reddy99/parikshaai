@@ -24,7 +24,8 @@ to Cloud Run's 5-minute limit:
   verify     a separate Flash-Lite call checks every line of every card
              against the fetched article text (background lines also against
              the Wikipedia text); unsupported lines and cards are dropped, and
-             a card needs an official source or two different outlets
+             a card needs an official source, two different outlets, or one
+             national paper of record (TRUSTED_SOLO_OUTLETS)
   translate  Telugu edition with the same facts; numbers must match exactly,
              otherwise that card shows in English on the Telugu page
 
@@ -37,6 +38,7 @@ HTTP calls as arguments, so tests run without network access.
 from __future__ import annotations
 
 import html
+from collections import Counter
 import json
 import os
 import re
@@ -205,6 +207,22 @@ def domain_of(url_or_name: str) -> str:
         raw = urlparse(raw).netloc
     raw = raw.split("/")[0].split(":")[0]
     return raw[4:] if raw.startswith("www.") else raw
+
+
+# National papers whose full article can stand alone (owner's choice, Dec 2026). Other
+# outlets still need a second outlet or an official source.
+TRUSTED_SOLO_OUTLETS = ("thehindu.com", "indianexpress.com")
+
+
+def is_trusted_solo(domain: str) -> bool:
+    d = domain_of(domain)
+    return bool(d) and any(d == t or d.endswith("." + t) for t in TRUSTED_SOLO_OUTLETS)
+
+
+def source_ok(pick: dict, sources: set[str]) -> bool:
+    """An official release, two different outlets, or one trusted national paper."""
+    return bool(pick.get("official") or any(is_official(d) for d in sources)
+                or len(sources) >= 2 or any(is_trusted_solo(d) for d in sources))
 
 
 def is_official(domain: str) -> bool:
@@ -974,8 +992,7 @@ def apply_verdicts(card: dict, verdict: dict, pick: dict, *, with_context: bool 
     if len(facts) < 2:
         return None
     sources = {domain_of(d) for d in (pick.get("domains") or []) if domain_of(d)}
-    # An official release stands alone; news needs two different outlets.
-    if not (pick.get("official") or any(is_official(d) for d in sources) or len(sources) >= 2):
+    if not source_ok(pick, sources):
         return None
     context = card.get("context") if with_context else None
     if context:
@@ -998,6 +1015,21 @@ def apply_verdicts(card: dict, verdict: dict, pick: dict, *, with_context: bool 
     }
 
 
+def verdict_problem(card: dict, verdict: Any, pick: dict) -> str:
+    """Why apply_verdicts dropped a card, in a few words (for the edition's error line)."""
+    v = verdict.get("verdicts") if isinstance(verdict, dict) else None
+    if not isinstance(v, dict):
+        return "reply had no verdicts"
+    ok = lambda key: str(v.get(key, "")).strip().lower() == "supported"  # noqa: E731
+    if not ok("H"):
+        return "headline not supported"
+    if not ok("S"):
+        return "summary not supported"
+    if sum(1 for i in range(1, len(card.get("facts") or []) + 1) if ok(f"F{i}")) < 2:
+        return "fewer than 2 facts supported"
+    return "needs an official source, two outlets or The Hindu/Indian Express"
+
+
 def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
     picks = {p["pid"]: p for p in state.get("picks") or []}
     cards = state.get("cards") or []
@@ -1007,20 +1039,28 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
 
     refs = state.get("refs") or {}
 
+    reasons: list[str] = []
+
     def check(card: dict) -> Optional[dict]:
         pick = picks[card["pid"]]
         reference = refs.get(card["pid"], "") if card.get("context") else ""
         try:
             res = llm(verify_prompt(card, pick["evidence"], mcqs_by_pid.get(card["pid"], []), reference),
                       model=model, json_mode=True, temperature=0.0, thinking=0)
-            return apply_verdicts(card, extract_json(res.text), pick, with_context=bool(reference))
-        except Exception:
+            verdict = extract_json(res.text)
+        except Exception as exc:
+            reasons.append(f"call failed: {str(exc)[:160]}")
             return None
+        kept = apply_verdicts(card, verdict, pick, with_context=bool(reference))
+        if kept is None:
+            reasons.append(verdict_problem(card, verdict, pick))
+        return kept
 
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         checked = [c for c in pool.map(check, cards) if c]
     if len(checked) < MIN_CARDS_TO_PUBLISH:
-        raise RuntimeError(f"only {len(checked)} cards passed the source check")
+        why = "; ".join(f"{n}x {r}" for r, n in sorted(Counter(reasons).items(), key=lambda kv: -kv[1]))
+        raise RuntimeError(f"only {len(checked)} of {len(cards)} cards passed the source check ({why})")
     for rank, card in enumerate(checked, 1):
         card["rank"] = rank
     mcqs = []

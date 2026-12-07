@@ -9,6 +9,9 @@ is organized — not every commit.
 ### Fixed
 - Tonight's first Current Affairs build stopped at its first step because Google no longer serves the AI model it asked for (`gemini-2.5-flash-lite` answered "not found"), so nothing was published and the menu item never appeared. The build now asks for a model *kind* and, on "not found", moves on to the next name in a list (newest first) and to Google's global region, remembering whichever works. The lists can be changed with a setting, without new code, the next time Google retires a model.
 
+### Changed
+- The fact check now lets a story stand on one national paper of record (The Hindu or Indian Express) when every line is supported by that paper's full article. Other outlets still need a second outlet or an official source. Before, tonight's first edition was blocked because 7 of its 8 stories came from a single outlet. When the check blocks an edition, the reason for each dropped story is now saved, so problems can be diagnosed.
+
 ## 2026-12-07 — plan popup fixes and real student reviews (branch `claude/serene-newton-011m9r`, not live yet)
 
 ### Added
