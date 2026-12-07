@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, Award, BookOpen, Check, ChevronDown, ChevronRight, Crown, PenLine, Share2, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
+  ArrowLeft, Award, BookOpen, Check, ChevronDown, ChevronRight, Crown, Lightbulb, PenLine, Share2, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
   HandCoins, IndianRupee, Landmark, Leaf, MapPin, Newspaper, Rocket, Scale, Shield, Target, Trophy,
 } from 'lucide-react';
 import { type View } from '../types';
@@ -24,6 +24,8 @@ interface CardText {
   exam_angle: string;
   static_link?: string;
   mains_question?: string;
+  /** Background so the news makes sense: what it is, why it matters, linked terms. */
+  context?: { what?: string; why?: string; related?: { term: string; meaning: string }[] } | null;
   /** English only: the question-bank subject/topic this news connects to. */
   syllabus?: { subject: string; topic: string; pyqs?: number } | null;
 }
@@ -98,6 +100,10 @@ const UI = {
     keyFact: 'Remember',
     examAngle: 'Exam angle',
     background: 'Background',
+    understand: 'Understand the news',
+    whatIs: 'What is it?',
+    whyMatters: 'Why it matters',
+    alsoKnow: 'Also know',
     syllabus: 'Syllabus',
     practisePyqs: (n?: number) => (n ? `Practise ${n} past questions` : 'Practise past questions'),
     mains: 'Mains practice',
@@ -134,6 +140,10 @@ const UI = {
     keyFact: 'గుర్తుంచుకోండి',
     examAngle: 'పరీక్ష కోణం',
     background: 'నేపథ్యం',
+    understand: 'వార్తను అర్థం చేసుకోండి',
+    whatIs: 'ఇది ఏమిటి?',
+    whyMatters: 'ఎందుకు ముఖ్యం?',
+    alsoKnow: 'ఇవి కూడా తెలుసుకోండి',
     syllabus: 'సిలబస్',
     practisePyqs: (n?: number) => (n ? `${n} గత ప్రశ్నలు ప్రాక్టీస్ చేయండి` : 'గత ప్రశ్నలు ప్రాక్టీస్ చేయండి'),
     mains: 'మెయిన్స్ ప్రాక్టీస్',
@@ -439,7 +449,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           {edition.status !== 'published' ? ' Not published yet.' : ''}
           {edition.stats && typeof edition.stats === 'object' ? (
             <span className="ca-preview-stats">
-              {['candidates', 'shortlisted', 'written', 'cards', 'telugu_cards', 'mcqs']
+              {['candidates', 'shortlisted', 'written', 'cards', 'context_cards', 'telugu_cards', 'mcqs']
                 .filter(k => edition.stats?.[k] !== undefined)
                 .map(k => `${k.replace('_', ' ')}: ${String(edition.stats?.[k])}`)
                 .join(' · ')}
@@ -552,6 +562,34 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                     <ul className="ca-facts">
                       {body.facts.map((f, i) => <li key={i}><Rich text={f} /></li>)}
                     </ul>
+
+                    {body.context && (body.context.what || body.context.why || body.context.related?.length) ? (
+                      <section className="ca-context" aria-label={cardUi.understand}>
+                        <h3 className="ca-context-title"><Lightbulb size={15} aria-hidden />{cardUi.understand}</h3>
+                        {body.context.what ? (
+                          <div className="ca-context-row">
+                            <span className="ca-context-label">{cardUi.whatIs}</span>
+                            <p>{plain(body.context.what)}</p>
+                          </div>
+                        ) : null}
+                        {body.context.why ? (
+                          <div className="ca-context-row">
+                            <span className="ca-context-label">{cardUi.whyMatters}</span>
+                            <p>{plain(body.context.why)}</p>
+                          </div>
+                        ) : null}
+                        {body.context.related?.length ? (
+                          <div className="ca-context-row">
+                            <span className="ca-context-label">{cardUi.alsoKnow}</span>
+                            <ul className="ca-related">
+                              {body.context.related.map(r => (
+                                <li key={r.term}><b>{plain(r.term)}</b><span>{plain(r.meaning)}</span></li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </section>
+                    ) : null}
 
                     {body.exam_angle ? (
                       <div className="ca-angle">

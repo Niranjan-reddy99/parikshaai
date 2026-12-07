@@ -16,15 +16,20 @@ to Cloud Run's 5-minute limit:
   write      Gemini Flash writes at most 10 cards and 5 MCQs from that evidence
              only; a code check drops any line whose numbers are not in the
              evidence
+  context    background so students understand the news, not only memorise
+             it: "what is it", "why it matters" and 2-4 linked terms (e.g.
+             reverse repo, CRR and SLR next to a repo rate story). Written by
+             Flash only from the article and the intro of the relevant English
+             Wikipedia articles (free API), never from memory
   verify     a separate Flash-Lite call checks every line of every card
-             against the fetched article text; unsupported lines and cards are
-             dropped, and a card needs an official source or two different
-             outlets reporting the story
-
-No Google Search grounding is used anywhere: it is billed per call and would
-cost ~50x more than everything else together. A day costs roughly ₹2-5.
+             against the fetched article text (background lines also against
+             the Wikipedia text); unsupported lines and cards are dropped, and
+             a card needs an official source or two different outlets
   translate  Telugu edition with the same facts; numbers must match exactly,
              otherwise that card shows in English on the Telugu page
+
+No Google Search grounding is used anywhere: it is billed per call and would
+cost ~50x more than everything else together. A day costs roughly ₹3-6.
 
 All the step functions are pure (state in, state out) and take the Gemini and
 HTTP calls as arguments, so tests run without network access.
@@ -40,7 +45,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
@@ -53,7 +58,11 @@ SHORTLIST_SIZE = 14
 MAX_CANDIDATES = 260
 EVIDENCE_CHARS = 4000
 
-STAGES = ("collect", "select", "write", "verify", "translate", "done")
+STAGES = ("collect", "select", "write", "context", "verify", "translate", "done")
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+MAX_CONTEXT_TOPICS = 3
+REFERENCE_CHARS = 1600   # intro text kept per Wikipedia article
+MAX_RELATED = 4
 
 TAG_ORDER = ("UPSC", "APPSC", "TGPSC", "Police")
 
@@ -312,7 +321,7 @@ def http_get(url: str, timeout: float = 10.0) -> Optional[str]:
     try:
         resp = httpx.get(
             url, timeout=timeout, follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; ParikshaGPT-CA/1.0)"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; ParikshaGPT-CA/1.0; +https://parikshagpt.in)"},
         )
         if resp.status_code != 200:
             return None
@@ -569,13 +578,14 @@ Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write
 - static_link: optional background line connecting it to a static fact (e.g. an Article, the body that publishes an index, where a place is). Only if the evidence states it; otherwise leave it empty.
 - syllabus: the one static syllabus area this news connects to, as {{"subject": "...", "topic": "..."}}, chosen ONLY from this list (subject: topics): {syllabus}. Omit it if none fits well.
 - mains_question: only when the news suits a descriptive answer (policy, governance, economy, environment, international relations, AP or Telangana development): one Group 1 / UPSC Mains-style question, at most 30 words, starting with Discuss, Examine, Analyse, Explain or Critically evaluate. Otherwise "". Skip it for appointments, awards, sports and days.
+- context_topics: 1 to 3 English Wikipedia article titles for the concepts a student must understand to make sense of this news: the idea, scheme, body or term behind it, not the news event itself. E.g. a repo rate decision: ["Repurchase agreement", "Cash reserve ratio", "Statutory liquidity ratio"]; a green hydrogen hub: ["Green hydrogen", "National Green Hydrogen Mission"].
 - category: one of [{cats}]; tags: from the pick, adjust only if clearly wrong.
 Copy every number exactly as written in the evidence (same digits and units). Write in your own words: no outlet names, no "according to", no links. Neutral tone.
 
 Then write {MAX_MCQS} MCQs from the cards: four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
 
 Return ONLY JSON:
-{{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "...", "syllabus": {{"subject": "...", "topic": "..."}}, "mains_question": "..."}}],
+{{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "...", "syllabus": {{"subject": "...", "topic": "..."}}, "mains_question": "...", "context_topics": ["..."]}}],
  "mcqs": [{{"pid": "p1", "question": "...", "options": {{"A": "...", "B": "...", "C": "...", "D": "..."}}, "answer": "A", "explanation": "..."}}]}}
 
 Evidence:
@@ -599,6 +609,13 @@ def _extras_from_raw(raw: dict, evidence: str) -> dict:
         and not has_forbidden(question) and not unsupported_numbers(question, evidence)
     ):
         extras["mains_question"] = question
+    topics: list[str] = []
+    raw_topics = raw.get("context_topics")
+    for t in raw_topics if isinstance(raw_topics, list) else []:
+        title = clean_text(t, 80)
+        if title and title.lower() not in {x.lower() for x in topics}:
+            topics.append(title)
+    extras["context_topics"] = topics[:MAX_CONTEXT_TOPICS]
     return extras
 
 
@@ -701,9 +718,149 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
     return {**state, "cards": cards, "mcqs": mcqs, "written_count": len(cards)}
 
 
-# ── step 4: verify ───────────────────────────────────────────────────────────
+# ── step 4: context (background from Wikipedia, free) ────────────────────────
 
-def verify_prompt(card: dict, evidence: str, mcqs: list[dict]) -> str:
+def _wiki_query(params: dict, get: HttpGet) -> list[dict]:
+    url = WIKI_API + "?" + urlencode({
+        "action": "query", "format": "json", "formatversion": "2", "redirects": "1",
+        "prop": "extracts", "exintro": "1", "explaintext": "1", **params,
+    })
+    body = get(url, 10.0)
+    try:
+        data = json.loads(body) if body else {}
+    except ValueError:
+        return []
+    pages = (data.get("query") or {}).get("pages") if isinstance(data, dict) else None
+    return pages if isinstance(pages, list) else []
+
+
+def wiki_extracts(topics: list[str], get: HttpGet) -> list[tuple[str, str]]:
+    """Intro text of the English Wikipedia articles for these topics.
+    One request for the exact titles, then one search per title that is missing."""
+    titles = [t for t in topics if t][:MAX_CONTEXT_TOPICS]
+    if not titles:
+        return []
+    found: list[tuple[str, str]] = []
+    missing: list[str] = []
+
+    def keep(page: dict) -> None:
+        text = re.sub(r"\s+", " ", str(page.get("extract") or "")).strip()
+        title = str(page.get("title") or "").strip()
+        # Disambiguation pages say nothing useful.
+        if len(text) < 80 or "may refer to" in text[:200].lower():
+            return
+        if title and all(title != f[0] for f in found):
+            found.append((title, text[:REFERENCE_CHARS]))
+
+    for page in _wiki_query({"titles": "|".join(titles)}, get):
+        if page.get("missing") or page.get("invalid"):
+            missing.append(str(page.get("title") or ""))
+        else:
+            keep(page)
+    for title in [m for m in missing if m]:
+        for page in _wiki_query({"generator": "search", "gsrsearch": title, "gsrlimit": "1"}, get):
+            keep(page)
+    return found[:MAX_CONTEXT_TOPICS]
+
+
+def reference_text(extracts: list[tuple[str, str]]) -> str:
+    return "\n\n".join(f"### {title}\n{text}" for title, text in extracts)
+
+
+def context_prompt(card: dict, evidence: str, reference: str) -> str:
+    return f"""You add background to one exam current-affairs card, so a student understands the news and does not only memorise it.
+CARD: {card['headline']} — {card['summary']}
+
+Use ONLY the NEWS TEXT and REFERENCE TEXT below. Never add a fact, number, name or date from memory.
+- what: 1-2 sentences, at most 40 words: what the main concept behind the news is (e.g. what green hydrogen is, what the repo rate is).
+- why: 1-2 sentences, at most 40 words: why this news matters and what changes because of it (e.g. the effect on loans and inflation, on energy imports, on the state's economy).
+- related: 2 to 4 linked terms an examiner can ask alongside this news, each with a meaning of at most 20 words. E.g. for a repo rate story: reverse repo rate, cash reserve ratio, statutory liquidity ratio; for a green hydrogen story: the national mission and its target.
+- Never give the current value of something that changes over time (policy rates, CRR, SLR, inflation, ranks) unless the NEWS TEXT states it. Targets, launch years, Articles and Acts are fine when the text states them.
+- Plain English, no markdown, no links, no "according to". Leave a field empty rather than guess.
+
+Return ONLY JSON: {{"what": "...", "why": "...", "related": [{{"term": "...", "meaning": "..."}}]}}
+
+NEWS TEXT:
+{evidence[:EVIDENCE_CHARS]}
+
+REFERENCE TEXT:
+{reference}"""
+
+
+def _short(text: str, max_words: int, max_chars: int, source: str) -> str:
+    """A background line that is short, clean and has no number missing from the source."""
+    text = strip_markup(clean_text(text, max_chars * 2))
+    if not text or len(text) > max_chars or len(text.split()) > max_words:
+        return ""
+    if has_forbidden(text) or unsupported_numbers(text, source):
+        return ""
+    return text
+
+
+def context_from_raw(raw: Any, source: str) -> Optional[dict]:
+    if not isinstance(raw, dict):
+        return None
+    what = _short(raw.get("what"), 48, 340, source)
+    why = _short(raw.get("why"), 48, 340, source)
+    related: list[dict] = []
+    raw_related = raw.get("related")
+    for r in raw_related if isinstance(raw_related, list) else []:
+        if not isinstance(r, dict):
+            continue
+        term = _short(r.get("term"), 8, 60, source)
+        meaning = _short(r.get("meaning"), 24, 180, source)
+        if term and meaning and term.lower() not in {x["term"].lower() for x in related}:
+            related.append({"term": term, "meaning": meaning})
+    related = related[:MAX_RELATED]
+    if not (what or why or related):
+        return None
+    return {"what": what, "why": why, "related": related}
+
+
+def step_context(state: dict, *, llm: LLM, get: HttpGet, model: str) -> dict:
+    """Optional background per card. A card without it is still published."""
+    picks = {p["pid"]: p for p in state.get("picks") or []}
+    cards = state.get("cards") or []
+
+    def build(card: dict) -> tuple[Optional[dict], str]:
+        try:
+            reference = reference_text(wiki_extracts(card.get("context_topics") or [], get))
+            if not reference:
+                return None, ""
+            evidence = picks[card["pid"]]["evidence"]
+            res = llm(context_prompt(card, evidence, reference), model=model, json_mode=True,
+                      temperature=0.2, max_tokens=2048, thinking=0)
+            return context_from_raw(extract_json(res.text), evidence + "\n" + reference), reference
+        except Exception:
+            return None, ""
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        built = list(pool.map(build, cards))
+    refs: dict[str, str] = {}
+    out = []
+    for card, (context, reference) in zip(cards, built):
+        out.append({**card, "context": context})
+        if context:
+            refs[card["pid"]] = reference
+    return {**state, "cards": out, "refs": refs}
+
+
+# ── step 5: verify ───────────────────────────────────────────────────────────
+
+def _context_lines(context: Optional[dict]) -> list[str]:
+    if not context:
+        return []
+    lines = []
+    if context.get("what"):
+        lines.append(f"C1: {context['what']}")
+    if context.get("why"):
+        lines.append(f"C2: {context['why']}")
+    for i, r in enumerate(context.get("related") or [], 1):
+        lines.append(f"R{i}: {r['term']} — {r['meaning']}")
+    return lines
+
+
+def verify_prompt(card: dict, evidence: str, mcqs: list[dict], reference: str = "") -> str:
     lines = [f"H: {card['headline']}", f"S: {card['summary']}"]
     lines += [f"F{i}: {strip_markup(f)}" for i, f in enumerate(card["facts"], 1)]
     if card.get("key_fact"):
@@ -714,23 +871,29 @@ def verify_prompt(card: dict, evidence: str, mcqs: list[dict]) -> str:
         lines.append(f"M: {card['mains_question']}")
     for i, m in enumerate(mcqs, 1):
         lines.append(f"Q{i}: {m['question']} Answer: {m['options'][m['answer']]}")
+    context_lines = _context_lines(card.get("context")) if reference else []
+    lines += context_lines
     keys = ", ".join(f'"{line.split(":", 1)[0]}": "supported"' for line in lines)
+    context_rules = """
+C and R lines are background: for them the REFERENCE TEXT counts as a source too. C2 (why it matters) is also "supported" when it is a standard textbook cause-and-effect with no number, date, name or rank that the texts do not state.
+Any C or R line that gives the current value of something that changes over time (a policy rate, CRR, SLR, inflation, a rank) is "supported" only if the SOURCE TEXT states that value.""" if context_lines else ""
+    reference_block = f"\n\nREFERENCE TEXT (Wikipedia):\n{reference}" if context_lines else ""
     return f"""You check an exam current-affairs card against its source articles. Be strict.
 For each line answer "supported" only if the SOURCE TEXT below states it (same names, numbers, dates, ranks, places, ministries; a fair paraphrase is fine).
 Answer "unsupported" if the source does not say it, says something different, or you are unsure. Do not use your own knowledge.
 For Q lines: "supported" only if the source text makes that answer correct.
-For the M line (a practice question): "supported" if every fact it takes for granted is in the source text.
+For the M line (a practice question): "supported" if every fact it takes for granted is in the source text.{context_rules}
 
 LINES:
 {chr(10).join(lines)}
 
 SOURCE TEXT:
-{evidence[:EVIDENCE_CHARS * 2]}
+{evidence[:EVIDENCE_CHARS * 2]}{reference_block}
 
 Return ONLY JSON: {{"verdicts": {{{keys}}}}}"""
 
 
-def apply_verdicts(card: dict, verdict: dict, pick: dict) -> Optional[dict]:
+def apply_verdicts(card: dict, verdict: dict, pick: dict, *, with_context: bool = False) -> Optional[dict]:
     """Keep only supported lines; None when the card no longer stands."""
     v = verdict.get("verdicts") if isinstance(verdict, dict) else None
     if not isinstance(v, dict):
@@ -745,8 +908,18 @@ def apply_verdicts(card: dict, verdict: dict, pick: dict) -> Optional[dict]:
     # An official release stands alone; news needs two different outlets.
     if not (pick.get("official") or any(is_official(d) for d in sources) or len(sources) >= 2):
         return None
+    context = card.get("context") if with_context else None
+    if context:
+        context = {
+            "what": context.get("what") if ok("C1") else "",
+            "why": context.get("why") if ok("C2") else "",
+            "related": [r for i, r in enumerate(context.get("related") or [], 1) if ok(f"R{i}")],
+        }
+        if not (context["what"] or context["why"] or context["related"]):
+            context = None
     return {
         **card,
+        "context": context,
         "facts": facts,
         "key_fact": card.get("key_fact") if card.get("key_fact") and ok("K") else None,
         "static_link": card.get("static_link") if card.get("static_link") and ok("L") else "",
@@ -763,12 +936,15 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
     for m in state.get("mcqs") or []:
         mcqs_by_pid.setdefault(m["pid"], []).append(m)
 
+    refs = state.get("refs") or {}
+
     def check(card: dict) -> Optional[dict]:
         pick = picks[card["pid"]]
+        reference = refs.get(card["pid"], "") if card.get("context") else ""
         try:
-            res = llm(verify_prompt(card, pick["evidence"], mcqs_by_pid.get(card["pid"], [])),
+            res = llm(verify_prompt(card, pick["evidence"], mcqs_by_pid.get(card["pid"], []), reference),
                       model=model, json_mode=True, temperature=0.0, thinking=0)
-            return apply_verdicts(card, extract_json(res.text), pick)
+            return apply_verdicts(card, extract_json(res.text), pick, with_context=bool(reference))
         except Exception:
             return None
 
@@ -787,10 +963,11 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
         card.pop("mcq_ok", None)
     for rank, m in enumerate(mcqs[:MAX_MCQS], 1):
         m["rank"] = rank
-    return {**state, "cards": checked, "mcqs": mcqs[:MAX_MCQS]}
+    # The Wikipedia text has done its job; keep the saved progress small.
+    return {**{k: v for k, v in state.items() if k != "refs"}, "cards": checked, "mcqs": mcqs[:MAX_MCQS]}
 
 
-# ── step 5: translate ────────────────────────────────────────────────────────
+# ── step 6: translate ────────────────────────────────────────────────────────
 
 TELUGU_RULES = """Write natural Telugu the way a good Telugu exam-prep teacher explains it, not a word-for-word translation.
 - Keep in English: exam tags, acronyms (RBI, ISRO, GST, GDP, MoU), Article numbers. Transliterate names of people, places and schemes into Telugu (keep an official English scheme name if that is how aspirants know it).
@@ -802,7 +979,8 @@ TELUGU_RULES = """Write natural Telugu the way a good Telugu exam-prep teacher e
 def translate_prompt(cards: list[dict], mcqs: list[dict]) -> str:
     payload = {
         "cards": [
-            {k: c.get(k) for k in ("rank", "headline", "summary", "facts", "key_fact", "exam_angle", "static_link", "mains_question")}
+            {k: c.get(k) for k in ("rank", "headline", "summary", "facts", "key_fact", "exam_angle", "static_link",
+                                   "mains_question", "context")}
             for c in cards
         ],
         "mcqs": [{k: m.get(k) for k in ("rank", "question", "options", "explanation")} for m in mcqs],
@@ -818,13 +996,45 @@ def _same_numbers(en_text: str, te_text: str) -> bool:
     return numbers_in(en_text) == numbers_in(te_text)
 
 
+def _context_text(context: Optional[dict]) -> str:
+    if not context:
+        return ""
+    return " ".join([
+        context.get("what", ""), context.get("why", ""),
+        *(f"{r.get('term', '')} {r.get('meaning', '')}" for r in context.get("related") or []),
+    ])
+
+
 def _card_text(card: dict) -> str:
     kf = card.get("key_fact") or {}
     return " ".join([
         card.get("headline", ""), card.get("summary", ""), *(card.get("facts") or []),
         kf.get("label", ""), kf.get("value", ""), card.get("exam_angle", ""), card.get("static_link", ""),
-        card.get("mains_question", ""),
+        card.get("mains_question", ""), _context_text(card.get("context")),
     ])
+
+
+def _te_context(raw: Any, en: Optional[dict]) -> Optional[dict]:
+    """The Telugu background must have the same parts as the English one."""
+    if not en:
+        return None
+    if not isinstance(raw, dict):
+        return {}
+    related_raw = raw.get("related") if isinstance(raw.get("related"), list) else []
+    te = {
+        "what": clean_text(raw.get("what"), 500) if en.get("what") else "",
+        "why": clean_text(raw.get("why"), 500) if en.get("why") else "",
+        "related": [
+            {"term": clean_text(r.get("term"), 120), "meaning": clean_text(r.get("meaning"), 300)}
+            for r in related_raw[: len(en.get("related") or [])] if isinstance(r, dict)
+        ],
+    }
+    complete = (
+        bool(te["what"]) == bool(en.get("what")) and bool(te["why"]) == bool(en.get("why"))
+        and len(te["related"]) == len(en.get("related") or [])
+        and all(r["term"] and r["meaning"] for r in te["related"])
+    )
+    return te if complete else {}
 
 
 def _mcq_text(m: dict) -> str:
@@ -858,10 +1068,12 @@ def step_translate(state: dict, *, llm: LLM, model: str) -> dict:
             "exam_angle": clean_text(raw.get("exam_angle"), 400),
             "static_link": clean_text(raw.get("static_link"), 400) if en.get("static_link") else "",
             "mains_question": clean_text(raw.get("mains_question"), 400) if en.get("mains_question") else "",
+            "context": _te_context(raw.get("context"), en.get("context")),
         }
         complete = (
             te["headline"] and te["summary"] and len(te["facts"]) == len(en["facts"]) and te["exam_angle"]
             and bool(te["mains_question"]) == bool(en.get("mains_question"))
+            and te["context"] != {}  # {} = the English has background the Telugu lost
         )
         if complete and (te["key_fact"] is not None) == bool(en.get("key_fact")) and _same_numbers(_card_text(en), _card_text(te)):
             te_cards[raw["rank"]] = te
@@ -906,6 +1118,8 @@ def run_stage(stage: str, state: dict, day: date, deps: Deps) -> dict:
                            recent_headlines=deps.recent_headlines, model=deps.filter_model)
     if stage == "write":
         return step_write(state, llm=deps.llm, model=deps.writer_model)
+    if stage == "context":
+        return step_context(state, llm=deps.llm, get=deps.get, model=deps.writer_model)
     if stage == "verify":
         return step_verify(state, llm=deps.llm, model=deps.filter_model)
     if stage == "translate":
@@ -938,7 +1152,7 @@ def final_rows(state: dict, day: date) -> tuple[list[dict], list[dict]]:
     items = []
     for c in state.get("cards") or []:
         en = {k: c.get(k) for k in ("headline", "summary", "facts", "key_fact", "exam_angle", "static_link",
-                                     "mains_question", "syllabus")}
+                                     "mains_question", "syllabus", "context")}
         items.append({
             "edition_date": day.isoformat(),
             "rank": c["rank"],

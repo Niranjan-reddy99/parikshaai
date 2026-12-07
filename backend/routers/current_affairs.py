@@ -198,6 +198,7 @@ def _save_final(day: date, state: dict) -> dict:
         "cards": len(items),
         "mcqs": len(mcqs),
         "telugu_cards": sum(1 for i in items if i.get("te")),
+        "context_cards": sum(1 for i in items if (i.get("en") or {}).get("context")),
         "candidates": len(state.get("candidates") or []),
         "shortlisted": len(state.get("picks") or []),
         "written": int(state.get("written_count") or 0),

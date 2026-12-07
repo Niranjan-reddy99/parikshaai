@@ -91,13 +91,75 @@ def test_publish_time_is_six_pm_ist():
 
 # ── full build with a fake Gemini ────────────────────────────────────────────
 
-def _card(pid, headline, facts, kf=None, category="schemes", syllabus=None, mains=""):
+def _card(pid, headline, facts, kf=None, category="schemes", syllabus=None, mains="", topics=None):
     return {
         "pid": pid, "category": category, "tags": ["UPSC", "APPSC", "TGPSC"],
         "headline": headline, "summary": headline + ".", "facts": facts,
         "key_fact": kf, "exam_angle": "Asked as a scheme-objective question.", "static_link": "",
-        "syllabus": syllabus, "mains_question": mains,
+        "syllabus": syllabus, "mains_question": mains, "context_topics": topics or [],
     }
+
+
+# Intro text of Wikipedia articles, as the free API returns it.
+WIKI = {
+    "Industrial training institute": "Industrial training institutes (ITIs) are government training organisations in India "
+        "that provide training in technical fields to students after Class 10, under the Directorate General of Training.",
+    "Green hydrogen": "Green hydrogen is hydrogen produced by the electrolysis of water using electricity from renewable "
+        "sources such as solar and wind power, so its production does not emit carbon dioxide.",
+    "National Green Hydrogen Mission": "The National Green Hydrogen Mission is a programme of the Government of India "
+        "launched in January 2023. It aims to make India a global hub for green hydrogen, with a target of producing "
+        "5 million tonnes of green hydrogen a year by 2030.",
+    "Repurchase agreement": "A repurchase agreement (repo) is a form of short-term borrowing. In India, the repo rate is "
+        "the rate at which the Reserve Bank of India lends money to commercial banks; the reverse repo rate is the rate "
+        "at which it borrows from them.",
+    "Cash reserve ratio": "Cash reserve ratio (CRR) is the share of a bank's total deposits that it must keep with the "
+        "central bank as cash reserves.",
+    "Statutory liquidity ratio": "Statutory liquidity ratio (SLR) is the share of deposits that banks in India must keep "
+        "in safe and liquid assets such as gold and government securities.",
+    "Mercury": "Mercury may refer to: Mercury (planet), Mercury (element), Mercury (mythology) and many other things "
+        "with that name in films, music and sport.",
+}
+
+
+def _wiki_get(url):
+    from urllib.parse import parse_qs, urlparse
+    q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if "titles" in q:
+        pages = [
+            {"title": t, "extract": WIKI[t]} if t in WIKI else {"title": t, "missing": True}
+            for t in q["titles"].split("|")
+        ]
+    elif q.get("generator") == "search":
+        hit = next((t for t in WIKI if t.lower().startswith(q["gsrsearch"].lower())), None)
+        pages = [{"title": hit, "extract": WIKI[hit]}] if hit else []
+    else:
+        return None
+    return json.dumps({"query": {"pages": pages}})
+
+
+CONTEXTS = {
+    "PM-SETU": {"what": "ITIs are government institutes in India that train students in technical trades after Class 10.",
+                "why": "Better ITIs mean more young people get industry-ready skills and jobs.",
+                "related": [{"term": "DGT", "meaning": "The Directorate General of Training runs the ITI system."}]},
+    "hydrogen": {"what": "Green hydrogen is made by splitting water with electricity from solar or wind power.",
+                 "why": "It can cut fossil fuel imports and emissions; the Kakinada hub helps AP's industry.",
+                 "related": [
+                     {"term": "National Green Hydrogen Mission",
+                      "meaning": "Launched in January 2023; target of 5 million tonnes a year by 2030."},
+                     # invented figure: dropped by the code check
+                     {"term": "Hydrogen fund", "meaning": "A ₹99,999 crore fund for hydrogen."},
+                 ]},
+    "repo rate": {"what": "The repo rate is the rate at which the RBI lends money to commercial banks.",
+                  "why": "An unchanged rate keeps loan EMIs steady; a cut makes loans cheaper and a hike fights inflation.",
+                  "related": [
+                      {"term": "Reverse repo rate", "meaning": "The rate at which the RBI borrows from banks."},
+                      {"term": "CRR", "meaning": "Share of deposits banks must keep as cash with the RBI."},
+                      # the checker rejects this one
+                      {"term": "SLR", "meaning": "Share of deposits kept in gold, cash or approved securities."},
+                      # a current value the news does not give: dropped by the code check
+                      {"term": "CRR now", "meaning": "CRR is 3.75 per cent today."},
+                  ]},
+}
 
 
 class FakeLLM:
@@ -127,16 +189,20 @@ class FakeLLM:
                 _card("p1", "Cabinet approves PM-SETU for ITIs",
                       ["Outlay of **₹1,500 crore**", "Covers **1,000 ITIs**"], {"label": "Outlay", "value": "₹1,500 crore"},
                       syllabus={"subject": "Social Issues", "topic": "Education"},
-                      mains="Examine how PM-SETU can improve the quality of skilling in ITIs."),
+                      mains="Examine how PM-SETU can improve the quality of skilling in ITIs.",
+                      topics=["Industrial training institute"]),
                 _card("p2", "AP signs green hydrogen MoU at Kakinada",
                       ["MoU worth **₹12,000 crore**", "Hub at **Kakinada**"], category="andhra-pradesh",
                       # a topic outside the list, and a Mains question with an invented number: both dropped
                       syllabus={"subject": "Economy", "topic": "Hydrogen Studies"},
-                      mains="Discuss how 40,000 jobs from green hydrogen can change coastal Andhra Pradesh."),
+                      mains="Discuss how 40,000 jobs from green hydrogen can change coastal Andhra Pradesh.",
+                      topics=["Green hydrogen", "National Green Hydrogen Mission"]),
                 _card("p3", "RBI keeps repo rate unchanged",
                       ["Repo rate at **5.5 per cent**", "Decision by the **MPC**"], category="economy",
                       syllabus={"subject": "Economy", "topic": "Money, Banking & Financial System"},
-                      mains="Analyse why the RBI paused rate cuts despite slowing growth."),
+                      mains="Analyse why the RBI paused rate cuts despite slowing growth.",
+                      # the last title is not a Wikipedia article: found by search instead
+                      topics=["Repurchase agreement", "Cash reserve ratio", "Statutory liquidity"]),
                 # one outlet only: dropped by the source rule
                 _card("p4", "Hyderabad Metro phase 2 approved", ["**76 km** of new lines", "Approved by the **State**"],
                       category="telangana"),
@@ -166,7 +232,17 @@ class FakeLLM:
                 verdicts["Q1"] = "unsupported"
             if "paused rate cuts" in prompt:
                 verdicts["M"] = "unsupported"
+            if "REFERENCE TEXT (Wikipedia)" in prompt:
+                assert "C and R lines are background" in prompt
+            for line in prompt.split("LINES:")[1].split("SOURCE TEXT:")[0].strip().splitlines():
+                if line.startswith("R") and "SLR" in line:
+                    verdicts[line.split(":", 1)[0]] = "unsupported"
             return ca.LLMResult(json.dumps({"verdicts": verdicts}))
+        if prompt.startswith("You add background"):
+            assert "REFERENCE TEXT" in prompt
+            card_line = prompt.split("CARD:", 1)[1].split("\n", 1)[0]
+            key = next(k for k in CONTEXTS if k in card_line)
+            return ca.LLMResult(json.dumps(CONTEXTS[key], ensure_ascii=False))
         if prompt.startswith("Translate"):
             data = json.loads(prompt[prompt.index("{"):])
             for c in data["cards"]:
@@ -181,6 +257,8 @@ class FakeLLM:
 def _get(url, timeout):
     if url in FEEDS:
         return FEEDS[url]
+    if url.startswith(ca.WIKI_API):
+        return _wiki_get(url)
     if "thehindu.com/ap" in url:
         return "<html><p>" + "Andhra Pradesh signed an MoU worth Rs 12,000 crore for a green hydrogen hub at Kakinada port. " * 2 + "</p></html>"
     return None
@@ -217,6 +295,17 @@ def test_full_build_keeps_only_checked_cards():
     assert state["te_cards"]["1"]["mains_question"].startswith("Examine how PM-SETU")
     items, _ = ca.final_rows(state, DAY)
     assert items[0]["en"]["syllabus"]["topic"] == "Education" and items[0]["en"]["mains_question"]
+    # background: written from Wikipedia + the article, then checked
+    assert cards[0]["context"]["what"].startswith("ITIs are government institutes")
+    hydrogen = cards[1]["context"]
+    assert hydrogen["what"].startswith("Green hydrogen is made")
+    assert [r["term"] for r in hydrogen["related"]] == ["National Green Hydrogen Mission"]  # invented ₹99,999 dropped
+    repo = cards[2]["context"]
+    assert [r["term"] for r in repo["related"]] == ["Reverse repo rate", "CRR"]  # SLR rejected, "3.75" dropped
+    assert repo["why"].startswith("An unchanged rate")
+    assert items[2]["en"]["context"]["related"][1]["term"] == "CRR"
+    assert state["te_cards"]["1"]["context"]["what"].startswith("ITIs")
+    assert "refs" not in state and "context_topics" not in items[0]["en"]
     # official source alone, or two different outlets
     assert "pib.gov.in" in cards[0]["sources"]
     assert {"thehindu.com", "deccanchronicle.com"} <= set(cards[1]["sources"])
@@ -229,8 +318,40 @@ def test_full_build_keeps_only_checked_cards():
     items, mcqs = ca.final_rows(state, DAY)
     assert items[0]["te"] and items[1]["te"] is None and items[2]["te"]
     assert mcqs[0]["answer"] == "A" and mcqs[0]["rank"] == 1
-    # cheap model for picking and checking, Flash only for writing and Telugu
-    assert deps.llm.calls.count("gemini-2.5-flash") == 2
+    # cheap model for picking and checking; Flash for writing, background (one call per
+    # card that has Wikipedia text: 3 of the 5 written) and Telugu
+    assert deps.llm.calls.count("gemini-2.5-flash") == 5
+
+
+def test_wiki_extracts_search_missing_titles_and_skip_disambiguation():
+    got = ca.wiki_extracts(["Green hydrogen", "Statutory liquidity", "Mercury", "Nothing at all"], lambda u, t: _wiki_get(u))
+    assert [title for title, _ in got] == ["Green hydrogen", "Statutory liquidity ratio"]
+    assert ca.wiki_extracts([], lambda u, t: _wiki_get(u)) == []
+    assert ca.wiki_extracts(["Green hydrogen"], lambda u, t: None) == []      # Wikipedia down
+    assert ca.wiki_extracts(["Green hydrogen"], lambda u, t: "<html>") == []  # not JSON
+
+
+def test_context_rules():
+    src = "Launched in January 2023 with a target of 5 million tonnes by 2030."
+    ok = ca.context_from_raw({"what": "A mission launched in January 2023.", "why": "",
+                              "related": [{"term": "Target", "meaning": "5 million tonnes by 2030."}]}, src)
+    assert ok == {"what": "A mission launched in January 2023.", "why": "",
+                  "related": [{"term": "Target", "meaning": "5 million tonnes by 2030."}]}
+    # invented numbers, links, too long, not a dict: all dropped
+    assert ca.context_from_raw({"what": "Target is 10 million tonnes by 2035."}, src) is None
+    assert ca.context_from_raw({"why": "See https://example.com"}, src) is None
+    assert ca.context_from_raw({"what": "word " * 60}, src) is None
+    assert ca.context_from_raw("nope", src) is None
+    assert ca.context_from_raw({"related": "not a list"}, src) is None
+
+
+def test_no_wikipedia_means_no_background_but_the_card_stays():
+    deps = _deps()
+    deps.get = lambda url, t: None if url.startswith(ca.WIKI_API) else _get(url, t)
+    stage, state = ca.advance("collect", {}, DAY, deps, budget_s=999)
+    assert stage == "done" and len(state["cards"]) == 3
+    assert all(c["context"] is None for c in state["cards"])
+    assert all(state["te_cards"][k]["context"] is None for k in state["te_cards"])
 
 
 def test_advance_stops_after_budget_and_resumes():
@@ -401,7 +522,7 @@ def test_run_build_end_to_end_and_publish(monkeypatch, fake_db):
     fake_db.queue(
         ExecuteResult(data=[edition]),          # _ensure_edition -> existing
         ExecuteResult(data=[edition]),          # _take_lock
-        *[ExecuteResult(data=[{}])] * 5,        # progress saves (5 stages)
+        *[ExecuteResult(data=[{}])] * 6,        # progress saves (6 stages)
         ExecuteResult(data=[]),                 # delete mcqs
         ExecuteResult(data=[]),                 # delete items
         ExecuteResult(data=[{}]),               # insert items
@@ -465,7 +586,10 @@ def test_mains_question_and_syllabus_rules():
     # wrong subject for the topic, not a question form, too long
     bad = ca._extras_from_raw({"syllabus": {"subject": "Polity", "topic": "Budget & Fiscal Policy"},
                                "mains_question": "ITIs are important for exams."}, ev)
-    assert bad == {"syllabus": None, "mains_question": ""}
+    assert bad == {"syllabus": None, "mains_question": "", "context_topics": []}
+    topics = ca._extras_from_raw({"context_topics": ["Repo rate", "repo rate", "CRR", "SLR", "Bank rate"]}, ev)
+    assert topics["context_topics"] == ["Repo rate", "CRR", "SLR"]           # de-duplicated, at most 3
+    assert ca._extras_from_raw({"context_topics": "Repo rate"}, ev)["context_topics"] == []  # not a list
     long_q = "Discuss " + "skilling " * 40
     assert ca._extras_from_raw({"mains_question": long_q}, ev)["mains_question"] == ""
     # syllabus must never name a "Current Affairs" topic

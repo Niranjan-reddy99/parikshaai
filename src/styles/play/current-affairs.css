@@ -176,6 +176,40 @@ html[data-theme="dark"] .ca-cat { color: color-mix(in srgb, var(--ca-tone) 70%, 
 }
 .ca-facts strong { font-weight: 800; color: var(--pl-ink); background: linear-gradient(transparent 62%, color-mix(in srgb, var(--ca-tone) 22%, transparent) 0); }
 
+/* "Understand the news": background so the news makes sense */
+.ca-context {
+  display: grid; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--pl-line);
+  background: color-mix(in srgb, var(--pl-sky) 6%, var(--pl-card));
+}
+.ca-context-title {
+  display: flex; align-items: center; gap: 6px; margin: 0;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--pl-sky);
+}
+html[data-theme="dark"] .ca-context-title { color: color-mix(in srgb, var(--pl-sky) 70%, #fff); }
+.ca[data-lang="te"] .ca-context-title { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.ca-context-row { display: grid; gap: 2px; }
+.ca-context-label { font-size: 12.5px; font-weight: 800; color: var(--pl-ink); }
+.ca-context-row p { margin: 0; font-size: 14px; line-height: 1.6; color: color-mix(in srgb, var(--pl-ink) 82%, var(--pl-card)); }
+.ca[data-lang="te"] .ca-context-row p, .ca[data-lang="te"] .ca-related li { line-height: 1.75; }
+.ca-related { display: grid; gap: 6px; margin: 2px 0 0; padding: 0; list-style: none; }
+.ca-related li {
+  display: grid; gap: 1px; padding: 7px 10px; border-radius: 10px;
+  background: var(--pl-card); border: 1px solid var(--pl-line);
+  font-size: 13.5px; line-height: 1.5; color: color-mix(in srgb, var(--pl-ink) 82%, var(--pl-card));
+}
+.ca-related b { font-weight: 800; color: var(--pl-ink); }
+@media (min-width: 640px) {
+  .ca-related { grid-template-columns: 1fr 1fr; }
+  .ca-related li:only-child { grid-column: 1 / -1; }
+}
+/* Phone: a plain divided list, not a stack of boxes */
+@media (max-width: 639px) {
+  .ca-related { gap: 0; }
+  .ca-related li { padding: 7px 0; border: 0; border-top: 1px solid var(--pl-line); border-radius: 0; background: none; }
+  .ca-related li:first-child { border-top: 0; padding-top: 2px; }
+}
+
 /* Exam angle: a quiet note with an amber rule, not another filled box */
 .ca-angle {
   margin-bottom: 10px; padding: 2px 0 2px 12px;
