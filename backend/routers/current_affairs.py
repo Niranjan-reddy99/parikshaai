@@ -222,12 +222,15 @@ def _publish(day: date, now: datetime) -> dict:
     if now < ca.publish_at_for(day):
         return {"published": False, "reason": "before 6 PM"}
     _update_edition(day, {"status": "published", "published_at": now.isoformat()})
-    count = (edition.get("stats") or {}).get("cards") or 10
+    stats = edition.get("stats") or {}
+    count = stats.get("cards") or 10
+    mcqs = stats.get("mcqs") or 0
+    quiz = f", with a {mcqs}-question quiz" if mcqs else ""
     try:
         supabase.table("push_broadcasts").upsert({
             "kind": "announcement",
             "title": "Today's current affairs are ready",
-            "body": f"{count} exam-focused updates for APPSC, TGPSC and UPSC, with a 5-question quiz.",
+            "body": f"{count} exam-focused updates for APPSC, TGPSC and UPSC{quiz}.",
             "url": "/current-affairs",
             "commission": None,
             "dedupe_key": f"ca:{day.isoformat()}",
