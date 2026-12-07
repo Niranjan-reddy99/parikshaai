@@ -38,7 +38,9 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -290,28 +292,95 @@ LLM = Callable[..., LLMResult]
 HttpGet = Callable[[str, float], Optional[str]]
 
 
+# Google retires Gemini model names over time, and a project may not have every model
+# in every region. Each step asks for a model *kind*; the first name that answers is
+# used and remembered for the rest of this server's life. Override the lists with
+# CA_LITE_MODELS / CA_FLASH_MODELS (comma-separated) without a code change.
+MODEL_CHAINS: dict[str, list[str]] = {
+    "lite": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite-001"],
+    "flash": ["gemini-3.5-flash", "gemini-3-flash", "gemini-2.5-flash", "gemini-2.0-flash-001"],
+}
+_working_model: dict[str, tuple[str, str]] = {}
+_model_lock = threading.Lock()
+
+
+def _model_candidates(model: str) -> list[str]:
+    override = os.getenv(f"CA_{model.upper()}_MODELS", "") if model in MODEL_CHAINS else ""
+    names = [m.strip() for m in override.split(",") if m.strip()] or MODEL_CHAINS.get(model) or [model]
+    return names
+
+
+def _locations() -> list[str]:
+    first = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1") or "us-central1"
+    return [first] + (["global"] if first != "global" else [])
+
+
+def _is_missing_model(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return ("404" in text or "not_found" in text or "not found" in text or "no longer available" in text) \
+        and "model" in text
+
+
+def _client_for(location: str):
+    from ai_models import get_genai_client
+
+    if location == (os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1") or "us-central1"):
+        return get_genai_client()
+    from google import genai
+    from ai_models import configure_google_adc_from_env
+
+    configure_google_adc_from_env()
+    return genai.Client(vertexai=True, project=os.getenv("GOOGLE_CLOUD_PROJECT"), location=location)
+
+
 def gemini_call(prompt: str, *, model: str, json_mode: bool = False,
                 temperature: float = 0.2, max_tokens: int = 8192, thinking: Optional[int] = None) -> LLMResult:
-    """One plain Gemini call on Vertex AI (no Google Search), with up to 3 tries."""
+    """One plain Gemini call on Vertex AI (no Google Search).
+
+    `model` is a kind ("lite" or "flash") or an exact name. A "model not found" answer
+    moves straight on to the next name (and the global region); other errors are
+    retried up to 3 times."""
     from google.genai import types
-    from ai_models import get_genai_client
 
     config: dict[str, Any] = {"temperature": temperature, "max_output_tokens": max_tokens}
     if json_mode:
         config["response_mime_type"] = "application/json"
-    if thinking is not None:
-        config["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking)
 
+    with _model_lock:
+        known = _working_model.get(model)
+    pairs = [known] if known else []
+    pairs += [(name, loc) for name in _model_candidates(model) for loc in _locations() if (name, loc) != known]
+
+    missing: list[str] = []
     last: Optional[Exception] = None
-    for attempt in range(3):
-        try:
-            resp = get_genai_client().models.generate_content(
-                model=model, contents=prompt, config=types.GenerateContentConfig(**config),
-            )
-            return LLMResult(text=resp.text or "")
-        except Exception as exc:  # retry transient model errors
-            last = exc
-            time.sleep(2 + attempt * 3)
+    for name, loc in pairs:
+        cfg = dict(config)
+        # Flash-Lite 2.0 and older have no thinking setting; newer models accept it.
+        if thinking is not None and not name.startswith("gemini-2.0"):
+            cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking)
+        for attempt in range(3):
+            try:
+                resp = _client_for(loc).models.generate_content(
+                    model=name, contents=prompt, config=types.GenerateContentConfig(**cfg),
+                )
+                if known != (name, loc):
+                    with _model_lock:
+                        _working_model[model] = (name, loc)
+                    print(f"[ca] using {name} in {loc} for '{model}'")
+                return LLMResult(text=resp.text or "")
+            except Exception as exc:
+                last = exc
+                if _is_missing_model(exc):
+                    missing.append(f"{name}@{loc}")
+                    if known == (name, loc):
+                        with _model_lock:
+                            _working_model.pop(model, None)
+                    break
+                time.sleep(2 + attempt * 3)
+        else:
+            break  # a real (non-404) error 3 times: stop, it is not a naming problem
+    if missing and len(missing) == len(pairs):
+        raise RuntimeError(f"Gemini call failed: no model available for '{model}' (tried {', '.join(missing)})")
     raise RuntimeError(f"Gemini call failed: {last}")
 
 
@@ -1105,8 +1174,8 @@ class Deps:
     get: HttpGet
     profile: dict
     recent_headlines: list[str]
-    filter_model: str = "gemini-2.5-flash-lite"   # pick + check: cheap
-    writer_model: str = "gemini-2.5-flash"        # cards + Telugu: quality matters
+    filter_model: str = "lite"    # pick + check: cheap (see MODEL_CHAINS)
+    writer_model: str = "flash"   # cards + Telugu: quality matters
     feeds: Optional[list[tuple[str, str, str]]] = None
 
 

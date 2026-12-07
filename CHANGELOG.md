@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — Current Affairs: first live build fixed
+
+### Fixed
+- Tonight's first Current Affairs build stopped at its first step because Google no longer serves the AI model it asked for (`gemini-2.5-flash-lite` answered "not found"), so nothing was published and the menu item never appeared. The build now asks for a model *kind* and, on "not found", moves on to the next name in a list (newest first) and to Google's global region, remembering whichever works. The lists can be changed with a setting, without new code, the next time Google retires a model.
+
 ## 2026-12-07 — plan popup fixes and real student reviews (branch `claude/serene-newton-011m9r`, not live yet)
 
 ### Added

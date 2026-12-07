@@ -320,7 +320,7 @@ def test_full_build_keeps_only_checked_cards():
     assert mcqs[0]["answer"] == "A" and mcqs[0]["rank"] == 1
     # cheap model for picking and checking; Flash for writing, background (one call per
     # card that has Wikipedia text: 3 of the 5 written) and Telugu
-    assert deps.llm.calls.count("gemini-2.5-flash") == 5
+    assert deps.llm.calls.count("flash") == 5
 
 
 def test_wiki_extracts_search_missing_titles_and_skip_disambiguation():
@@ -607,3 +607,81 @@ def test_pyq_counts_attach_to_syllabus(fake_db):
     mod._attach_pyq_counts(items)
     assert items[0]["en"]["syllabus"]["pyqs"] == 12 and items[1]["en"]["syllabus"]["pyqs"] == 12
     assert "pyqs" not in items[2]["en"]["syllabus"]
+
+
+# ── model fallback (Google retires model names) ──────────────────────────────
+
+class _FakeModels:
+    def __init__(self, works, seen):
+        self.works, self.seen = works, seen
+
+    def generate_content(self, *, model, contents, config):
+        self.seen.append(model)
+        if model not in self.works:
+            raise RuntimeError(f"404 NOT_FOUND. Publisher model `{model}` was not found")
+        class R:  # noqa: D401
+            text = '{"ok": true}'
+        return R()
+
+
+def _fake_clients(monkeypatch, works):
+    seen: list[str] = []
+    calls: list[tuple[str, str]] = []
+
+    class C:
+        def __init__(self, loc):
+            self.models = _FakeModels(works, seen)
+            self.loc = loc
+
+    def client_for(loc):
+        c = C(loc)
+        orig = c.models.generate_content
+
+        def gen(**kw):
+            calls.append((kw["model"], loc))
+            return orig(**kw)
+        c.models.generate_content = gen
+        return c
+    monkeypatch.setattr(ca, "_client_for", client_for)
+    monkeypatch.setattr(ca.time, "sleep", lambda s: None)
+    ca._working_model.clear()
+    return calls
+
+
+def test_missing_model_falls_through_to_next_and_is_remembered(monkeypatch):
+    monkeypatch.delenv("CA_LITE_MODELS", raising=False)
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+    calls = _fake_clients(monkeypatch, works={"gemini-2.5-flash-lite"})
+    assert ca.gemini_call("hi", model="lite", json_mode=True).text == '{"ok": true}'
+    assert calls[-1] == ("gemini-2.5-flash-lite", "us-central1")
+    n = len(calls)
+    ca.gemini_call("again", model="lite")
+    assert calls[n:] == [("gemini-2.5-flash-lite", "us-central1")]   # remembered: one call
+
+
+def test_env_override_and_clear_error_when_nothing_exists(monkeypatch):
+    monkeypatch.setenv("CA_FLASH_MODELS", "model-a, model-b")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+    calls = _fake_clients(monkeypatch, works=set())
+    with pytest.raises(RuntimeError, match="no model available for 'flash'"):
+        ca.gemini_call("hi", model="flash")
+    assert [m for m, _ in calls] == ["model-a", "model-a", "model-b", "model-b"]   # each in us-central1 and global
+
+
+def test_real_errors_are_retried_not_skipped(monkeypatch):
+    monkeypatch.setenv("CA_LITE_MODELS", "only-one")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+    calls = _fake_clients(monkeypatch, works=set())
+
+    def boom(loc):
+        class M:
+            def generate_content(self, **kw):
+                calls.append((kw["model"], loc))
+                raise RuntimeError("503 UNAVAILABLE overloaded")
+        class C:
+            models = M()
+        return C()
+    monkeypatch.setattr(ca, "_client_for", boom)
+    with pytest.raises(RuntimeError, match="503"):
+        ca.gemini_call("hi", model="lite")
+    assert len(calls) == 3
