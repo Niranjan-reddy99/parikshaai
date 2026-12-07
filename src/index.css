@@ -9598,6 +9598,11 @@ html[data-theme="dark"] .pat-clean-send-btn:disabled {
     bottom: calc(94px + max(0px, var(--app-safe-bottom))) !important;
   }
 
+  /* Hide while the side menu is open, so it never covers Profile / Sign out */
+  body:has(.mobile-drawer-backdrop) .pat-agent-capsule {
+    display: none !important;
+  }
+
   .pat-agent-capsule .pat-capsule-glass {
     display: flex !important;
     align-items: center !important;

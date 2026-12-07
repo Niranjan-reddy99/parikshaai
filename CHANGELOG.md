@@ -18,6 +18,9 @@ is organized — not every commit.
 - **"Understand the news" on current affairs cards**, so students learn the idea behind the news and not just the facts: "What is it?" (e.g. what the repo rate or green hydrogen is), "Why it matters" (e.g. what a repo change does to loans and inflation) and "Also know" — 2 to 4 linked terms an examiner can ask together (reverse repo, CRR, SLR and the MPC next to a repo story; the National Green Hydrogen Mission and its 2030 target next to a green hydrogen story). It is written only from the news article plus the opening of the matching English Wikipedia articles (free, no Google Search), then checked against that text like every other line; any number not in those texts is dropped, and today's values of changing rates appear only when the news itself states them. Also in Telugu. A card with no Wikipedia match simply has no background section.
 - A **Share** button on every current affairs card. On a phone it opens the normal share sheet (WhatsApp, Telegram…); elsewhere it copies the link. The shared link opens the page right at that card.
 
+### Fixed
+- On phones, the floating "Ask Pariksha AI" button sat on top of the side menu's profile card and Sign out area. It now hides while the side menu is open.
+
 ## 2026-12-07 — daily current affairs on branch `claude/serene-newton-011m9r` (not live yet)
 
 ### Added
