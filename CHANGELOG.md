@@ -12,6 +12,10 @@ is organized — not every commit.
 
 ### Changed
 - The card's "Syllabus link" line is now called "Background", since the new syllabus row does that job.
+- **Current Affairs page design pass (mostly for phones).** The header is shorter (short date and the number of updates on one line), the exam filter and a "Quiz 0/5" shortcut sit in one row that scrolls sideways instead of wrapping, and the first card now starts much higher on the screen. Cards are calmer: the summary text is darker and easier to read, "Exam angle" is a quiet note instead of another coloured box, and the Mains question is folded away until tapped. The "Practise" button and rank badge use dark text on amber cards so they are readable.
+
+### Added
+- A **Share** button on every current affairs card. On a phone it opens the normal share sheet (WhatsApp, Telegram…); elsewhere it copies the link. The shared link opens the page right at that card.
 
 ## 2026-12-07 — daily current affairs on branch `claude/serene-newton-011m9r` (not live yet)
 

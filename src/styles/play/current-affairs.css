@@ -40,7 +40,13 @@ html[data-theme="dark"] [data-tone="slate"] { --ca-tone: #94a3b8; --ca-tone-soft
   box-shadow: 0 8px 18px -10px var(--pl-teal);
 }
 .ca-title h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
-.ca-title p { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--pl-ink-3); }
+.ca-title p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--pl-ink-3); }
+.ca-title-count { color: var(--pl-ink-2); font-weight: 700; white-space: nowrap; }
+.ca-date-short { display: none; }
+@media (max-width: 520px) {
+  .ca-date-long { display: none; }
+  .ca-date-short { display: inline; white-space: nowrap; }
+}
 .ca-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pl-green); box-shadow: 0 0 0 4px var(--pl-green-soft); }
 
 .ca-lang {
@@ -84,11 +90,25 @@ html[data-theme="dark"] [data-tone="slate"] { --ca-tone: #94a3b8; --ca-tone-soft
   .ca-side { display: grid; gap: 12px; position: sticky; top: 16px; }
 }
 
-.ca-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13.5px; font-weight: 700; color: var(--pl-ink-2); }
-.ca-summary-link { padding: 0; border: 0; background: none; color: var(--pl-teal-deep); font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-
-.ca-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+/* One row: exam filter (scrolls sideways on a phone) + quiz shortcut */
+.ca-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-width: 0; }
+.ca-tags {
+  display: flex; flex: 1; min-width: 0; gap: 6px; padding: 2px 0;
+  overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.ca-tags::-webkit-scrollbar { display: none; }
+.ca-tags::after { content: ""; flex: none; width: 16px; }
+.ca-quiz-pill {
+  display: inline-flex; flex: none; align-items: center; gap: 5px; height: 32px; padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--pl-violet) 35%, transparent); border-radius: 10px;
+  background: var(--pl-violet-soft); color: var(--pl-violet); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+}
+.ca-quiz-pill span { font-size: 11px; font-weight: 700; opacity: 0.75; font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] .ca-quiz-pill { color: color-mix(in srgb, var(--pl-violet) 65%, #fff); }
 .ca-tag-filter {
+  flex: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
   border-radius: 10px; border: 1px solid var(--pl-line); background: var(--pl-card);
   color: var(--pl-ink-2); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -135,11 +155,12 @@ html[data-theme="dark"] .ca-cat { color: color-mix(in srgb, var(--ca-tone) 70%, 
 }
 
 .ca-headline { margin: 0 0 6px; font-size: 18px; font-weight: 800; line-height: 1.35; letter-spacing: -0.015em; }
-.ca-lede { margin: 0 0 12px; font-size: 14.5px; line-height: 1.6; color: var(--pl-ink-2); }
+.ca[data-lang="te"] .ca-headline { font-weight: 700; }
+.ca-lede { margin: 0 0 12px; font-size: 14.5px; line-height: 1.6; color: color-mix(in srgb, var(--pl-ink) 80%, var(--pl-card)); }
 
 .ca-keyfact {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px;
-  margin-bottom: 12px; padding: 10px 14px; border-radius: 14px;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px;
+  margin-bottom: 12px; padding: 8px 12px; border-radius: 12px;
   background: var(--ca-tone-soft);
   border: 1px solid color-mix(in srgb, var(--ca-tone) 22%, transparent);
 }
@@ -155,9 +176,10 @@ html[data-theme="dark"] .ca-cat { color: color-mix(in srgb, var(--ca-tone) 70%, 
 }
 .ca-facts strong { font-weight: 800; color: var(--pl-ink); background: linear-gradient(transparent 62%, color-mix(in srgb, var(--ca-tone) 22%, transparent) 0); }
 
+/* Exam angle: a quiet note with an amber rule, not another filled box */
 .ca-angle {
-  margin-bottom: 10px; padding: 10px 14px 11px; border-radius: 14px;
-  background: var(--pl-amber-soft);
+  margin-bottom: 10px; padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--pl-amber);
 }
 .ca-angle-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: #b45309; }
 html[data-theme="dark"] .ca-angle-label { color: #fbbf24; }
@@ -165,20 +187,31 @@ html[data-theme="dark"] .ca-angle-label { color: #fbbf24; }
 
 .ca-static { display: flex; gap: 7px; margin: 0 0 10px; font-size: 13px; line-height: 1.55; color: var(--pl-ink-2); }
 .ca-static svg { flex: none; margin-top: 3px; color: var(--pl-ink-3); }
+/* Mains practice: collapsed by default so the card stays short */
 .ca-mains {
-  margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
-  border: 1px dashed color-mix(in srgb, var(--pl-violet) 45%, transparent); background: var(--pl-violet-soft);
+  margin: 0 0 10px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--pl-violet) 28%, transparent); background: var(--pl-violet-soft);
 }
+.ca-mains summary {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none;
+  color: var(--pl-violet);
+}
+.ca-mains summary::-webkit-details-marker { display: none; }
+.ca-mains summary:focus-visible { outline: 2px solid var(--pl-violet); outline-offset: 2px; border-radius: 12px; }
 .ca-mains-label {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800;
-  letter-spacing: 0.04em; text-transform: uppercase; color: var(--pl-violet);
+  display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase;
 }
+.ca[data-lang="te"] .ca-mains-label { text-transform: none; letter-spacing: 0; font-size: 13px; }
 .ca-mains-label em { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--pl-ink-3); }
-.ca-mains p { margin: 5px 0 0; font-size: 14px; line-height: 1.55; font-weight: 600; color: var(--pl-ink); }
+.ca-mains-chev { flex: none; transition: transform 0.2s ease; }
+.ca-mains[open] .ca-mains-chev { transform: rotate(180deg); }
+.ca-mains p { margin: 0; padding: 0 12px 11px 34px; font-size: 14px; line-height: 1.6; font-weight: 600; color: var(--pl-ink); }
+html[data-theme="dark"] .ca-mains summary { color: color-mix(in srgb, var(--pl-violet) 65%, #fff); }
 
 .ca-syllabus {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
-  margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: rgba(100, 116, 139, 0.08);
+  margin: 0 0 12px; padding: 8px 8px 8px 12px; border-radius: 12px; border: 1px solid var(--pl-line);
 }
 .ca-syllabus-path {
   display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0;
@@ -194,16 +227,30 @@ html[data-theme="dark"] .ca-angle-label { color: #fbbf24; }
   box-shadow: 0 6px 14px -10px var(--ca-tone); transition: transform 0.15s ease, filter 0.15s ease;
 }
 .ca-practise:hover { transform: translateY(-1px); filter: brightness(1.05); }
+/* White on amber is too faint to read */
+[data-tone="amber"] .ca-practise,
+[data-tone="amber"] .ca-rank { color: #2a1800; }
 .ca-practise:focus-visible { outline: 2px solid var(--pl-ink); outline-offset: 2px; }
 .ca-pro {
   display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.22); font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
 }
-@media (max-width: 480px) { .ca-practise { width: 100%; justify-content: center; } }
+@media (max-width: 480px) {
+  .ca-syllabus { padding: 10px 12px; }
+  .ca-practise { width: 100%; justify-content: center; padding: 9px 12px; }
+}
 
 .ca-note { margin: 0 0 10px; font-size: 12px; color: var(--pl-ink-3); font-family: 'Noto Sans Telugu', var(--font-sans); }
 
-.ca-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--pl-line); }
+.ca-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 10px; border-top: 1px solid var(--pl-line); }
+.ca-card-foot .ca-admin { margin-left: auto; }
+.ca-share {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--pl-line); background: var(--pl-card); color: var(--pl-ink);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.ca-share:hover { border-color: var(--ca-tone); color: var(--ca-tone); }
+.ca-share:focus-visible { outline: 2px solid var(--ca-tone); outline-offset: 2px; }
 .ca-link, .ca-admin {
   display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none;
   color: var(--pl-ink-3); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
@@ -302,12 +349,23 @@ html[data-theme="dark"] .ca-angle-label { color: #fbbf24; }
 .ca-method { margin: 0; padding: 0 6px; font-size: 12.5px; line-height: 1.55; color: var(--pl-ink-3); }
 
 @media (max-width: 520px) {
-  .ca-title h1 { font-size: 20px; }
-  .ca-title-icon { width: 40px; height: 40px; }
-  .ca-card { padding: 16px 15px 12px 17px; border-radius: 18px; }
+  .ca-top { gap: 10px; margin-bottom: 12px; }
+  .ca-title { gap: 10px; }
+  .ca-title h1 { font-size: 19px; }
+  .ca-title p { font-size: 12px; }
+  .ca-title-icon { width: 36px; height: 36px; border-radius: 12px; }
+  .ca-title-icon svg { width: 18px; height: 18px; }
+  .ca-lang button { min-width: 40px; height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .ca-dates { margin-bottom: 10px; gap: 6px; }
+  .ca-date { height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .ca-toolbar { margin: 0 -16px 12px 0; }
+  .ca-quiz-pill { margin-right: 16px; }
+  .ca-card { padding: 15px 14px 10px 16px; border-radius: 18px; }
+  .ca-card-head { gap: 6px; margin-bottom: 8px; }
+  .ca-chip { padding: 2px 6px; font-size: 10px; }
   .ca-headline { font-size: 17px; }
-  .ca-card-tags { margin-left: 0; width: 100%; }
-  .ca-keyfact strong { font-size: 17px; }
+  .ca-lede, .ca-facts li { font-size: 14.5px; }
+  .ca-keyfact strong { font-size: 16.5px; }
 }
 
 /* Home tile: "Today's current affairs" */

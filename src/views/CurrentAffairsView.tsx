@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowLeft, Award, BookOpen, ChevronRight, Crown, PenLine, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
+  ArrowLeft, Award, BookOpen, Check, ChevronDown, ChevronRight, Crown, PenLine, Share2, CalendarDays, ChartColumn, CircleCheck, CircleX, Eye, EyeOff, Flag, Globe,
   HandCoins, IndianRupee, Landmark, Leaf, MapPin, Newspaper, Rocket, Scale, Shield, Target, Trophy,
 } from 'lucide-react';
 import { type View } from '../types';
@@ -89,6 +89,10 @@ const UI = {
   en: {
     title: 'Current Affairs',
     updates: (n: number) => `${n} exam-focused update${n === 1 ? '' : 's'}`,
+    updatesShort: (n: number) => `${n} update${n === 1 ? '' : 's'}`,
+    quizPill: 'Quiz',
+    share: 'Share',
+    copied: 'Link copied',
     quizCount: (n: number) => `${n}-question quiz`,
     all: 'All',
     keyFact: 'Remember',
@@ -121,6 +125,10 @@ const UI = {
   te: {
     title: 'కరెంట్ అఫైర్స్',
     updates: (n: number) => `${n} పరీక్షా అంశాలు`,
+    updatesShort: (n: number) => `${n} అంశాలు`,
+    quizPill: 'క్విజ్',
+    share: 'షేర్',
+    copied: 'లింక్ కాపీ అయింది',
     quizCount: (n: number) => `${n} ప్రశ్నల క్విజ్`,
     all: 'అన్నీ',
     keyFact: 'గుర్తుంచుకోండి',
@@ -154,6 +162,7 @@ const UI = {
 
 const LANG_KEY = 'pg_ca_lang';
 const DATE_KEY = 'pg_ca_date';
+const CARD_KEY = 'pg_ca_card';
 
 function readLang(): Lang {
   try {
@@ -174,6 +183,16 @@ function initialDate(): string | null {
   return null;
 }
 
+/** The card a shared link points at (#ca-3), read once. */
+function takeSharedCard(): string | null {
+  let id: string | null = /^#ca-\d+$/.test(window.location.hash) ? window.location.hash.slice(1) : null;
+  try {
+    id = id ?? sessionStorage.getItem(CARD_KEY);
+    sessionStorage.removeItem(CARD_KEY);
+  } catch { /* storage blocked */ }
+  return id && /^ca-\d+$/.test(id) ? id : null;
+}
+
 function istToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
@@ -184,11 +203,14 @@ function shiftDay(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function formatDate(iso: string, lang: Lang, style: 'long' | 'chip'): string {
+function formatDate(iso: string, lang: Lang, style: 'long' | 'short' | 'chip'): string {
   const d = new Date(`${iso}T00:00:00Z`);
   const locale = lang === 'te' ? 'te-IN' : 'en-IN';
   if (style === 'long') {
     return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+  }
+  if (style === 'short') {
+    return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
   }
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
 }
@@ -229,6 +251,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const [reported, setReported] = useState<Record<number, boolean>>({});
   const [hiddenOverride, setHiddenOverride] = useState<Record<number, boolean>>({});
   const [celebrate, setCelebrate] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
 
   const t = UI[lang];
 
@@ -269,6 +292,18 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       window.history.replaceState(window.history.state, '', path);
     }
   }, [edition?.date]);
+
+  // A shared link (/current-affairs/2026-12-07#ca-3) opens at that card.
+  const [sharedCard, setSharedCard] = useState<string | null>(takeSharedCard);
+  useEffect(() => {
+    if (loading || !edition?.date || !sharedCard) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(sharedCard)?.scrollIntoView({ block: 'start' });
+      setSharedCard(null);
+      if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [loading, edition?.date, sharedCard]);
 
   const changeLang = (next: Lang) => {
     if (next === lang) return;
@@ -333,6 +368,28 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     }
   };
 
+  const share = async (item: CaItem, body: CardText) => {
+    const url = `${window.location.origin}/current-affairs/${edition?.date ?? ''}#ca-${item.rank}`;
+    const kf = body.key_fact ? ` — ${body.key_fact.label}: ${body.key_fact.value}` : '';
+    const text = `${plain(body.headline)}${kf}`;
+    phCapture('ca_card_shared', { date: edition?.date, rank: item.rank, lang });
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: plain(body.headline), text, url });
+        return;
+      } catch (e) {
+        if ((e as DOMException)?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setCopied(item.id);
+      window.setTimeout(() => setCopied(c => (c === item.id ? null : c)), 2200);
+    } catch {
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank', 'noopener');
+    }
+  };
+
   const jump = (id: string) => {
     if (id.startsWith('ca-') && id !== 'ca-quiz') setTag('All');
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
@@ -356,8 +413,10 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           <h1>{t.title}</h1>
           {edition?.date ? (
             <p>
-              {formatDate(edition.date, lang, 'long')}
               {isToday ? <span className="ca-live-dot" aria-hidden /> : null}
+              <span className="ca-date-long">{formatDate(edition.date, lang, 'long')}</span>
+              <span className="ca-date-short">{formatDate(edition.date, lang, 'short')}</span>
+              {edition.items.length ? <span className="ca-title-count">· {t.updatesShort(edition.items.length)}</span> : null}
             </p>
           ) : null}
         </div>
@@ -425,11 +484,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       ) : (
         <div className="ca-grid">
           <div className="ca-main">
-            <div className="ca-summary">
-              <span>{t.updates(edition!.items.length)}</span>
-              {mcqs.length ? <><span aria-hidden>·</span><button type="button" className="ca-summary-link" onClick={() => jump('ca-quiz')}>{t.quizCount(mcqs.length)}</button></> : null}
-            </div>
-
+            <div className="ca-toolbar">
             <div className="ca-tags" role="group" aria-label="Filter by exam">
               {['All', ...TAGS].map(x => {
                 const count = x === 'All' ? edition!.items.length : tagCounts[x] ?? 0;
@@ -446,6 +501,17 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                   </button>
                 );
               })}
+            </div>
+              {mcqs.length ? (
+                <button
+                  type="button"
+                  className="ca-quiz-pill"
+                  aria-label={t.quizCount(mcqs.length)}
+                  onClick={() => jump('ca-quiz')}
+                >
+                  <Target size={14} aria-hidden />{t.quizPill}<span>{answered}/{mcqs.length}</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="ca-list">
@@ -499,10 +565,19 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                     ) : null}
 
                     {body.mains_question ? (
-                      <div className="ca-mains">
-                        <span className="ca-mains-label"><PenLine size={14} />{cardUi.mains}<em>{cardUi.mainsSub}</em></span>
+                      <details
+                        className="ca-mains"
+                        onToggle={e => {
+                          if ((e.currentTarget as HTMLDetailsElement).open) phCapture('ca_mains_opened', { date: edition?.date, rank: item.rank });
+                        }}
+                      >
+                        <summary>
+                          <PenLine size={14} aria-hidden />
+                          <span className="ca-mains-label">{cardUi.mains}<em>{cardUi.mainsSub}</em></span>
+                          <ChevronDown size={16} className="ca-mains-chev" aria-hidden />
+                        </summary>
                         <p>{plain(body.mains_question)}</p>
-                      </div>
+                      </details>
                     ) : null}
 
                     {item.en.syllabus ? (
@@ -542,9 +617,14 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                           ))}
                         </div>
                       ) : (
-                        <button type="button" className="ca-link" onClick={() => setReporting(item.id)}>
-                          <Flag size={13} />{t.report}
-                        </button>
+                        <>
+                          <button type="button" className="ca-share" onClick={() => share(item, body)}>
+                            {copied === item.id ? <><Check size={15} />{t.copied}</> : <><Share2 size={15} />{t.share}</>}
+                          </button>
+                          <button type="button" className="ca-link" onClick={() => setReporting(item.id)}>
+                            <Flag size={13} />{t.report}
+                          </button>
+                        </>
                       )}
                       {edition?.preview ? (
                         <button type="button" className="ca-admin" onClick={() => toggleHidden(item)}>

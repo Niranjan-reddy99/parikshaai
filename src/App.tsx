@@ -1052,6 +1052,10 @@ function AppContent() {
       // The page reads the day from here; the address bar is rewritten before it mounts.
       try { sessionStorage.setItem("pg_ca_date", parts[1]); } catch { /* storage blocked */ }
     }
+    if (vName === "current-affairs" && /^#ca-\d+$/.test(window.location.hash)) {
+      // A shared card link (#ca-3): the address is rewritten before the page mounts.
+      try { sessionStorage.setItem("pg_ca_card", window.location.hash.slice(1)); } catch { /* storage blocked */ }
+    }
     if (vName === "commission" && parts[1]) {
       setSelectedCommission(parts[1]);
       setView("commission");
