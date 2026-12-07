@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — new "Daily briefing" design for Current Affairs (branch `claude/serene-newton-011m9r`, not live yet)
+
+### Changed
+- **Current Affairs page redesigned as a "Daily briefing".** A dark hero at the top shows the date, number of stories, reading time, quiz size and a reading-progress bar (one segment per story). Under it, a row of colourful story tiles you can swipe through on a phone; on a laptop this becomes a sticky "In this edition" list on the left. Each story card has a large number, its category icon, a "Remember" fact, and three tabs — **Key facts**, **Explained** and **For the exam** — so the card stays short and it is always clear what you are reading. A "Mark as read" button fills the progress bar (saved on the device) and finishing every story celebrates and points to the quiz. The quiz now shows one question at a time with progress dots, an explanation after each answer and a score ring at the end. English, Telugu and dark mode all covered. The previous design is kept in git history so it can be switched back.
+
 ## 2026-12-07 — current affairs cards linked to the syllabus (branch `claude/serene-newton-011m9r`, not live yet)
 
 ### Added
