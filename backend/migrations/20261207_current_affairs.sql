@@ -77,6 +77,7 @@ CREATE INDEX IF NOT EXISTS ca_editions_published_idx
     ON public.ca_editions (edition_date DESC) WHERE status = 'published';
 CREATE INDEX IF NOT EXISTS ca_items_edition_idx ON public.ca_items (edition_date, rank);
 CREATE INDEX IF NOT EXISTS ca_mcqs_edition_idx ON public.ca_mcqs (edition_date, rank);
+CREATE INDEX IF NOT EXISTS ca_reports_item_idx ON public.ca_reports (item_id);
 
 ALTER TABLE public.ca_editions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ca_items    ENABLE ROW LEVEL SECURITY;
