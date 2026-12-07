@@ -13,16 +13,41 @@ from tests.conftest import ExecuteResult
 
 DAY = date(2026, 12, 7)
 
-RSS = """<?xml version="1.0"?><rss><channel>
-<item><title>Cabinet approves PM-SETU scheme with outlay of Rs 1,500 crore</title>
-<description>The Union Cabinet on Sunday approved the scheme for 1,000 ITIs.</description>
-<link>https://pib.gov.in/release/1</link><pubDate>Sun, 07 Dec 2026 10:00:00 +0530</pubDate></item>
-<item><title>Old story from last week</title><description>x</description>
-<link>https://pib.gov.in/release/0</link><pubDate>Mon, 01 Dec 2026 10:00:00 +0530</pubDate></item>
-<item><title>Andhra Pradesh signs MoU for green hydrogen hub at Kakinada</title>
-<description>The state signed an MoU worth Rs 12,000 crore.</description>
-<link>https://www.thehindu.com/ap/1</link><pubDate>Sun, 07 Dec 2026 12:00:00 +0530</pubDate></item>
-</channel></rss>"""
+def _rss(*items):
+    body = "".join(
+        f"<item><title>{t}</title><description>{d}</description><link>{l}</link>"
+        f"<pubDate>{when}</pubDate>{extra}</item>"
+        for t, d, l, when, extra in items
+    )
+    return f'<?xml version="1.0"?><rss><channel>{body}</channel></rss>'
+
+
+NOW = "Sun, 07 Dec 2026 10:00:00 +0530"
+FEEDS = {
+    "pib": _rss(
+        ("Cabinet approves PM-SETU scheme with outlay of Rs 1,500 crore",
+         "The Union Cabinet on Sunday approved the scheme for 1,000 ITIs.", "https://pib.gov.in/release/1", NOW, ""),
+        ("Old story from last week", "x", "https://pib.gov.in/release/0", "Mon, 01 Dec 2026 10:00:00 +0530", ""),
+    ),
+    "hindu": _rss(
+        ("Andhra Pradesh signs MoU for green hydrogen hub at Kakinada",
+         "The state signed an MoU worth Rs 12,000 crore.", "https://www.thehindu.com/ap/1", NOW, ""),
+        ("Hyderabad Metro phase 2 gets nod for 76 km",
+         "The State approved 76 km of new lines.", "https://www.thehindu.com/ts/2", NOW, ""),
+    ),
+    "gnews": _rss(
+        ("AP inks Rs 12,000 crore green hydrogen deal for Kakinada - Deccan Chronicle",
+         "x", "https://news.google.com/rss/articles/abc", NOW,
+         '<source url="https://www.deccanchronicle.com">Deccan Chronicle</source>'),
+    ),
+    "rbi": _rss(
+        ("RBI keeps repo rate unchanged at 5.5 per cent", "The MPC kept the repo rate at 5.5 per cent.",
+         "https://www.rbi.org.in/pr/1", NOW, ""),
+        ("Monetary policy statement", "Stance remains neutral.", "https://www.rbi.org.in/pr/2", NOW, ""),
+    ),
+}
+TEST_FEEDS = [("PIB", "pib", "official"), ("The Hindu", "hindu", "news"),
+              ("Google News", "gnews", "news"), ("RBI", "rbi", "official")]
 
 
 # ── pure helpers ─────────────────────────────────────────────────────────────
@@ -43,10 +68,10 @@ def test_numbers_check_catches_invented_figures():
 
 
 def test_parse_feed_and_time_window():
-    rows, report = ca.collect_feed_items([("PIB", "u", "official")], DAY, lambda url, t: RSS)
+    rows, report = ca.collect_feed_items([("PIB", "pib", "official")], DAY, lambda url, t: FEEDS[url])
     titles = [r["title"] for r in rows]
     assert "Old story from last week" not in titles
-    assert len(rows) == 2 and report["PIB"] == 2
+    assert len(rows) == 1 and report["PIB"] == 1
 
 
 def test_tags_are_normalised_and_ordered():
@@ -63,16 +88,12 @@ def test_publish_time_is_six_pm_ist():
     assert ca.publish_at_for(DAY).isoformat() == "2026-12-07T18:00:00+05:30"
 
 
+
 # ── full build with a fake Gemini ────────────────────────────────────────────
 
-EVIDENCE_FACTS = {
-    "c1": "Cabinet approves PM-SETU scheme with outlay of Rs 1,500 crore",
-}
-
-
-def _card(pid, headline, facts, kf=None):
+def _card(pid, headline, facts, kf=None, category="schemes"):
     return {
-        "pid": pid, "category": "schemes", "tags": ["UPSC", "APPSC", "TGPSC"],
+        "pid": pid, "category": category, "tags": ["UPSC", "APPSC", "TGPSC"],
         "headline": headline, "summary": headline + ".", "facts": facts,
         "key_fact": kf, "exam_angle": "Asked as a scheme-objective question.", "static_link": "",
     }
@@ -82,56 +103,60 @@ class FakeLLM:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, prompt, *, model, grounded=False, json_mode=False, **_):
-        self.calls.append((model, grounded, prompt[:60]))
-        if prompt.startswith("You are collecting"):
-            return ca.LLMResult(json.dumps({"items": [{
-                "headline": f"Search item {len(self.calls)}", "facts": ["RBI kept repo rate at 5.5 per cent"],
-                "sources": ["rbi.org.in", "made-up.com"], "date": "2026-12-07",
-            }]}), domains=["rbi.org.in"])
+    def __call__(self, prompt, *, model, json_mode=False, **kw):
+        assert "grounded" not in kw, "no Google Search allowed"
+        self.calls.append(model)
         if prompt.startswith("You choose"):
             ids = {}
             for line in prompt.splitlines():
                 if line.startswith('{"id"'):
                     row = json.loads(line)
-                    ids.setdefault(row["title"], row["id"])
-            search = [i for t, i in ids.items() if t.startswith("Search item")]
-            pick = lambda word: next(i for t, i in ids.items() if word in t)  # noqa: E731
+                    ids[row["title"]] = row["id"]
+            pick = lambda word: [i for t, i in ids.items() if word in t]  # noqa: E731
             return ca.LLMResult(json.dumps({"picks": [
-                {"ids": [pick("PM-SETU")], "score": 9, "category": "schemes", "tags": ["UPSC", "APPSC", "TGPSC", "Police"]},
-                {"ids": [pick("green hydrogen")], "score": 8, "category": "andhra-pradesh", "tags": ["APPSC"]},
-                {"ids": [search[0]], "score": 8, "category": "economy", "tags": ["UPSC", "APPSC", "TGPSC"]},
-                {"ids": [search[1]], "score": 7, "category": "economy", "tags": ["UPSC"]},
-                {"ids": [search[2]], "score": 7, "category": "national", "tags": ["UPSC"]},
-                {"ids": [search[3]], "score": 3, "category": "national", "tags": ["UPSC"]},
+                {"ids": pick("PM-SETU"), "score": 9, "category": "schemes", "tags": ["UPSC", "APPSC", "TGPSC", "Police"]},
+                {"ids": pick("hydrogen"), "score": 8, "category": "andhra-pradesh", "tags": ["APPSC"]},
+                {"ids": pick("repo rate"), "score": 8, "category": "economy", "tags": ["UPSC", "APPSC", "TGPSC"]},
+                {"ids": pick("Metro"), "score": 7, "category": "telangana", "tags": ["TGPSC"]},
+                {"ids": pick("Monetary policy"), "score": 7, "category": "economy", "tags": ["UPSC"]},
+                {"ids": pick("Old story"), "score": 3, "category": "national", "tags": ["UPSC"]},
             ]}))
         if prompt.startswith("Write today's"):
             cards = [
                 _card("p1", "Cabinet approves PM-SETU for ITIs",
                       ["Outlay of **₹1,500 crore**", "Covers **1,000 ITIs**"], {"label": "Outlay", "value": "₹1,500 crore"}),
                 _card("p2", "AP signs green hydrogen MoU at Kakinada",
-                      ["MoU worth **₹12,000 crore**", "Hub at **Kakinada**"]),
+                      ["MoU worth **₹12,000 crore**", "Hub at **Kakinada**"], category="andhra-pradesh"),
                 _card("p3", "RBI keeps repo rate unchanged",
-                      ["Repo rate at **5.5 per cent**", "Decision by the **MPC**"]),
-                _card("p4", "Repo rate decision explained",
-                      ["Repo rate at **5.5 per cent**", "Policy stance is **neutral**"]),
+                      ["Repo rate at **5.5 per cent**", "Decision by the **MPC**"], category="economy"),
+                # one outlet only: dropped by the source rule
+                _card("p4", "Hyderabad Metro phase 2 approved", ["**76 km** of new lines", "Approved by the **State**"],
+                      category="telangana"),
+                # second fact not in the source: dropped by the checker
+                _card("p5", "RBI keeps neutral stance", ["Stance is **neutral**", "Next meeting in **February**"],
+                      category="economy"),
                 # invented number: dropped by the evidence check
-                _card("p5", "Search item says 99,999 jobs",
-                      ["Creates **99,999 jobs**", "Another fact here"]),
+                _card("p1", "Duplicate pid ignored", ["a", "b"]),
+                _card("p6", "Creates 99,999 jobs", ["Creates **99,999 jobs**", "Another fact here"]),
             ]
-            mcqs = [{"pid": "p1", "question": "What is the outlay of PM-SETU?",
-                     "options": {"A": "₹1,500 crore", "B": "₹2,000 crore", "C": "₹500 crore", "D": "₹900 crore"},
-                     "answer": "A", "explanation": "₹1,500 crore."}]
+            mcqs = [
+                {"pid": "p1", "question": "What is the outlay of PM-SETU?",
+                 "options": {"A": "₹1,500 crore", "B": "₹2,000 crore", "C": "₹500 crore", "D": "₹900 crore"},
+                 "answer": "A", "explanation": "₹1,500 crore."},
+                {"pid": "p3", "question": "Who decides the repo rate?",
+                 "options": {"A": "Finance Ministry", "B": "MPC", "C": "SEBI", "D": "NITI Aayog"},
+                 "answer": "C", "explanation": "Wrong answer on purpose."},
+            ]
             return ca.LLMResult(json.dumps({"cards": cards, "mcqs": mcqs}))
-        if prompt.startswith("Fact-check"):
-            if "green hydrogen" in prompt:
-                return ca.LLMResult(json.dumps({"recent": True, "verdicts": {"H": "confirmed", "S": "confirmed", "F1": "confirmed", "F2": "confirmed"}}),
-                                    domains=["thehindu.com", "deccanchronicle.com"])
-            if "Repo rate decision" in prompt:
-                # one fact unconfirmed -> card has only 1 fact left -> dropped
-                return ca.LLMResult(json.dumps({"recent": True, "verdicts": {"H": "confirmed", "S": "confirmed", "F1": "confirmed", "F2": "unsure"}}))
-            return ca.LLMResult(json.dumps({"recent": True, "verdicts": {"H": "confirmed", "S": "confirmed", "F1": "confirmed", "F2": "confirmed", "K": "confirmed"}}),
-                                domains=["pib.gov.in"] if "PM-SETU" in prompt else [])
+        if prompt.startswith("You check"):
+            assert "SOURCE TEXT" in prompt
+            keys = [line.split(":", 1)[0] for line in prompt.split("LINES:")[1].split("SOURCE TEXT:")[0].strip().splitlines()]
+            verdicts = {k: "supported" for k in keys}
+            if "neutral stance" in prompt:
+                verdicts["F2"] = "unsupported"
+            if "Who decides" in prompt:
+                verdicts["Q1"] = "unsupported"
+            return ca.LLMResult(json.dumps({"verdicts": verdicts}))
         if prompt.startswith("Translate"):
             data = json.loads(prompt[prompt.index("{"):])
             for c in data["cards"]:
@@ -144,16 +169,22 @@ class FakeLLM:
 
 
 def _get(url, timeout):
-    if url == "feed":
-        return RSS
-    if "thehindu" in url:
+    if url in FEEDS:
+        return FEEDS[url]
+    if "thehindu.com/ap" in url:
         return "<html><p>" + "Andhra Pradesh signed an MoU worth Rs 12,000 crore for a green hydrogen hub at Kakinada port. " * 2 + "</p></html>"
     return None
 
 
 def _deps():
     return ca.Deps(llm=FakeLLM(), get=_get, profile={"mix": {"Schemes": "20%"}, "examples": ["Which scheme..."]},
-                   recent_headlines=[], feeds=[("PIB", "feed", "official")])
+                   recent_headlines=[], feeds=TEST_FEEDS)
+
+
+def test_google_news_items_name_their_outlet():
+    rows = ca.parse_feed(FEEDS["gnews"], "Google News", "news")
+    assert rows[0]["domains"] == ["deccanchronicle.com"]
+    assert rows[0]["title"] == "AP inks Rs 12,000 crore green hydrogen deal for Kakinada"
 
 
 def test_full_build_keeps_only_checked_cards():
@@ -161,30 +192,26 @@ def test_full_build_keeps_only_checked_cards():
     stage, state = ca.advance("collect", {}, DAY, deps, budget_s=999)
     assert stage == "done"
     cards = state["cards"]
-    headlines = [c["headline"] for c in cards]
-    assert headlines == ["Cabinet approves PM-SETU for ITIs", "AP signs green hydrogen MoU at Kakinada",
-                         "RBI keeps repo rate unchanged"]
+    assert [c["headline"] for c in cards] == [
+        "Cabinet approves PM-SETU for ITIs", "AP signs green hydrogen MoU at Kakinada", "RBI keeps repo rate unchanged",
+    ]
     assert [c["rank"] for c in cards] == [1, 2, 3]
-    assert state["written_count"] == 4
+    assert state["written_count"] == 5
     assert "99,999" not in json.dumps(cards)
-    assert len(cards) <= ca.MAX_CARDS
-    # an official source, two news sources, and an official search source all pass
+    # official source alone, or two different outlets
     assert "pib.gov.in" in cards[0]["sources"]
     assert {"thehindu.com", "deccanchronicle.com"} <= set(cards[1]["sources"])
     assert cards[2]["sources"] == ["rbi.org.in"]
-    assert state["mcqs"][0]["item_rank"] == 1
-    # Telugu: card 1 translated, card 2 broke a number so it stays English
+    # the MCQ with a wrong answer is dropped
+    assert [(m["rank"], m["item_rank"]) for m in state["mcqs"]] == [(1, 1)]
+    # Telugu: card 2 broke a number so it stays English
     assert state["te_cards"]["1"]["headline"].startswith("తెలుగు")
-    assert "2" not in state["te_cards"]
+    assert "2" not in state["te_cards"] and "3" in state["te_cards"]
     items, mcqs = ca.final_rows(state, DAY)
     assert items[0]["te"] and items[1]["te"] is None and items[2]["te"]
     assert mcqs[0]["answer"] == "A" and mcqs[0]["rank"] == 1
-
-
-def test_search_sources_only_count_when_search_returned_them():
-    rows, _ = ca.collect_search_items(DAY, FakeLLM(), "m")
-    assert rows and all(r["domains"] == ["rbi.org.in"] for r in rows)
-    assert rows[0]["kind"] == "official"
+    # cheap model for picking and checking, Flash only for writing and Telugu
+    assert deps.llm.calls.count("gemini-2.5-flash") == 2
 
 
 def test_advance_stops_after_budget_and_resumes():
@@ -212,10 +239,12 @@ def test_too_few_relevant_items_fails_the_step():
 
 def test_verdicts_need_a_trusted_source():
     card = _card("p1", "H", ["a", "b"])
-    verdict = {"recent": True, "verdicts": {"H": "confirmed", "S": "confirmed", "F1": "confirmed", "F2": "confirmed"}}
-    assert ca.apply_verdicts(card, verdict, [], {"domains": ["onlyone.com"], "official": False}) is None
-    assert ca.apply_verdicts(card, verdict, ["two.com"], {"domains": ["onlyone.com"], "official": False})
-    assert ca.apply_verdicts(card, {**verdict, "recent": False}, ["pib.gov.in"], {"domains": [], "official": True}) is None
+    verdict = {"verdicts": {"H": "supported", "S": "supported", "F1": "supported", "F2": "supported"}}
+    assert ca.apply_verdicts(card, verdict, {"domains": ["onlyone.com"], "official": False}) is None
+    assert ca.apply_verdicts(card, verdict, {"domains": ["one.com", "two.com"], "official": False})
+    assert ca.apply_verdicts(card, verdict, {"domains": [], "official": True})
+    weak = {"verdicts": {"H": "supported", "S": "unsupported", "F1": "supported", "F2": "supported"}}
+    assert ca.apply_verdicts(card, weak, {"domains": [], "official": True}) is None
 
 
 # ── API ──────────────────────────────────────────────────────────────────────
@@ -367,7 +396,7 @@ def test_run_build_end_to_end_and_publish(monkeypatch, fake_db):
     monkeypatch.setattr(mod._rem, "_run_updates", lambda n: pushed.append(n) or {"sent": 4})
     result = mod.run_build(DAY, now, deps=_deps(), budget_s=999)
     assert result["status"] == "ready" and result["published"] is True
-    assert result["stats"]["cards"] == 3 and result["stats"]["telugu_cards"] == 2
+    assert result["stats"]["cards"] == 3 and result["stats"]["telugu_cards"] == 2 and result["stats"]["mcqs"] == 1
     assert pushed == [now]
 
 

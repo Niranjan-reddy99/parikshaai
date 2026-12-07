@@ -6,8 +6,9 @@ ca_editions.state and calls `advance()` from scheduled requests. Each request
 runs as many steps as fit in its time budget, so no single request comes close
 to Cloud Run's 5-minute limit:
 
-  collect    news feeds (official releases first) + Gemini with Google Search,
-             one search per syllabus area, for the last ~25 hours
+  collect    RSS feeds only (free): PIB and RBI releases, The Hindu, Indian
+             Express, Telangana Today and Google News topic searches, for the
+             last ~25 hours
   select     Gemini Flash-Lite scores every item 0-10 against the board's real
              past current-affairs questions and the include/exclude rules,
              groups duplicates and keeps the best 14; article text is fetched
@@ -15,9 +16,13 @@ to Cloud Run's 5-minute limit:
   write      Gemini Flash writes at most 10 cards and 5 MCQs from that evidence
              only; a code check drops any line whose numbers are not in the
              evidence
-  verify     a separate Gemini call with Google Search confirms every line of
-             every card; unconfirmed lines and cards are dropped, and a card
-             needs an official source or two different sources
+  verify     a separate Flash-Lite call checks every line of every card
+             against the fetched article text; unsupported lines and cards are
+             dropped, and a card needs an official source or two different
+             outlets reporting the story
+
+No Google Search grounding is used anywhere: it is billed per call and would
+cost ~50x more than everything else together. A day costs roughly ₹2-5.
   translate  Telugu edition with the same facts; numbers must match exactly,
              otherwise that card shows in English on the Telugu page
 
@@ -31,7 +36,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Optional
@@ -81,21 +86,27 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
     ("The Hindu International", "https://www.thehindu.com/news/international/feeder/default.rss", "news"),
     ("The Hindu Business", "https://www.thehindu.com/business/feeder/default.rss", "news"),
     ("The Hindu Sci-Tech", "https://www.thehindu.com/sci-tech/feeder/default.rss", "news"),
+    ("The Hindu Environment", "https://www.thehindu.com/sci-tech/energy-and-environment/feeder/default.rss", "news"),
+    ("The Hindu Sport", "https://www.thehindu.com/sport/feeder/default.rss", "news"),
     ("Indian Express India", "https://indianexpress.com/section/india/feed/", "news"),
-    ("Google News AP", "https://news.google.com/rss/search?q=Andhra+Pradesh+government+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "news"),
-    ("Google News Telangana", "https://news.google.com/rss/search?q=Telangana+government+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "news"),
-    ("Google News Cabinet", "https://news.google.com/rss/search?q=Union+Cabinet+approves+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "news"),
-]
-
-# One Google-Search-grounded question per syllabus area.
-SEARCH_TOPICS: list[str] = [
-    "Andhra Pradesh state government: new schemes, Cabinet decisions, projects, MoUs, budget, appointments, places in news",
-    "Telangana state government: new schemes, Cabinet decisions, projects, MoUs, budget, appointments, places in news",
-    "Government of India: Union Cabinet decisions, new schemes and missions, bills and acts, important Supreme Court judgments, constitutional bodies",
-    "Indian economy and banking: RBI decisions, GDP, inflation, GST, trade data, budgets, financial inclusion, India's rank in global indices",
-    "International relations involving India: summits, treaties, bilateral agreements, groupings such as BRICS, G20, QUAD, SCO, ASEAN",
-    "Science, technology, defence and environment in India: ISRO and DRDO missions, tests, health, Ramsar or UNESCO sites, protected areas, species in news",
-    "Awards, major appointments to national posts, national-level sports results, and important days with their themes, relevant to India",
+    ("Indian Express Explained", "https://indianexpress.com/section/explained/feed/", "news"),
+    ("Telangana Today", "https://telanganatoday.com/feed", "news"),
+] + [
+    # Google News topic searches: free RSS, one per syllabus area. Each item names
+    # the outlet that published it, which counts towards the two-source rule.
+    (f"Google News: {name}", "https://news.google.com/rss/search?q=" + query + "+when:1d&hl=en-IN&gl=IN&ceid=IN:en", "news")
+    for name, query in [
+        ("AP government", "Andhra+Pradesh+government+OR+%22AP+Cabinet%22"),
+        ("Telangana government", "Telangana+government+OR+%22Telangana+Cabinet%22"),
+        ("Union Cabinet", "%22Union+Cabinet%22+approves"),
+        ("Schemes", "scheme+launched+ministry+India"),
+        ("Economy", "RBI+OR+GDP+OR+inflation+OR+GST+India"),
+        ("Science & Defence", "ISRO+OR+DRDO+OR+%22successfully+test%22"),
+        ("Environment", "Ramsar+OR+%22tiger+reserve%22+OR+%22wildlife+sanctuary%22+OR+species+India"),
+        ("Appointments & Awards", "appointed+OR+award+conferred+India"),
+        ("International", "India+signs+MoU+OR+summit+OR+bilateral"),
+        ("Reports & Indices", "India+ranks+index+report"),
+    ]
 ]
 
 OFFICIAL_SUFFIXES = (".gov.in", ".nic.in")
@@ -226,23 +237,20 @@ def order_tags(tags: Any) -> list[str]:
 @dataclass
 class LLMResult:
     text: str
-    domains: list[str] = field(default_factory=list)
 
 
 LLM = Callable[..., LLMResult]
 HttpGet = Callable[[str, float], Optional[str]]
 
 
-def gemini_call(prompt: str, *, model: str, grounded: bool = False, json_mode: bool = False,
+def gemini_call(prompt: str, *, model: str, json_mode: bool = False,
                 temperature: float = 0.2, max_tokens: int = 8192, thinking: Optional[int] = None) -> LLMResult:
-    """One Gemini call on Vertex AI, with up to 3 tries."""
+    """One plain Gemini call on Vertex AI (no Google Search), with up to 3 tries."""
     from google.genai import types
     from ai_models import get_genai_client
 
     config: dict[str, Any] = {"temperature": temperature, "max_output_tokens": max_tokens}
-    if grounded:
-        config["tools"] = [types.Tool(google_search=types.GoogleSearch())]
-    elif json_mode:
+    if json_mode:
         config["response_mime_type"] = "application/json"
     if thinking is not None:
         config["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking)
@@ -253,15 +261,7 @@ def gemini_call(prompt: str, *, model: str, grounded: bool = False, json_mode: b
             resp = get_genai_client().models.generate_content(
                 model=model, contents=prompt, config=types.GenerateContentConfig(**config),
             )
-            domains: list[str] = []
-            for cand in getattr(resp, "candidates", None) or []:
-                meta = getattr(cand, "grounding_metadata", None)
-                for chunk in getattr(meta, "grounding_chunks", None) or []:
-                    web = getattr(chunk, "web", None)
-                    name = domain_of(getattr(web, "title", "") or getattr(web, "domain", "") or "")
-                    if name and name not in domains:
-                        domains.append(name)
-            return LLMResult(text=resp.text or "", domains=domains)
+            return LLMResult(text=resp.text or "")
         except Exception as exc:  # retry transient model errors
             last = exc
             time.sleep(2 + attempt * 3)
@@ -317,18 +317,26 @@ def parse_feed(xml_text: str, source: str, kind: str) -> list[dict]:
             name = child.tag.rsplit("}", 1)[-1]
             if name == "link" and child.get("href"):
                 fields.setdefault("link", child.get("href") or "")
+            elif name == "source" and child.get("url"):
+                fields.setdefault("outlet", child.get("url") or "")
+                fields.setdefault("outlet_name", child.text or "")
             elif child.text:
                 fields.setdefault(name, child.text)
         title = clean_text(fields.get("title"), 220)
         if not title:
             continue
         published = _parse_date(fields.get("pubDate") or fields.get("published") or fields.get("updated") or "")
+        outlet = domain_of(fields.get("outlet", ""))
+        suffix = " - " + clean_text(fields.get("outlet_name"), 80)
+        if outlet and len(suffix) > 3 and title.endswith(suffix):
+            title = title[: -len(suffix)].strip()
         items.append({
             "title": title,
             "summary": clean_text(fields.get("description") or fields.get("summary") or "", 600),
             "url": (fields.get("link") or "").strip(),
             "source": source,
-            "kind": kind,
+            "kind": "official" if is_official(outlet) else kind,
+            "domains": [outlet] if outlet else [],
             "published": published.isoformat() if published else "",
         })
     return items
@@ -356,58 +364,6 @@ def collect_feed_items(feeds: list[tuple[str, str, str]], day: date, get: HttpGe
     return [row for batch in batches for row in batch], report
 
 
-def search_prompt(topic: str, day: date) -> str:
-    start, end = news_window(day)
-    return f"""You are collecting current affairs for Indian competitive exam aspirants (APPSC, TGPSC, UPSC).
-Use Google Search. Find news from {start:%d %B %Y} evening to {end:%d %B %Y} (India time) about:
-{topic}
-
-{RULES}
-Return ONLY a JSON object, no other text:
-{{"items": [{{"headline": "...", "facts": ["one exact fact with names, numbers, dates", "..."], "sources": ["website domain", "..."], "date": "YYYY-MM-DD"}}]}}
-Up to 6 items, only things that actually happened in that window, only facts stated in the search results. If nothing qualifies, return {{"items": []}}."""
-
-
-def collect_search_items(day: date, llm: LLM, model: str) -> tuple[list[dict], dict]:
-    report: dict[str, int] = {}
-
-    def one(index_topic: tuple[int, str]) -> list[dict]:
-        index, topic = index_topic
-        try:
-            res = llm(search_prompt(topic, day), model=model, grounded=True, temperature=0.1)
-            data = extract_json(res.text)
-        except Exception:
-            report[f"search{index}"] = -1
-            return []
-        real = {domain_of(d) for d in res.domains}
-        rows = []
-        for item in (data.get("items") if isinstance(data, dict) else []) or []:
-            if not isinstance(item, dict):
-                continue
-            title = clean_text(item.get("headline"), 220)
-            facts = [clean_text(f, 300) for f in (item.get("facts") or []) if clean_text(f, 300)]
-            if not title or not facts:
-                continue
-            claimed = [domain_of(s) for s in (item.get("sources") or []) if domain_of(str(s))]
-            # Only count a source the search actually returned.
-            confirmed = [d for d in claimed if d in real] if real else []
-            rows.append({
-                "title": title,
-                "summary": " ".join(facts)[:900],
-                "url": "",
-                "source": ", ".join(confirmed) or "search",
-                "domains": confirmed,
-                "kind": "official" if any(is_official(d) for d in confirmed) else "search",
-                "published": "",
-            })
-        report[f"search{index}"] = len(rows)
-        return rows
-
-    with ThreadPoolExecutor(max_workers=7) as pool:
-        batches = list(pool.map(one, list(enumerate(SEARCH_TOPICS, 1))))
-    return [row for batch in batches for row in batch], report
-
-
 def merge_candidates(rows: list[dict]) -> list[dict]:
     """Drop exact duplicate titles, give every candidate an id, official items first."""
     seen: set[str] = set()
@@ -430,13 +386,12 @@ def merge_candidates(rows: list[dict]) -> list[dict]:
     return merged
 
 
-def step_collect(state: dict, day: date, *, llm: LLM, get: HttpGet, feeds=None, search_model: str) -> dict:
+def step_collect(state: dict, day: date, *, get: HttpGet, feeds=None) -> dict:
     feed_rows, feed_report = collect_feed_items(feeds or DEFAULT_FEEDS, day, get)
-    search_rows, search_report = collect_search_items(day, llm, search_model)
-    candidates = merge_candidates(feed_rows + search_rows)
+    candidates = merge_candidates(feed_rows)
     if len(candidates) < 5:
         raise RuntimeError(f"only {len(candidates)} news items found")
-    return {**state, "candidates": candidates, "collect_report": {**feed_report, **search_report}}
+    return {**state, "candidates": candidates, "collect_report": feed_report}
 
 
 # ── step 2: select ───────────────────────────────────────────────────────────
@@ -572,7 +527,7 @@ Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write
 - facts: 2 to 4 bullets, one fact each, at most 25 words each. Wrap the 1-2 words to memorise in **double asterisks**.
 - key_fact: the single number, date, rank or name to remember, as {{"label": "short label", "value": "short value"}}, e.g. {{"label": "Outlay", "value": "₹1,500 crore"}}. Omit it if there is none.
 - exam_angle: one line (at most 25 words) on how it can be asked and what to remember. Name the syllabus hook. Never write "important for exams".
-- static_link: optional, one line connecting it to a static syllabus fact (e.g. an Article, the body that publishes an index, where a place is). Must be a fact from the evidence or a basic, certain textbook fact.
+- static_link: optional, one line connecting it to a static syllabus fact (e.g. an Article, the body that publishes an index, where a place is). Only if the evidence states it; otherwise leave it empty.
 - category: one of [{cats}]; tags: from the pick, adjust only if clearly wrong.
 Copy every number exactly as written in the evidence (same digits and units). Write in your own words: no outlet names, no "according to", no links. Neutral tone.
 
@@ -654,7 +609,7 @@ def _mcq_from_raw(raw: dict, card: dict, evidence: str) -> Optional[dict]:
 def step_write(state: dict, *, llm: LLM, model: str) -> dict:
     picks = state.get("picks") or []
     by_pid = {p["pid"]: p for p in picks}
-    res = llm(write_prompt(picks), model=model, json_mode=True, temperature=0.3, max_tokens=16384)
+    res = llm(write_prompt(picks), model=model, json_mode=True, temperature=0.3, max_tokens=16384, thinking=1024)
     data = extract_json(res.text)
     cards: list[dict] = []
     for raw in (data.get("cards") if isinstance(data, dict) else []) or []:
@@ -686,31 +641,43 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
 
 # ── step 4: verify ───────────────────────────────────────────────────────────
 
-def verify_prompt(card: dict, day: date) -> str:
+def verify_prompt(card: dict, evidence: str, mcqs: list[dict]) -> str:
     lines = [f"H: {card['headline']}", f"S: {card['summary']}"]
     lines += [f"F{i}: {strip_markup(f)}" for i, f in enumerate(card["facts"], 1)]
     if card.get("key_fact"):
         lines.append(f"K: {card['key_fact']['label']}: {card['key_fact']['value']}")
     if card.get("static_link"):
         lines.append(f"L: {card['static_link']}")
-    return f"""Fact-check these statements for an exam current-affairs page dated {day:%d %B %Y}. Use Google Search.
-For each line say "confirmed" only if reliable search results state it exactly (names, numbers, dates, ranks, ministries). Say "wrong" if results contradict it, "unsure" otherwise. Also say whether the event is recent (within the last few days of that date).
+    for i, m in enumerate(mcqs, 1):
+        lines.append(f"Q{i}: {m['question']} Answer: {m['options'][m['answer']]}")
+    keys = ", ".join(f'"{line.split(":", 1)[0]}": "supported"' for line in lines)
+    return f"""You check an exam current-affairs card against its source articles. Be strict.
+For each line answer "supported" only if the SOURCE TEXT below states it (same names, numbers, dates, ranks, places, ministries; a fair paraphrase is fine).
+Answer "unsupported" if the source does not say it, says something different, or you are unsure. Do not use your own knowledge.
+For Q lines: "supported" only if the source text makes that answer correct.
+
+LINES:
 {chr(10).join(lines)}
-Return ONLY JSON: {{"recent": true, "verdicts": {{"H": "confirmed", "S": "confirmed", "F1": "confirmed", "K": "confirmed", "L": "confirmed"}}}}"""
+
+SOURCE TEXT:
+{evidence[:EVIDENCE_CHARS * 2]}
+
+Return ONLY JSON: {{"verdicts": {{{keys}}}}}"""
 
 
-def apply_verdicts(card: dict, verdict: dict, checker_domains: list[str], pick: dict) -> Optional[dict]:
-    """Keep only confirmed lines; None when the card no longer stands."""
+def apply_verdicts(card: dict, verdict: dict, pick: dict) -> Optional[dict]:
+    """Keep only supported lines; None when the card no longer stands."""
     v = verdict.get("verdicts") if isinstance(verdict, dict) else None
-    if not isinstance(v, dict) or verdict.get("recent") is False:
+    if not isinstance(v, dict):
         return None
-    ok = lambda key: str(v.get(key, "")).strip().lower() == "confirmed"  # noqa: E731
+    ok = lambda key: str(v.get(key, "")).strip().lower() == "supported"  # noqa: E731
     if not ok("H") or not ok("S"):
         return None
     facts = [f for i, f in enumerate(card["facts"], 1) if ok(f"F{i}")]
     if len(facts) < 2:
         return None
-    sources = {domain_of(d) for d in (pick.get("domains") or []) + list(checker_domains or []) if domain_of(d)}
+    sources = {domain_of(d) for d in (pick.get("domains") or []) if domain_of(d)}
+    # An official release stands alone; news needs two different outlets.
     if not (pick.get("official") or any(is_official(d) for d in sources) or len(sources) >= 2):
         return None
     return {
@@ -719,39 +686,39 @@ def apply_verdicts(card: dict, verdict: dict, checker_domains: list[str], pick: 
         "key_fact": card.get("key_fact") if card.get("key_fact") and ok("K") else None,
         "static_link": card.get("static_link") if card.get("static_link") and ok("L") else "",
         "sources": sorted(sources)[:8],
+        "mcq_ok": [i for i in range(1, 10) if ok(f"Q{i}")],
     }
 
 
-def step_verify(state: dict, day: date, *, llm: LLM, model: str) -> dict:
+def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
     picks = {p["pid"]: p for p in state.get("picks") or []}
     cards = state.get("cards") or []
+    mcqs_by_pid: dict[str, list[dict]] = {}
+    for m in state.get("mcqs") or []:
+        mcqs_by_pid.setdefault(m["pid"], []).append(m)
 
     def check(card: dict) -> Optional[dict]:
+        pick = picks[card["pid"]]
         try:
-            res = llm(verify_prompt(card, day), model=model, grounded=True, temperature=0.0)
-            return apply_verdicts(card, extract_json(res.text), res.domains, picks[card["pid"]])
+            res = llm(verify_prompt(card, pick["evidence"], mcqs_by_pid.get(card["pid"], [])),
+                      model=model, json_mode=True, temperature=0.0, thinking=0)
+            return apply_verdicts(card, extract_json(res.text), pick)
         except Exception:
             return None
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         checked = [c for c in pool.map(check, cards) if c]
     if len(checked) < MIN_CARDS_TO_PUBLISH:
-        raise RuntimeError(f"only {len(checked)} cards confirmed by the fact check")
+        raise RuntimeError(f"only {len(checked)} cards passed the source check")
     for rank, card in enumerate(checked, 1):
         card["rank"] = rank
-    rank_of = {c["pid"]: c["rank"] for c in checked}
-    text_of = {
-        c["pid"]: " ".join([c["headline"], c["summary"], *c["facts"], (c.get("key_fact") or {}).get("value", "")])
-        for c in checked
-    }
     mcqs = []
-    for m in state.get("mcqs") or []:
-        if m["pid"] not in rank_of:
-            continue
-        # The correct option must agree with a confirmed line of its card.
-        if unsupported_numbers(m["options"][m["answer"]], text_of[m["pid"]] + " " + picks[m["pid"]]["evidence"]):
-            continue
-        mcqs.append({**m, "item_rank": rank_of[m["pid"]]})
+    for card in checked:
+        for i, m in enumerate(mcqs_by_pid.get(card["pid"], []), 1):
+            if i in card["mcq_ok"]:
+                mcqs.append({**m, "item_rank": card["rank"]})
+    for card in checked:
+        card.pop("mcq_ok", None)
     for rank, m in enumerate(mcqs[:MAX_MCQS], 1):
         m["rank"] = rank
     return {**state, "cards": checked, "mcqs": mcqs[:MAX_MCQS]}
@@ -855,22 +822,21 @@ class Deps:
     get: HttpGet
     profile: dict
     recent_headlines: list[str]
-    filter_model: str = "gemini-2.5-flash-lite"
-    writer_model: str = "gemini-2.5-flash"
-    search_model: str = "gemini-2.5-flash"
+    filter_model: str = "gemini-2.5-flash-lite"   # pick + check: cheap
+    writer_model: str = "gemini-2.5-flash"        # cards + Telugu: quality matters
     feeds: Optional[list[tuple[str, str, str]]] = None
 
 
 def run_stage(stage: str, state: dict, day: date, deps: Deps) -> dict:
     if stage == "collect":
-        return step_collect(state, day, llm=deps.llm, get=deps.get, feeds=deps.feeds, search_model=deps.search_model)
+        return step_collect(state, day, get=deps.get, feeds=deps.feeds)
     if stage == "select":
         return step_select(state, llm=deps.llm, get=deps.get, profile=deps.profile,
                            recent_headlines=deps.recent_headlines, model=deps.filter_model)
     if stage == "write":
         return step_write(state, llm=deps.llm, model=deps.writer_model)
     if stage == "verify":
-        return step_verify(state, day, llm=deps.llm, model=deps.search_model)
+        return step_verify(state, llm=deps.llm, model=deps.filter_model)
     if stage == "translate":
         return step_translate(state, llm=deps.llm, model=deps.writer_model)
     raise ValueError(f"unknown stage {stage}")
