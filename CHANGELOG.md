@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — marketing skills for Claude Code (branch `claude/serene-newton-011m9r`)
+
+### Added
+- 30 free marketing "skills" (MIT licence, from the open-source marketingskills project) so Claude Code can review and improve the landing page, signup, paywall, pricing, SEO pages, emails and social posts using proven checklists. They are guides for coding sessions only and change nothing on the website. Also a first draft of `.agents/product-marketing.md`, a one-page summary of who ParikshaGPT is for, its prices, competitors and voice, which these skills read first; items marked "to confirm" need the owner's check.
+
 ## 2026-12-07 — new "Daily briefing" design for Current Affairs (branch `claude/serene-newton-011m9r`, not live yet)
 
 ### Changed
