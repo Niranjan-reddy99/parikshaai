@@ -11,7 +11,7 @@ from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request, Depends
 from ai_models import configure_google_adc_from_env
-from auth import optional_user
+from auth import optional_user, verify_admin
 from subscriptions import _get_subscription
 
 logger = logging.getLogger("ai_layer")
@@ -235,7 +235,7 @@ def _generate_with_gemini(prompt: str) -> str:
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(verify_admin)])
 def get_ai_layer_status():
     """
     Health and configuration status for the AI Knowledge Layer.
@@ -270,7 +270,11 @@ def get_ai_layer_status():
 
 
 @router.post("/tutor")
-def ai_tutor(req: AITutorRequest):
+def ai_tutor(
+    req: AITutorRequest,
+    request: Request = None,
+    user: dict = Depends(optional_user),
+):
     """
     AI Tutor interaction grounded via Vertex AI Search (GenAI App Builder).
     Consumes GenAI App Builder trial credits rather than billing general platform foundation models.
@@ -280,7 +284,8 @@ def ai_tutor(req: AITutorRequest):
         exam_context=req.context,
         max_sources=3,
     )
-    result = grounded_ai_tutor(grounded_req)
+    # Pass the caller through so the Premium check sees who is asking.
+    result = grounded_ai_tutor(grounded_req, request=request, user=user)
     return {"response": result.get("response", "")}
 
 
@@ -333,7 +338,7 @@ def _extract_document_text(derived_raw: Any) -> str:
     return ""
 
 
-@router.post("/search")
+@router.post("/search", dependencies=[Depends(verify_admin)])
 def search_knowledge_layer(req: KnowledgeSearchRequest):
     """
     Search the staged Cloud Storage library (parikshagpt-library-staging)
@@ -1151,13 +1156,13 @@ def ai_ask_alias(
     )
 
 
-@router.get("/telemetry-stats")
+@router.get("/telemetry-stats", dependencies=[Depends(verify_admin)])
 def get_telemetry_stats(limit: int = 10):
     """Returns real-time token counts, latency, and estimated cost in INR for recent queries."""
     return get_recent_session_stats(limit=limit)
 
 
-@router.post("/telemetry-reset")
+@router.post("/telemetry-reset", dependencies=[Depends(verify_admin)])
 def reset_telemetry_stats_endpoint():
     """Resets the query session buffer."""
     reset_session_stats()

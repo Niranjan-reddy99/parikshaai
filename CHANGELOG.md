@@ -4,6 +4,17 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — security audit fixes on branch `claude/serene-newton-011m9r` (not live yet)
+
+### Fixed
+- **AI debug pages were open to anyone.** The AI status, usage stats (which showed the start of recent students' questions), stats reset and library search endpoints now need an admin login.
+- **The old "AI tutor" endpoint crashed on every call.** It now checks sign-in and Premium the same way the Ask Pariksha AI page does.
+- **One admin page escaped the "public server" lock.** Admin pages are now removed from the public server after every page is registered, so none can slip through.
+- **Leaderboard cheating hole (database change, needs to be applied).** Anyone with the website's public key could add points to any student's leaderboard score, and the 2026-12-06 tag backup table could be read or wiped. `backend/migrations/20261207_security_hardening.sql` takes those rights away from the public key; the backend keeps working because it uses its own key.
+
+### Changed
+- Updated libraries with known security bugs: the backend web framework (FastAPI/Starlette), encryption, login-token and XML libraries, and on the website side Vite, Capacitor (Android app), DOMPurify and others. Known issues in website packages dropped from 34 (3 critical) to 14 (none critical); the remaining 14 are in Firebase server libraries that don't run in students' browsers.
+
 ## 2026-12-06 — question subjects cleaned up (live database) + display fix on branch `claude/serene-newton-011m9r`
 
 ### Added

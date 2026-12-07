@@ -572,21 +572,6 @@ def admin_metrics(_claims: dict = Depends(verify_admin)):
     }
 
 
-# ── Role-based route filtering ────────────────────────────────────────────────
-# When APP_ROLE=public  → strips all /admin/* routes (safe for public-facing server)
-# When APP_ROLE=admin   → keeps all routes (your private ingestion tool)
-# When APP_ROLE=both    → keeps all routes (default, local development)
-_APP_ROLE = os.getenv("APP_ROLE", "public").strip().lower()
-
-if _APP_ROLE == "public":
-    # Remove every /admin/* route so they are completely inaccessible.
-    # All helper functions and data remain; only the HTTP endpoints are filtered.
-    app.router.routes[:] = [
-        r for r in app.router.routes
-        if not getattr(r, "path", "").startswith("/admin")
-    ]
-    app.openapi_schema = None  # Reset cached OpenAPI schema so docs are correct
-
 @app.get("/admin/answer-coverage", dependencies=[Depends(verify_admin)])
 def admin_answer_coverage():
     """
@@ -662,6 +647,23 @@ def admin_answer_coverage():
 
 
 # ── Run (modified to trigger reload) ──
+# ── Role-based route filtering ────────────────────────────────────────────────
+# Runs after every route is registered, so no /admin route defined in this file escapes it.
+# When APP_ROLE=public  → strips all /admin/* routes (safe for public-facing server)
+# When APP_ROLE=admin   → keeps all routes (your private ingestion tool)
+# When APP_ROLE=both    → keeps all routes (default, local development)
+_APP_ROLE = os.getenv("APP_ROLE", "public").strip().lower()
+
+if _APP_ROLE == "public":
+    # Remove every /admin/* route so they are completely inaccessible.
+    # All helper functions and data remain; only the HTTP endpoints are filtered.
+    app.router.routes[:] = [
+        r for r in app.router.routes
+        if not getattr(r, "path", "").startswith("/admin")
+    ]
+    app.openapi_schema = None  # Reset cached OpenAPI schema so docs are correct
+
+
 if __name__ == "__main__":
     import uvicorn
     port = int(os.getenv("PORT", "8000"))
