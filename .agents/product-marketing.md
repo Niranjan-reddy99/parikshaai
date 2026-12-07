@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v1 (draft — owner to correct)
+**Document version:** v2
 **Last updated:** 2026-12-07
 
 Shared context for the marketing skills in `.claude/skills/`. Drafted from the site's own copy
@@ -31,7 +31,7 @@ Consumer product, single user = buyer. Sometimes a parent pays. **[to confirm]**
 - Emotional: fear of failing again after years of preparation, pressure from family, anxiety before notifications.
 
 ## 5. Competitive landscape
-- **Direct:** Testbook, Adda247, SuperKalam, Unacademy test series, state-focused apps (e.g. Sakshi Education, Eenadu Pratibha). **[to confirm which ones users actually mention]**
+- **Students name no specific competitor** (owner, Dec 2026). The real alternative is free Telegram channels, YouTube and PDFs. Market players exist (Testbook, Adda247, SuperKalam, Unacademy, Sakshi Education, Eenadu Pratibha) but do not compare against them by name in copy.
 - **Secondary:** Coaching institutes' printed PYQ books and test series.
 - **Indirect:** Free Telegram channels and YouTube PYQ discussions.
 - **Where they fall short:** Generic all-India focus, weak AP/TS state coverage, little Telugu, expensive bundles, ads and upsell noise; Telegram PDFs have no explanations or tracking.
@@ -69,9 +69,9 @@ Consumer product, single user = buyer. Sometimes a parent pays. **[to confirm]**
 - Tone shifts: playful in games and streaks; calm and precise in explanations; respectful in errors and support.
 
 ## 11. Proof points
-- About 11,900 questions from about 80 official papers live **[to confirm current counts]**.
+- About 11,900 questions from about 80 official papers live (confirmed by owner, Dec 2026).
 - Commissions: UPSC, APPSC, TGPSC/TSPSC, APSLPRB, TSLPRB.
-- Testimonials, user counts, success stories: **[none collected yet — owner to add]**
+- Testimonials, user counts, success stories: none yet. **Never invent reviews or numbers** — collect real ones (in-app feedback prompt after a streak or a good score, shown only with the student's permission).
 
 ## 12. Goals
 - **Primary goal:** Turn free aspirants into Premium buyers.
@@ -80,7 +80,7 @@ Consumer product, single user = buyer. Sometimes a parent pays. **[to confirm]**
 - **Current metrics:** In PostHog (product analytics) **[to fill in from PostHog: visitors, signups, paid conversion]**.
 
 ## 13. Paid ads
-Not running paid ads. **[to confirm]**
+Not running paid ads (owner, Dec 2026).
 
 ## 14. Learnings
 - Emails were landing in spam (Dec 2026) — fix domain authentication before email campaigns.
@@ -88,3 +88,4 @@ Not running paid ads. **[to confirm]**
 
 ## Changelog
 - v1 (2026-12-07): First draft from the codebase.
+- v2 (2026-12-07): Owner answers: no named competitors, counts confirmed, no paid ads, no testimonials yet (do not invent).
