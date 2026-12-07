@@ -1,0 +1,116 @@
+/* Real student reviews: the in-app prompt (rv-), the admin list (rva-) and the
+   landing-page section (lnr-). Tokens come from tokens.css (--pl-*). */
+
+.rv {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+  display: grid;
+  gap: 14px;
+  width: min(392px, calc(100vw - 24px));
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: 18px 18px 16px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 24px;
+  background: var(--pl-card);
+  color: var(--pl-ink);
+  box-shadow: 0 6px 0 0 var(--pl-line), 0 30px 60px -24px rgba(7, 16, 31, 0.45);
+  animation: rv-in 0.4s var(--pl-spring, cubic-bezier(.34,1.56,.64,1)) both;
+}
+.rv-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--pl-page); color: var(--pl-ink-3); cursor: pointer; }
+.rv-close:hover { color: var(--pl-ink); }
+.rv-head { display: flex; align-items: center; gap: 12px; padding-right: 26px; }
+.rv-bird { flex-shrink: 0; }
+.rv-head h2, .rv-thanks h2 { margin: 0; font-size: 16.5px; font-weight: 900; line-height: 1.25; letter-spacing: -0.01em; }
+.rv-head p, .rv-thanks p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--pl-ink-3); }
+
+.rv-stars { display: flex; align-items: center; gap: 4px; }
+.rv-stars button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--pl-line); cursor: pointer; transition: transform 0.15s var(--pl-spring, ease), color 0.12s ease; }
+.rv-stars button svg { fill: currentColor; stroke: color-mix(in srgb, currentColor 70%, #000); stroke-width: 1.2; }
+.rv-stars button[data-on] { color: var(--pl-amber, #f59e0b); transform: scale(1.06); }
+.rv-stars button:hover { transform: scale(1.14); }
+.rv-stars button:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 1px; }
+.rv-star-label { margin-left: 6px; font-size: 13px; font-weight: 800; color: var(--pl-ink-2); }
+
+.rv-write { display: grid; gap: 10px; animation: rv-fade 0.25s ease both; }
+.rv-write > label { font-size: 14px; font-weight: 800; }
+.rv-write textarea { width: 100%; min-height: 78px; resize: vertical; padding: 10px 12px; border: 1.5px solid var(--pl-line); border-radius: 14px; background: var(--pl-page); color: var(--pl-ink); font: inherit; font-size: 14px; line-height: 1.45; }
+.rv-write textarea:focus, .rv-fields input:focus { outline: none; border-color: var(--pl-teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-teal) 22%, transparent); }
+
+.rv-consent { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--pl-line); border-radius: 14px; cursor: pointer; }
+.rv-consent[data-disabled] { cursor: default; opacity: 0.7; }
+.rv-consent input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rv-box { display: grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; margin-top: 1px; border: 2px solid var(--pl-line); border-radius: 7px; color: transparent; transition: background 0.12s ease, border-color 0.12s ease; }
+.rv-consent input:checked + .rv-box { border-color: var(--pl-teal); background: var(--pl-teal); color: #fff; }
+.rv-consent input:focus-visible + .rv-box { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+.rv-consent b { display: block; font-size: 13.5px; font-weight: 800; }
+.rv-consent small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--pl-ink-3); }
+
+.rv-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rv-fields label { display: grid; gap: 4px; font-size: 12px; font-weight: 800; color: var(--pl-ink-3); }
+.rv-fields input { width: 100%; min-width: 0; padding: 9px 10px; border: 1.5px solid var(--pl-line); border-radius: 12px; background: var(--pl-page); color: var(--pl-ink); font: inherit; font-size: 13.5px; font-weight: 600; }
+
+.rv-private { margin: 0; font-size: 12.5px; color: var(--pl-ink-3); }
+.rv-error { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--pl-coral-soft); color: #be123c; font-size: 13px; font-weight: 700; }
+html[data-theme="dark"] .rv-error { color: #fda4af; }
+.rv-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.rv-later { padding: 9px 12px; border: 0; background: none; color: var(--pl-ink-3); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.rv-later:hover { color: var(--pl-ink); }
+.rv-later-solo { justify-self: start; margin: -6px 0 -4px -12px; }
+.rv-send { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 20px; border: 0; border-radius: 13px; background: var(--pl-teal); color: #fff; font: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; box-shadow: 0 3px 0 0 var(--pl-teal-deep); }
+.rv-send:disabled { opacity: 0.75; cursor: progress; }
+.rv-thanks { display: flex; align-items: center; gap: 12px; padding-right: 24px; }
+
+@keyframes rv-in { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
+@keyframes rv-fade { from { opacity: 0; transform: translateY(-4px); } }
+
+/* phone: above the bottom tab bar */
+@media (max-width: 768px) {
+  .rv { left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); width: auto; padding: 16px 14px 14px; }
+  .rv-stars button { width: 46px; height: 46px; }
+  .rv-fields { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .rv, .rv-write { animation: none; } }
+
+/* ── Admin: approve or reject reviews (Profile, admins only) ───────────── */
+.rva { display: grid; gap: 12px; padding: 18px; border: 1.5px solid var(--pl-line); border-radius: var(--pl-radius, 22px); background: var(--pl-card); }
+.rva-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.rva-head h2 { margin: 0; font-size: 17px; font-weight: 900; }
+.rva-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--pl-page); }
+.rva-tabs button { padding: 6px 10px; border: 0; border-radius: 9px; background: none; color: var(--pl-ink-3); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.rva-tabs button[data-on] { background: var(--pl-card); color: var(--pl-ink); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.rva-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rva-item { display: grid; gap: 6px; padding: 12px 14px; border: 1.5px solid var(--pl-line); border-radius: 16px; }
+.rva-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; font-weight: 700; color: var(--pl-ink-3); }
+.rva-stars { color: var(--pl-amber, #f59e0b); letter-spacing: 1px; }
+.rva-pill { padding: 2px 8px; border-radius: 999px; background: var(--pl-page); font-size: 11.5px; }
+.rva-pill[data-tone="ok"] { background: var(--pl-green-soft); color: #15803d; }
+.rva-item p { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.rva-actions { display: flex; gap: 8px; }
+.rva-actions button { padding: 7px 12px; border: 1.5px solid var(--pl-line); border-radius: 11px; background: var(--pl-card); color: var(--pl-ink); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.rva-actions button[data-kind="approve"] { border-color: var(--pl-teal); background: var(--pl-teal); color: #fff; }
+.rva-actions button:disabled { opacity: 0.5; cursor: default; }
+.rva-empty { margin: 0; font-size: 13.5px; color: var(--pl-ink-3); }
+
+/* ── Landing: "What aspirants say" (only real, approved reviews) ───────── */
+.lnr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+.lnr-grid[data-count="1"] { grid-template-columns: minmax(0, 560px); justify-content: center; }
+.lnr-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lnr-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 22px 22px 18px; border: 1.5px solid var(--pl-line); border-radius: 24px; background: var(--pl-card); box-shadow: 0 5px 0 0 var(--pl-line); }
+.lnr-quote { position: absolute; top: 18px; right: 18px; color: color-mix(in srgb, var(--pl-teal) 35%, transparent); }
+.lnr-stars { display: flex; gap: 2px; color: var(--pl-line); }
+.lnr-stars svg { fill: currentColor; stroke: none; }
+.lnr-stars svg[data-on] { color: var(--pl-amber, #f59e0b); }
+.lnr-card blockquote { flex: 1; margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--pl-ink); white-space: pre-line; }
+.lnr-card footer { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--pl-line); }
+.lnr-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pl-teal-soft, #ccfbf1); color: var(--pl-teal-deep); font-weight: 900; }
+.lnr-card footer b { display: block; font-size: 14px; font-weight: 900; }
+.lnr-card footer small { display: block; font-size: 12.5px; font-weight: 700; color: var(--pl-ink-3); }
+@media (max-width: 900px) {
+  .lnr-grid, .lnr-grid[data-count="2"] { grid-template-columns: 1fr; }
+}
+
+/* The floating Ask Pariksha AI button would cover the card's Send button. */
+body:has(.rv) .pat-agent-capsule { display: none !important; }

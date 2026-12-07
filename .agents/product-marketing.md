@@ -1,6 +1,6 @@
 # Product Marketing Context
 
-**Document version:** v2
+**Document version:** v3
 **Last updated:** 2026-12-07
 
 Shared context for the marketing skills in `.claude/skills/`. Drafted from the site's own copy
@@ -77,7 +77,7 @@ Consumer product, single user = buyer. Sometimes a parent pays. **[to confirm]**
 - **Primary goal:** Turn free aspirants into Premium buyers.
 - **Key conversion:** Sign up → try the free paper → buy Premium (6 or 12 months).
 - **Growth goals:** Organic search traffic to paper pages and daily current affairs; daily habit (Daily 10 streak, reminders).
-- **Current metrics:** In PostHog (product analytics) **[to fill in from PostHog: visitors, signups, paid conversion]**.
+- **Current metrics (PostHog + payments, 30 days to 2026-12-07):** about 151 visitors → 38 signed in (25%) → 12 started practice. The Premium page was opened 3 times; the plan popup was under-counted until paywall_viewed was added (Dec 2026). Payments ever: 4 paid, 12 checkouts opened but not paid (7 students), 2 failed. Biggest leaks: visit → sign-in and sign-in → first practice.
 
 ## 13. Paid ads
 Not running paid ads (owner, Dec 2026).
@@ -89,3 +89,4 @@ Not running paid ads (owner, Dec 2026).
 ## Changelog
 - v1 (2026-12-07): First draft from the codebase.
 - v2 (2026-12-07): Owner answers: no named competitors, counts confirmed, no paid ads, no testimonials yet (do not invent).
+- v3 (2026-12-07): Funnel and payment numbers added; real-review collector built (reviews show only with consent + admin approval).

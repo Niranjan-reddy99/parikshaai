@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, BarChart3, Bell, Camera, Check, ChevronRight, Crown, FileText, Flame, LogOut, Mail,
-  Pencil, ShieldCheck, Target, Trophy, UserRound, X,
+  Pencil, ShieldCheck, Star, Target, Trophy, UserRound, X,
 } from 'lucide-react';
 import { type AppUser, type CommissionMap, type View } from '../../types';
 import { type UserStats, xpToLevel } from '../../lib/stats';
@@ -11,6 +11,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Avatar } from '../../components/avatar/Avatar';
 import { AvatarPicker } from '../../components/avatar/AvatarPicker';
 import { ReminderSetting } from './ReminderSetting';
+import { AdminReviewsPanel } from '../../components/reviews/AdminReviewsPanel';
+import { askForReview } from '../../lib/reviews';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji } from '../../lib/displayMeta';
 import '../../styles/play/bank.css';
 import '../../styles/play/profile.css';
@@ -449,6 +451,13 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
                 </a>
               </li>
               <li>
+                <button type="button" className="pf-row" onClick={() => askForReview('profile', true)}>
+                  <span className="pf-row-icon"><Star size={17} /></span>
+                  <span className="pf-row-copy"><b>Rate ParikshaGPT</b><small>Tell us what helps and what to fix</small></span>
+                  <ChevronRight size={17} className="pf-row-go" />
+                </button>
+              </li>
+              <li>
                 <button type="button" className="pf-row" onClick={() => setView('legal')}>
                   <span className="pf-row-icon"><FileText size={17} /></span>
                   <span className="pf-row-copy"><b>Privacy and terms</b><small>How we look after your data</small></span>
@@ -464,6 +473,8 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
               </p>
             </div>
           </section>
+
+          <AdminReviewsPanel />
 
           <section className="pf-signout ph-rise" style={{ ['--i' as string]: 7 }}>
             <div>

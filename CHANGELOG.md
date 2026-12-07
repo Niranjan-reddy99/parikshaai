@@ -4,6 +4,23 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — plan popup fixes and real student reviews (branch `claude/serene-newton-011m9r`, not live yet)
+
+### Added
+- Real student reviews. After a good moment (a strong mock, a 70%+ practice session, a 3+ day streak, or "Rate ParikshaGPT" in Profile) a small card asks for a star rating and a line of feedback. Students who give 4–5 stars can tick "Show my review on parikshagpt.in"; it appears on the landing page only after an admin approves it in Profile, with just the first name and exam. Low ratings stay private. The card asks at most 3 times, 14 days apart, and never again once sent. The landing section stays hidden until there is at least one approved review — nothing is made up. Needs the new `student_reviews` table (migration `20261207_student_reviews.sql`, not applied yet).
+- Payment tracking in PostHog: plan popup and Premium page views, checkout opened, closed, failed (with Razorpay's reason) and paid, so we can finally see where buyers drop off.
+- When a student closes the payment window, the popup asks "What stopped you?" (price, payment problem, want to try free first, just checking) and answers each honestly — for price it switches to the ₹299 plan.
+- A short "Before you pay" FAQ on the Premium page (one-time payment, free paper first, exams covered, payment methods, what to do if Premium does not switch on).
+
+### Changed
+- Plan cards show "about ₹1.6 a day", and the popup shows the live question count.
+- The 12-month plan's "Best value" badge is now "Full exam year": both plans cost the same per day, so "best value" was not true.
+- Payment errors are now plain sentences instead of raw server text; if a payment goes through but Premium is not switched on, the student is told not to pay again and to email support with the payment ID.
+
+### Fixed
+- The plan popup counted a view in only 3 of the 11 places it opens, so PostHog showed almost nobody seeing it.
+- The floating Ask Pariksha AI button no longer covers the review card's Send button.
+
 ## 2026-12-07 — marketing skills for Claude Code (branch `claude/serene-newton-011m9r`)
 
 ### Added

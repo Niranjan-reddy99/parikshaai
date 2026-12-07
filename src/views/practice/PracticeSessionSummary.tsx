@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { askForReview } from '../../lib/reviews';
 import { Confetti } from '../../components/ui/Confetti';
 import { markCelebratedToday } from '../../lib/useDailyOpenCelebration';
 import { ArrowRight, Check, Flame, Lock, RotateCcw, Home, Target } from 'lucide-react';
@@ -124,6 +125,19 @@ export function PracticeSessionSummary({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A 3+ day streak or a strong session is a good moment to ask for a real review.
+  const reviewAsked = useRef(false);
+  useEffect(() => {
+    if (reviewAsked.current) return;
+    if (isDailySet && serverStreak !== null && serverStreak >= 3) {
+      reviewAsked.current = true;
+      askForReview('streak');
+    } else if (!isDailySet && stats.answered >= 10 && stats.accuracy >= 70) {
+      reviewAsked.current = true;
+      askForReview('good_score');
+    }
+  }, [isDailySet, serverStreak, stats.answered, stats.accuracy]);
 
   // One "shown" event per results screen, once the weak subject is known, so the
   // upgrade funnel (shown → clicked → paid) can be measured.

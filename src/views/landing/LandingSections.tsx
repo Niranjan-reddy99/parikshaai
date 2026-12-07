@@ -251,7 +251,7 @@ export function Pricing({ onLogin, onUpgrade, features }: { onLogin: () => void;
             <p className="ln-plan-same">Everything in Premium, for 6 months.</p>
           </article>
           <article className="ln-plan ln-plan-best ln-reveal" style={rise(2)}>
-            <span className="ln-plan-flag">Best value</span>
+            <span className="ln-plan-flag">Full exam year</span>
             <span className="ln-plan-name">{year.label} <em>{year.discountLabel}</em></span>
             <div className="ln-plan-price"><s>{year.originalPrice}</s><b>{year.price}</b><small>for 12 months</small></div>
             <p className="ln-plan-note">{year.savings} · all commissions included</p>

@@ -37,6 +37,7 @@ import { FirstRunFlow } from "./components/FirstRunFlow";
 import { QuestionModal } from "./components/QuestionModal";
 import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
+import { ReviewPrompt } from "./components/reviews/ReviewPrompt";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
 import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
 import { ToastProvider, useToast } from "./components/Toast";
@@ -3669,7 +3670,15 @@ function AppContent() {
           <PremiumGateModal
             freePaperLabel="one free paper per commission"
             initialPlan={premiumModalPlan}
+            source={view}
+            totalQuestions={catalogSummary?.total_questions}
             onClose={() => setShowPremiumModal(false)}
+          />
+        )}
+        {user && (
+          <ReviewPrompt
+            blocked={showOnboarding || showPremiumModal}
+            exam={(() => { try { return localStorage.getItem(`pyq_targetcommission_${user.uid}`) || ""; } catch { return ""; } })()}
           />
         )}
         {!isNativeRuntime && <PWAInstallBanner enabled={promotionsAllowed && promptAnswered >= 10} />}

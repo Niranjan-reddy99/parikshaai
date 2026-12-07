@@ -18,6 +18,7 @@ export const PREMIUM_PLANS: Record<
     badge?: string;
     discountLabel: string;
     savings: string;
+    perDay: string;
     cta: string;
   }
 > = {
@@ -30,6 +31,7 @@ export const PREMIUM_PLANS: Record<
     badge: 'Launch offer',
     discountLabel: '70% off',
     savings: 'Save ₹698',
+    perDay: 'about ₹1.6 a day',
     cta: 'Get 6-month access',
   },
   yearly: {
@@ -41,6 +43,7 @@ export const PREMIUM_PLANS: Record<
     badge: 'Best value',
     discountLabel: '70% off',
     savings: 'Save ₹1,398',
+    perDay: 'about ₹1.6 a day',
     cta: 'Get 1-year access',
   },
 };

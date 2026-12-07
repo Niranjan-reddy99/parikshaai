@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3, BookOpenCheck, Bookmark, Brain, Check, CreditCard, ExternalLink, Mail, ShieldCheck, X,
+  BarChart3, BookOpenCheck, Bookmark, Brain, Check, ChevronDown, CreditCard, ExternalLink, Mail, ShieldCheck, X,
 } from 'lucide-react';
+import { phCapture } from '../../lib/posthog';
 import { Capacitor } from '@capacitor/core';
 import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../../lib/pricing';
 import type { CatalogSummary } from '../../types';
@@ -36,6 +37,15 @@ const COMPARE: Array<{ label: string; free: boolean | string; premium: boolean |
 
 const PLAN_KEYS: PremiumPlanKey[] = ['yearly', 'half_yearly'];
 
+/* Answers to what stops students from paying. Keep every line true. */
+const FAQ: Array<{ q: string; a: string }> = [
+  { q: 'Is this a subscription?', a: 'No. You pay once for 6 or 12 months. It does not renew, and we never charge you again on our own.' },
+  { q: 'Can I try before I pay?', a: 'Yes. One full paper per exam board is free, in both Practice Mode and Exam Mode. Try it first.' },
+  { q: 'Which exams are covered?', a: 'Official papers from UPSC, APPSC, TGPSC/TSPSC, APSLPRB and TSLPRB. New papers are added while your plan is active, at no extra cost.' },
+  { q: 'How can I pay?', a: 'Through Razorpay: UPI apps, debit and credit cards, and net banking.' },
+  { q: 'I paid but Premium is not on. What now?', a: `Please do not pay again. Email ${SUPPORT_EMAIL} with your payment ID and we will switch it on.` },
+];
+
 async function openWebsiteForPayment(plan: PremiumPlanKey) {
   const { Browser } = await import('@capacitor/browser');
   await Browser.open({ url: `${PREMIUM_WEBSITE_URL}?plan=${plan}&ref=android-app`, presentationStyle: 'popover' });
@@ -52,8 +62,16 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
   const [selected, setSelected] = useState<PremiumPlanKey>('yearly');
   const totalQuestions = catalogSummary?.total_questions ?? 0;
   const plan = PREMIUM_PLANS[selected];
+  const viewedRef = useRef(false);
+
+  useEffect(() => {
+    if (isPremium || viewedRef.current) return;
+    viewedRef.current = true;
+    phCapture('paywall_viewed', { surface: 'page', native: isNativeApp });
+  }, [isPremium, isNativeApp]);
 
   const pay = () => {
+    phCapture('paywall_plan_chosen', { surface: 'page', plan: selected });
     // The Android app sends students to the website to pay; on the web, Razorpay opens in place.
     if (isNativeApp) void openWebsiteForPayment(selected);
     else onUpgrade(selected);
@@ -97,7 +115,7 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
       <div className="pr-layout">
         <section className="pr-buy ph-rise" style={{ ['--i' as string]: 1 }} aria-labelledby="pr-buy-title">
           <h2 id="pr-buy-title">Choose your plan</h2>
-          <p className="pr-buy-sub">You pay once. It does not renew on its own.</p>
+          <p className="pr-buy-sub">You pay once. It does not renew on its own. Your free paper stays free.</p>
 
           <div className="pr-plans" role="radiogroup" aria-label="Plan">
             {PLAN_KEYS.map((key) => {
@@ -114,11 +132,11 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
                   data-on={on || undefined}
                   onClick={() => setSelected(key)}
                 >
-                  {key === 'yearly' && <span className="pr-ribbon">Best value</span>}
+                  {key === 'yearly' && <span className="pr-ribbon">Full exam year</span>}
                   <span className="pr-radio" aria-hidden="true">{on && <Check size={13} />}</span>
                   <span className="pr-plan-copy">
                     <b>{p.label}</b>
-                    <small>{months} months of full access · {p.savings}</small>
+                    <small>{months} months of full access · <span className="pr-nowrap">{p.perDay}</span></small>
                   </span>
                   <span className="pr-plan-price">
                     <del>{p.originalPrice}</del>
@@ -138,6 +156,16 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
             <li><Check size={14} /> No automatic renewal</li>
           </ul>
           <a className="pr-help" href={`mailto:${SUPPORT_EMAIL}`}><Mail size={14} /> Payment problem? Email {SUPPORT_EMAIL}</a>
+
+          <div className="pr-faq" aria-label="Common questions">
+            <h3>Before you pay</h3>
+            {FAQ.map(({ q, a }) => (
+              <details key={q} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) phCapture('paywall_faq_opened', { question: q }); }}>
+                <summary>{q}<ChevronDown size={16} aria-hidden="true" /></summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
         </section>
 
         <div className="pr-side">

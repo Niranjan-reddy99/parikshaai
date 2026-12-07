@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { askForReview } from '../lib/reviews';
 import { ArrowLeft, ChevronRight, Clock3, ListChecks } from 'lucide-react';
 import { displayPaperName } from '../components/papers/paperUtils';
 import {
@@ -53,6 +54,14 @@ export function ResultsView({ examSession, examTimer, setExamSession, setView }:
   const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
   const timeTaken = duration - examTimer;
   const scorePct = totalQuestions > 0 ? Math.round((correct / totalQuestions) * 100) : 0;
+
+  // A finished mock with a decent score is a good moment to ask for a real review.
+  useEffect(() => {
+    if (!celebrate || attempted < 10) return;
+    if (accuracy >= 70) askForReview('good_score');
+    else if (accuracy >= 50) askForReview('mock_done');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Build subject → topic breakdown ─────────────────────────────────────────
   const subjectMap: Record<string, SubjectRow> = {};

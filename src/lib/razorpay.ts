@@ -24,8 +24,13 @@ export interface RazorpaySuccessResponse {
   razorpay_signature: string;
 }
 
+export interface RazorpayFailure {
+  error?: { code?: string; reason?: string; source?: string; step?: string; description?: string };
+}
+
 interface RazorpayInstance {
   open(): void;
+  on?(event: 'payment.failed', cb: (response: RazorpayFailure) => void): void;
 }
 
 let _scriptLoading: Promise<void> | null = null;

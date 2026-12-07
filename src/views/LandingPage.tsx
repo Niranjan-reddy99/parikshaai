@@ -12,6 +12,7 @@ import { HeroDemo } from './landing/HeroDemo';
 import { TryQuestions } from './landing/TryQuestions';
 import { FeatureTour } from './landing/FeatureTour';
 import { HabitSection } from './landing/HabitSection';
+import { StudentReviews } from './landing/StudentReviews';
 import { useCountUp } from './landing/landingHooks';
 import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
 import '../styles/play/landing.css';
@@ -349,6 +350,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
         <VideoDemo onLogin={onLogin} />
         <Exams questionsFor={questionsFor} />
         <StudyNotes onLogin={onLogin} />
+        <StudentReviews />
         <Pricing onLogin={onLogin} onUpgrade={onUpgrade} features={pricingFeatures} />
         <Faq />
         <FinalCta onLogin={onLogin} />
