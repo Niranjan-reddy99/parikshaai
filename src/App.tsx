@@ -128,6 +128,9 @@ const BattleView = lazy(() =>
 const StudyHallView = lazy(() =>
   import("./views/StudyHallView").then((m) => ({ default: m.StudyHallView }))
 );
+const CurrentAffairsView = lazy(() =>
+  import("./views/CurrentAffairsView").then((m) => ({ default: m.CurrentAffairsView }))
+);
 const StudyMaterialView = lazy(() =>
   import("./views/StudyMaterialView").then((m) => ({ default: m.StudyMaterialView }))
 );
@@ -175,6 +178,7 @@ import {
   setCachedExamOutline,
 } from "./lib/questionCache";
 import { Avatar } from "./components/avatar/Avatar";
+import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
 import {
   type ExamOutline,
   type ExamPaperManifest,
@@ -492,6 +496,21 @@ function AppContent() {
   const isPremium = realIsPremium || localPremiumOverride;
   const hasPremiumAccess = realIsPremium;
   const [premiumModalPlan, setPremiumModalPlan] = useState<import('./lib/pricing').PremiumPlanKey>('yearly');
+
+  // ── Daily current affairs: is there an edition to show? ─────────────────────
+  // Students see it once the owner switches it live; the owner (admin email)
+  // also sees editions that are built but not yet published.
+  const [caStatus, setCaStatus] = useState<CaStatus | null>(null);
+  useEffect(() => {
+    if (!user) { setCaStatus(null); return; }
+    let cancelled = false;
+    apiFetch(`${API_BASE}/ca/status`)
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: CaStatus | null) => { if (!cancelled) setCaStatus(data); })
+      .catch(() => { /* optional feature: stay hidden */ });
+    return () => { cancelled = true; };
+  }, [user?.uid]);
+  const showCurrentAffairs = Boolean(caStatus?.latest);
 
   // ── Catalog (from context) ────────────────────────────────────────────────────
   const { catalogSummary, commissionCatalogs, loadingCommissions, feedSummary, dataLoading, feedLoading, globalError, setGlobalError, fetchData, fetchFeedData, loadCommissionCatalog } = useCatalog();
@@ -920,7 +939,8 @@ function AppContent() {
   // When user logs in, this effect re-runs (user is in deps) and transitions to /home.
   useEffect(() => {
     if (!user && view === "home") {
-      if (!PUBLIC_LANDING_PATHS.has(window.location.pathname)) {
+      // /current-affairs is readable without signing in, so its address stays.
+      if (!PUBLIC_LANDING_PATHS.has(window.location.pathname) && !window.location.pathname.startsWith("/current-affairs")) {
         window.history.replaceState({ view }, "", "/");
       }
       return;
@@ -944,7 +964,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -1022,12 +1042,16 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
     });
     const vName = parts[0] || "home";
+    if (vName === "current-affairs" && /^\d{4}-\d{2}-\d{2}$/.test(parts[1] || "")) {
+      // The page reads the day from here; the address bar is rewritten before it mounts.
+      try { sessionStorage.setItem("pg_ca_date", parts[1]); } catch { /* storage blocked */ }
+    }
     if (vName === "commission" && parts[1]) {
       setSelectedCommission(parts[1]);
       setView("commission");
@@ -2695,6 +2719,49 @@ function AppContent() {
       </div>
     );
 
+  if (!user && window.location.pathname.startsWith("/current-affairs"))
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch" as any,
+          background: "var(--pl-page, var(--c-bg))",
+        }}
+      >
+        <header className="ca-public-bar">
+          <button
+            type="button"
+            className="ca-public-brand"
+            onClick={() => {
+              window.history.pushState({}, "", "/");
+              window.location.reload();
+            }}
+          >
+            <img src="/pwa-192x192.png" alt="" width="28" height="28" />
+            <span>Pariksha<b>GPT</b></span>
+          </button>
+          <button type="button" className="ca-btn" onClick={() => setShowAuthModal(true)}>
+            Sign in
+          </button>
+        </header>
+        <div style={{ padding: "16px 16px 0" }}>
+          <Suspense fallback={<ViewLoadingFallback label="Loading current affairs..." />}>
+            <CurrentAffairsView signedIn={false} onSignIn={() => setShowAuthModal(true)} />
+          </Suspense>
+        </div>
+        <AnimatePresence>
+          {showAuthModal && (
+            <AuthModal
+              onClose={() => setShowAuthModal(false)}
+              onGoogleSignIn={handleGoogleSignIn}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    );
+
   if (!user && isInstalledApp)
     return (
       <Suspense fallback={<AppBootFallback />}>
@@ -2985,6 +3052,7 @@ function AppContent() {
                 toggleTheme={toggleTheme}
                 isPremium={realIsPremium}
                 onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
+                showCurrentAffairs={showCurrentAffairs}
               />
             </div>
           </div>
@@ -3043,6 +3111,7 @@ function AppContent() {
                 toggleTheme={toggleTheme}
                 isPremium={realIsPremium}
                 onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
+                showCurrentAffairs={showCurrentAffairs}
                 onToggleSidebar={toggleDesktopSidebar}
               />
             </div>
@@ -3146,6 +3215,11 @@ function AppContent() {
                       />
                     </Suspense>
                   )}
+                  {view === "current-affairs" && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading current affairs..." />}>
+                      <CurrentAffairsView signedIn={Boolean(user)} setView={setView} />
+                    </Suspense>
+                  )}
                   {view === "study-hall" && user && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading Study Hall..." />}>
                       <StudyHallView userId={user.uid} setView={setView} />
@@ -3169,6 +3243,12 @@ function AppContent() {
                         catalogSummary={catalogSummary}
                       />
                     </Suspense>
+                  )}
+                  {view === "home" && caStatus && showCurrentAffairs && (
+                    <CurrentAffairsHomeCard
+                      status={caStatus}
+                      onOpen={() => { phCapture("ca_home_card_clicked", { latest: caStatus.latest }); setView("current-affairs"); }}
+                    />
                   )}
                   {view === "home" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>

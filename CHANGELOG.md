@@ -4,6 +4,18 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-07 — daily current affairs on branch `claude/serene-newton-011m9r` (not live yet)
+
+### Added
+- **Daily current affairs, every evening at 6 PM.** The backend builds up to 10 exam-focused cards and a 5-question quiz each day, fully automatically with Gemini (no Claude needed). It reads official releases (PIB, RBI) and major news feeds, plus Google-Search-backed checks per syllabus area. It picks stories using the mix of real APPSC/TSPSC current-affairs questions, writes cards only from the fetched text, drops any line whose numbers are not in the source, and fact-checks every line with Google Search. A card needs an official source or two different sources. Each card also gets a Telugu version, which keeps the numbers exactly the same; a card whose Telugu does not match shows in English.
+- **Current Affairs page** (`/current-affairs`, also readable without signing in): numbered cards with category colours, a "Remember" key-fact box, an "Exam angle" note, exam tags with a filter, an English/తెలుగు switch, the last 30 days, the quiz, and a "Report an error" button. A card is hidden automatically after 3 different people report it. Telugu font added.
+- A "Current Affairs" entry in the menu and a card on the home page, shown only once there is an edition to read.
+- Starts in **hidden mode**: editions are built every day but only the owner (admin email) can see them, with build numbers and Hide/Show buttons, until `ca_mode` is switched to `live`. When live, publishing also sends a push notification.
+- Database tables for editions, cards, quiz questions and reports, plus two scheduled jobs (build from 4:30 PM, publish at 6 PM IST). Migration not applied yet.
+
+### Fixed
+- Opening `/battle` or `/study-hall` directly (or refreshing on them) could show a "page not found" error from the hosting; they now load the app.
+
 ## 2026-12-07 — security audit fixes on branch `claude/serene-newton-011m9r` (not live yet)
 
 ### Fixed

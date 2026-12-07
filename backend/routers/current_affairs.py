@@ -1,0 +1,409 @@
+"""Daily current affairs API.
+
+Students (no sign-in needed):
+  GET  /ca/status                   is the page live, latest date, card count
+  GET  /ca/edition?date=YYYY-MM-DD  one day's cards + MCQs (latest when no date)
+                                    and the list of recent dates
+  POST /ca/items/{id}/report        "Report an error"; 3 different people hide a card
+
+Owner (admin email signed in):
+  GET  /ca/edition?preview=1        also shows days that are built but not
+                                    published, hidden cards and build stats
+  POST /ca/items/{id}/hidden        hide or show a card
+  POST /ca/run?force=1              rebuild today from scratch
+
+Scheduled (pg_cron with X-Cron-Key, see migrations/20261207_current_affairs.sql):
+  POST /ca/run      every 10 minutes 4:30-7:20 PM IST: runs the next build
+                    steps, then publishes once it is 6 PM
+  POST /ca/publish  6:00 PM IST: publishes today's edition and queues the
+                    push notification
+
+app_settings.ca_mode = 'hidden' keeps everything owner-only (editions are still
+built every day so they can be checked); 'live' publishes at 6 PM.
+"""
+from __future__ import annotations
+
+import hashlib
+import random
+import threading
+import time
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Optional
+
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
+
+import current_affairs as ca
+from auth import ADMIN_EMAILS, optional_user
+from config import supabase
+from routers import reminders as _rem
+
+router = APIRouter()
+
+RUN_BUDGET_S = 120.0
+LOCK_S = 285
+MAX_ATTEMPTS = 3
+REPORTS_TO_HIDE = 3
+ARCHIVE_DAYS = 30
+_ITEM_FIELDS = "id, rank, category, tags, en, te, hidden, report_count"
+_MCQ_FIELDS = "rank, item_rank, answer, en, te"
+
+_profile_cache: dict[str, Any] = {}
+_profile_lock = threading.Lock()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _is_admin(user: dict) -> bool:
+    email = str((user or {}).get("email") or "").strip().lower()
+    return bool(email) and email in ADMIN_EMAILS
+
+
+def _live() -> bool:
+    return _rem._setting("ca_mode", "hidden").strip().lower() == "live"
+
+
+def _parse_day(value: Optional[str]) -> Optional[date]:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        raise HTTPException(400, "Use a date like 2026-12-07.")
+
+
+# ── build inputs ─────────────────────────────────────────────────────────────
+
+def _pyq_profile() -> dict:
+    """How often each current-affairs area appears in real past questions, plus
+    25 sample questions. Cached for 6 hours."""
+    with _profile_lock:
+        cached = _profile_cache.get("profile")
+        if cached and time.time() - cached[0] < 6 * 3600:
+            return cached[1]
+    rows = (
+        supabase.table("questions").select("topic, question_text")
+        .eq("subject", "Current Affairs").eq("is_active", True).limit(2000).execute().data or []
+    )
+    mix: dict[str, int] = {}
+    for r in rows:
+        topic = str(r.get("topic") or "").strip()
+        if topic:
+            mix[topic] = mix.get(topic, 0) + 1
+    total = sum(mix.values()) or 1
+    mix_pct = {k: f"{round(100 * v / total)}%" for k, v in sorted(mix.items(), key=lambda kv: -kv[1])}
+    texts = [ca.clean_text(r.get("question_text"), 220) for r in rows]
+    texts = [t for t in texts if len(t) > 30]
+    examples = random.Random(len(texts)).sample(texts, min(25, len(texts)))
+    profile = {"mix": mix_pct, "examples": examples}
+    with _profile_lock:
+        _profile_cache["profile"] = (time.time(), profile)
+    return profile
+
+
+def _recent_headlines(day: date) -> list[str]:
+    since = (day - timedelta(days=7)).isoformat()
+    rows = (
+        supabase.table("ca_items").select("en").gte("edition_date", since)
+        .lt("edition_date", day.isoformat()).limit(80).execute().data or []
+    )
+    return [str((r.get("en") or {}).get("headline") or "") for r in rows if (r.get("en") or {}).get("headline")]
+
+
+def _deps(day: date) -> ca.Deps:
+    try:
+        profile = _pyq_profile()
+    except Exception as exc:
+        print(f"WARN ca profile unavailable: {exc}")
+        profile = {"mix": {}, "examples": []}
+    try:
+        recent = _recent_headlines(day)
+    except Exception as exc:
+        print(f"WARN ca recent headlines unavailable: {exc}")
+        recent = []
+    return ca.Deps(llm=ca.gemini_call, get=ca.http_get, profile=profile, recent_headlines=recent)
+
+
+# ── edition rows ─────────────────────────────────────────────────────────────
+
+def _get_edition(day: date) -> Optional[dict]:
+    rows = supabase.table("ca_editions").select("*").eq("edition_date", day.isoformat()).limit(1).execute().data or []
+    return rows[0] if rows else None
+
+
+def _ensure_edition(day: date) -> dict:
+    existing = _get_edition(day)
+    if existing:
+        return existing
+    supabase.table("ca_editions").upsert(
+        {"edition_date": day.isoformat(), "publish_at": ca.publish_at_for(day).isoformat()},
+        on_conflict="edition_date", ignore_duplicates=True,
+    ).execute()
+    return _get_edition(day) or {"edition_date": day.isoformat(), "status": "building", "stage": "collect", "state": {}, "attempts": 0}
+
+
+def _take_lock(day: date, now: datetime) -> bool:
+    res = (
+        supabase.table("ca_editions")
+        .update({"locked_until": (now + timedelta(seconds=LOCK_S)).isoformat()})
+        .eq("edition_date", day.isoformat()).lt("locked_until", now.isoformat()).execute()
+    )
+    return bool(res.data)
+
+
+def _update_edition(day: date, fields: dict) -> None:
+    supabase.table("ca_editions").update({**fields, "updated_at": _now().isoformat()}).eq(
+        "edition_date", day.isoformat()
+    ).execute()
+
+
+def _save_final(day: date, state: dict) -> dict:
+    items, mcqs = ca.final_rows(state, day)
+    supabase.table("ca_mcqs").delete().eq("edition_date", day.isoformat()).execute()
+    supabase.table("ca_items").delete().eq("edition_date", day.isoformat()).execute()
+    if items:
+        supabase.table("ca_items").insert(items).execute()
+    if mcqs:
+        supabase.table("ca_mcqs").insert(mcqs).execute()
+    stats = {
+        "cards": len(items),
+        "mcqs": len(mcqs),
+        "telugu_cards": sum(1 for i in items if i.get("te")),
+        "candidates": len(state.get("candidates") or []),
+        "shortlisted": len(state.get("picks") or []),
+        "written": int(state.get("written_count") or 0),
+        "feeds": state.get("collect_report") or {},
+    }
+    # The bulky working data is not needed once the cards are saved.
+    _update_edition(day, {"status": "ready", "stage": "done", "state": {}, "stats": stats, "error": None})
+    return stats
+
+
+def _publish(day: date, now: datetime) -> dict:
+    edition = _get_edition(day)
+    if not edition:
+        return {"published": False, "reason": "no edition"}
+    if edition.get("status") == "published":
+        return {"published": False, "reason": "already published"}
+    if edition.get("status") != "ready":
+        return {"published": False, "reason": f"edition is {edition.get('status')}"}
+    if not _live():
+        return {"published": False, "reason": "ca_mode is hidden"}
+    if now < ca.publish_at_for(day):
+        return {"published": False, "reason": "before 6 PM"}
+    _update_edition(day, {"status": "published", "published_at": now.isoformat()})
+    count = (edition.get("stats") or {}).get("cards") or 10
+    try:
+        supabase.table("push_broadcasts").upsert({
+            "kind": "announcement",
+            "title": "Today's current affairs are ready",
+            "body": f"{count} exam-focused updates for APPSC, TGPSC and UPSC, with a 5-question quiz.",
+            "url": "/current-affairs",
+            "commission": None,
+            "dedupe_key": f"ca:{day.isoformat()}",
+        }, on_conflict="dedupe_key", ignore_duplicates=True).execute()
+        push = _rem._run_updates(now)
+    except Exception as exc:
+        push = {"error": str(exc)[:300]}
+    return {"published": True, "push": push}
+
+
+def run_build(day: date, now: datetime, *, force: bool = False, deps: Optional[ca.Deps] = None,
+              budget_s: float = RUN_BUDGET_S) -> dict:
+    """One scheduled call: run the next build steps for `day`, then publish if due."""
+    edition = _ensure_edition(day)
+    if force:
+        supabase.table("ca_mcqs").delete().eq("edition_date", day.isoformat()).execute()
+        supabase.table("ca_items").delete().eq("edition_date", day.isoformat()).execute()
+        _update_edition(day, {"status": "building", "stage": "collect", "state": {}, "stats": {},
+                              "attempts": 0, "error": None, "published_at": None})
+        edition = {**edition, "status": "building", "stage": "collect", "state": {}, "attempts": 0}
+
+    status = edition.get("status")
+    if status in ("ready", "published"):
+        return {"date": day.isoformat(), "status": status, **_publish(day, now)}
+    if status == "failed":
+        return {"date": day.isoformat(), "status": "failed", "error": edition.get("error")}
+    if not _take_lock(day, now):
+        return {"date": day.isoformat(), "status": "busy"}
+
+    stage = edition.get("stage") or "collect"
+    state = edition.get("state") or {}
+    started_stage = stage
+    try:
+        deps = deps or _deps(day)
+
+        def save(next_stage: str, next_state: dict) -> None:
+            _update_edition(day, {"stage": next_stage, "state": next_state})
+
+        stage, state = ca.advance(stage, state, day, deps, budget_s=budget_s, on_progress=save)
+    except Exception as exc:
+        attempts = int(edition.get("attempts") or 0) + 1
+        failed = attempts >= MAX_ATTEMPTS
+        _update_edition(day, {
+            "attempts": attempts, "error": f"{started_stage}: {str(exc)[:400]}",
+            "status": "failed" if failed else "building",
+            "locked_until": "1970-01-01T00:00:00+00:00",
+        })
+        print(f"[ca] {day} failed at {started_stage} (attempt {attempts}): {exc}")
+        return {"date": day.isoformat(), "status": "failed" if failed else "building", "error": str(exc)[:400]}
+
+    if stage != "done":
+        _update_edition(day, {"locked_until": "1970-01-01T00:00:00+00:00"})
+        return {"date": day.isoformat(), "status": "building", "stage": stage}
+
+    stats = _save_final(day, state)
+    _update_edition(day, {"locked_until": "1970-01-01T00:00:00+00:00"})
+    print(f"[ca] {day} ready: {stats}")
+    return {"date": day.isoformat(), "status": "ready", "stats": stats, **_publish(day, now)}
+
+
+# ── scheduled endpoints ──────────────────────────────────────────────────────
+
+@router.post("/ca/run")
+def ca_run(
+    force: bool = Query(False),
+    x_cron_key: Optional[str] = Header(None),
+    user: dict = Depends(optional_user),
+):
+    admin = _is_admin(user)
+    if not admin:
+        _rem._check_cron_key(x_cron_key)
+    now = _now()
+    return run_build(ca.edition_date_for(now), now, force=force and admin)
+
+
+@router.post("/ca/publish")
+def ca_publish(x_cron_key: Optional[str] = Header(None), user: dict = Depends(optional_user)):
+    if not _is_admin(user):
+        _rem._check_cron_key(x_cron_key)
+    now = _now()
+    day = ca.edition_date_for(now)
+    return {"date": day.isoformat(), **_publish(day, now)}
+
+
+# ── student endpoints ────────────────────────────────────────────────────────
+
+def _visible_statuses(preview: bool) -> list[str]:
+    return ["published", "ready"] if preview else ["published"]
+
+
+@router.get("/ca/status")
+def ca_status(user: dict = Depends(optional_user)):
+    admin = _is_admin(user)
+    live = _live()
+    if not live and not admin:
+        return {"live": False}
+    rows = (
+        supabase.table("ca_editions").select("edition_date, status, stats")
+        .in_("status", _visible_statuses(admin)).order("edition_date", desc=True).limit(1).execute().data or []
+    )
+    latest = rows[0] if rows else None
+    return {
+        "live": live,
+        "preview": admin and not live,
+        "latest": latest["edition_date"] if latest else None,
+        "count": ((latest or {}).get("stats") or {}).get("cards", 0),
+        "today": ca.edition_date_for(_now()).isoformat(),
+    }
+
+
+@router.get("/ca/edition")
+def ca_edition(
+    date_: Optional[str] = Query(None, alias="date"),
+    preview: bool = Query(False),
+    user: dict = Depends(optional_user),
+):
+    admin = _is_admin(user)
+    preview = preview and admin
+    if not _live() and not preview:
+        raise HTTPException(404, "Current affairs are not available yet.")
+    statuses = _visible_statuses(preview)
+    dates = (
+        supabase.table("ca_editions").select("edition_date, status")
+        .in_("status", statuses).order("edition_date", desc=True).limit(ARCHIVE_DAYS).execute().data or []
+    )
+    wanted = _parse_day(date_)
+    if wanted is None:
+        if not dates:
+            return {"date": None, "items": [], "mcqs": [], "dates": [], "next_at": ca.publish_at_for(ca.edition_date_for(_now())).isoformat()}
+        wanted = date.fromisoformat(dates[0]["edition_date"])
+    edition = _get_edition(wanted)
+    if not edition or edition.get("status") not in statuses:
+        raise HTTPException(404, "No current affairs for that day.")
+    items_q = supabase.table("ca_items").select(_ITEM_FIELDS).eq("edition_date", wanted.isoformat())
+    if not preview:
+        items_q = items_q.eq("hidden", False)
+    items = items_q.order("rank").execute().data or []
+    mcqs = (
+        supabase.table("ca_mcqs").select(_MCQ_FIELDS).eq("edition_date", wanted.isoformat())
+        .order("rank").execute().data or []
+    )
+    shown_ranks = {i["rank"] for i in items if not i.get("hidden")}
+    mcqs = [m for m in mcqs if m.get("item_rank") is None or m["item_rank"] in shown_ranks]
+    if not preview:
+        for i in items:
+            i.pop("hidden", None)
+            i.pop("report_count", None)
+    body: dict[str, Any] = {
+        "date": wanted.isoformat(),
+        "status": edition.get("status"),
+        "items": items,
+        "mcqs": mcqs,
+        "dates": [d["edition_date"] for d in dates],
+        "next_at": ca.publish_at_for(ca.edition_date_for(_now())).isoformat(),
+    }
+    if preview:
+        body["preview"] = True
+        body["stats"] = edition.get("stats") or {}
+        body["error"] = edition.get("error")
+    return body
+
+
+def _reporter_key(user: dict, request: Request) -> str:
+    if user.get("uid"):
+        return f"u:{user['uid']}"
+    ip = request.client.host if request.client else ""
+    ua = request.headers.get("user-agent", "")
+    return "a:" + hashlib.sha256(f"{ip}|{ua}".encode()).hexdigest()[:32]
+
+
+@router.post("/ca/items/{item_id}/report")
+def ca_report(
+    item_id: int,
+    request: Request,
+    payload: dict = Body(default={}),
+    user: dict = Depends(optional_user),
+):
+    rows = supabase.table("ca_items").select("id, hidden").eq("id", item_id).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(404, "Card not found.")
+    reason = ca.clean_text((payload or {}).get("reason"), 300)
+    supabase.table("ca_reports").upsert(
+        {"item_id": item_id, "reporter_key": _reporter_key(user, request), "reason": reason},
+        on_conflict="item_id,reporter_key", ignore_duplicates=True,
+    ).execute()
+    count = (
+        supabase.table("ca_reports").select("id", count="exact").eq("item_id", item_id).execute().count or 0
+    )
+    fields: dict[str, Any] = {"report_count": count}
+    if count >= REPORTS_TO_HIDE:
+        fields["hidden"] = True
+    supabase.table("ca_items").update(fields).eq("id", item_id).execute()
+    return {"ok": True}
+
+
+@router.post("/ca/items/{item_id}/hidden")
+def ca_set_hidden(item_id: int, payload: dict = Body(...), user: dict = Depends(optional_user)):
+    if not _is_admin(user):
+        raise HTTPException(403, "Admins only.")
+    hidden = bool((payload or {}).get("hidden"))
+    fields: dict[str, Any] = {"hidden": hidden}
+    if not hidden:
+        fields["report_count"] = 0
+        supabase.table("ca_reports").delete().eq("item_id", item_id).execute()
+    res = supabase.table("ca_items").update(fields).eq("id", item_id).execute()
+    if not res.data:
+        raise HTTPException(404, "Card not found.")
+    return {"ok": True, "hidden": hidden}

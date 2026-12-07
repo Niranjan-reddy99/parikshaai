@@ -74,7 +74,11 @@
         { "source": "/report", "destination": "/index.html" },
         { "source": "/report/**", "destination": "/index.html" },
         { "source": "/commission/**", "destination": "/index.html" },
-        { "source": "/exam-detail/**", "destination": "/index.html" }
+        { "source": "/exam-detail/**", "destination": "/index.html" },
+        { "source": "/battle", "destination": "/index.html" },
+        { "source": "/study-hall", "destination": "/index.html" },
+        { "source": "/current-affairs", "destination": "/index.html" },
+        { "source": "/current-affairs/**", "destination": "/index.html" }
       ],
       "headers": [
         {
@@ -174,7 +178,11 @@
         { "source": "/report", "destination": "/index.html" },
         { "source": "/report/**", "destination": "/index.html" },
         { "source": "/commission/**", "destination": "/index.html" },
-        { "source": "/exam-detail/**", "destination": "/index.html" }
+        { "source": "/exam-detail/**", "destination": "/index.html" },
+        { "source": "/battle", "destination": "/index.html" },
+        { "source": "/study-hall", "destination": "/index.html" },
+        { "source": "/current-affairs", "destination": "/index.html" },
+        { "source": "/current-affairs/**", "destination": "/index.html" }
       ],
       "headers": [
         {

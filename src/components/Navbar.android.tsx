@@ -38,6 +38,7 @@ interface NavbarProps {
   isPremium?: boolean;
   onOpenPremium?: () => void;
   onToggleSidebar?: () => void;
+  showCurrentAffairs?: boolean;
 }
 
 function NavIcon({ name }: { name: string }) {
@@ -61,6 +62,11 @@ function NavIcon({ name }: { name: string }) {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14.5 17.5 3 6V3h3l11.5 11.5" /><path d="m13 19 6-6" /><path d="m16 16 4 4" /><path d="m19 21 2-2" />
         <path d="M14.5 6.5 18 3h3v3l-3.5 3.5" /><path d="m5 14 4 4" /><path d="m7 17-3 3" /><path d="m3 19 2 2" />
+      </svg>
+    ),
+    newspaper: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M15 18h-5" /><path d="M18 14h-8" /><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2" /><rect width="8" height="4" x="10" y="6" rx="1" />
       </svg>
     ),
     timer: (
@@ -162,6 +168,7 @@ export function Navbar({
   isPremium = false,
   onOpenPremium,
   onToggleSidebar,
+  showCurrentAffairs = false,
 }: NavbarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
@@ -261,6 +268,11 @@ export function Navbar({
         }
       },
     },
+    ...(showCurrentAffairs ? [{
+      id: 'current-affairs', icon: 'newspaper', label: 'Current Affairs', isActive: view === 'current-affairs',
+      badge: { text: 'DAILY', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)' },
+      onClick: () => setView('current-affairs'),
+    }] : []),
     {
       id: 'battle', icon: 'swords', label: 'Battle', isActive: view === 'battle',
       badge: { text: 'NEW', color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.12)' },
