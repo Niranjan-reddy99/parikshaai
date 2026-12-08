@@ -54,16 +54,30 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 IST = ZoneInfo("Asia/Kolkata")
-MAX_CARDS = 10
+# Each edition: up to 7 national/international cards and up to 4 Andhra Pradesh /
+# Telangana cards (owner's mix, Dec 2026). When one side has too few cards that pass
+# the fact check, the other side fills in up to TARGET_CARDS.
+NATIONAL_CARDS = 7
+STATE_CARDS = 4
+TARGET_CARDS = 10
+MAX_CARDS = NATIONAL_CARDS + STATE_CARDS
 MAX_MCQS = 5
 MIN_CARDS_TO_PUBLISH = 3
 PUBLISH_HOUR_IST = 18
-# The fact check drops some cards, so more are picked and written than are
-# published; the best MAX_CARDS that pass are kept.
-SHORTLIST_SIZE = 22
-WRITE_MAX = 16
-MAX_CANDIDATES = 260
+# The fact check drops some cards, so about twice as many are picked and written as
+# are published. National and state stories are picked in separate calls so that a
+# busy state news day can never crowd out national news (or the other way round).
+SHORTLIST_NATIONAL = 16
+SHORTLIST_STATE = 8
+SHORTLIST_SIZE = SHORTLIST_NATIONAL + SHORTLIST_STATE
+WRITE_MAX = SHORTLIST_SIZE
+WRITE_BATCH = 8          # cards per writing call: smaller replies are more reliable
+MIN_PICK_SCORE = 5
+MAX_CANDIDATES = {"national": 220, "state": 120}
 EVIDENCE_CHARS = 4000
+# Cards that get Wikipedia background (one Flash call each): the likely final set
+# plus a few spares, not every written card.
+CONTEXT_SPARE = {"national": 3, "state": 2}
 
 STAGES = ("collect", "select", "write", "context", "verify", "translate", "done")
 WIKI_API = "https://en.wikipedia.org/w/api.php"
@@ -101,11 +115,15 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
     ("The Hindu Telangana", "https://www.thehindu.com/news/national/telangana/feeder/default.rss", "news"),
     ("The Hindu International", "https://www.thehindu.com/news/international/feeder/default.rss", "news"),
     ("The Hindu Business", "https://www.thehindu.com/business/feeder/default.rss", "news"),
+    ("The Hindu Economy", "https://www.thehindu.com/business/Economy/feeder/default.rss", "news"),
+    ("The Hindu Science", "https://www.thehindu.com/sci-tech/science/feeder/default.rss", "news"),
+    ("The Hindu Health", "https://www.thehindu.com/sci-tech/health/feeder/default.rss", "news"),
     ("The Hindu Sci-Tech", "https://www.thehindu.com/sci-tech/feeder/default.rss", "news"),
     ("The Hindu Environment", "https://www.thehindu.com/sci-tech/energy-and-environment/feeder/default.rss", "news"),
     ("The Hindu Sport", "https://www.thehindu.com/sport/feeder/default.rss", "news"),
     ("Indian Express India", "https://indianexpress.com/section/india/feed/", "news"),
     ("Indian Express Explained", "https://indianexpress.com/section/explained/feed/", "news"),
+    ("Indian Express Economy", "https://indianexpress.com/section/business/economy/feed/", "news"),
     ("Telangana Today", "https://telanganatoday.com/feed", "news"),
 ] + [
     # Google News topic searches: free RSS, one per syllabus area. Each item names
@@ -122,8 +140,27 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
         ("Appointments & Awards", "appointed+OR+award+conferred+India"),
         ("International", "India+signs+MoU+OR+summit+OR+bilateral"),
         ("Reports & Indices", "India+ranks+index+report"),
+        # Headlines from PIB and Indian Express even on days their own feeds do not
+        # answer the server. A PIB item counts as an official source.
+        ("PIB releases", "site%3Apib.gov.in"),
+        ("Indian Express", "site%3Aindianexpress.com+India"),
     ]
 ]
+
+# Feeds whose items are Andhra Pradesh / Telangana news. Items from other feeds join
+# the state list when their headline names an AP or Telangana place or institution.
+STATE_FEEDS = frozenset({
+    "The Hindu Andhra Pradesh", "The Hindu Telangana", "Google News: AP government", "Google News: Telangana government",
+})
+STATE_WORDS = re.compile(
+    r"\b(andhra|telangana|hyderabad|secunderabad|amaravati|visakhapatnam|vizag|vijayawada|tirupati|tirumala|"
+    r"guntur|nellore|kurnool|kakinada|rajahmundry|rajamahendravaram|anantapur|srikakulam|warangal|karimnagar|"
+    r"khammam|nizamabad|nalgonda|mahabubnagar|godavari|polavaram|kaleshwaram|srisailam|singareni|apsrtc|"
+    r"tgsrtc|tsrtc|ghmc)\b",
+    re.I,
+)
+STATE_CATEGORIES = ("andhra-pradesh", "telangana")
+REGIONS = ("national", "state")
 
 # Static syllabus areas a card can point to. They are the subject/topic names of
 # the question bank, so "Practise PYQs" opens real past questions on that topic.
@@ -322,6 +359,9 @@ def tags_for(category: str, tags: Any) -> list[str]:
 @dataclass
 class LLMResult:
     text: str
+    model: str = ""        # the model name that answered
+    in_tokens: int = 0
+    out_tokens: int = 0    # includes thinking tokens (billed as output)
 
 
 LLM = Callable[..., LLMResult]
@@ -403,7 +443,14 @@ def gemini_call(prompt: str, *, model: str, json_mode: bool = False,
                     with _model_lock:
                         _working_model[model] = (name, loc)
                     print(f"[ca] using {name} in {loc} for '{model}'")
-                return LLMResult(text=resp.text or "")
+                meta = getattr(resp, "usage_metadata", None)
+                return LLMResult(
+                    text=resp.text or "",
+                    model=name,
+                    in_tokens=int(getattr(meta, "prompt_token_count", 0) or 0),
+                    out_tokens=int(getattr(meta, "candidates_token_count", 0) or 0)
+                    + int(getattr(meta, "thoughts_token_count", 0) or 0),
+                )
             except Exception as exc:
                 last = exc
                 if _is_missing_model(exc):
@@ -453,16 +500,25 @@ def _parse_date(value: str) -> Optional[datetime]:
     return parsed
 
 
-def parse_feed(xml_text: str, source: str, kind: str) -> list[dict]:
-    """Items from an RSS or Atom feed: title, summary, url, source, kind, published (ISO or '')."""
+_ITEM_RE = re.compile(r"<(item|entry)\b[^>]*>(.*?)</\1\s*>", re.S | re.I)
+_FIELD_RE = re.compile(r"<([A-Za-z][\w:.-]*)\b([^>]*?)(?:/>|>(.*?)</\1\s*>)", re.S)
+_CDATA_RE = re.compile(r"^\s*<!\[CDATA\[(.*?)\]\]>\s*$", re.S)
+
+
+def _attr(attrs: str, name: str) -> str:
+    m = re.search(name + r"""\s*=\s*["']([^"']+)["']""", attrs or "")
+    return html.unescape(m.group(1)) if m else ""
+
+
+def _feed_fields_strict(xml_text: str) -> Optional[list[dict]]:
+    """Fields of each item, or None when the feed is not well-formed XML."""
     try:
         root = ET.fromstring(xml_text.encode("utf-8") if isinstance(xml_text, str) else xml_text)
     except ET.ParseError:
-        return []
-    items = []
+        return None
+    out = []
     for node in root.iter():
-        tag = node.tag.rsplit("}", 1)[-1]
-        if tag not in ("item", "entry"):
+        if node.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
             continue
         fields: dict[str, str] = {}
         for child in node:
@@ -474,10 +530,46 @@ def parse_feed(xml_text: str, source: str, kind: str) -> list[dict]:
                 fields.setdefault("outlet_name", child.text or "")
             elif child.text:
                 fields.setdefault(name, child.text)
+        out.append(fields)
+    return out
+
+
+def _feed_fields_loose(xml_text: str) -> list[dict]:
+    """Item fields read with patterns, for feeds that are not valid XML (a stray '&'
+    or an unclosed tag would otherwise lose the whole feed)."""
+    out = []
+    for item in _ITEM_RE.finditer(xml_text or ""):
+        fields: dict[str, str] = {}
+        for f in _FIELD_RE.finditer(item.group(2)):
+            name = f.group(1).rsplit(":", 1)[-1]
+            attrs, body = f.group(2) or "", f.group(3) or ""
+            cdata = _CDATA_RE.match(body)
+            body = cdata.group(1) if cdata else body
+            if name == "link" and _attr(attrs, "href"):
+                fields.setdefault("link", _attr(attrs, "href"))
+            elif name == "source" and _attr(attrs, "url"):
+                fields.setdefault("outlet", _attr(attrs, "url"))
+                fields.setdefault("outlet_name", html.unescape(body))
+            elif body.strip():
+                fields.setdefault(name, html.unescape(body).strip() if name == "link" else body)
+        out.append(fields)
+    return out
+
+
+def parse_feed(xml_text: str, source: str, kind: str) -> list[dict]:
+    """Items from an RSS or Atom feed: title, summary, url, source, kind, published (ISO or '')."""
+    if not xml_text:
+        return []
+    all_fields = _feed_fields_strict(xml_text)
+    if all_fields is None:
+        all_fields = _feed_fields_loose(xml_text if isinstance(xml_text, str) else xml_text.decode("utf-8", "replace"))
+    items = []
+    for fields in all_fields:
         title = clean_text(fields.get("title"), 220)
         if not title:
             continue
-        published = _parse_date(fields.get("pubDate") or fields.get("published") or fields.get("updated") or "")
+        published = _parse_date(fields.get("pubDate") or fields.get("published") or fields.get("updated")
+                                or fields.get("date") or "")
         outlet = domain_of(fields.get("outlet", ""))
         suffix = " - " + clean_text(fields.get("outlet_name"), 80)
         if outlet and len(suffix) > 3 and title.endswith(suffix):
@@ -494,14 +586,23 @@ def parse_feed(xml_text: str, source: str, kind: str) -> list[dict]:
     return items
 
 
-def collect_feed_items(feeds: list[tuple[str, str, str]], day: date, get: HttpGet) -> tuple[list[dict], dict]:
+def collect_feed_items(feeds: list[tuple[str, str, str]], day: date,
+                       get: HttpGet) -> tuple[list[dict], dict, dict]:
+    """All items from the day's news window, a count per feed, and why a feed gave nothing."""
     start, end = news_window(day)
     report: dict[str, int] = {}
+    errors: dict[str, str] = {}
 
     def one(feed: tuple[str, str, str]) -> list[dict]:
         name, url, kind = feed
         body = get(url, 12.0)
-        rows = parse_feed(body, name, kind) if body else []
+        if not body:
+            report[name] = 0
+            errors[name] = "no response (site down, or it refused the server)"
+            return []
+        rows = parse_feed(body, name, kind)
+        if not rows:
+            errors[name] = f"no items could be read ({len(body)} characters received)"
         kept = []
         for row in rows:
             when = _parse_date(row["published"]) if row["published"] else None
@@ -513,13 +614,21 @@ def collect_feed_items(feeds: list[tuple[str, str, str]], day: date, get: HttpGe
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         batches = list(pool.map(one, feeds))
-    return [row for batch in batches for row in batch], report
+    return [row for batch in batches for row in batch], report, errors
+
+
+def region_of(row: dict) -> str:
+    """'state' for Andhra Pradesh / Telangana news, else 'national'."""
+    if row.get("source") in STATE_FEEDS or STATE_WORDS.search(row.get("title") or ""):
+        return "state"
+    return "national"
 
 
 def merge_candidates(rows: list[dict]) -> list[dict]:
-    """Drop exact duplicate titles, give every candidate an id, official items first."""
+    """Drop duplicate titles, split national and state news, and take items from every
+    feed in turn (official feeds first) so that one busy feed cannot fill the list."""
     seen: set[str] = set()
-    merged = []
+    queues: dict[tuple[str, str], list[dict]] = {}
     for row in sorted(rows, key=lambda r: 0 if r.get("kind") == "official" else 1):
         key = norm_title(row["title"])
         if not key or key in seen:
@@ -530,34 +639,57 @@ def merge_candidates(rows: list[dict]) -> list[dict]:
             d = domain_of(row["url"])
             if d and d != "news.google.com" and d not in domains:
                 domains.append(d)
-        merged.append({**row, "domains": domains})
-        if len(merged) >= MAX_CANDIDATES:
-            break
+        region = region_of(row)
+        queues.setdefault((region, row.get("source") or ""), []).append({**row, "domains": domains, "region": region})
+    merged: list[dict] = []
+    for region in REGIONS:
+        lists = [list(q) for (r, _), q in queues.items() if r == region]
+        lists.sort(key=lambda q: 0 if q[0].get("kind") == "official" else 1)
+        taken: list[dict] = []
+        cap = MAX_CANDIDATES[region]
+        while len(taken) < cap and any(lists):
+            for q in lists:
+                if q and len(taken) < cap:
+                    taken.append(q.pop(0))
+        merged.extend(taken)
     for i, row in enumerate(merged, 1):
         row["id"] = f"c{i}"
     return merged
 
 
 def step_collect(state: dict, day: date, *, get: HttpGet, feeds=None) -> dict:
-    feed_rows, feed_report = collect_feed_items(feeds or DEFAULT_FEEDS, day, get)
+    feed_rows, feed_report, feed_errors = collect_feed_items(feeds or DEFAULT_FEEDS, day, get)
     candidates = merge_candidates(feed_rows)
     if len(candidates) < 5:
         raise RuntimeError(f"only {len(candidates)} news items found")
-    return {**state, "candidates": candidates, "collect_report": feed_report}
+    for name, why in feed_errors.items():
+        print(f"[ca] feed '{name}': {why}")
+    return {**state, "candidates": candidates, "collect_report": feed_report, "feed_errors": feed_errors}
 
 
 # ── step 2: select ───────────────────────────────────────────────────────────
 
-def select_prompt(candidates: list[dict], profile: dict, recent_headlines: list[str]) -> str:
+REGION_BRIEF = {
+    "national": """Pick NATIONAL and INTERNATIONAL stories only (Andhra Pradesh and Telangana stories are picked separately, skip them here).
+Return the best {want} different stories, best first, score 5 or more. Cover the whole day: Union Cabinet and ministries, schemes, polity, bills and judgments, economy, RBI and banking, international relations and summits, environment and species, science, health and space, defence, reports and indices, and two or three quick facts (awards, appointments, sports, important days). A national paper carries 20 or more exam-relevant stories a day, so a list shorter than {want} should be rare.""",
+    "state": """Pick ANDHRA PRADESH and TELANGANA stories only (national stories are picked separately, skip them here).
+Return the best {want} different stories, best first, score 5 or more, about half from each state when both have news: state schemes, Cabinet decisions, budgets and finances, projects, irrigation and infrastructure, MoUs and investments, institutions and appointments, culture, heritage, firsts and records.""",
+}
+
+
+def select_prompt(candidates: list[dict], profile: dict, recent_headlines: list[str],
+                  region: str = "national", want: int = SHORTLIST_NATIONAL) -> str:
     lines = []
     for c in candidates:
         lines.append(json.dumps({
             "id": c["id"], "title": c["title"], "summary": c.get("summary", "")[:280], "source": c.get("source", ""),
+            "full": has_full_text(c),
         }, ensure_ascii=False))
     mix = ", ".join(f"{k}: {v}" for k, v in (profile.get("mix") or {}).items())
     examples = "\n".join(f"- {q}" for q in (profile.get("examples") or [])[:20])
     recent = "\n".join(f"- {h}" for h in recent_headlines[:60]) or "- (none)"
     cats = ", ".join(CATEGORIES)
+    brief = REGION_BRIEF[region].format(want=want)
     return f"""You choose today's current affairs for APPSC, TGPSC and UPSC aspirants. Be strict: only items likely to be asked.
 
 {RULES}
@@ -568,13 +700,20 @@ Real past questions (this is the level and type of fact that gets asked):
 Already covered in the last 7 days (skip unless there is a genuinely new development):
 {recent}
 
-Score every candidate 0-10 for exam likelihood: direct-question potential (scheme, appointment, treaty, index rank, first/record), link to a static syllabus topic, AP/Telangana relevance, new today. Group candidates that are the same story.
+{brief}
+
+Score every candidate 0-10 for exam likelihood: direct-question potential (scheme, appointment, treaty, index rank, first/record), link to a static syllabus topic, AP/Telangana relevance, new today. Put candidates that are the same story into one pick. A candidate with "full": false has only a headline: for the same story always add a "full": true candidate to the pick, and prefer stories that have one.
 Return ONLY JSON:
 {{"picks": [{{"ids": ["c3", "c17"], "score": 9, "category": one of [{cats}], "tags": ["UPSC","APPSC","TGPSC","Police"], "why": "short reason"}}]}}
-Aim for 15 to {SHORTLIST_SIZE} picks (never more), only score 6 or more, best first; a later fact check drops some, so a full list matters. Aim for a balanced day: 3 to 5 Andhra Pradesh items and 3 to 5 Telangana items when they exist, then national, international, economy, science/environment, and one or two quick facts (awards, appointments, sports, days).
 
 Candidates:
 """ + "\n".join(lines)
+
+
+def has_full_text(candidate: dict) -> bool:
+    """True when the article itself can be fetched (Google News links cannot)."""
+    url = candidate.get("url") or ""
+    return bool(url) and "news.google.com" not in url
 
 
 def article_text(url: str, get: HttpGet) -> str:
@@ -594,10 +733,14 @@ def article_text(url: str, get: HttpGet) -> str:
     return text
 
 
-def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_headlines: list[str], model: str) -> dict:
-    candidates = state.get("candidates") or []
-    by_id = {c["id"]: c for c in candidates}
-    res = llm(select_prompt(candidates, profile, recent_headlines), model=model, json_mode=True, temperature=0.1, thinking=0)
+def _select_region(region: str, candidates: list[dict], *, llm: LLM, profile: dict,
+                   recent_headlines: list[str], model: str, want: int) -> list[dict]:
+    pool = [c for c in candidates if c.get("region", "national") == region]
+    if not pool:
+        return []
+    by_id = {c["id"]: c for c in pool}
+    res = llm(select_prompt(pool, profile, recent_headlines, region, want), model=model, json_mode=True,
+              temperature=0.1, max_tokens=8192, thinking=0)
     data = extract_json(res.text)
     picks = []
     used: set[str] = set()
@@ -610,10 +753,12 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
         except (TypeError, ValueError):
             score = 0
         category = str(raw.get("category") or "").strip().lower()
-        if not ids or score < 6 or category not in CATEGORIES:
+        if not ids or score < MIN_PICK_SCORE or category not in CATEGORIES:
             continue
         used.update(ids)
         members = [by_id[i] for i in ids]
+        # The article that can be fetched goes first: it becomes the evidence.
+        members.sort(key=lambda m: 0 if has_full_text(m) else 1)
         domains: list[str] = []
         for m in members:
             for d in m.get("domains") or []:
@@ -626,11 +771,33 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
             "tags": order_tags(raw.get("tags")) or ["UPSC"],
             "members": members,
             "domains": domains,
+            "region": region,
         })
-        if len(picks) >= SHORTLIST_SIZE:
+        if len(picks) >= want:
             break
+    return picks
+
+
+def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_headlines: list[str], model: str) -> dict:
+    candidates = state.get("candidates") or []
+    wants = {"national": SHORTLIST_NATIONAL, "state": SHORTLIST_STATE}
+    errors: dict[str, str] = {}
+
+    def run(region: str) -> list[dict]:
+        try:
+            return _select_region(region, candidates, llm=llm, profile=profile, recent_headlines=recent_headlines,
+                                  model=model, want=wants[region])
+        except Exception as exc:  # one side failing still leaves the other
+            errors[region] = str(exc)[:200]
+            return []
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        national, state_picks = pool.map(run, REGIONS)
+    # Best first; on equal scores a state story goes first (students' home syllabus).
+    picks = sorted(national + state_picks, key=lambda p: (-p["score"], 0 if p["region"] == "state" else 1))
     if len(picks) < MIN_CARDS_TO_PUBLISH:
-        raise RuntimeError(f"only {len(picks)} exam-relevant items")
+        why = f" ({'; '.join(f'{k}: {v}' for k, v in errors.items())})" if errors else ""
+        raise RuntimeError(f"only {len(picks)} exam-relevant items{why}")
 
     def evidence_for(pick: dict) -> str:
         parts = [f"{m['title']}. {m.get('summary', '')}" for m in pick["members"]]
@@ -652,6 +819,7 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
             "pid": f"p{i}",
             "score": pick["score"],
             "category": pick["category"],
+            "region": pick["region"],
             "tags": pick["tags"],
             "title": pick["members"][0]["title"],
             "domains": pick["domains"],
@@ -659,7 +827,10 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
             "urls": [m["url"] for m in pick["members"] if m.get("url")][:4],
             "evidence": evidence,
         })
-    return {**state, "picks": shortlisted}
+    out = {**state, "picks": shortlisted}
+    if errors:
+        out["select_errors"] = errors
+    return out
 
 
 # ── step 3: write ────────────────────────────────────────────────────────────
@@ -674,7 +845,7 @@ def write_prompt(picks: list[dict]) -> str:
     syllabus = "; ".join(f"{subject}: {', '.join(topics)}" for subject, topics in SYLLABUS.items())
     return f"""Write today's current affairs cards for APPSC, TGPSC and UPSC aspirants. Use ONLY facts in the evidence below. Never add a fact, number, name or date from memory.
 
-Write one card for every item below that has enough clear facts (at most {WRITE_MAX}; skip an item only if its evidence is thin). Keep the order: best first.
+Write one card for every item below that has enough clear facts (skip an item only if its evidence is thin). Keep the order: best first.
 - headline: plain, factual, at most 90 characters
 - summary: one sentence (at most 28 words) saying what happened
 - facts: 2 to 4 bullets, one fact each, at most 25 words each. Wrap the 1-2 words to memorise in **double asterisks**.
@@ -687,7 +858,7 @@ Write one card for every item below that has enough clear facts (at most {WRITE_
 - category: one of [{cats}]; tags: from the pick, adjust only if clearly wrong.
 Copy every number exactly as written in the evidence (same digits and units). Write in your own words: no outlet names, no "according to", no links. Neutral tone.
 
-Then write one MCQ for each of the first {WRITE_MAX} cards (a later check keeps the best {MAX_MCQS}): four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
+Then write one MCQ for each card (a later check keeps the best {MAX_MCQS}): four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
 
 Return ONLY JSON:
 {{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "...", "syllabus": {{"subject": "...", "topic": "..."}}, "mains_question": "...", "context_topics": ["..."]}}],
@@ -790,8 +961,7 @@ def _mcq_from_raw(raw: dict, card: dict, evidence: str) -> Optional[dict]:
     }
 
 
-def step_write(state: dict, *, llm: LLM, model: str) -> dict:
-    picks = state.get("picks") or []
+def _write_batch(picks: list[dict], llm: LLM, model: str) -> tuple[list[dict], list[dict]]:
     by_pid = {p["pid"]: p for p in picks}
     res = llm(write_prompt(picks), model=model, json_mode=True, temperature=0.3, max_tokens=16384, thinking=1024)
     data = extract_json(res.text)
@@ -803,24 +973,81 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
         card = _card_from_raw(raw, pick)
         if card:
             cards.append(card)
-        if len(cards) >= WRITE_MAX:
-            break
     by_card = {c["pid"]: c for c in cards}
     mcqs: list[dict] = []
     for raw in (data.get("mcqs") if isinstance(data, dict) else []) or []:
         if not isinstance(raw, dict):
             continue
         card = by_card.get(str(raw.get("pid") or ""))
-        if not card:
+        if not card or any(m["pid"] == card["pid"] for m in mcqs):
             continue
         mcq = _mcq_from_raw(raw, card, by_pid[card["pid"]]["evidence"])
         if mcq:
             mcqs.append(mcq)
-        if len(mcqs) >= WRITE_MAX:
-            break
+    return cards, mcqs
+
+
+def step_write(state: dict, *, llm: LLM, model: str) -> dict:
+    """Cards in batches of WRITE_BATCH picks; a batch that fails does not sink the day."""
+    picks = (state.get("picks") or [])[:WRITE_MAX]
+    batches = [picks[i:i + WRITE_BATCH] for i in range(0, len(picks), WRITE_BATCH)]
+    errors: list[str] = []
+
+    def run(batch: list[dict]) -> tuple[list[dict], list[dict]]:
+        try:
+            return _write_batch(batch, llm, model)
+        except Exception as exc:
+            errors.append(str(exc)[:200])
+            return [], []
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(run, batches))
+    cards = [c for batch_cards, _ in results for c in batch_cards]
+    mcqs = [m for _, batch_mcqs in results for m in batch_mcqs]
     if len(cards) < MIN_CARDS_TO_PUBLISH:
-        raise RuntimeError(f"only {len(cards)} cards passed the evidence check")
+        why = f" ({'; '.join(errors)})" if errors else ""
+        raise RuntimeError(f"only {len(cards)} cards passed the evidence check{why}")
     return {**state, "cards": cards, "mcqs": mcqs, "written_count": len(cards)}
+
+
+# ── choosing the day's mix ───────────────────────────────────────────────────
+
+def card_region(card: dict, pick: Optional[dict]) -> str:
+    if card.get("category") in STATE_CATEGORIES:
+        return "state"
+    if (pick or {}).get("region") == "state" and "UPSC" not in (card.get("tags") or []):
+        return "state"
+    return "national"
+
+
+def choose_final(cards: list[dict], picks: dict[str, dict]) -> list[dict]:
+    """Up to NATIONAL_CARDS national and STATE_CARDS state cards, best first. When one
+    side is short, the best spare cards of the other side fill in up to TARGET_CARDS."""
+    order = {pid: i for i, pid in enumerate(picks)}
+    ranked = sorted(cards, key=lambda c: order.get(c["pid"], len(order)))
+    national = [c for c in ranked if card_region(c, picks.get(c["pid"])) == "national"]
+    state = [c for c in ranked if card_region(c, picks.get(c["pid"])) == "state"]
+    chosen = national[:NATIONAL_CARDS] + state[:STATE_CARDS]
+    for card in sorted(national[NATIONAL_CARDS:] + state[STATE_CARDS:], key=lambda c: order.get(c["pid"], len(order))):
+        if len(chosen) >= TARGET_CARDS:
+            break
+        chosen.append(card)
+    chosen.sort(key=lambda c: order.get(c["pid"], len(order)))
+    return chosen[:MAX_CARDS]
+
+
+def _context_candidates(cards: list[dict], picks: dict[str, dict]) -> set[str]:
+    """pids of the cards likely to be published (plus spares) that get background."""
+    order = {pid: i for i, pid in enumerate(picks)}
+    limits = {"national": NATIONAL_CARDS + CONTEXT_SPARE["national"], "state": STATE_CARDS + CONTEXT_SPARE["state"]}
+    taken = {"national": 0, "state": 0}
+    out: set[str] = set()
+    for card in sorted(cards, key=lambda c: order.get(c["pid"], len(order))):
+        region = card_region(card, picks.get(card["pid"]))
+        if taken[region] < limits[region]:
+            taken[region] += 1
+            out.add(card["pid"])
+    return out
 
 
 # ── step 4: context (background from Wikipedia, free) ────────────────────────
@@ -927,7 +1154,11 @@ def step_context(state: dict, *, llm: LLM, get: HttpGet, model: str) -> dict:
     picks = {p["pid"]: p for p in state.get("picks") or []}
     cards = state.get("cards") or []
 
+    wanted = _context_candidates(cards, picks)
+
     def build(card: dict) -> tuple[Optional[dict], str]:
+        if card["pid"] not in wanted:
+            return None, ""
         try:
             reference = reference_text(wiki_extracts(card.get("context_topics") or [], get))
             if not reference:
@@ -1074,8 +1305,9 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
             reasons.append(verdict_problem(card, verdict, pick))
         return kept
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        checked = [c for c in pool.map(check, cards) if c][:MAX_CARDS]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        passed = [c for c in pool.map(check, cards) if c]
+    checked = choose_final(passed, picks)
     if len(checked) < MIN_CARDS_TO_PUBLISH:
         why = "; ".join(f"{n}x {r}" for r, n in sorted(Counter(reasons).items(), key=lambda kv: -kv[1]))
         raise RuntimeError(f"only {len(checked)} of {len(cards)} cards passed the source check ({why})")
@@ -1090,8 +1322,16 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
         card.pop("mcq_ok", None)
     for rank, m in enumerate(mcqs[:MAX_MCQS], 1):
         m["rank"] = rank
+    mix = Counter(card_region(c, picks.get(c["pid"])) for c in checked)
     # The Wikipedia text has done its job; keep the saved progress small.
-    return {**{k: v for k, v in state.items() if k != "refs"}, "cards": checked, "mcqs": mcqs[:MAX_MCQS]}
+    return {
+        **{k: v for k, v in state.items() if k != "refs"},
+        "cards": checked,
+        "mcqs": mcqs[:MAX_MCQS],
+        "mix": {"national": mix.get("national", 0), "state": mix.get("state", 0),
+                "passed_check": len(passed)},
+        "dropped": dict(Counter(reasons)),
+    }
 
 
 # ── step 6: translate ────────────────────────────────────────────────────────
@@ -1237,21 +1477,84 @@ class Deps:
     feeds: Optional[list[tuple[str, str, str]]] = None
 
 
+# US$ per million tokens (input, output), by model-name prefix; the longest matching
+# prefix wins. Vertex AI list prices at the time of writing; override with
+# CA_PRICE_<PREFIX>="in,out" if Google changes them. Used only for the cost estimate
+# saved with each edition.
+MODEL_PRICES_USD: dict[str, tuple[float, float]] = {
+    "gemini-2.0-flash-lite": (0.075, 0.30),
+    "gemini-2.0-flash": (0.10, 0.40),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
+    "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-3": (0.50, 3.00),
+    "gemini-3-flash-lite": (0.25, 1.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-3.5-flash-lite": (0.25, 1.50),
+}
+
+
+def _price_for(model: str) -> tuple[float, float]:
+    name = (model or "").lower()
+    best = ""
+    for prefix in MODEL_PRICES_USD:
+        if name.startswith(prefix) and len(prefix) > len(best):
+            best = prefix
+    if best:
+        override = os.getenv("CA_PRICE_" + re.sub(r"[^A-Z0-9]", "_", best.upper()), "")
+        try:
+            a, b = (float(x) for x in override.split(","))
+            return a, b
+        except ValueError:
+            return MODEL_PRICES_USD[best]
+    return (0.25, 1.50) if "lite" in name else (0.50, 3.00)  # unknown name: assume the newer price
+
+
+def usage_cost_inr(usage: dict) -> float:
+    """Estimated Gemini cost of a build in rupees, from its token counts."""
+    try:
+        rate = float(os.getenv("CA_USD_INR", "88") or 88)
+    except ValueError:
+        rate = 88.0
+    usd = 0.0
+    for model, u in (usage or {}).items():
+        p_in, p_out = _price_for(model)
+        usd += (int(u.get("in") or 0) * p_in + int(u.get("out") or 0) * p_out) / 1_000_000
+    return round(usd * rate, 2)
+
+
+def _metered(llm: LLM, usage: dict, lock: threading.Lock) -> LLM:
+    """The same model call, also adding its token counts to `usage` (per model name)."""
+    def call(prompt: str, **kw: Any) -> LLMResult:
+        res = llm(prompt, **kw)
+        name = getattr(res, "model", "") or str(kw.get("model") or "unknown")
+        with lock:
+            row = usage.setdefault(name, {"calls": 0, "in": 0, "out": 0})
+            row["calls"] += 1
+            row["in"] += int(getattr(res, "in_tokens", 0) or 0)
+            row["out"] += int(getattr(res, "out_tokens", 0) or 0)
+        return res
+    return call
+
+
 def run_stage(stage: str, state: dict, day: date, deps: Deps) -> dict:
+    usage = {k: dict(v) for k, v in (state.get("usage") or {}).items()}
+    llm = _metered(deps.llm, usage, threading.Lock())
     if stage == "collect":
-        return step_collect(state, day, get=deps.get, feeds=deps.feeds)
-    if stage == "select":
-        return step_select(state, llm=deps.llm, get=deps.get, profile=deps.profile,
-                           recent_headlines=deps.recent_headlines, model=deps.filter_model)
-    if stage == "write":
-        return step_write(state, llm=deps.llm, model=deps.writer_model)
-    if stage == "context":
-        return step_context(state, llm=deps.llm, get=deps.get, model=deps.writer_model)
-    if stage == "verify":
-        return step_verify(state, llm=deps.llm, model=deps.filter_model)
-    if stage == "translate":
-        return step_translate(state, llm=deps.llm, model=deps.writer_model)
-    raise ValueError(f"unknown stage {stage}")
+        out = step_collect(state, day, get=deps.get, feeds=deps.feeds)
+    elif stage == "select":
+        out = step_select(state, llm=llm, get=deps.get, profile=deps.profile,
+                          recent_headlines=deps.recent_headlines, model=deps.filter_model)
+    elif stage == "write":
+        out = step_write(state, llm=llm, model=deps.writer_model)
+    elif stage == "context":
+        out = step_context(state, llm=llm, get=deps.get, model=deps.writer_model)
+    elif stage == "verify":
+        out = step_verify(state, llm=llm, model=deps.filter_model)
+    elif stage == "translate":
+        out = step_translate(state, llm=llm, model=deps.writer_model)
+    else:
+        raise ValueError(f"unknown stage {stage}")
+    return {**out, "usage": usage}
 
 
 def next_stage(stage: str) -> str:

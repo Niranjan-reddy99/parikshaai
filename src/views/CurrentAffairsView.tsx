@@ -936,7 +936,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           {edition.status !== 'published' ? ' Not published yet.' : ''}
           {edition.stats && typeof edition.stats === 'object' ? (
             <span className="cn-preview-stats">
-              {['candidates', 'shortlisted', 'written', 'cards', 'context_cards', 'telugu_cards', 'mcqs']
+              {['candidates', 'shortlisted', 'written', 'cards', 'national_cards', 'state_cards', 'context_cards', 'telugu_cards', 'mcqs', 'cost_inr']
                 .filter(k => edition.stats?.[k] !== undefined)
                 .map(k => `${k.replace('_', ' ')}: ${String(edition.stats?.[k])}`)
                 .join(' · ')}

@@ -4,6 +4,17 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Current affairs: 7 national + 4 state stories a day
+
+### Changed
+- Each day's current affairs now aims for up to 7 national/international stories and up to 4 Andhra Pradesh/Telangana stories (10–11 in all). Before, one combined pick asked for AP and Telangana stories first, so the first two editions had only 4–5 cards, mostly state news. National and state stories are now picked separately, about twice as many as needed, so the fact check can drop some and still leave a full edition. If one side is thin on a given day, the other fills in up to 10.
+- The news list now takes items from every feed in turn instead of filling up from the first few feeds. Before, the Google News searches never reached the picking step at all.
+- More national sources: The Hindu Economy, Science and Health, Indian Express Economy, and Google News searches for PIB and Indian Express headlines. A feed that is not valid XML is still read, and each edition now records why a feed gave nothing.
+- Cards are written in batches of 8, so one bad reply no longer sinks the day. Background notes are written only for the cards likely to be published.
+
+### Added
+- Each edition now saves its national/state split, why cards were dropped, and the day's Gemini token use with an estimated cost in rupees (shown in the admin preview line).
+
 ## 2026-12-08 — 5 free questions in every topic
 
 ### Added

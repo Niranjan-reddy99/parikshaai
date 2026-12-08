@@ -68,7 +68,7 @@ def test_numbers_check_catches_invented_figures():
 
 
 def test_parse_feed_and_time_window():
-    rows, report = ca.collect_feed_items([("PIB", "pib", "official")], DAY, lambda url, t: FEEDS[url])
+    rows, report, errors = ca.collect_feed_items([("PIB", "pib", "official")], DAY, lambda url, t: FEEDS[url])
     titles = [r["title"] for r in rows]
     assert "Old story from last week" not in titles
     assert len(rows) == 1 and report["PIB"] == 1
@@ -87,7 +87,8 @@ def test_state_news_is_tagged_only_for_its_own_state():
 
 
 def test_more_cards_are_written_than_published():
-    assert ca.SHORTLIST_SIZE > ca.WRITE_MAX > ca.MAX_CARDS
+    assert ca.SHORTLIST_SIZE >= ca.WRITE_MAX > ca.MAX_CARDS >= ca.TARGET_CARDS
+    assert ca.SHORTLIST_NATIONAL >= 2 * ca.NATIONAL_CARDS and ca.SHORTLIST_STATE >= 2 * ca.STATE_CARDS
 
 
 def test_official_domains():
@@ -702,3 +703,161 @@ def test_real_errors_are_retried_not_skipped(monkeypatch):
     with pytest.raises(RuntimeError, match="503"):
         ca.gemini_call("hi", model="lite")
     assert len(calls) == 3
+
+
+# ── daily mix: 7 national + 4 state ──────────────────────────────────────────
+
+def _row(title, source="The Hindu National", kind="news", url="https://www.thehindu.com/x"):
+    return {"title": title, "summary": "", "url": url, "source": source, "kind": kind, "domains": [], "published": ""}
+
+
+def test_candidates_are_split_by_region_and_taken_from_every_feed(monkeypatch):
+    monkeypatch.setattr(ca, "MAX_CANDIDATES", {"national": 4, "state": 3})
+    rows = (
+        [_row(f"Paper item {i}", "Telangana Today", url=f"https://telanganatoday.com/{i}") for i in range(10)]
+        + [_row(f"Cabinet decision {i}") for i in range(10)]
+        + [_row(f"Scheme news {i}", "Google News: Schemes", url="https://news.google.com/rss/articles/a") for i in range(3)]
+        + [_row(f"Hyderabad metro work {i}") for i in range(2)]                     # national feed, state story
+        + [_row("Cabinet decision 1", "PIB", "official", "https://pib.gov.in/1")]  # duplicate title: official copy kept
+        + [_row(f"AP item {i}", "Google News: AP government", url="https://news.google.com/x") for i in range(5)]
+    )
+    merged = ca.merge_candidates(rows)
+    national = [r for r in merged if r["region"] == "national"]
+    state = [r for r in merged if r["region"] == "state"]
+    assert len(national) == 4 and len(state) == 3
+    # official first, then one from each feed in turn: one busy feed cannot fill the list
+    assert national[0]["source"] == "PIB" and national[0]["title"] == "Cabinet decision 1"
+    assert {r["source"] for r in national} == {"PIB", "Telangana Today", "The Hindu National", "Google News: Schemes"}
+    assert {r["source"] for r in state} == {"The Hindu National", "Google News: AP government"}
+    assert [r["id"] for r in merged] == [f"c{i}" for i in range(1, 8)]
+
+
+def test_selection_runs_one_call_per_region_and_survives_a_failed_side():
+    calls = []
+
+    def llm(prompt, **kw):
+        region = "national" if "Pick NATIONAL" in prompt else "state"
+        calls.append(region)
+        if region == "state":
+            raise RuntimeError("model busy")
+        ids = [json.loads(line)["id"] for line in prompt.splitlines() if line.startswith('{"id"')]
+        assert all(json.loads(line)["full"] is True for line in prompt.splitlines() if line.startswith('{"id"'))
+        return ca.LLMResult(json.dumps({"picks": [
+            {"ids": [i], "score": 9 - n % 5, "category": "national", "tags": ["UPSC"]} for n, i in enumerate(ids)
+        ]}))
+
+    candidates = ca.merge_candidates(
+        [_row(f"National story {i}", url=f"https://www.thehindu.com/n{i}") for i in range(30)]
+        + [_row(f"Andhra Pradesh story {i}", url=f"https://www.thehindu.com/s{i}") for i in range(10)]
+    )
+    state = ca.step_select({"candidates": candidates}, llm=llm, get=lambda u, t: None, profile={},
+                           recent_headlines=[], model="lite")
+    assert sorted(calls) == ["national", "state"]
+    assert len(state["picks"]) == ca.SHORTLIST_NATIONAL
+    assert all(p["region"] == "national" for p in state["picks"])
+    assert state["select_errors"] == {"state": "model busy"}
+    assert [p["score"] for p in state["picks"]] == sorted((p["score"] for p in state["picks"]), reverse=True)
+
+
+def _mix_cards(n_national, n_state):
+    picks, cards = {}, []
+    for i in range(n_national + n_state):
+        pid = f"p{i + 1}"
+        region = "national" if i < n_national else "state"
+        picks[pid] = {"pid": pid, "region": region}
+        cards.append({"pid": pid, "category": "economy" if region == "national" else "telangana",
+                      "tags": ["UPSC"] if region == "national" else ["TGPSC"]})
+    return cards, picks
+
+
+def test_final_mix_is_seven_national_and_four_state():
+    cards, picks = _mix_cards(12, 6)
+    final = ca.choose_final(cards, picks)
+    regions = [ca.card_region(c, picks[c["pid"]]) for c in final]
+    assert regions.count("national") == 7 and regions.count("state") == 4
+    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16)]
+
+
+def test_a_short_side_is_filled_from_the_other_up_to_ten():
+    cards, picks = _mix_cards(3, 9)       # a thin national day
+    final = ca.choose_final(cards, picks)
+    regions = [ca.card_region(c, picks[c["pid"]]) for c in final]
+    assert len(final) == ca.TARGET_CARDS and regions.count("national") == 3 and regions.count("state") == 7
+    cards, picks = _mix_cards(11, 1)      # a thin state day
+    final = ca.choose_final(cards, picks)
+    assert len(final) == ca.TARGET_CARDS
+    assert sum(ca.card_region(c, picks[c["pid"]]) == "state" for c in final) == 1
+
+
+def test_state_card_written_under_another_category_still_counts_as_state():
+    pick = {"region": "state"}
+    assert ca.card_region({"category": "schemes", "tags": ["TGPSC"]}, pick) == "state"
+    assert ca.card_region({"category": "schemes", "tags": ["UPSC", "TGPSC"]}, pick) == "national"
+    assert ca.card_region({"category": "andhra-pradesh", "tags": ["APPSC"]}, {"region": "national"}) == "state"
+
+
+def test_cards_are_written_in_batches_and_one_failed_batch_is_not_fatal():
+    picks = [{"pid": f"p{i}", "category": "economy", "tags": ["UPSC"], "region": "national",
+              "evidence": f"Story {i} happened on Monday. It was approved by the Cabinet."} for i in range(1, 21)]
+    seen = []
+
+    def llm(prompt, **kw):
+        pids = [line.split(" |")[0][4:] for line in prompt.splitlines() if line.startswith("### ")]
+        seen.append(pids)
+        if "p9" in pids:
+            raise RuntimeError("reply cut off")
+        return ca.LLMResult(json.dumps({"cards": [
+            _card(pid, f"Story {pid[1:]} approved", ["Approved by the **Cabinet**", "Happened on **Monday**"],
+                  category="economy") for pid in pids
+        ], "mcqs": []}))
+
+    state = ca.step_write({"picks": picks}, llm=llm, model="flash")
+    assert [len(b) for b in seen] == [8, 8, 4]
+    assert state["written_count"] == 12        # the batch with p9-p16 failed
+    assert [c["pid"] for c in state["cards"]][:3] == ["p1", "p2", "p3"]
+
+
+def test_background_is_built_only_for_likely_cards(monkeypatch):
+    cards, picks = _mix_cards(14, 9)
+    for c in cards:
+        c["context_topics"] = ["Green hydrogen"]
+    wanted = ca._context_candidates(cards, picks)
+    assert len(wanted) == ca.NATIONAL_CARDS + ca.CONTEXT_SPARE["national"] + ca.STATE_CARDS + ca.CONTEXT_SPARE["state"]
+    assert "p11" not in wanted and "p15" in wanted
+
+
+def test_broken_feed_xml_is_still_read_and_feed_failures_are_explained():
+    broken = ("<rss><channel><item><title>RBI & SEBI sign MoU</title><link>https://rbi.org.in/a</link>"
+              "<pubDate>Sun, 07 Dec 2026 10:00:00 +0530</pubDate><description><![CDATA[<p>Pact on data</p>]]></description>"
+              "</item><item><title>Second</title><link>https://rbi.org.in/b</link></item></channel>")
+    rows = ca.parse_feed(broken, "RBI", "official")
+    assert [r["title"] for r in rows] == ["RBI & SEBI sign MoU", "Second"]
+    assert rows[0]["url"] == "https://rbi.org.in/a" and rows[0]["summary"] == "Pact on data"
+    feeds = [("Down", "down", "news"), ("Junk", "junk", "news"), ("RBI", "rbi", "official")]
+    pages = {"down": None, "junk": "<html>blocked</html>", "rbi": broken}
+    rows, report, errors = ca.collect_feed_items(feeds, DAY, lambda url, t: pages[url])
+    assert report == {"Down": 0, "Junk": 0, "RBI": 2}
+    assert errors["Down"].startswith("no response") and errors["Junk"].startswith("no items could be read")
+    assert "RBI" not in errors
+
+
+def test_token_use_and_cost_are_recorded(monkeypatch):
+    class Counting(FakeLLM):
+        def __call__(self, prompt, *, model, **kw):
+            res = super().__call__(prompt, model=model, **kw)
+            name = "gemini-2.5-flash-lite" if model == "lite" else "gemini-2.5-flash"
+            return ca.LLMResult(res.text, model=name, in_tokens=1000, out_tokens=100)
+
+    deps = _deps()
+    deps.llm = Counting()
+    stage, state = ca.advance("collect", {}, DAY, deps, budget_s=999)
+    usage = state["usage"]
+    assert set(usage) == {"gemini-2.5-flash-lite", "gemini-2.5-flash"}
+    assert usage["gemini-2.5-flash"]["calls"] == 5
+    assert usage["gemini-2.5-flash-lite"]["calls"] == 2 + 5   # 2 selection calls + 5 checks
+    monkeypatch.setenv("CA_USD_INR", "100")
+    # lite: 7k in x $0.10 + 0.7k out x $0.40; flash: 5k in x $0.30 + 0.5k out x $2.50 (per million)
+    assert ca.usage_cost_inr(usage) == round((7000 * 0.10 + 700 * 0.40 + 5000 * 0.30 + 500 * 2.50) / 1e6 * 100, 2)
+    assert ca.usage_cost_inr({}) == 0
+    assert ca._price_for("gemini-3.5-flash") == (0.50, 3.00)
+    assert ca._price_for("gemini-3.1-flash-lite") == (0.25, 1.50)

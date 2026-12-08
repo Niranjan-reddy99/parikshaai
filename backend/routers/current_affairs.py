@@ -202,7 +202,15 @@ def _save_final(day: date, state: dict) -> dict:
         "candidates": len(state.get("candidates") or []),
         "shortlisted": len(state.get("picks") or []),
         "written": int(state.get("written_count") or 0),
+        "national_cards": int((state.get("mix") or {}).get("national") or 0),
+        "state_cards": int((state.get("mix") or {}).get("state") or 0),
+        "passed_check": int((state.get("mix") or {}).get("passed_check") or 0),
+        "dropped": state.get("dropped") or {},
         "feeds": state.get("collect_report") or {},
+        "feed_errors": state.get("feed_errors") or {},
+        "select_errors": state.get("select_errors") or {},
+        "usage": state.get("usage") or {},
+        "cost_inr": ca.usage_cost_inr(state.get("usage") or {}),
     }
     # The bulky working data is not needed once the cards are saved.
     _update_edition(day, {"status": "ready", "stage": "done", "state": {}, "stats": stats, "error": None})
