@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Sprint opens inside the app; refreshing keeps your page
+
+### Changed
+- Signed-in students now open Sprint inside the app, with the sidebar on laptop and the bottom bar on phone, like every other page. Before, it opened as a separate phone-style page with no way back. The top of the page has the same back arrow and title as Battle and Study Hall. The public Sprint page (for people who are not signed in) keeps its own header with the logo, and signed-in students who land there are taken to the in-app version.
+
+### Fixed
+- Refreshing the browser on Battle, Study Hall or Sprint took signed-in students back to Home, because the app reset the address before it knew they were signed in. It now waits, so a refresh keeps the page. Signed-out visitors who open one of these pages go to the home page (or the public Sprint page) instead of a blank screen.
+
 ## 2026-12-08 — Question bank repair: duplicated options removed, broken questions hidden
 
 ### Fixed

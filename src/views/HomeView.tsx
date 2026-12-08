@@ -6,6 +6,7 @@ import { getCommissionMark, getSubjectEmoji } from '../lib/displayMeta';
 import { Confetti } from '../components/ui/Confetti';
 import { useDailyOpenCelebration } from '../lib/useDailyOpenCelebration';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
+import { isNativeRuntime } from '../lib/platform';
 import { buildPaperRows } from '../components/home/HomeBoard';
 import { DesktopHome, type DesktopMode, type DesktopSubject, type DesktopTask } from '../components/home/DesktopHome';
 import { BookOpen, FileText, Library, Timer } from 'lucide-react';
@@ -273,7 +274,8 @@ export function HomeView({
 
   const openSprint = () => {
     phCapture('sprint_card_clicked', { placement: 'home-desktop', played: false });
-    window.location.assign(SPRINT_URL);
+    if (isNativeRuntime) window.location.assign(SPRINT_URL);
+    else setView('sprint');
   };
   const openSubject = (subject: string) => (openFeedWithSubject ? openFeedWithSubject(subject) : openQuestionBankHome());
 

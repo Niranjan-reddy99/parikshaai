@@ -129,6 +129,9 @@ const LegalView = lazy(() =>
 const BattleView = lazy(() =>
   import("./views/BattleView").then((m) => (m ? { default: m.BattleView } : waitForReload()))
 );
+const SprintApp = lazy(() =>
+  import("./sprint/SprintApp").then((m) => (m ? { default: m.SprintApp } : waitForReload()))
+);
 const StudyHallView = lazy(() =>
   import("./views/StudyHallView").then((m) => (m ? { default: m.StudyHallView } : waitForReload()))
 );
@@ -211,6 +214,8 @@ const PUBLIC_LANDING_PATHS = new Set([
 // First-run flow (exam picker + quick test). Marked done when the student starts the
 // quick test or chooses to explore; shown only to students who have not answered yet.
 const FIRST_RUN_KEY = (uid: string) => `pyq_firstrun_v1_${uid}`;
+/** Pages a signed-out visitor can open; every other page needs an account. */
+const GUEST_VIEWS = new Set<View>(["home", "current-affairs", "study-material", "legal"]);
 
 
 export default function App() {
@@ -684,6 +689,8 @@ function AppContent() {
     v: View, comm: string, examName: string, year: number, examType: string
   ): string => {
     if (v === "home") return "/";
+    // /sprint itself is the public Sprint page; inside the app it lives one level down.
+    if (v === "sprint") return "/sprint/play";
     if (v === "commission" && comm)
       return `/commission/${encodeURIComponent(comm)}`;
     if (v === "exam-detail" && comm && examName && year)
@@ -942,6 +949,14 @@ function AppContent() {
   // While unauthenticated on "home", keep URL as "/" (the clean landing page URL).
   // When user logs in, this effect re-runs (user is in deps) and transitions to /home.
   useEffect(() => {
+    // Until sign-in is known, leave the address alone: a signed-in student who
+    // refreshes /battle (or any page) must land back on that page, not on Home.
+    if (!user && authLoading) return;
+    if (!user && view !== "home" && !GUEST_VIEWS.has(view)) {
+      // Signed out on a page that needs an account: show the landing page at "/".
+      setRawView("home");
+      return;
+    }
     if (!user && view === "home") {
       // /current-affairs is readable without signing in, so its address stays.
       if (!PUBLIC_LANDING_PATHS.has(window.location.pathname) && !window.location.pathname.startsWith("/current-affairs")) {
@@ -961,14 +976,24 @@ function AppContent() {
       window.history.replaceState({ view }, "", path);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, selectedCommission, selectedExamName, selectedYear, selectedExamType, user]);
+  }, [view, selectedCommission, selectedExamName, selectedYear, selectedExamType, user, authLoading]);
+
+  // /sprint/play is Sprint inside the app. A signed-out visitor who opens that
+  // address gets the public Sprint page at /sprint instead. (The address is read
+  // at launch, because the landing page rewrites it to "/" for signed-out users.)
+  const launchedOnInAppSprintRef = useRef(window.location.pathname.startsWith("/sprint/"));
+  useEffect(() => {
+    if (authLoading) return;
+    if (user) { launchedOnInAppSprintRef.current = false; return; }
+    if (launchedOnInAppSprintRef.current) window.location.replace("/sprint");
+  }, [authLoading, user]);
 
   // Restore view on browser back/forward
   useEffect(() => {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -1046,7 +1071,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -3232,6 +3257,17 @@ function AppContent() {
                         onPractiseTopic={(subject, topic) => {
                           if (hasPremiumAccess) void startTopicPractice(subject, topic);
                           else { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "sprint" && user && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading Sprint..." />}>
+                      <SprintApp
+                        embedded
+                        onBack={() => {
+                          if (historyPushCountRef.current > 0) window.history.back();
+                          else setView("home");
                         }}
                       />
                     </Suspense>

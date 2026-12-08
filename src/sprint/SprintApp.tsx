@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar } from '../components/avatar/Avatar';
+import { isNativeRuntime } from '../lib/platform';
 import { claimDaily, currentUser, fetchBoard, signIn, submitDaily, track, type Board, type SignedInUser } from './api';
 import {
   dailySession, emojiGrid, gkSession, mathsSession, reasoningSession, recallSession, shareText, summarise,
@@ -13,6 +14,7 @@ import {
   recordBest, saveDaily, saveTheme, toDailyRecord, updateRecall, type DailyRecord, type Theme,
 } from './storage';
 import type { Outcome, RunResult, Session } from './types';
+import './sprint.css';
 
 type Screen =
   | { name: 'home' }
@@ -22,9 +24,26 @@ type Screen =
 
 const SHARE_URL = 'https://parikshagpt.in/sprint';
 const APP_URL = '/';
+/** Sprint inside the app (sidebar on laptop, bottom bar on phone). */
+export const EMBEDDED_SPRINT_PATH = '/sprint/play';
+
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 12H5M12 19l-7-7 7-7" />
+    </svg>
+  );
+}
+
+interface SprintAppProps {
+  /** Shown inside the app: the app provides the header, sidebar and theme. */
+  embedded?: boolean;
+  /** Inside the app: leave Sprint (back to the page the student came from). */
+  onBack?: () => void;
+}
 const RECALL_SESSION_SIZE = 12;
 
-export function SprintApp() {
+export function SprintApp({ embedded = false, onBack }: SprintAppProps = {}) {
   const today = useMemo(() => istDate(), []);
   const device = useMemo(() => deviceId(), []);
   const [screen, setScreen] = useState<Screen>({ name: 'home' });
@@ -39,9 +58,11 @@ export function SprintApp() {
   const [toast, setToast] = useState('');
 
   useEffect(() => {
+    // Inside the app the app owns the theme (and its own toggle).
+    if (embedded) return;
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f4f6fb');
-  }, [theme]);
+  }, [theme, embedded]);
 
   const loadBoard = useCallback(async (token?: string) => {
     setBoardLoading(true);
@@ -69,10 +90,16 @@ export function SprintApp() {
           await claimDaily(today, device, u.token, u.avatarId);
         }
       }
+      // Signed-in students play Sprint inside the app, with its sidebar and
+      // menus like every other page. This page stays for guests and shared links.
+      if (!embedded && u && !isNativeRuntime && !cancelled) {
+        window.location.replace(EMBEDDED_SPRINT_PATH);
+        return;
+      }
       if (!cancelled) await loadBoard(u?.token);
     })();
     return () => { cancelled = true; };
-  }, [today, device, loadBoard]);
+  }, [today, device, loadBoard, embedded]);
 
   // The phone's back button leaves a game or result instead of the page.
   useEffect(() => {
@@ -94,6 +121,14 @@ export function SprintApp() {
     setDue(dueRecall().length);
     setNextDue(nextRecallDue());
     window.scrollTo(0, 0);
+  };
+
+  // In-app back arrow: from a result or the leaderboard it returns to Sprint's
+  // own home; from Sprint's home it leaves Sprint, like Battle and Study Hall.
+  const back = () => {
+    if (screen.name !== 'home') { goHome(); return; }
+    track('sprint_back_clicked', {});
+    onBack?.();
   };
 
   const showToast = (text: string) => {
@@ -177,8 +212,16 @@ export function SprintApp() {
   };
 
   return (
-    <div className="sp-app">
-      {screen.name !== 'play' && (
+    <div className={`sp-app${embedded ? ' is-embedded' : ''}`}>
+      {embedded && screen.name !== 'play' && (
+        <div className="sp-embed-bar">
+          <button type="button" className="sp-back" onClick={back} aria-label={screen.name === 'home' ? 'Back' : 'Back to Sprint home'}>
+            <BackIcon />
+          </button>
+          <h1 className="sp-embed-title">Sprint</h1>
+        </div>
+      )}
+      {!embedded && screen.name !== 'play' && (
         <header className="sp-header">
           <a className="sp-logo" href={APP_URL} aria-label="ParikshaGPT home">
             <img src="/pwa-192x192.png" alt="" width="32" height="32" aria-hidden="true" />
@@ -270,7 +313,7 @@ export function SprintApp() {
         </main>
       )}
 
-      {screen.name !== 'play' && (
+      {!embedded && screen.name !== 'play' && (
         <footer className="sp-footer">
           Free practice for APPSC, TSPSC, Police and UPSC aspirants.<br />
           <a href="/">Practise real previous-year questions on ParikshaGPT →</a>

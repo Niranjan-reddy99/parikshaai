@@ -294,9 +294,9 @@ export function Navbar({
       onClick: () => setView('battle'),
     },
     {
-      id: 'sprint', icon: 'zap', label: 'Sprint', isActive: false,
-      // Sprint is its own small page (sprint/index.html), so this is a page load.
-      onClick: () => { window.location.assign(SPRINT_URL); },
+      id: 'sprint', icon: 'zap', label: 'Sprint', isActive: view === 'sprint',
+      // On the web Sprint opens inside the app; the Android app opens its bundled page.
+      onClick: () => { if (isNativeRuntime) window.location.assign(SPRINT_URL); else setView('sprint'); },
     },
     {
       id: 'study-hall', icon: 'timer', label: 'Study Hall', isActive: view === 'study-hall',

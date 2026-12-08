@@ -163,7 +163,7 @@ const STRATEGY_PODS = [
     buttons. Ask Pariksha AI stays reachable from the menu on these screens. */
 const LAUNCHER_HIDDEN_VIEWS = new Set([
   'practice', 'mock', 'results', 'results-review', 'pattern-practice',
-  'battle', 'study-hall', 'profile', 'premium', 'referral', 'legal', 'leaderboard', 'badges',
+  'battle', 'study-hall', 'sprint', 'profile', 'premium', 'referral', 'legal', 'leaderboard', 'badges',
 ]);
 
 interface AITutorChatDrawerProps {
