@@ -4,6 +4,7 @@ import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
 import { API_BASE } from '../lib/api';
 import { phIdentify, phReset, phCapture } from '../lib/posthog';
+import { readOAuthError, stripOAuthError } from '../lib/oauthReturn';
 import type { Session } from '@supabase/supabase-js';
 import { profilePhoto } from '../lib/avatars';
 import type { AppUser } from '../types';
@@ -264,6 +265,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Warm the session immediately so authLoading resolves fast.
     supabase.auth.getSession().then(({ data }) => {
       if (!data.session) setAuthLoading(false);
+      // A failed Google callback lands here with ?error=… (usually a second visit
+      // to the callback after the first already signed the student in). Tidy the
+      // address; only a student who is really not signed in sees the sign-in box again.
+      const oauthError = readOAuthError(window.location.search);
+      if (oauthError) {
+        window.history.replaceState(window.history.state, '', stripOAuthError(window.location.href));
+        phCapture('auth_callback_error', { code: oauthError, signed_in: Boolean(data.session) });
+        if (!data.session) setShowAuthModal(true);
+      }
     });
 
     return () => { sbSub.unsubscribe(); };

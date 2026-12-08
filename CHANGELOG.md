@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Google sign-in error address tidied
+
+### Fixed
+- After a Google sign-in, some phones open the sign-in return page twice. The first visit signs the student in; the second fails because the one-time sign-in code was already used, and the student ends up on an address full of "error=invalid_request&error_code=bad_oauth_state". The app now removes that from the address. If the student is really not signed in, it opens the sign-in box again, and it records each case in PostHog ("auth_callback_error") so we can see how often it happens.
+
 ## 2026-12-08 — Current affairs: 7 national + 4 state stories a day
 
 ### Changed
