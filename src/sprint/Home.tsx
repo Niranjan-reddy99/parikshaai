@@ -226,7 +226,7 @@ function PracticeHub({ bests, onMaths, onReasoning, onGk }: {
     <section className="sp-practice sp-rise" data-cat={cat} style={{ animationDelay: '140ms' }} aria-labelledby="sp-practice-title">
       <div className="sp-section-head">
         <h2 id="sp-practice-title">Practice anytime</h2>
-        <span>No sign-in needed</span>
+        <span className="sp-no-signin">No sign-in needed</span>
       </div>
 
       <div className="sp-tabs" role="tablist" aria-label="Practice type" onKeyDown={onTabKey}>

@@ -1301,3 +1301,6 @@ body.sp-page {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Inside the app the student is already signed in. */
+.sp-app.is-embedded .sp-no-signin { display: none; }
