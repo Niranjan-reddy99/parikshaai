@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Current Affairs is now a simple news list
+
+### Changed
+- The owner did not like the dark "story cards" page, and on laptop the story list moved down the page while scrolling. After studying how a leading UPSC app lays out its daily news, the page is now a plain scrolling list in the app's normal colours: a day picker (previous / next / pick a date), exam filters (APPSC, TGPSC, UPSC), topic filters (Polity, Economy, Environment, Andhra Pradesh, Telangana and so on), then one card per story with its topic, exams, headline, a two-line summary and how many past exam questions it links to. Tapping "Read full story" opens the rest in place (Remember box, key facts, Explained, For the exam, practise past questions). The quiz sits after the list, earlier days at the bottom, and nothing stays fixed while scrolling. It follows the app's dark mode too.
+
+### Fixed
+- The 7 December edition's two Telangana stories were tagged for all three exams (made before the state-tag fix); they now show only under TGPSC.
+
 ## 2026-12-08 — Pages no longer crash after an update
 
 ### Fixed

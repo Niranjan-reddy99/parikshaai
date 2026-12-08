@@ -1,24 +1,24 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronRight, CircleCheck, CircleQuestionMark, CircleX,
+  ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
   Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
-  Rocket, RotateCcw, Scale, Share2, Shield, Target, TrendingUp, Trophy, type LucideIcon,
+  Rocket, RotateCcw, Scale, Share2, Shield, Target, Trophy, type LucideIcon,
 } from 'lucide-react';
 import { type View } from '../types';
 import { API_BASE, apiFetch } from '../lib/api';
 import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
-import '../styles/play/ca-brief.css';
+import '../styles/play/ca-news.css';
 
-/* Daily current affairs as story cards: one story at a time on a dark stage,
-   with a progress rail on top, swipe / arrow keys / Next to move, and the quiz
-   as the last card. On laptop the story list sits on the left. Each card has a
-   big "Remember" box, key points, and "Explained" / "For the exam" that open
-   on tap. Published at 6 PM IST; works without signing in. The owner
-   (admin email) also sees unpublished days and can hide a card. */
+/* Daily current affairs as a plain, scrollable news list. Each story shows
+   its topic, exams, headline and one-line summary; tapping it opens the full
+   story in place (Remember box, key points, Explained, For the exam). Filters
+   by exam and by topic, a day picker, the quiz after the list and earlier days
+   at the bottom. Nothing is fixed to the screen while scrolling. Published at
+   6 PM IST; works without signing in. The owner (admin email) also sees
+   unpublished days and can hide a story. */
 
 type Lang = 'en' | 'te';
-type Tab = 'facts' | 'explain' | 'exam';
 
 interface CardText {
   headline: string;
@@ -144,10 +144,20 @@ const UI = {
     yesterday: 'Yesterday',
     howWeBuild: 'Picked for exam relevance using past APPSC, TGPSC and UPSC questions. Every fact is checked against official or two independent sources.',
     signIn: 'Sign in to practise',
-    nextStory: 'Next story',
-    takeQuiz: 'Take the quiz',
-    prev: 'Previous',
     readAgain: 'Read the stories again',
+    exams: 'Exam',
+    topics: 'Topic',
+    allTopics: 'All topics',
+    readMore: 'Read full story',
+    showLess: 'Show less',
+    pyqLinked: (n: number) => `Linked to ${n} past questions`,
+    quizCta: (n: number) => `Practise ${n} questions on today’s news`,
+    startQuiz: 'Start quiz',
+    earlier: 'Earlier days',
+    noneForFilter: 'No stories match these filters today.',
+    clearFilters: 'Show all stories',
+    prevDay: 'Previous day',
+    nextDay: 'Next day',
   },
   te: {
     title: 'కరెంట్ అఫైర్స్',
@@ -201,10 +211,20 @@ const UI = {
     yesterday: 'నిన్న',
     howWeBuild: 'గత APPSC, TGPSC, UPSC ప్రశ్నల ఆధారంగా ఎంపిక. ప్రతి అంశాన్ని అధికారిక లేదా రెండు స్వతంత్ర వనరులతో సరిచూస్తాం.',
     signIn: 'ప్రాక్టీస్ కోసం సైన్ ఇన్',
-    nextStory: 'తర్వాతి అంశం',
-    takeQuiz: 'క్విజ్ రాయండి',
-    prev: 'ముందటిది',
     readAgain: 'అంశాలు మళ్ళీ చదవండి',
+    exams: 'పరీక్ష',
+    topics: 'అంశం',
+    allTopics: 'అన్ని అంశాలు',
+    readMore: 'పూర్తిగా చదవండి',
+    showLess: 'తక్కువ చూపించు',
+    pyqLinked: (n: number) => `${n} గత ప్రశ్నలతో సంబంధం`,
+    quizCta: (n: number) => `ఈరోజు వార్తలపై ${n} ప్రశ్నలు ప్రాక్టీస్ చేయండి`,
+    startQuiz: 'క్విజ్ ప్రారంభించండి',
+    earlier: 'గత రోజులు',
+    noneForFilter: 'ఈ ఫిల్టర్లకు ఈరోజు అంశాలు లేవు.',
+    clearFilters: 'అన్ని అంశాలు చూపించు',
+    prevDay: 'ముందు రోజు',
+    nextDay: 'తర్వాతి రోజు',
   },
 } as const;
 
@@ -294,17 +314,17 @@ function ScoreRing({ score, total }: { score: number; total: number }) {
   const c = 2 * Math.PI * r;
   const share = total ? score / total : 0;
   return (
-    <svg className="cb-ring" viewBox="0 0 120 120" aria-hidden>
-      <circle cx="60" cy="60" r={r} className="cb-ring-track" />
+    <svg className="cn-ring" viewBox="0 0 120 120" aria-hidden>
+      <circle cx="60" cy="60" r={r} className="cn-ring-track" />
       <circle
         cx="60" cy="60" r={r}
-        className="cb-ring-fill"
+        className="cn-ring-fill"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - share)}
         transform="rotate(-90 60 60)"
       />
-      <text x="60" y="58" textAnchor="middle" className="cb-ring-num">{score}/{total}</text>
-      <text x="60" y="78" textAnchor="middle" className="cb-ring-pct">{Math.round(share * 100)}%</text>
+      <text x="60" y="58" textAnchor="middle" className="cn-ring-num">{score}/{total}</text>
+      <text x="60" y="78" textAnchor="middle" className="cn-ring-pct">{Math.round(share * 100)}%</text>
     </svg>
   );
 }
@@ -318,7 +338,6 @@ interface Props {
   isPremium?: boolean;
 }
 
-type Extra = 'explain' | 'exam';
 
 export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
   const [lang, setLang] = useState<Lang>(readLang);
@@ -328,9 +347,10 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [tag, setTag] = useState<string>('All');
-  const [current, setCurrent] = useState(0);
-  const [open, setOpen] = useState<Record<number, Extra | null>>({});
+  const [topic, setTopic] = useState<string>('all');
+  const [openId, setOpenId] = useState<number | null>(null);
   const [readIds, setReadIds] = useState<number[]>([]);
+  const [quizOpen, setQuizOpen] = useState(false);
   const [picked, setPicked] = useState<Record<number, string>>({});
   const [qIndex, setQIndex] = useState(0);
   const [showScore, setShowScore] = useState(false);
@@ -340,8 +360,6 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const [celebrate, setCelebrate] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [sharedCard, setSharedCard] = useState<string | null>(takeSharedCard);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
 
   const t = UI[lang];
 
@@ -361,8 +379,8 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       .then(data => {
         if (cancelled) return;
         setEdition(data);
-        setCurrent(0);
-        setOpen({});
+        setOpenId(null);
+        setQuizOpen(false);
         setPicked({});
         setQIndex(0);
         setShowScore(false);
@@ -388,28 +406,32 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     }
   }, [edition?.date]);
 
-  const allItems = edition?.items ?? [];
-  const items = useMemo(() => (tag === 'All' ? allItems : allItems.filter(i => i.tags.includes(tag))), [allItems, tag]);
+  const allItems = useMemo(() => edition?.items ?? [], [edition]);
   const mcqs = edition?.mcqs ?? [];
-  const quizIndex = items.length; // the quiz is the card after the last story
-  const lastIndex = mcqs.length ? quizIndex : Math.max(0, items.length - 1);
-  const onQuiz = mcqs.length > 0 && current >= quizIndex;
-
-  // A shared link (/current-affairs/2026-12-07#ca-3) opens at that story.
-  useEffect(() => {
-    if (loading || !edition?.date || !sharedCard) return;
-    const rank = Number(sharedCard.slice(3));
-    const index = allItems.findIndex(i => i.rank === rank);
-    if (index >= 0) { setTag('All'); setCurrent(index); }
-    setSharedCard(null);
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
-  }, [loading, edition?.date, sharedCard, allItems]);
 
   const tagCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const i of allItems) for (const x of i.tags) counts[x] = (counts[x] ?? 0) + 1;
     return counts;
   }, [allItems]);
+
+  // Topics in the order of the category list, counted for the chosen exam.
+  const topicCounts = useMemo(() => {
+    const pool = tag === 'All' ? allItems : allItems.filter(i => i.tags.includes(tag));
+    const counts: Record<string, number> = {};
+    for (const i of pool) counts[i.category] = (counts[i.category] ?? 0) + 1;
+    return counts;
+  }, [allItems, tag]);
+  const topicKeys = useMemo(() => {
+    const known = Object.keys(CATEGORY).filter(k => topicCounts[k]);
+    const other = Object.keys(topicCounts).filter(k => !CATEGORY[k]);
+    return [...known, ...other];
+  }, [topicCounts]);
+
+  const items = useMemo(
+    () => allItems.filter(i => (tag === 'All' || i.tags.includes(tag)) && (topic === 'all' || i.category === topic)),
+    [allItems, tag, topic],
+  );
 
   const readSet = useMemo(() => new Set(readIds), [readIds]);
   const readCount = allItems.filter(i => readSet.has(i.id)).length;
@@ -433,41 +455,32 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     }
   }, [edition?.date, readSet, readIds, allItems, lang]);
 
-  /** Moves to another card; the story being left counts as read when moving forward. */
-  const go = useCallback((index: number) => {
-    const target = Math.max(0, Math.min(index, lastIndex));
-    if (target === current) return;
-    if (target > current && current < items.length) markRead(items[current]);
-    setCurrent(target);
+  /** Opens one story in place (closing any other) and brings its top into view. */
+  const toggleStory = useCallback((item: CaItem, scroll = false) => {
+    const opening = openId !== item.id;
     setReporting(null);
-    const stage = stageRef.current;
-    if (stage && stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [current, lastIndex, items, markRead]);
+    setOpenId(opening ? item.id : null);
+    if (opening) {
+      markRead(item);
+      phCapture('ca_story_opened', { date: edition?.date, rank: item.rank, lang });
+    }
+    window.setTimeout(() => {
+      const el = document.getElementById(`ca-${item.rank}`);
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      if (scroll || top < 70) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 30);
+  }, [openId, markRead, edition?.date, lang]);
 
+  // A shared link (/current-affairs/2026-12-07#ca-3) opens that story.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-      if (e.key === 'ArrowRight') go(current + 1);
-      if (e.key === 'ArrowLeft') go(current - 1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [go, current]);
-
-  const onTouchStart = (e: TouchEvent) => {
-    const p = e.touches[0];
-    touch.current = { x: p.clientX, y: p.clientY };
-  };
-  const onTouchEnd = (e: TouchEvent) => {
-    const start = touch.current;
-    touch.current = null;
-    if (!start) return;
-    const p = e.changedTouches[0];
-    const dx = p.clientX - start.x;
-    const dy = p.clientY - start.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(current + (dx < 0 ? 1 : -1));
-  };
+    if (loading || !edition?.date || !sharedCard) return;
+    const rank = Number(sharedCard.slice(3));
+    const item = allItems.find(i => i.rank === rank);
+    setSharedCard(null);
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
+    if (item) { setTag('All'); setTopic('all'); toggleStory(item, true); }
+  }, [loading, edition?.date, sharedCard, allItems, toggleStory]);
 
   const pick = (m: CaMcq, option: string) => {
     if (picked[m.rank]) return;
@@ -545,16 +558,17 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     }
   };
 
-  const toggleExtra = (item: CaItem, extra: Extra) => {
-    const next = open[item.id] === extra ? null : extra;
-    setOpen(prev => ({ ...prev, [item.id]: next }));
-    if (next) phCapture('ca_tab_opened', { date: edition?.date, rank: item.rank, tab: next });
-  };
-
   const chooseTag = (x: string) => {
     setTag(x);
-    setCurrent(0);
+    setTopic('all');
+    setOpenId(null);
     phCapture('ca_tag_filtered', { tag: x });
+  };
+
+  const chooseTopic = (x: string) => {
+    setTopic(x);
+    setOpenId(null);
+    phCapture('ca_topic_filtered', { topic: x });
   };
 
   const today = istToday();
@@ -565,430 +579,389 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const dateIndex = edition?.date ? edition.dates.indexOf(edition.date) : -1;
   const olderDate = dateIndex >= 0 ? edition?.dates[dateIndex + 1] : undefined;
   const newerDate = dateIndex > 0 ? edition?.dates[dateIndex - 1] : undefined;
-  const goTo = (d: string) => { setDate(d); setTag('All'); phCapture('ca_date_changed', { date: d }); };
+  const goTo = (d: string) => {
+    setDate(d);
+    setTag('All');
+    setTopic('all');
+    phCapture('ca_date_changed', { date: d });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const dayLabel = (d: string) => (d === today ? t.today : formatDate(d, lang, 'chip'));
+  const earlierDays = (edition?.dates ?? []).filter(d => d !== edition?.date).slice(0, 7);
 
-  /* ── Shared bits ────────────────────────────────────────────────────── */
-  const langToggle = (
-    <div className="cb-lang" role="group" aria-label="Language">
-      <button type="button" aria-pressed={lang === 'en'} onClick={() => changeLang('en')}>EN</button>
-      <button type="button" aria-pressed={lang === 'te'} onClick={() => changeLang('te')} lang="te">తెలుగు</button>
-    </div>
+  /* ── Header: title, day picker, language ────────────────────────────── */
+  const header = (
+    <header className="cn-head">
+      <div className="cn-head-row">
+        {setView && signedIn ? (
+          <button type="button" className="cn-icon-btn" aria-label="Back" onClick={() => setView('home')}><ArrowLeft size={18} /></button>
+        ) : null}
+        <div className="cn-head-text">
+          <span className="cn-kicker">{t.kicker}</span>
+          <h1 className="cn-title">{t.title}</h1>
+        </div>
+        <div className="cn-lang" role="group" aria-label="Language">
+          <button type="button" aria-pressed={lang === 'en'} onClick={() => changeLang('en')}>EN</button>
+          <button type="button" aria-pressed={lang === 'te'} onClick={() => changeLang('te')} lang="te">తెలుగు</button>
+        </div>
+      </div>
+
+      {edition?.date ? (
+        <div className="cn-day">
+          <button type="button" className="cn-icon-btn" aria-label={t.prevDay} disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
+            <ChevronLeft size={18} />
+          </button>
+          <label className="cn-day-pick">
+            <CalendarDays size={16} aria-hidden />
+            <span>{isToday ? `${t.today} · ` : ''}{formatDate(edition.date, lang, 'long')}</span>
+            {edition.dates.length > 1 ? (
+              <>
+                <ChevronDown size={15} aria-hidden />
+                <select
+                  aria-label={t.earlier}
+                  value={edition.date}
+                  onChange={e => goTo(e.target.value)}
+                >
+                  {edition.dates.map(d => <option key={d} value={d}>{formatDate(d, lang, 'long')}</option>)}
+                </select>
+              </>
+            ) : null}
+          </label>
+          <button type="button" className="cn-icon-btn" aria-label={t.nextDay} disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      ) : null}
+
+      {hasItems ? (
+        <p className="cn-meta">
+          {t.stories(allItems.length)} · {t.minRead(minutes)} · {t.progress(readCount, allItems.length)}
+        </p>
+      ) : null}
+    </header>
   );
 
-  const dateLine = edition?.date ? (
-    <div className="cb-dateline">
-      {edition.dates.length > 1 ? (
-        <button type="button" className="cb-day-arrow" aria-label="Previous day" disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
-          <ArrowLeft size={15} />
-        </button>
-      ) : null}
-      {isToday ? <span className="cb-live" aria-hidden /> : null}
-      <span className="cb-date-long">{formatDate(edition.date, lang, 'long')}</span>
-      <span className="cb-date-short">{formatDate(edition.date, lang, 'short')}</span>
-      {edition.dates.length > 1 ? (
-        <button type="button" className="cb-day-arrow" aria-label="Next day" disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
-          <ArrowRight size={15} />
-        </button>
-      ) : null}
-    </div>
-  ) : null;
-
-  const filter = hasItems ? (
-    <div className="cb-filter" role="group" aria-label="Filter by exam">
-      {['All', ...TAGS].map(x => {
-        const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
-        if (x !== 'All' && !count) return null;
-        return (
-          <button key={x} type="button" aria-pressed={tag === x} onClick={() => chooseTag(x)}>
-            {x === 'All' ? t.all : x}<span>{count}</span>
+  /* ── Filters: exam, then topic ──────────────────────────────────────── */
+  const filters = hasItems ? (
+    <div className="cn-filters">
+      <div className="cn-chips" role="group" aria-label={t.exams}>
+        {['All', ...TAGS].map(x => {
+          const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
+          if (x !== 'All' && !count) return null;
+          return (
+            <button key={x} type="button" className="cn-chip" aria-pressed={tag === x} onClick={() => chooseTag(x)}>
+              {x === 'All' ? t.all : x}<span>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      {topicKeys.length > 1 ? (
+        <div className="cn-chips cn-chips-topics" role="group" aria-label={t.topics}>
+          <button type="button" className="cn-chip cn-chip-soft" aria-pressed={topic === 'all'} onClick={() => chooseTopic('all')}>
+            {t.allTopics}
           </button>
-        );
-      })}
+          {topicKeys.map(k => {
+            const cat = CATEGORY[k] ?? FALLBACK_CATEGORY;
+            return (
+              <button key={k} type="button" className="cn-chip cn-chip-soft" data-tone={cat.tone} aria-pressed={topic === k} onClick={() => chooseTopic(k)}>
+                <cat.Icon size={13} aria-hidden />{cat[lang]}<span>{topicCounts[k]}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   ) : null;
 
-  /* ── One story card ─────────────────────────────────────────────────── */
-  const renderStory = (item: CaItem) => {
-    const body = (lang === 'te' && item.te) || item.en;
-    const englishFallback = lang === 'te' && !item.te;
-    const cardUi = englishFallback ? UI.en : t;
-    const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
-    const hidden = hiddenOverride[item.id] ?? item.hidden;
-    const withContext = hasContext(body);
+  /* ── The full story, shown inside the list item when opened ─────────── */
+  const renderFull = (item: CaItem, body: CardText, cardUi: typeof t | typeof UI.en, englishFallback: boolean) => {
     const syllabus = item.en.syllabus;
-    const withExam = Boolean(body.exam_angle || body.static_link || body.mains_question || syllabus);
-    const extras: Extra[] = [...(withContext ? ['explain' as Extra] : []), ...(withExam ? ['exam' as Extra] : [])];
-    const shown = open[item.id] ?? null;
-    const extraLabel: Record<Extra, string> = { explain: cardUi.tabExplain, exam: cardUi.tabExam };
-    const ExtraIcon: Record<Extra, LucideIcon> = { explain: Lightbulb, exam: Target };
-
+    const ctx = hasContext(body) ? body.context : null;
+    const hidden = hiddenOverride[item.id] ?? item.hidden;
     return (
-      <article
-        key={`${item.id}-${lang}`}
-        id={`ca-${item.rank}`}
-        className="cb-card"
-        data-tone={cat.tone}
-        data-hidden={hidden ? '' : undefined}
-      >
-        <div className="cb-card-top">
-          <span className="cb-cat"><cat.Icon size={13} aria-hidden />{cat[lang]}</span>
-          {readSet.has(item.id) ? <span className="cb-read-badge"><Check size={13} />{cardUi.read}</span> : null}
-          <span className="cb-count">{current + 1} / {items.length}</span>
-        </div>
-        <div className="cb-tags">{item.tags.map(x => <span key={x}>{x}</span>)}</div>
-
-        <h2 className="cb-headline">{plain(body.headline)}</h2>
-        <p className="cb-lede">{plain(body.summary)}</p>
-
+      <div className="cn-full">
         {body.key_fact ? (
-          <div className="cb-keyfact">
+          <div className="cn-keyfact">
             <small>{cardUi.keyFact} · {body.key_fact.label}</small>
             <strong>{body.key_fact.value}</strong>
           </div>
         ) : null}
 
         {body.facts.length ? (
-          <ul className="cb-facts">
-            {body.facts.map((f, i) => <li key={i}><Rich text={f} /></li>)}
-          </ul>
+          <section className="cn-sec">
+            <h3>{cardUi.tabFacts}</h3>
+            <ul className="cn-facts">
+              {body.facts.map((f, i) => <li key={i}><Rich text={f} /></li>)}
+            </ul>
+          </section>
         ) : null}
 
-        {extras.length ? (
-          <div className="cb-more">
-            {extras.map(x => {
-              const Icon = ExtraIcon[x];
-              return (
-                <button key={x} type="button" aria-expanded={shown === x} onClick={() => toggleExtra(item, x)}>
-                  <Icon size={16} aria-hidden />{extraLabel[x]}<ChevronRight size={15} className="cb-chev" aria-hidden />
-                </button>
-              );
-            })}
-          </div>
+        {ctx ? (
+          <section className="cn-sec">
+            <h3><Lightbulb size={16} aria-hidden />{cardUi.tabExplain}</h3>
+            {ctx.what ? <p><b>{cardUi.whatIs}</b> {plain(ctx.what)}</p> : null}
+            {ctx.why ? <p><b>{cardUi.whyMatters}</b> {plain(ctx.why)}</p> : null}
+            {ctx.related?.length ? (
+              <dl className="cn-terms">
+                {ctx.related.map(r => (
+                  <div key={r.term}><dt>{plain(r.term)}</dt><dd>{plain(r.meaning)}</dd></div>
+                ))}
+              </dl>
+            ) : null}
+          </section>
         ) : null}
 
-        {shown === 'explain' && body.context ? (
-          <div className="cb-panel">
-            {body.context.what ? (
-              <div className="cb-block">
-                <h3><CircleQuestionMark size={15} aria-hidden />{cardUi.whatIs}</h3>
-                <p>{plain(body.context.what)}</p>
-              </div>
-            ) : null}
-            {body.context.why ? (
-              <div className="cb-block">
-                <h3><TrendingUp size={15} aria-hidden />{cardUi.whyMatters}</h3>
-                <p>{plain(body.context.why)}</p>
-              </div>
-            ) : null}
-            {body.context.related?.length ? (
-              <div className="cb-block">
-                <h3><BookOpen size={15} aria-hidden />{cardUi.alsoKnow}</h3>
-                <dl className="cb-terms">
-                  {body.context.related.map(r => (
-                    <div key={r.term}><dt>{plain(r.term)}</dt><dd>{plain(r.meaning)}</dd></div>
-                  ))}
-                </dl>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {shown === 'exam' ? (
-          <div className="cb-panel">
-            {body.exam_angle ? (
-              <div className="cb-block">
-                <h3><Target size={15} aria-hidden />{cardUi.examAngle}</h3>
-                <p>{plain(body.exam_angle)}</p>
-              </div>
-            ) : null}
-            {body.static_link ? (
-              <div className="cb-block">
-                <h3><BookOpen size={15} aria-hidden />{cardUi.background}</h3>
-                <p>{plain(body.static_link)}</p>
-              </div>
-            ) : null}
+        {body.exam_angle || body.static_link || body.mains_question ? (
+          <section className="cn-sec">
+            <h3><Target size={16} aria-hidden />{cardUi.tabExam}</h3>
+            {body.exam_angle ? <p><b>{cardUi.examAngle}:</b> {plain(body.exam_angle)}</p> : null}
+            {body.static_link ? <p><b>{cardUi.background}:</b> {plain(body.static_link)}</p> : null}
             {body.mains_question ? (
-              <div className="cb-block">
-                <h3><PenLine size={15} aria-hidden />{cardUi.mains}<em>{cardUi.mainsSub}</em></h3>
-                <p className="cb-mains">{plain(body.mains_question)}</p>
+              <div className="cn-mains">
+                <small><PenLine size={13} aria-hidden />{cardUi.mains} · {cardUi.mainsSub}</small>
+                <p>{plain(body.mains_question)}</p>
               </div>
             ) : null}
-            {syllabus ? (
-              <div className="cb-syllabus">
-                <span className="cb-syllabus-path">
-                  <small>{cardUi.syllabus}</small>
-                  <span>{syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}</span>
-                </span>
-                {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
-                  <button
-                    type="button"
-                    className="cb-practise"
-                    onClick={() => {
-                      phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn });
-                      if (!signedIn || !onPractiseTopic) onSignIn?.();
-                      else onPractiseTopic(syllabus.subject, syllabus.topic);
-                    }}
-                  >
-                    {cardUi.practisePyqs(syllabus.pyqs)}
-                    {signedIn && !isPremium ? <span className="cb-pro"><Crown size={11} />PRO</span> : <ArrowRight size={16} aria-hidden />}
-                  </button>
-                ) : null}
-              </div>
+          </section>
+        ) : null}
+
+        {syllabus ? (
+          <div className="cn-syllabus">
+            <span>
+              <small>{cardUi.syllabus}</small>
+              {syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}
+            </span>
+            {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
+              <button
+                type="button"
+                className="cn-btn cn-btn-small"
+                onClick={() => {
+                  phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn });
+                  if (!signedIn || !onPractiseTopic) onSignIn?.();
+                  else onPractiseTopic(syllabus.subject, syllabus.topic);
+                }}
+              >
+                {cardUi.practisePyqs(syllabus.pyqs)}
+                {signedIn && !isPremium ? <span className="cn-pro"><Crown size={11} />PRO</span> : <ArrowRight size={15} aria-hidden />}
+              </button>
             ) : null}
           </div>
         ) : null}
 
-        {englishFallback ? <p className="cb-note">{UI.te.englishOnly}</p> : null}
+        {englishFallback ? <p className="cn-note">{UI.te.englishOnly}</p> : null}
 
-        <div className="cb-card-foot">
+        <div className="cn-foot">
           {reported[item.id] ? (
-            <span className="cb-thanks">{t.reported}</span>
+            <span className="cn-thanks">{t.reported}</span>
           ) : reporting === item.id ? (
-            <div className="cb-report">
+            <div className="cn-report">
               <span>{t.reportAsk}</span>
               {t.reasons.map((reason, i) => (
                 <button key={reason} type="button" onClick={() => report(item, UI.en.reasons[i])}>{reason}</button>
               ))}
-              <button type="button" className="cb-report-x" aria-label="Cancel" onClick={() => setReporting(null)}><CircleX size={16} /></button>
+              <button type="button" className="cn-report-x" aria-label="Cancel" onClick={() => setReporting(null)}><CircleX size={16} /></button>
             </div>
           ) : (
             <>
-              <button type="button" className="cb-foot-btn" onClick={() => share(item, body)}>
+              <button type="button" className="cn-link" onClick={() => share(item, body)}>
                 {copied === item.id ? <Check size={15} /> : <Share2 size={15} />}{copied === item.id ? t.copied : t.share}
               </button>
-              <button type="button" className="cb-foot-btn" onClick={() => setReporting(item.id)}>
+              <button type="button" className="cn-link" onClick={() => setReporting(item.id)}>
                 <Flag size={14} />{t.report}
               </button>
             </>
           )}
           {edition?.preview ? (
-            <button type="button" className="cb-admin" onClick={() => toggleHidden(item)}>
+            <button type="button" className="cn-admin" onClick={() => toggleHidden(item)}>
               {hidden ? <><Eye size={13} />Show card</> : <><EyeOff size={13} />Hide card</>}
               {item.report_count ? ` · ${item.report_count} report${item.report_count === 1 ? '' : 's'}` : ''}
             </button>
           ) : null}
         </div>
-      </article>
+      </div>
     );
   };
 
-  /* ── Quiz card: one question at a time ──────────────────────────────── */
+  /* ── One story in the list ──────────────────────────────────────────── */
+  const renderItem = (item: CaItem, n: number) => {
+    const body = (lang === 'te' && item.te) || item.en;
+    const englishFallback = lang === 'te' && !item.te;
+    const cardUi = englishFallback ? UI.en : t;
+    const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
+    const isOpen = openId === item.id;
+    const pyqs = item.en.syllabus?.pyqs ?? 0;
+    const hidden = hiddenOverride[item.id] ?? item.hidden;
+    return (
+      <li key={`${item.id}-${lang}`}>
+        <article
+          id={`ca-${item.rank}`}
+          className="cn-item"
+          data-tone={cat.tone}
+          data-open={isOpen ? '' : undefined}
+          data-hidden={hidden ? '' : undefined}
+        >
+          <button type="button" className="cn-item-main" aria-expanded={isOpen} onClick={() => toggleStory(item)}>
+            <span className="cn-item-top">
+              <span className="cn-num" aria-hidden>{readSet.has(item.id) ? <Check size={13} /> : n}</span>
+              <span className="cn-cat"><cat.Icon size={13} aria-hidden />{cat[lang]}</span>
+              {item.tags.map(x => <span key={x} className="cn-tag">{x}</span>)}
+            </span>
+            <span className="cn-headline">{plain(body.headline)}</span>
+            <span className="cn-summary">{plain(body.summary)}</span>
+            <span className="cn-item-bottom">
+              {pyqs > 0 ? <span className="cn-pyq"><BookOpen size={13} aria-hidden />{cardUi.pyqLinked(pyqs)}</span> : <span />}
+              <span className="cn-more">
+                {isOpen ? cardUi.showLess : cardUi.readMore}
+                <ChevronDown size={16} aria-hidden className="cn-chev" />
+              </span>
+            </span>
+          </button>
+          {isOpen ? renderFull(item, body, cardUi, englishFallback) : null}
+        </article>
+      </li>
+    );
+  };
+
+  /* ── Quiz: a call to action that opens one question at a time ───────── */
   const quiz = mcqs.length ? (
-    <section className="cb-card cb-quiz" id="ca-quiz" aria-labelledby="cb-quiz-title">
-      <div className="cb-card-top">
-        <span className="cb-cat cb-cat-quiz"><Target size={13} aria-hidden />{t.quizTile}</span>
-        <span className="cb-count">{showScore ? t.questions(mcqs.length) : t.questionOf(qIndex + 1, mcqs.length)}</span>
-      </div>
-      <h2 id="cb-quiz-title" className="cb-headline">{t.quizTitle}</h2>
-      <div className="cb-quiz-dots" aria-hidden>
-        {mcqs.map((m, i) => {
-          const choice = picked[m.rank];
-          const state = choice ? (choice === m.answer ? 'right' : 'wrong') : i === qIndex && !showScore ? 'now' : undefined;
-          return <span key={m.rank} data-state={state} />;
-        })}
+    <section className="cn-quiz" id="ca-quiz" aria-labelledby="cn-quiz-title">
+      <div className="cn-quiz-head">
+        <span className="cn-quiz-icon" aria-hidden><Target size={20} /></span>
+        <div>
+          <h2 id="cn-quiz-title">{t.quizTitle}</h2>
+          <p>{t.quizCta(mcqs.length)}</p>
+        </div>
+        {!quizOpen ? (
+          <button type="button" className="cn-btn" onClick={() => { setQuizOpen(true); phCapture('ca_quiz_started', { date: edition?.date }); }}>
+            {t.startQuiz}<ArrowRight size={16} />
+          </button>
+        ) : null}
       </div>
 
-      {showScore ? (
-        <div className="cb-score">
-          <ScoreRing score={correct} total={mcqs.length} />
-          <strong>{t.score(correct, mcqs.length)}</strong>
-          <p>{correct >= Math.ceil(mcqs.length * 0.8) ? t.scoreGood : t.scoreOk}</p>
-          <div className="cb-score-actions">
-            <button type="button" className="cb-btn cb-btn-ghost" onClick={retryQuiz}><RotateCcw size={16} />{t.retry}</button>
-            <button type="button" className="cb-btn cb-btn-ghost" onClick={() => go(0)}><BookOpen size={16} />{t.readAgain}</button>
-            {!signedIn && onSignIn ? <button type="button" className="cb-btn" onClick={onSignIn}>{t.signIn}</button> : null}
+      {quizOpen ? (
+        <div className="cn-quiz-body">
+          <div className="cn-quiz-dots" aria-hidden>
+            {mcqs.map((m, i) => {
+              const choice = picked[m.rank];
+              const state = choice ? (choice === m.answer ? 'right' : 'wrong') : i === qIndex && !showScore ? 'now' : undefined;
+              return <span key={m.rank} data-state={state} />;
+            })}
           </div>
-        </div>
-      ) : (() => {
-        const m = mcqs[Math.min(qIndex, mcqs.length - 1)];
-        const q = (lang === 'te' && m.te) || m.en;
-        const choice = picked[m.rank];
-        return (
-          <div className="cb-q" key={m.rank}>
-            <p className="cb-q-text">{plain(q.question)}</p>
-            <div className="cb-options">
-              {(['A', 'B', 'C', 'D'] as const).map(key => {
-                const state = !choice ? undefined : key === m.answer ? 'right' : key === choice ? 'wrong' : 'dim';
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="cb-option"
-                    data-state={state}
-                    disabled={Boolean(choice)}
-                    onClick={() => pick(m, key)}
-                  >
-                    <span className="cb-option-key">{key}</span>
-                    <span className="cb-option-text">{plain(q.options[key])}</span>
-                    {state === 'right' ? <CircleCheck size={19} /> : state === 'wrong' ? <CircleX size={19} /> : null}
-                  </button>
-                );
-              })}
+          {showScore ? (
+            <div className="cn-score">
+              <ScoreRing score={correct} total={mcqs.length} />
+              <strong>{t.score(correct, mcqs.length)}</strong>
+              <p>{correct >= Math.ceil(mcqs.length * 0.8) ? t.scoreGood : t.scoreOk}</p>
+              <div className="cn-score-actions">
+                <button type="button" className="cn-btn cn-btn-ghost" onClick={retryQuiz}><RotateCcw size={16} />{t.retry}</button>
+                {!signedIn && onSignIn ? <button type="button" className="cn-btn" onClick={onSignIn}>{t.signIn}</button> : null}
+              </div>
             </div>
-            {choice ? (
-              <>
-                {q.explanation ? <p className="cb-explain-ans"><Lightbulb size={15} aria-hidden /><span>{plain(q.explanation)}</span></p> : null}
-                <button type="button" className="cb-btn cb-next" onClick={nextQuestion}>
-                  {qIndex + 1 < mcqs.length ? t.next : t.seeScore}<ArrowRight size={17} />
-                </button>
-              </>
-            ) : null}
-          </div>
-        );
-      })()}
+          ) : (() => {
+            const m = mcqs[Math.min(qIndex, mcqs.length - 1)];
+            const q = (lang === 'te' && m.te) || m.en;
+            const choice = picked[m.rank];
+            return (
+              <div className="cn-q" key={m.rank}>
+                <small className="cn-q-count">{t.questionOf(qIndex + 1, mcqs.length)}</small>
+                <p className="cn-q-text">{plain(q.question)}</p>
+                <div className="cn-options">
+                  {(['A', 'B', 'C', 'D'] as const).map(key => {
+                    const state = !choice ? undefined : key === m.answer ? 'right' : key === choice ? 'wrong' : 'dim';
+                    return (
+                      <button key={key} type="button" className="cn-option" data-state={state} disabled={Boolean(choice)} onClick={() => pick(m, key)}>
+                        <span className="cn-option-key">{key}</span>
+                        <span className="cn-option-text">{plain(q.options[key])}</span>
+                        {state === 'right' ? <CircleCheck size={19} /> : state === 'wrong' ? <CircleX size={19} /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                {choice ? (
+                  <>
+                    {q.explanation ? <p className="cn-explain-ans"><Lightbulb size={15} aria-hidden /><span>{plain(q.explanation)}</span></p> : null}
+                    <button type="button" className="cn-btn" onClick={nextQuestion}>
+                      {qIndex + 1 < mcqs.length ? t.next : t.seeScore}<ArrowRight size={17} />
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            );
+          })()}
+        </div>
+      ) : null}
     </section>
   ) : null;
 
-  /* ── Stage: rail, card, Previous / Next ─────────────────────────────── */
-  const storyIndex = Math.min(current, Math.max(0, items.length - 1));
-  const nextLabel = current + 1 < items.length ? t.nextStory : t.takeQuiz;
-
-  const stage = loading ? (
-    <div className="cb-card cb-skel" aria-hidden />
+  /* ── Body ───────────────────────────────────────────────────────────── */
+  const body = loading ? (
+    <div className="cn-skel" aria-hidden>
+      {[0, 1, 2, 3].map(i => <div key={i} className="cn-skel-row" />)}
+    </div>
   ) : failed ? (
-    <div className="cb-card cb-empty">
+    <div className="cn-empty">
       <p>{t.error}</p>
-      <button type="button" className="cb-btn" onClick={() => setReloadKey(k => k + 1)}>{t.tryAgain}</button>
+      <button type="button" className="cn-btn" onClick={() => setReloadKey(k => k + 1)}>{t.tryAgain}</button>
     </div>
   ) : !hasItems ? (
-    <div className="cb-card cb-empty">
-      <span className="cb-empty-icon" aria-hidden><Newspaper size={26} /></span>
+    <div className="cn-empty">
+      <span className="cn-empty-icon" aria-hidden><Newspaper size={26} /></span>
       <h2>{t.emptyTitle}</h2>
       <p>{t.emptySub}</p>
     </div>
   ) : (
     <>
-      <div className="cb-rail" role="tablist" aria-label={t.inThisEdition}>
-        {items.map((item, i) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={i === current}
-            aria-label={`${i + 1}. ${plain(((lang === 'te' && item.te) || item.en).headline)}`}
-            data-done={readSet.has(item.id) || i < current ? '' : undefined}
-            onClick={() => go(i)}
-          />
-        ))}
-        {mcqs.length ? (
-          <button type="button" role="tab" aria-selected={onQuiz} aria-label={t.quizTitle} className="cb-rail-quiz" onClick={() => go(quizIndex)} />
-        ) : null}
-      </div>
-
-      <div className="cb-swipe" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {items.length === 0 ? (
-          <div className="cb-card cb-empty"><p>{t.noneForTag}</p></div>
-        ) : onQuiz ? quiz : renderStory(items[storyIndex])}
-      </div>
-
-      <div className="cb-nav">
-        {onQuiz ? (
-          <button type="button" className="cb-prev cb-prev-wide" onClick={() => go(current - 1)}>
-            <ArrowLeft size={19} />{t.prev}
-          </button>
-        ) : (
-          <>
-            <button type="button" className="cb-prev" aria-label={t.prev} disabled={current === 0} onClick={() => go(current - 1)}>
-              <ArrowLeft size={19} />
-            </button>
-            {items.length > 0 && (current + 1 < items.length || mcqs.length) ? (
-              <button type="button" className="cb-next-story" onClick={() => go(current + 1)}>
-                {nextLabel}<ArrowRight size={18} />
-              </button>
-            ) : (
-              <span className="cb-nav-hint" />
-            )}
-          </>
-        )}
-      </div>
+      {items.length ? (
+        <ol className="cn-list">{items.map((item, i) => renderItem(item, i + 1))}</ol>
+      ) : (
+        <div className="cn-empty">
+          <p>{t.noneForFilter}</p>
+          <button type="button" className="cn-btn cn-btn-ghost" onClick={() => chooseTag('All')}>{t.clearFilters}</button>
+        </div>
+      )}
+      {quiz}
     </>
   );
 
   /* ── Page ───────────────────────────────────────────────────────────── */
   return (
-    <div className="cb" data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>
+    <div className="cn" data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>
       {celebrate && <Confetti onDone={() => setCelebrate(false)} particleCount={110} />}
 
-      <aside className="cb-side">
-        <div className="cb-side-top">
-          {setView && signedIn ? (
-            <button type="button" className="cb-back" aria-label="Back" onClick={() => setView('home')}><ArrowLeft size={18} /></button>
+      {header}
+
+      {edition?.preview ? (
+        <div className="cn-preview">
+          <strong>Preview</strong> — only admins see this.
+          {edition.status !== 'published' ? ' Not published yet.' : ''}
+          {edition.stats && typeof edition.stats === 'object' ? (
+            <span className="cn-preview-stats">
+              {['candidates', 'shortlisted', 'written', 'cards', 'context_cards', 'telugu_cards', 'mcqs']
+                .filter(k => edition.stats?.[k] !== undefined)
+                .map(k => `${k.replace('_', ' ')}: ${String(edition.stats?.[k])}`)
+                .join(' · ')}
+            </span>
           ) : null}
-          <span className="cb-kicker">{t.kicker}</span>
-          {langToggle}
         </div>
-        <h1 className="cb-title">{t.title}</h1>
-        {dateLine}
-        {hasItems ? (
-          <p className="cb-meta">
-            {t.stories(allItems.length)} · {t.minRead(minutes)} · {t.progress(readCount, allItems.length)}
-          </p>
-        ) : null}
-        {filter}
-        {hasItems && !loading ? (
-          <ol className="cb-list">
-            {items.map((item, i) => {
-              const body = (lang === 'te' && item.te) || item.en;
-              const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
-              return (
-                <li key={item.id} data-tone={cat.tone}>
-                  <button type="button" aria-current={i === current ? 'true' : undefined} onClick={() => go(i)}>
-                    <span className="cb-list-n">{readSet.has(item.id) && i !== current ? <Check size={13} /> : i + 1}</span>
-                    <span className="cb-list-text">
-                      <small>{cat[lang]}</small>
-                      {plain(body.headline)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            {mcqs.length ? (
-              <li className="cb-list-quiz">
-                <button type="button" aria-current={onQuiz ? 'true' : undefined} onClick={() => go(quizIndex)}>
-                  <span className="cb-list-n">?</span>
-                  <span className="cb-list-text"><small>{t.quizTile}</small>{t.questions(mcqs.length)}</span>
-                </button>
-              </li>
-            ) : null}
-          </ol>
-        ) : null}
-        {hasItems ? <p className="cb-method">{t.howWeBuild}</p> : null}
-      </aside>
+      ) : null}
 
-      <main className="cb-stage" ref={stageRef}>
-        <header className="cb-phonehead">
-          <div className="cb-phonehead-row">
-            {setView && signedIn ? (
-              <button type="button" className="cb-back" aria-label="Back" onClick={() => setView('home')}><ArrowLeft size={18} /></button>
-            ) : null}
-            <div className="cb-phonehead-text">
-              {dateLine}
-              <h1 className="cb-title">{t.title}</h1>
-            </div>
-            {langToggle}
+      {filters}
+      {body}
+
+      {earlierDays.length && !loading ? (
+        <nav className="cn-earlier" aria-label={t.earlier}>
+          <h2>{t.earlier}</h2>
+          <div className="cn-earlier-days">
+            {earlierDays.map(d => (
+              <button key={d} type="button" onClick={() => goTo(d)}>
+                <CalendarDays size={14} aria-hidden />{dayLabel(d)}
+              </button>
+            ))}
           </div>
-          {filter}
-        </header>
+        </nav>
+      ) : null}
 
-        {edition?.preview ? (
-          <div className="cb-preview">
-            <strong>Preview</strong> — only admins see this.
-            {edition.status !== 'published' ? ' Not published yet.' : ''}
-            {edition.stats && typeof edition.stats === 'object' ? (
-              <span className="cb-preview-stats">
-                {['candidates', 'shortlisted', 'written', 'cards', 'context_cards', 'telugu_cards', 'mcqs']
-                  .filter(k => edition.stats?.[k] !== undefined)
-                  .map(k => `${k.replace('_', ' ')}: ${String(edition.stats?.[k])}`)
-                  .join(' · ')}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-
-        {stage}
-
-        {hasItems ? <p className="cb-method cb-method-phone">{t.howWeBuild}</p> : null}
-      </main>
+      {hasItems ? <p className="cn-method">{t.howWeBuild}</p> : null}
     </div>
   );
 }
