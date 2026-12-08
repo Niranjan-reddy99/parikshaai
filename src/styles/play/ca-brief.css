@@ -310,7 +310,7 @@
 /* ── Laptop ───────────────────────────────────────────────────────────── */
 @media (min-width: 960px) {
   .cb { grid-template-columns: 330px minmax(0, 1fr); align-items: start; padding: 32px; border-radius: 28px; }
-  .cb-side { display: block; position: sticky; top: 84px; }
+  .cb-side { display: block; }
   .cb-phonehead, .cb-method-phone { display: none; }
   .cb-card { min-height: 640px; padding: 36px 44px 18px; gap: 16px; }
   .cb-headline { font-size: 38px; }
