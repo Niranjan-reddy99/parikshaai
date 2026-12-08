@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Question bank repair: duplicated options removed, broken questions hidden
+
+### Fixed
+- 298 questions showed their four answer choices twice: once written inside the question and again as the clickable options (for example the UPSC CDS 2025 question on Seventh Schedule subjects). The copy inside the question has been removed, and the real question, its statements and its match lists are kept.
+- 174 questions that students could open but could not answer properly are now hidden from practice and mock tests and marked for review. Most are match-the-following questions whose two lists were never saved (only codes like "(a)-(iv), (b)-(iii)" remained), mostly from TSLPRB SI Prelims 2016 and 2018 and TSLPRB Constable Prelims 2018 and 2022. The others are statement questions whose statements are missing, figure or graph questions without the figure, and questions with blank, repeated or cut-off options. Every changed question's old text and settings are saved in a backup table, so any change can be undone.
+
 ## 2026-12-08 — Current Affairs is now a simple news list
 
 ### Changed
