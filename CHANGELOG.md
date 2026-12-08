@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Current Affairs page redesigned
+
+### Changed
+- The Current Affairs page was rebuilt to read like a clean daily newspaper. The dark banner, the coloured band on every card, the big outlined numbers, the pink and yellow boxes, the tab bars and the second row of story tiles on phones are gone. Each story is now one plain white card: a small category label, the headline, a short summary, one "Remember" line and the key points. "Explained" and "For the exam" open under the story when tapped. On laptop the list of stories and the quiz button sit in a column on the right; the quiz is a plain card too.
+
 ## 2026-12-07 — Current Affairs: first live build fixed
 
 ### Fixed

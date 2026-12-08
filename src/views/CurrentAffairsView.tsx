@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronRight, CircleCheck, CircleQuestionMark, CircleX,
-  Clock, Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
+  Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
   Rocket, RotateCcw, Scale, Share2, Shield, Sparkles, Target, TrendingUp, Trophy, type LucideIcon,
 } from 'lucide-react';
 import { type View } from '../types';
@@ -10,10 +10,10 @@ import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
 import '../styles/play/ca-brief.css';
 
-/* Daily current affairs as a "daily briefing": a hero with reading progress,
-   a swipeable story rail (phone) or a sticky contents list (laptop), story
-   cards with Key facts / Explained / For the exam tabs, and a one-question-
-   at-a-time quiz. Published at 6 PM IST; works without signing in. The owner
+/* Daily current affairs as a calm, newspaper-style briefing: a plain header
+   with the date and reading progress, one clean card per story (key fact,
+   key points, and "Explained" / "For the exam" that open on tap), a contents
+   list beside the stories on laptop, and a one-question-at-a-time quiz. Published at 6 PM IST; works without signing in. The owner
    (admin email) also sees unpublished days and can hide a card. */
 
 type Lang = 'en' | 'te';
@@ -250,12 +250,6 @@ function istToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
-function shiftDay(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 function formatDate(iso: string, lang: Lang, style: 'long' | 'short' | 'chip'): string {
   const d = new Date(`${iso}T00:00:00Z`);
   const locale = lang === 'te' ? 'te-IN' : 'en-IN';
@@ -280,10 +274,6 @@ function Rich({ text }: { text: string }) {
 
 function plain(text: string) {
   return text.replace(/\*\*/g, '');
-}
-
-function pad(n: number) {
-  return String(n).padStart(2, '0');
 }
 
 function hasContext(body: CardText) {
@@ -514,29 +504,34 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   };
 
+  /** Opens one of "Explained" / "For the exam" under a story; tapping it again closes it. */
   const setTab = (item: CaItem, tab: Tab) => {
-    setTabs(prev => ({ ...prev, [item.id]: tab }));
-    phCapture('ca_tab_opened', { date: edition?.date, rank: item.rank, tab });
+    const next: Tab = tabs[item.id] === tab ? 'facts' : tab;
+    setTabs(prev => ({ ...prev, [item.id]: next }));
+    if (next !== 'facts') phCapture('ca_tab_opened', { date: edition?.date, rank: item.rank, tab: next });
   };
 
   const today = istToday();
-  const chipLabel = (d: string) => (d === today ? t.today : d === shiftDay(today, -1) ? t.yesterday : formatDate(d, lang, 'chip'));
   const isToday = edition?.date === today;
   const hasItems = Boolean(edition?.date && edition.items.length);
   const minutes = Math.max(2, Math.round(allItems.length * 0.7));
 
-  /* ── Hero ───────────────────────────────────────────────────────────── */
+  /* ── Header ─────────────────────────────────────────────────────────── */
+  const dateIndex = edition?.date ? edition.dates.indexOf(edition.date) : -1;
+  const olderDate = dateIndex >= 0 ? edition?.dates[dateIndex + 1] : undefined;
+  const newerDate = dateIndex > 0 ? edition?.dates[dateIndex - 1] : undefined;
+  const goTo = (d: string) => { setDate(d); setTag('All'); phCapture('ca_date_changed', { date: d }); };
+
   const hero = (
-    <header className="cb-hero">
-      <span className="cb-hero-glow" aria-hidden />
-      <div className="cb-hero-top">
+    <header className="cb-head">
+      <div className="cb-head-top">
         {setView && signedIn ? (
-          <button type="button" className="cb-glass-btn" aria-label="Back" onClick={() => setView('home')}>
+          <button type="button" className="cb-back" aria-label="Back" onClick={() => setView('home')}>
             <ArrowLeft size={18} />
           </button>
         ) : null}
         <span className="cb-kicker">
-          {isToday ? <span className="cb-live" aria-hidden /> : <Newspaper size={13} aria-hidden />}
+          {isToday ? <span className="cb-live" aria-hidden /> : null}
           {t.kicker}
         </span>
         <div className="cb-lang" role="group" aria-label="Language">
@@ -546,51 +541,39 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       </div>
 
       <h1 className="cb-title">{t.title}</h1>
+
       {edition?.date ? (
-        <p className="cb-date">
+        <div className="cb-dateline">
+          {edition.dates.length > 1 ? (
+            <button type="button" className="cb-day-arrow" aria-label="Previous day" disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
+              <ArrowLeft size={16} />
+            </button>
+          ) : null}
+          <CalendarDays size={16} aria-hidden />
           <span className="cb-date-long">{formatDate(edition.date, lang, 'long')}</span>
           <span className="cb-date-short">{formatDate(edition.date, lang, 'short')}</span>
-        </p>
+          {edition.dates.length > 1 ? (
+            <button type="button" className="cb-day-arrow" aria-label="Next day" disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
+              <ArrowRight size={16} />
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {hasItems ? (
-        <>
-          <div className="cb-meta">
-            <span><Newspaper size={14} aria-hidden />{t.stories(allItems.length)}</span>
-            <span><Clock size={14} aria-hidden />{t.minRead(minutes)}</span>
-            {mcqs.length ? (
-              <button type="button" onClick={() => jump('ca-quiz')}><Target size={14} aria-hidden />{t.questions(mcqs.length)}</button>
-            ) : null}
-          </div>
-
+        <div className="cb-summary">
+          <p className="cb-meta">
+            <span>{t.stories(allItems.length)}</span>
+            <span>{t.minRead(minutes)}</span>
+            {mcqs.length ? <button type="button" onClick={() => jump('ca-quiz')}>{t.questions(mcqs.length)}</button> : null}
+          </p>
           <div className="cb-progress">
-            <div className="cb-progress-label">
-              <span>{t.yourProgress}</span>
-              <b>{allRead ? t.allRead : t.progress(readCount, allItems.length)}</b>
+            <div className="cb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={allItems.length} aria-valuenow={readCount}>
+              <span style={{ width: `${(readCount / allItems.length) * 100}%` }} />
             </div>
-            <div className="cb-segments" role="progressbar" aria-valuemin={0} aria-valuemax={allItems.length} aria-valuenow={readCount}>
-              {allItems.map(item => {
-                const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
-                return <span key={item.id} data-tone={cat.tone} data-done={readSet.has(item.id) ? '' : undefined} />;
-              })}
-            </div>
+            <span className="cb-progress-text">{allRead ? t.allRead : t.progress(readCount, allItems.length)}</span>
           </div>
-        </>
-      ) : null}
-
-      {edition && edition.dates.length > 1 ? (
-        <nav className="cb-days" aria-label="Choose a day">
-          {edition.dates.map(d => (
-            <button
-              key={d}
-              type="button"
-              aria-current={d === edition.date ? 'date' : undefined}
-              onClick={() => { setDate(d); setTag('All'); phCapture('ca_date_changed', { date: d }); }}
-            >
-              {chipLabel(d)}
-            </button>
-          ))}
-        </nav>
+        </div>
       ) : null}
     </header>
   );
@@ -606,10 +589,10 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     const withContext = hasContext(body);
     const syllabus = item.en.syllabus;
     const withExam = Boolean(body.exam_angle || body.static_link || body.mains_question || syllabus);
-    const available: Tab[] = ['facts', ...(withContext ? ['explain' as Tab] : []), ...(withExam ? ['exam' as Tab] : [])];
-    const tab = available.includes(tabs[item.id]) ? tabs[item.id] : 'facts';
-    const tabLabel: Record<Tab, string> = { facts: cardUi.tabFacts, explain: cardUi.tabExplain, exam: cardUi.tabExam };
-    const TabIcon: Record<Tab, LucideIcon> = { facts: Sparkles, explain: Lightbulb, exam: Target };
+    const extras: Tab[] = [...(withContext ? ['explain' as Tab] : []), ...(withExam ? ['exam' as Tab] : [])];
+    const open = extras.includes(tabs[item.id]) ? tabs[item.id] : null;
+    const extraLabel: Record<Tab, string> = { facts: cardUi.tabFacts, explain: cardUi.tabExplain, exam: cardUi.tabExam };
+    const ExtraIcon: Record<Tab, LucideIcon> = { facts: Sparkles, explain: Lightbulb, exam: Target };
 
     return (
       <article
@@ -621,128 +604,117 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
         data-read={isRead ? '' : undefined}
         style={{ '--i': Math.min(index, 6) } as CSSProperties}
       >
-        <div className="cb-story-head">
-          <span className="cb-num" aria-hidden>{pad(item.rank)}</span>
-          <span className="cb-cat-icon" aria-hidden><cat.Icon size={18} /></span>
-          <span className="cb-cat">
-            <b>{cat[lang]}</b>
-            <span className="cb-exams">{item.tags.join(' · ')}</span>
-          </span>
+        <div className="cb-story-label">
+          <span className="cb-cat"><cat.Icon size={14} aria-hidden />{cat[lang]}</span>
+          <span className="cb-exams">{item.tags.join(' · ')}</span>
           {isRead ? <span className="cb-read-badge"><Check size={13} />{cardUi.read}</span> : null}
         </div>
 
-        <div className="cb-story-body">
-          <h2 className="cb-headline">{plain(body.headline)}</h2>
-          <p className="cb-lede">{plain(body.summary)}</p>
+        <h2 className="cb-headline">
+          <span className="cb-num">{item.rank}.</span>
+          {plain(body.headline)}
+        </h2>
+        <p className="cb-lede">{plain(body.summary)}</p>
 
-          {body.key_fact ? (
-            <div className="cb-stat">
-              <span className="cb-stat-icon" aria-hidden><Lightbulb size={18} /></span>
-              <span className="cb-stat-text">
-                <small>{cardUi.keyFact} · {body.key_fact.label}</small>
-                <strong>{body.key_fact.value}</strong>
-              </span>
-            </div>
-          ) : null}
+        {body.key_fact ? (
+          <p className="cb-keyfact">
+            <span>{cardUi.keyFact}: {body.key_fact.label}</span>
+            <strong>{body.key_fact.value}</strong>
+          </p>
+        ) : null}
 
-          {available.length > 1 ? (
-            <div className="cb-tabs" role="tablist" aria-label={plain(body.headline)}>
-              {available.map(x => {
-                const Icon = TabIcon[x];
-                return (
-                  <button
-                    key={x}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === x}
-                    onClick={() => setTab(item, x)}
-                  >
-                    <Icon size={14} aria-hidden />{tabLabel[x]}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+        {body.facts.length ? (
+          <ul className="cb-facts">
+            {body.facts.map((f, i) => <li key={i}><Rich text={f} /></li>)}
+          </ul>
+        ) : null}
 
-          <div className="cb-panel" role="tabpanel">
-            {tab === 'facts' ? (
-              <ol className="cb-facts">
-                {body.facts.map((f, i) => <li key={i}><span className="cb-fact-n">{i + 1}</span><span><Rich text={f} /></span></li>)}
-              </ol>
-            ) : null}
+        {extras.length ? (
+          <div className="cb-more">
+            {extras.map(x => {
+              const Icon = ExtraIcon[x];
+              return (
+                <button key={x} type="button" aria-expanded={open === x} onClick={() => setTab(item, x)}>
+                  <Icon size={15} aria-hidden />{extraLabel[x]}<ChevronRight size={15} className="cb-chev" aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
-            {tab === 'explain' && body.context ? (
-              <div className="cb-explain">
-                {body.context.what ? (
-                  <div className="cb-explain-block">
-                    <h3><CircleQuestionMark size={16} aria-hidden />{cardUi.whatIs}</h3>
-                    <p>{plain(body.context.what)}</p>
-                  </div>
-                ) : null}
-                {body.context.why ? (
-                  <div className="cb-explain-block">
-                    <h3><TrendingUp size={16} aria-hidden />{cardUi.whyMatters}</h3>
-                    <p>{plain(body.context.why)}</p>
-                  </div>
-                ) : null}
-                {body.context.related?.length ? (
-                  <div className="cb-explain-block">
-                    <h3><BookOpen size={16} aria-hidden />{cardUi.alsoKnow}</h3>
-                    <ul className="cb-terms">
-                      {body.context.related.map(r => (
-                        <li key={r.term}><b>{plain(r.term)}</b><span>{plain(r.meaning)}</span></li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
+        {open === 'explain' && body.context ? (
+          <div className="cb-panel">
+            {body.context.what ? (
+              <div className="cb-block">
+                <h3><CircleQuestionMark size={15} aria-hidden />{cardUi.whatIs}</h3>
+                <p>{plain(body.context.what)}</p>
               </div>
             ) : null}
+            {body.context.why ? (
+              <div className="cb-block">
+                <h3><TrendingUp size={15} aria-hidden />{cardUi.whyMatters}</h3>
+                <p>{plain(body.context.why)}</p>
+              </div>
+            ) : null}
+            {body.context.related?.length ? (
+              <div className="cb-block">
+                <h3><BookOpen size={15} aria-hidden />{cardUi.alsoKnow}</h3>
+                <dl className="cb-terms">
+                  {body.context.related.map(r => (
+                    <div key={r.term}><dt>{plain(r.term)}</dt><dd>{plain(r.meaning)}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
-            {tab === 'exam' ? (
-              <div className="cb-exam">
-                {body.exam_angle ? (
-                  <div className="cb-angle">
-                    <h3><Target size={15} aria-hidden />{cardUi.examAngle}</h3>
-                    <p>{plain(body.exam_angle)}</p>
-                  </div>
-                ) : null}
-                {body.static_link ? (
-                  <p className="cb-background"><BookOpen size={15} aria-hidden /><span><b>{cardUi.background}:</b> {plain(body.static_link)}</span></p>
-                ) : null}
-                {body.mains_question ? (
-                  <div className="cb-mains">
-                    <h3><PenLine size={15} aria-hidden />{cardUi.mains}<em>{cardUi.mainsSub}</em></h3>
-                    <p>{plain(body.mains_question)}</p>
-                  </div>
-                ) : null}
-                {syllabus ? (
-                  <div className="cb-syllabus">
-                    <span className="cb-syllabus-path">
-                      <small>{cardUi.syllabus}</small>
-                      <span>{syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}</span>
-                    </span>
-                    {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
-                      <button
-                        type="button"
-                        className="cb-practise"
-                        onClick={() => {
-                          phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn });
-                          if (!signedIn || !onPractiseTopic) onSignIn?.();
-                          else onPractiseTopic(syllabus.subject, syllabus.topic);
-                        }}
-                      >
-                        {cardUi.practisePyqs(syllabus.pyqs)}
-                        {signedIn && !isPremium ? <span className="cb-pro"><Crown size={11} />PRO</span> : <ArrowRight size={16} aria-hidden />}
-                      </button>
-                    ) : null}
-                  </div>
+        {open === 'exam' ? (
+          <div className="cb-panel">
+            {body.exam_angle ? (
+              <div className="cb-block">
+                <h3><Target size={15} aria-hidden />{cardUi.examAngle}</h3>
+                <p>{plain(body.exam_angle)}</p>
+              </div>
+            ) : null}
+            {body.static_link ? (
+              <div className="cb-block">
+                <h3><BookOpen size={15} aria-hidden />{cardUi.background}</h3>
+                <p>{plain(body.static_link)}</p>
+              </div>
+            ) : null}
+            {body.mains_question ? (
+              <div className="cb-block">
+                <h3><PenLine size={15} aria-hidden />{cardUi.mains}<em>{cardUi.mainsSub}</em></h3>
+                <p className="cb-mains">{plain(body.mains_question)}</p>
+              </div>
+            ) : null}
+            {syllabus ? (
+              <div className="cb-syllabus">
+                <span className="cb-syllabus-path">
+                  <small>{cardUi.syllabus}</small>
+                  <span>{syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}</span>
+                </span>
+                {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
+                  <button
+                    type="button"
+                    className="cb-practise"
+                    onClick={() => {
+                      phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn });
+                      if (!signedIn || !onPractiseTopic) onSignIn?.();
+                      else onPractiseTopic(syllabus.subject, syllabus.topic);
+                    }}
+                  >
+                    {cardUi.practisePyqs(syllabus.pyqs)}
+                    {signedIn && !isPremium ? <span className="cb-pro"><Crown size={11} />PRO</span> : <ArrowRight size={16} aria-hidden />}
+                  </button>
                 ) : null}
               </div>
             ) : null}
           </div>
+        ) : null}
 
-          {englishFallback ? <p className="cb-note">{UI.te.englishOnly}</p> : null}
-        </div>
+        {englishFallback ? <p className="cb-note">{UI.te.englishOnly}</p> : null}
 
         <div className="cb-story-foot">
           {reported[item.id] ? (
@@ -758,15 +730,15 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           ) : (
             <>
               <button type="button" className="cb-read-btn" aria-pressed={isRead} onClick={() => toggleRead(item)}>
-                {isRead ? <><CircleCheck size={17} />{t.read}</> : <><Check size={17} />{t.markRead}</>}
+                {isRead ? <CircleCheck size={17} /> : <Check size={17} />}{isRead ? t.read : t.markRead}
               </button>
               <span className="cb-foot-spacer" />
               <button type="button" className="cb-icon-btn" onClick={() => share(item, body)} aria-label={t.share}>
-                {copied === item.id ? <Check size={17} /> : <Share2 size={17} />}
+                {copied === item.id ? <Check size={16} /> : <Share2 size={16} />}
                 <span className="cb-icon-label">{copied === item.id ? t.copied : t.share}</span>
               </button>
-              <button type="button" className="cb-icon-btn cb-icon-only" onClick={() => setReporting(item.id)} aria-label={t.report} title={t.report}>
-                <Flag size={16} />
+              <button type="button" className="cb-icon-btn" onClick={() => setReporting(item.id)} aria-label={t.report} title={t.report}>
+                <Flag size={15} />
               </button>
             </>
           )}
@@ -785,9 +757,8 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const quiz = mcqs.length ? (
     <section className="cb-quiz" id="ca-quiz" aria-labelledby="cb-quiz-title">
       <div className="cb-quiz-head">
-        <span className="cb-quiz-icon" aria-hidden><Target size={20} /></span>
         <div>
-          <h2 id="cb-quiz-title">{t.quizTitle}</h2>
+          <h2 id="cb-quiz-title"><Target size={18} aria-hidden />{t.quizTitle}</h2>
           <p>{showScore ? t.quizSub : t.questionOf(qIndex + 1, mcqs.length)}</p>
         </div>
         <div className="cb-quiz-dots" aria-hidden>
@@ -830,14 +801,14 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                   >
                     <span className="cb-option-key">{key}</span>
                     <span className="cb-option-text">{plain(q.options[key])}</span>
-                    {state === 'right' ? <CircleCheck size={20} /> : state === 'wrong' ? <CircleX size={20} /> : null}
+                    {state === 'right' ? <CircleCheck size={19} /> : state === 'wrong' ? <CircleX size={19} /> : null}
                   </button>
                 );
               })}
             </div>
             {choice ? (
               <>
-                {q.explanation ? <p className="cb-explain-ans"><Lightbulb size={15} aria-hidden />{plain(q.explanation)}</p> : null}
+                {q.explanation ? <p className="cb-explain-ans"><Lightbulb size={15} aria-hidden /><span>{plain(q.explanation)}</span></p> : null}
                 <button type="button" className="cb-btn cb-next" onClick={nextQuestion}>
                   {qIndex + 1 < mcqs.length ? t.next : t.seeScore}<ArrowRight size={17} />
                 </button>
@@ -848,6 +819,25 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       })()}
     </section>
   ) : null;
+
+  const filter = (
+    <div className="cb-filter" role="group" aria-label="Filter by exam">
+      {['All', ...TAGS].map(x => {
+        const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
+        if (x !== 'All' && !count) return null;
+        return (
+          <button
+            key={x}
+            type="button"
+            aria-pressed={tag === x}
+            onClick={() => { setTag(x); phCapture('ca_tag_filtered', { tag: x }); }}
+          >
+            {x === 'All' ? t.all : x}<span>{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   /* ── Page ───────────────────────────────────────────────────────────── */
   return (
@@ -872,8 +862,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
       {loading ? (
         <div className="cb-loading" aria-hidden>
-          <div className="cb-skel cb-skel-rail" />
-          {[0, 1].map(i => <div key={i} className="cb-skel cb-skel-card" />)}
+          {[0, 1, 2].map(i => <div key={i} className="cb-skel" />)}
         </div>
       ) : failed ? (
         <div className="cb-empty">
@@ -882,12 +871,33 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
         </div>
       ) : !hasItems ? (
         <div className="cb-empty">
-          <span className="cb-empty-icon" aria-hidden><Newspaper size={28} /></span>
+          <span className="cb-empty-icon" aria-hidden><Newspaper size={26} /></span>
           <h2>{t.emptyTitle}</h2>
           <p>{t.emptySub}</p>
         </div>
       ) : (
         <div className="cb-layout">
+          <div className="cb-main">
+            {filter}
+
+            <div className="cb-list">
+              {items.length === 0 ? <p className="cb-none">{t.noneForTag}</p> : null}
+              {items.map(renderStory)}
+            </div>
+
+            {allRead && mcqs.length && !showScore ? (
+              <button type="button" className="cb-nudge" onClick={() => jump('ca-quiz')}>
+                <Trophy size={19} aria-hidden />
+                <span>{t.allRead}</span>
+                <ArrowRight size={18} aria-hidden />
+              </button>
+            ) : null}
+
+            {quiz}
+
+            <p className="cb-method cb-method-phone">{t.howWeBuild}</p>
+          </div>
+
           <aside className="cb-toc" aria-label={t.inThisEdition}>
             <div className="cb-toc-card">
               <h3>{t.inThisEdition}</h3>
@@ -899,7 +909,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                   return (
                     <li key={item.id} data-tone={cat.tone}>
                       <button type="button" onClick={() => jump(`ca-${item.rank}`)} data-done={done ? '' : undefined}>
-                        <span className="cb-toc-n">{done ? <Check size={13} /> : pad(item.rank)}</span>
+                        <span className="cb-toc-n">{done ? <Check size={13} /> : item.rank}</span>
                         <span className="cb-toc-text">
                           <small>{cat[lang]}</small>
                           {plain(body.headline)}
@@ -911,82 +921,12 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
               </ol>
               {mcqs.length ? (
                 <button type="button" className="cb-toc-quiz" onClick={() => jump('ca-quiz')}>
-                  <Target size={16} />{t.quizTitle}<span>{t.questions(mcqs.length)}</span><ArrowRight size={16} />
+                  <Target size={16} aria-hidden /><span>{t.quizTitle} · {t.questions(mcqs.length)}</span><ArrowRight size={16} aria-hidden />
                 </button>
               ) : null}
             </div>
             <p className="cb-method">{t.howWeBuild}</p>
           </aside>
-
-          <div className="cb-main">
-            <nav className="cb-rail" aria-label={t.inThisEdition}>
-              {allItems.map(item => {
-                const body = (lang === 'te' && item.te) || item.en;
-                const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
-                const done = readSet.has(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="cb-tile"
-                    data-tone={cat.tone}
-                    data-done={done ? '' : undefined}
-                    onClick={() => jump(`ca-${item.rank}`)}
-                  >
-                    <span className="cb-tile-top">
-                      <span className="cb-tile-icon" aria-hidden><cat.Icon size={16} /></span>
-                      <span className="cb-tile-n">{done ? <Check size={15} /> : pad(item.rank)}</span>
-                    </span>
-                    <small>{cat[lang]}</small>
-                    <span className="cb-tile-head">{plain(body.headline)}</span>
-                  </button>
-                );
-              })}
-              {mcqs.length ? (
-                <button type="button" className="cb-tile cb-tile-quiz" onClick={() => jump('ca-quiz')}>
-                  <span className="cb-tile-top">
-                    <span className="cb-tile-icon" aria-hidden><Target size={16} /></span>
-                  </span>
-                  <small>{t.quizTile}</small>
-                  <span className="cb-tile-head">{t.questions(mcqs.length)}</span>
-                </button>
-              ) : null}
-            </nav>
-
-            <div className="cb-filter" role="group" aria-label="Filter by exam">
-              {['All', ...TAGS].map(x => {
-                const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
-                if (x !== 'All' && !count) return null;
-                return (
-                  <button
-                    key={x}
-                    type="button"
-                    aria-pressed={tag === x}
-                    onClick={() => { setTag(x); phCapture('ca_tag_filtered', { tag: x }); }}
-                  >
-                    {x === 'All' ? t.all : x}<span>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="cb-list">
-              {items.length === 0 ? <p className="cb-none">{t.noneForTag}</p> : null}
-              {items.map(renderStory)}
-            </div>
-
-            {allRead && mcqs.length && !showScore ? (
-              <button type="button" className="cb-nudge" onClick={() => jump('ca-quiz')}>
-                <Trophy size={20} aria-hidden />
-                <span>{t.allRead}</span>
-                <ArrowRight size={18} aria-hidden />
-              </button>
-            ) : null}
-
-            {quiz}
-
-            <p className="cb-method cb-method-phone">{t.howWeBuild}</p>
-          </div>
         </div>
       )}
     </div>
