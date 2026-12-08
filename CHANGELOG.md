@@ -9,6 +9,10 @@ is organized — not every commit.
 ### Changed
 - The Current Affairs page was rebuilt to read like a clean daily newspaper. The dark banner, the coloured band on every card, the big outlined numbers, the pink and yellow boxes, the tab bars and the second row of story tiles on phones are gone. Each story is now one plain white card: a small category label, the headline, a short summary, one "Remember" line and the key points. "Explained" and "For the exam" open under the story when tapped. On laptop the list of stories and the quiz button sit in a column on the right; the quiz is a plain card too.
 
+### Fixed
+- Current Affairs published only 4 stories on 7 December. The build picked at most 14 news items and wrote at most 10 cards, then the fact check dropped half of them, so nothing was left to replace them. It now picks up to 22 items, writes up to 16 cards (each with a quiz question), and keeps the best 10 that pass the check, with the 5 best quiz questions.
+- The exam filter (APPSC / TGPSC / UPSC) showed nearly the same stories under every exam, because the AI tagged most stories with all three. Andhra Pradesh news is now tagged only APPSC, and Telangana news only TGPSC (plus Police when it applies). National and international news stays under all three. The AI is also asked for 3 to 5 stories from each state every day.
+
 ## 2026-12-07 — Current Affairs: first live build fixed
 
 ### Fixed

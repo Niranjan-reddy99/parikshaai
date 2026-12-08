@@ -58,7 +58,10 @@ MAX_CARDS = 10
 MAX_MCQS = 5
 MIN_CARDS_TO_PUBLISH = 3
 PUBLISH_HOUR_IST = 18
-SHORTLIST_SIZE = 14
+# The fact check drops some cards, so more are picked and written than are
+# published; the best MAX_CARDS that pass are kept.
+SHORTLIST_SIZE = 22
+WRITE_MAX = 16
 MAX_CANDIDATES = 260
 EVIDENCE_CHARS = 4000
 
@@ -297,6 +300,21 @@ def order_tags(tags: Any) -> list[str]:
     given = {"TGPSC" if t.upper() in ("TSPSC", "TGPSC") else t for t in given}
     cleaned = [t for t in TAG_ORDER if t in given or t.upper() in {g.upper() for g in given}]
     return cleaned
+
+
+# A state's own news is asked in that state's exam (and its Police exam), not in
+# the other state's exam or in UPSC. The model tends to tag everything with all
+# three exams, which made the exam filter show the same stories everywhere.
+STATE_TAG = {"andhra-pradesh": "APPSC", "telangana": "TGPSC"}
+
+
+def tags_for(category: str, tags: Any) -> list[str]:
+    cleaned = order_tags(tags)
+    own = STATE_TAG.get(category)
+    if own:
+        keep = {own} | ({"Police"} if "Police" in cleaned else set())
+        return [t for t in TAG_ORDER if t in keep]
+    return cleaned or ["UPSC", "APPSC", "TGPSC"]
 
 
 # ── model and network calls (injected) ───────────────────────────────────────
@@ -553,7 +571,7 @@ Already covered in the last 7 days (skip unless there is a genuinely new develop
 Score every candidate 0-10 for exam likelihood: direct-question potential (scheme, appointment, treaty, index rank, first/record), link to a static syllabus topic, AP/Telangana relevance, new today. Group candidates that are the same story.
 Return ONLY JSON:
 {{"picks": [{{"ids": ["c3", "c17"], "score": 9, "category": one of [{cats}], "tags": ["UPSC","APPSC","TGPSC","Police"], "why": "short reason"}}]}}
-At most {SHORTLIST_SIZE} picks, only score 6 or more, best first. Aim for a balanced day: AP and Telangana items when they exist, national, international, economy, science/environment, and one or two quick facts (awards, appointments, sports, days).
+Aim for 15 to {SHORTLIST_SIZE} picks (never more), only score 6 or more, best first; a later fact check drops some, so a full list matters. Aim for a balanced day: 3 to 5 Andhra Pradesh items and 3 to 5 Telangana items when they exist, then national, international, economy, science/environment, and one or two quick facts (awards, appointments, sports, days).
 
 Candidates:
 """ + "\n".join(lines)
@@ -656,7 +674,7 @@ def write_prompt(picks: list[dict]) -> str:
     syllabus = "; ".join(f"{subject}: {', '.join(topics)}" for subject, topics in SYLLABUS.items())
     return f"""Write today's current affairs cards for APPSC, TGPSC and UPSC aspirants. Use ONLY facts in the evidence below. Never add a fact, number, name or date from memory.
 
-Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write one card each:
+Write one card for every item below that has enough clear facts (at most {WRITE_MAX}; skip an item only if its evidence is thin). Keep the order: best first.
 - headline: plain, factual, at most 90 characters
 - summary: one sentence (at most 28 words) saying what happened
 - facts: 2 to 4 bullets, one fact each, at most 25 words each. Wrap the 1-2 words to memorise in **double asterisks**.
@@ -669,7 +687,7 @@ Pick the best items (at most {MAX_CARDS}; fewer is fine on a slow day) and write
 - category: one of [{cats}]; tags: from the pick, adjust only if clearly wrong.
 Copy every number exactly as written in the evidence (same digits and units). Write in your own words: no outlet names, no "according to", no links. Neutral tone.
 
-Then write {MAX_MCQS} MCQs from the cards: four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
+Then write one MCQ for each of the first {WRITE_MAX} cards (a later check keeps the best {MAX_MCQS}): four plausible options A-D, one correct answer, a one-line explanation, and the card's pid.
 
 Return ONLY JSON:
 {{"cards": [{{"pid": "p1", "category": "...", "tags": ["..."], "headline": "...", "summary": "...", "facts": ["..."], "key_fact": {{"label": "...", "value": "..."}}, "exam_angle": "...", "static_link": "...", "syllabus": {{"subject": "...", "topic": "..."}}, "mains_question": "...", "context_topics": ["..."]}}],
@@ -740,7 +758,7 @@ def _card_from_raw(raw: dict, pick: dict) -> Optional[dict]:
         **_extras_from_raw(raw, evidence),
         "pid": pick["pid"],
         "category": category if category in CATEGORIES else pick["category"],
-        "tags": order_tags(raw.get("tags")) or pick["tags"],
+        "tags": tags_for(category if category in CATEGORIES else pick["category"], order_tags(raw.get("tags")) or pick["tags"]),
         "headline": strip_markup(headline),
         "summary": summary,
         "facts": facts,
@@ -785,7 +803,7 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
         card = _card_from_raw(raw, pick)
         if card:
             cards.append(card)
-        if len(cards) >= MAX_CARDS:
+        if len(cards) >= WRITE_MAX:
             break
     by_card = {c["pid"]: c for c in cards}
     mcqs: list[dict] = []
@@ -798,7 +816,7 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
         mcq = _mcq_from_raw(raw, card, by_pid[card["pid"]]["evidence"])
         if mcq:
             mcqs.append(mcq)
-        if len(mcqs) >= MAX_MCQS:
+        if len(mcqs) >= WRITE_MAX:
             break
     if len(cards) < MIN_CARDS_TO_PUBLISH:
         raise RuntimeError(f"only {len(cards)} cards passed the evidence check")
@@ -1057,7 +1075,7 @@ def step_verify(state: dict, *, llm: LLM, model: str) -> dict:
         return kept
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        checked = [c for c in pool.map(check, cards) if c]
+        checked = [c for c in pool.map(check, cards) if c][:MAX_CARDS]
     if len(checked) < MIN_CARDS_TO_PUBLISH:
         why = "; ".join(f"{n}x {r}" for r, n in sorted(Counter(reasons).items(), key=lambda kv: -kv[1]))
         raise RuntimeError(f"only {len(checked)} of {len(cards)} cards passed the source check ({why})")

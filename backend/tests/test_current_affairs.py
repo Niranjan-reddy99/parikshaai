@@ -78,6 +78,18 @@ def test_tags_are_normalised_and_ordered():
     assert ca.order_tags(["Police", "TSPSC", "UPSC", "junk"]) == ["UPSC", "TGPSC", "Police"]
 
 
+def test_state_news_is_tagged_only_for_its_own_state():
+    assert ca.tags_for("telangana", ["UPSC", "APPSC", "TGPSC"]) == ["TGPSC"]
+    assert ca.tags_for("andhra-pradesh", ["UPSC", "APPSC", "TGPSC", "Police"]) == ["APPSC", "Police"]
+    assert ca.tags_for("andhra-pradesh", []) == ["APPSC"]
+    assert ca.tags_for("economy", ["UPSC", "APPSC", "TGPSC"]) == ["UPSC", "APPSC", "TGPSC"]
+    assert ca.tags_for("national", []) == ["UPSC", "APPSC", "TGPSC"]
+
+
+def test_more_cards_are_written_than_published():
+    assert ca.SHORTLIST_SIZE > ca.WRITE_MAX > ca.MAX_CARDS
+
+
 def test_official_domains():
     assert ca.is_official("https://www.pib.gov.in/x")
     assert ca.is_official("ap.nic.in")
