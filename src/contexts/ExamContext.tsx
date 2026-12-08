@@ -177,6 +177,8 @@ interface ExamContextValue {
     totalCount: number;
     hasMore: boolean;
     nextOffset: number | null;
+    /** Set when the server sent a free student only the free questions of the topic. */
+    freeSample: { topicTotal: number; lockedCount: number; limit: number } | null;
   }>;
   prefetchTopicPractice: (subject: string, topic: string) => void;
 }
@@ -857,6 +859,7 @@ export function ExamProvider({ children }: { children: ReactNode }) {
     totalCount: number;
     hasMore: boolean;
     nextOffset: number | null;
+    freeSample: { topicTotal: number; lockedCount: number; limit: number } | null;
   }> => {
     const pageSize = opts?.pageSize ?? 20;
     const pageOffset = opts?.offset ?? 0;
@@ -894,11 +897,19 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       throw new Error(studentErrorMessage(res.status, 'topic questions'));
     }
     const data: any = await res.json();
+    const rows = (data.questions || []).map(mapQuestion);
     return {
-      rows: (data.questions || []).map(mapQuestion),
+      rows,
       totalCount: data.total ?? 0,
       hasMore: Boolean(data.has_more),
       nextOffset: data.has_more ? pageOffset + pageSize : null,
+      freeSample: data.free_sample
+        ? {
+            topicTotal: Number(data.topic_total ?? rows.length) || rows.length,
+            lockedCount: Math.max(0, Number(data.locked_count ?? 0) || 0),
+            limit: Number(data.free_limit ?? 5) || 5,
+          }
+        : null,
     };
   };
 
@@ -915,6 +926,8 @@ export function ExamProvider({ children }: { children: ReactNode }) {
       offset: 0,
     })
       .then((page) => {
+        // A free sample is per student, never the topic itself: do not cache it.
+        if (page.freeSample) return page;
         setCachedTopicPage(subject, topic, {
           questions: page.rows,
           total: page.totalCount,

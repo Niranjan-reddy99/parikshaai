@@ -186,7 +186,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       if (!res.ok) {
         if (!background && !hasVisibleFeed && res.status === 403) {
           setGlobalError(
-            "PYQ Feed is available for Premium users."
+            "Sign in to see the topic list."
           );
         }
         return false;

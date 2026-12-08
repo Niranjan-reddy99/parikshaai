@@ -126,6 +126,18 @@ export interface FeedSummary {
   subjects: FeedSubjectSummary[];
   exams?: FeedExamSummary[];
   total_questions: number;
+  /** Free questions per topic, keyed "<subject>::<topic>" in lower case. */
+  free_counts?: Record<string, number>;
+  free_per_topic?: number;
+}
+
+/** A free student's topic session: the free questions plus how many stay locked. */
+export interface FreeTopicSample {
+  subject: string;
+  topic: string;
+  topicTotal: number;
+  lockedCount: number;
+  limit: number;
 }
 
 export interface ExamOutlineTopic {

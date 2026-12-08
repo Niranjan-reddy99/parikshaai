@@ -3,7 +3,7 @@ import { askForReview } from '../../lib/reviews';
 import { Confetti } from '../../components/ui/Confetti';
 import { markCelebratedToday } from '../../lib/useDailyOpenCelebration';
 import { ArrowRight, Check, Flame, Lock, RotateCcw, Home, Target } from 'lucide-react';
-import { type Question } from '../../types';
+import { type FreeTopicSample, type Question } from '../../types';
 import { phCapture } from '../../lib/posthog';
 import { completeDailyTen, saveDailyInsight, type DailyInsight, type SubjectResult } from '../../lib/daily';
 import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
@@ -32,6 +32,8 @@ interface PracticeSessionSummaryProps {
   onPracticeSubject?: (subject: string) => void;
   /** Starts another set from the same exam (ordinary sessions only). */
   onPracticeMore?: () => void;
+  /** Set when a free student just finished the free questions of a topic. */
+  freeSample?: FreeTopicSample | null;
   onReview: () => void;
   onDone: () => void;
   doneLabel: string;
@@ -68,6 +70,7 @@ export function PracticeSessionSummary({
   onUpgrade,
   onPracticeSubject,
   onPracticeMore,
+  freeSample = null,
   onReview,
   onDone,
   doneLabel,
@@ -92,6 +95,10 @@ export function PracticeSessionSummary({
   const commission = insight?.commission || sessionCommission || '';
   const bankCount = insight?.weakest_bank_count ?? 0;
   const showUpsell = isDailySet && !isPremium && Boolean(onUpgrade);
+  // A free student who used up a topic's free questions: offer the rest of that topic.
+  const topicUpsell = !isDailySet && !isPremium && Boolean(onUpgrade) && freeSample !== null && freeSample.lockedCount > 0
+    ? freeSample
+    : null;
   const plan = PREMIUM_PLANS.yearly;
 
   useEffect(() => {
@@ -153,6 +160,22 @@ export function PracticeSessionSummary({
     onUpgrade?.(weakest?.subject ?? null);
   };
 
+  const topicLogged = useRef(false);
+  useEffect(() => {
+    if (!topicUpsell || topicLogged.current) return;
+    topicLogged.current = true;
+    phCapture('free_topic_upsell_shown', {
+      subject: topicUpsell.subject, topic: topicUpsell.topic,
+      locked: topicUpsell.lockedCount, answered: stats.answered, accuracy: stats.accuracy,
+    });
+  }, [topicUpsell, stats.answered, stats.accuracy]);
+
+  const upgradeTopic = () => {
+    if (!topicUpsell) return;
+    phCapture('free_topic_upsell_clicked', { subject: topicUpsell.subject, topic: topicUpsell.topic, locked: topicUpsell.lockedCount });
+    onUpgrade?.(topicUpsell.subject);
+  };
+
   const practiseWeak = () => {
     if (!weakest) return;
     phCapture('weak_subject_practice_started', { commission, subject: weakest.subject });
@@ -170,7 +193,7 @@ export function PracticeSessionSummary({
       {celebrate && <Confetti onDone={() => setCelebrate(false)} />}
       <div className="practice-summary-card">
         <p className="practice-summary-eyebrow">
-          {kind === 'quick-test' ? 'Your starting point' : kind === 'daily' ? "Today's 10 complete" : 'Session complete'}
+          {kind === 'quick-test' ? 'Your starting point' : kind === 'daily' ? "Today's 10 complete" : topicUpsell ? 'Free questions done' : 'Session complete'}
         </p>
 
         <div className="practice-summary-score">
@@ -253,6 +276,25 @@ export function PracticeSessionSummary({
           </div>
         )}
 
+        {topicUpsell && (
+          <div className="practice-summary-upsell">
+            <p className="practice-summary-upsell-title">
+              <Lock size={16} aria-hidden="true" />
+              {topicUpsell.lockedCount.toLocaleString('en-IN')} more {topicUpsell.topic} questions are waiting
+            </p>
+            <ul>
+              <li><Check size={15} aria-hidden="true" />All {topicUpsell.topicTotal.toLocaleString('en-IN')} {topicUpsell.topic} questions from past papers, with explanations</li>
+              <li><Check size={15} aria-hidden="true" />Every other topic and every full paper</li>
+              <li><Check size={15} aria-hidden="true" />Timed exam mode and your mistakes tracked</li>
+            </ul>
+            <p className="practice-summary-upsell-price">
+              <strong>{plan.price}</strong> for 12 months
+              <span className="practice-summary-upsell-was">{plan.originalPrice}</span>
+              <span className="practice-summary-upsell-tag">{PREMIUM_OFFER.discount}</span>
+            </p>
+          </div>
+        )}
+
         <div className="practice-summary-streak">
           <Flame size={18} aria-hidden="true" />
           <p>
@@ -265,7 +307,11 @@ export function PracticeSessionSummary({
         {isDailySet && userId && <ReminderPrompt commission={commission || null} />}
 
         <div className="practice-summary-actions">
-          {showUpsell ? (
+          {topicUpsell ? (
+            <button type="button" className="practice-summary-primary" onClick={upgradeTopic}>
+              Unlock all {topicUpsell.topic} questions <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          ) : showUpsell ? (
             <button type="button" className="practice-summary-primary" onClick={upgrade}>
               {commission ? `Unlock all ${commission} papers` : 'Unlock all papers'} <ArrowRight size={18} aria-hidden="true" />
             </button>

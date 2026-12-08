@@ -4,6 +4,16 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — 5 free questions in every topic
+
+### Added
+- Free students can now open "Practise by topic" and practise 5 real questions in every topic, with answers and explanations. Before, every subject tile on the home screen sent a free student straight to the plan page. After the 5th question the results screen shows how many more questions that topic has and offers Premium.
+- The free questions are picked automatically, only from clean ones: a verified answer key, the full question with four different options (and its picture if it has one), a proper stored explanation that does not doubt the key, no open quality issues or student flags, and no repeats of the same question from another paper. The 5 are spread across different papers. Today this gives 747 free questions in 162 of the 169 topics (139 topics have the full 5; the rest are small topics with fewer clean questions).
+- The list rebuilds itself every 6 hours. It keeps the questions it already chose, so a student's free 5 don't change from day to day. It refuses to replace a good list with a much smaller one (that would mean bad data), and logs every run. The server checks each question again when it serves it, so a question hidden in between never reaches a student. Not live yet: the database change and the app need to be released.
+
+### Fixed
+- Explanations fetched in bulk were not checked against Premium, so a free account could read explanations, and through them the answers, for any paper. Free students now get bulk explanations only for free papers and free topic questions; anything else goes through the normal per-question check.
+
 ## 2026-12-08 — Hidden questions rebuilt from the original papers; wrong APPSC answers fixed
 
 ### Fixed

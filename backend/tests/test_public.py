@@ -357,11 +357,18 @@ def test_get_commission_catalog_maps_generic_error_to_500(client, monkeypatch):
 # GET /meta/feed
 # ══════════════════════════════════════════════════════════
 
-def test_get_feed_summary_requires_premium(app, client, monkeypatch):
+def test_get_feed_summary_open_to_free_user_with_free_counts(app, client, monkeypatch):
     _authed(app, uid="free-user")
     monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": False})
+    monkeypatch.setattr(router_mod, "_get_public_feed_summary", lambda: {"subjects": ["Polity"]})
+    monkeypatch.setattr(router_mod, "free_counts_by_topic", lambda: {"polity::parliament": 5})
     resp = client.get("/meta/feed")
-    assert resp.status_code == 403
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["subjects"] == ["Polity"]
+    assert body["free_counts"] == {"polity::parliament": 5}
+    assert body["free_per_topic"] == 5
+    assert resp.headers["cache-control"] == "private, no-cache"
 
 
 def test_get_feed_summary_requires_login(app, client):
@@ -374,9 +381,10 @@ def test_get_feed_summary_success_for_premium_user(app, client, monkeypatch):
     _authed(app, uid="premium-user")
     monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
     monkeypatch.setattr(router_mod, "_get_public_feed_summary", lambda: {"subjects": ["Polity"]})
+    monkeypatch.setattr(router_mod, "free_counts_by_topic", lambda: {})
     resp = client.get("/meta/feed")
     assert resp.status_code == 200
-    assert resp.json() == {"subjects": ["Polity"]}
+    assert resp.json()["subjects"] == ["Polity"]
 
 
 # ══════════════════════════════════════════════════════════
@@ -738,6 +746,7 @@ def test_get_explanations_batch_empty_ids(app, client):
 
 def test_get_explanations_batch_filters_unsafe_and_stale(app, client, monkeypatch, fake_db):
     _authed(app)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
     fake_db.queue_for("explanations", ExecuteResult(data=[
         {"question_id": "q1", "explanation": "Good explanation.", "source": "generated"},
         {"question_id": "q2", "explanation": "Says answer is B.", "source": "generated"},
@@ -887,6 +896,7 @@ def test_get_practice_questions_db_error_returns_500(app, client, monkeypatch, f
 
 def test_get_questions_by_topic_first_page(app, client, monkeypatch):
     _authed(app)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
     page = {"questions": [{"id": "q1", "correct_answer": "A"}]}
     monkeypatch.setattr(router_mod, "_topic_first_page_questions", lambda **kw: page)
     resp = client.get("/topic-questions", params={"subject": "Polity", "topic": "T1"})
@@ -896,6 +906,7 @@ def test_get_questions_by_topic_first_page(app, client, monkeypatch):
 
 def test_get_questions_by_topic_bucket_page(app, client, monkeypatch):
     _authed(app)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
     page = {"questions": [{"id": "q1", "correct_answer": "A"}]}
     called = {}
 
@@ -911,6 +922,7 @@ def test_get_questions_by_topic_bucket_page(app, client, monkeypatch):
 
 def test_get_questions_by_topic_db_error(app, client, monkeypatch):
     _authed(app)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"is_premium": True})
 
     def _boom(**kw):
         raise RuntimeError("boom")

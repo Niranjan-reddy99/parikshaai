@@ -331,8 +331,8 @@ export function Navbar({
 
   const communityItems: NavItemDef[] = [
     {
-      id: 'feed', icon: 'feed', label: 'PYQ Feed', isActive: view === 'feed',
-      badge: !isPremium ? { text: 'PRO', color: 'var(--blue)', bg: 'var(--blue-soft)' } : undefined,
+      id: 'feed', icon: 'feed', label: 'Practise by topic', isActive: view === 'feed',
+      badge: !isPremium ? { text: '5 FREE', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' } : undefined,
       onClick: () => (onOpenFeed ? onOpenFeed() : setView('feed')),
     },
   ];

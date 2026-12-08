@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Trophy } from 'lucide-react';
 import { StableLoadingPanel } from '../components/skeletons/StableLoadingPanel';
 import { Spinner } from '../components/ui/Spinner';
 import { C } from '../lib/tokens';
-import { type ExamOutline, type Question, type View } from '../types';
+import { type ExamOutline, type FreeTopicSample, type Question, type View } from '../types';
 import { PracticeBottomDock } from './practice/PracticeBottomDock';
 import { PracticeFocusBar } from './practice/PracticeFocusBar';
 import { PracticeQuestionCard } from './practice/PracticeQuestionCard';
@@ -60,6 +60,8 @@ interface PracticeViewProps {
   isPremium?: boolean;
   onUpgrade?: (subject: string | null) => void;
   onPracticeSubject?: (subject: string) => void;
+  /** A free student's free questions of one topic; the results screen offers the rest. */
+  freeSample?: FreeTopicSample | null;
 }
 
 export function PracticeView({
@@ -74,6 +76,7 @@ export function PracticeView({
   bookmarkedIds, onToggleBookmark,
   sessionKind = 'standard', streak = 0, onPracticeMore,
   sessionCommission = null, userId = '', isPremium = false, onUpgrade, onPracticeSubject,
+  freeSample = null,
 }: PracticeViewProps) {
   // =========================
   // SECTION: State Management
@@ -202,9 +205,10 @@ export function PracticeView({
           onUpgrade={onUpgrade}
           onPracticeSubject={onPracticeSubject}
           onPracticeMore={onPracticeMore}
+          freeSample={freeSample}
           onReview={() => { setShowSummary(false); jumpToPracticeQuestion(0); }}
           onDone={() => setView(backView)}
-          doneLabel={backView === 'home' ? 'Back to home' : 'Done'}
+          doneLabel={freeSample && !isPremium ? 'Try another topic free' : backView === 'home' ? 'Back to home' : 'Done'}
         />
       </div>
     </div>

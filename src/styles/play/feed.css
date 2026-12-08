@@ -164,3 +164,16 @@ html[data-theme="dark"] .fd-paper-year { color: color-mix(in srgb, var(--accent)
   .fd-paper { gap: 11px; padding: 12px; }
   .fd-paper-year { width: 50px; height: 36px; font-size: 13px; }
 }
+
+/* ── Free topic practice (free students) ───────────────── */
+.fd-free, .fd-lock {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+.fd-free { background: var(--pl-teal-soft); color: var(--pl-teal); }
+.fd-lock { background: var(--pl-page); color: var(--pl-ink-3); }
+.fd-free-note {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px;
+  background: var(--pl-teal-soft); color: var(--pl-ink); font-size: 14px; font-weight: 600; line-height: 1.45;
+}
+.fd-free-note svg { flex-shrink: 0; color: var(--pl-teal); }

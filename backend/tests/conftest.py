@@ -130,3 +130,14 @@ class FakeSupabaseClient:
 @pytest.fixture
 def fake_db():
     return FakeSupabaseClient()
+
+
+@pytest.fixture(autouse=True)
+def _no_free_topic_db(monkeypatch):
+    """Route tests must not read the real free-topic list: start every test with
+    an empty, fresh list. Tests of free topic practice fill it themselves."""
+    import time as _time
+    import free_topic_sample as fts
+    monkeypatch.setattr(fts, "_by_topic", {})
+    monkeypatch.setattr(fts, "_ids", frozenset())
+    monkeypatch.setattr(fts, "_loaded_at", _time.time())

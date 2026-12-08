@@ -196,6 +196,7 @@ import {
   type PaginatedQuestionsResponse,
   type ReportData,
   type CommissionMap,
+  type FreeTopicSample,
 } from "./types/index";
 
 const PUBLIC_LANDING_PATHS = new Set([
@@ -591,6 +592,8 @@ function AppContent() {
   const [practiceSessionMeta, setPracticeSessionMeta] = useState<{ kind: PracticeSessionKind; commission: string | null }>(
     { kind: "standard", commission: null },
   );
+  // Set while a free student practises the free questions of one topic.
+  const [practiceFreeSample, setPracticeFreeSample] = useState<FreeTopicSample | null>(null);
 
   const [currentAttemptId, setCurrentAttemptId] = useState("");
   useEffect(() => {
@@ -1157,11 +1160,6 @@ function AppContent() {
     }
   }, [view, examSession]);
 
-  useEffect(() => {
-    if (view === "feed" && subscriptionLoaded && !hasPremiumAccess) {
-      setView("premium");
-    }
-  }, [view, subscriptionLoaded, hasPremiumAccess]);
 
 
 
@@ -1172,7 +1170,7 @@ function AppContent() {
       if (!catalogSummary) {
         void fetchData();
       }
-      if (view === "feed" && subscriptionLoaded && hasPremiumAccess && !feedSummary) {
+      if (view === "feed" && subscriptionLoaded && !feedSummary) {
         void fetchFeedData();
       }
     }
@@ -1528,6 +1526,11 @@ function AppContent() {
 
   const startTopicPractice = async (subject: string, topic: string) => {
     setPracticeSessionMeta({ kind: "standard", commission: null });
+    setPracticeFreeSample(null);
+    // Free students get the free questions of the topic from the server; that set
+    // is per student, so it is never read from or written to the topic cache.
+    const freeMode = !hasPremiumAccess;
+    if (freeMode) phCapture("free_topic_practice_started", { subject, topic });
     const requestId = ++topicPracticeRequestRef.current;
     const queueLabel = `${subject} :: ${topic}`;
     const initialPageSize = 20;
@@ -1554,7 +1557,7 @@ function AppContent() {
     setView("practice");
 
     // ── SWR: show cached questions immediately ──────────────────────────────
-    const cached = getCachedTopicPage(subject, topic);
+    const cached = freeMode ? null : getCachedTopicPage(subject, topic);
     if (cached && cached.questions.length > 0) {
       const cachedRows = cached.questions.filter(
         (q: Question) => !bookmarkIdsRef.current.has(q.id)
@@ -1622,17 +1625,31 @@ function AppContent() {
 
       const totalCount =
         typeof firstPage.totalCount === "number" ? firstPage.totalCount : null;
-      const initialRows = firstPage.rows.filter(
-        (q: Question) => !bookmarkIdsRef.current.has(q.id)
-      );
+      // Keep all free questions in a free sample, even bookmarked ones: there are only five.
+      const initialRows = firstPage.freeSample
+        ? firstPage.rows
+        : firstPage.rows.filter((q: Question) => !bookmarkIdsRef.current.has(q.id));
 
-      // Write to cache for instant repeat opens
-      setCachedTopicPage(subject, topic, {
-        questions: firstPage.rows,
-        total: firstPage.totalCount,
-        hasMore: firstPage.hasMore,
-        nextOffset: firstPage.nextOffset,
-      });
+      if (firstPage.freeSample) {
+        setPracticeFreeSample({ subject, topic, ...firstPage.freeSample });
+        if (!initialRows.length) {
+          // No clean free question in this topic yet: offer Premium instead of an empty screen.
+          setPracticeInitLoading(false);
+          setView(getSafePracticeBackView(view));
+          phCapture("free_topic_locked_opened", { subject, topic, topic_total: firstPage.freeSample.topicTotal });
+          setPremiumModalPlan("yearly");
+          setShowPremiumModal(true);
+          return;
+        }
+      } else {
+        // Write to cache for instant repeat opens
+        setCachedTopicPage(subject, topic, {
+          questions: firstPage.rows,
+          total: firstPage.totalCount,
+          hasMore: firstPage.hasMore,
+          nextOffset: firstPage.nextOffset,
+        });
+      }
 
       setPracticeQueue(initialRows);
       practiceStartRef.current = Date.now();
@@ -2314,10 +2331,7 @@ function AppContent() {
   };
 
   const openFeed = (subject = "") => {
-    if (!hasPremiumAccess) {
-      setView("premium");
-      return;
-    }
+    // Open to every student: free students practise the free questions of each topic.
     setFeedInitialSubject(subject || "All");
     // Show the saved copy at once, but always fetch the latest topic list too:
     // topics change when questions are re-tagged or papers are added.
@@ -3186,7 +3200,7 @@ function AppContent() {
                       />
                     </Suspense>
                   )}
-                  {view === "feed" && hasPremiumAccess && (
+                  {view === "feed" && (
                     <Suspense
                       fallback={
                         <ViewLoadingFallback label="Loading PYQ intelligence..." />
@@ -3202,6 +3216,14 @@ function AppContent() {
                         initialSubject={feedInitialSubject}
                         feedLoading={feedLoading}
                         onRetryLoad={() => { void fetchFeedData({ background: false }); }}
+                        isPremium={hasPremiumAccess}
+                        freeCounts={feedSummary?.free_counts}
+                        freePerTopic={feedSummary?.free_per_topic ?? 5}
+                        onLockedTopic={(subject, topic) => {
+                          phCapture("free_topic_locked_opened", { subject, topic });
+                          setPremiumModalPlan("yearly");
+                          setShowPremiumModal(true);
+                        }}
                       />
                     </Suspense>
                   )}
@@ -3254,10 +3276,7 @@ function AppContent() {
                         signedIn={Boolean(user)}
                         setView={setView}
                         isPremium={hasPremiumAccess}
-                        onPractiseTopic={(subject, topic) => {
-                          if (hasPremiumAccess) void startTopicPractice(subject, topic);
-                          else { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }
-                        }}
+                        onPractiseTopic={(subject, topic) => { void startTopicPractice(subject, topic); }}
                       />
                     </Suspense>
                   )}
@@ -3451,8 +3470,13 @@ function AppContent() {
                         sessionCommission={practiceSessionMeta.commission}
                         userId={user?.uid ?? ""}
                         isPremium={realIsPremium}
+                        freeSample={
+                          practiceFreeSample && selectedExamName === `${practiceFreeSample.subject} :: ${practiceFreeSample.topic}`
+                            ? practiceFreeSample
+                            : null
+                        }
                         onUpgrade={(subject) => {
-                          phCapture("premium_modal_shown", { trigger: "daily_result", subject });
+                          phCapture("premium_modal_shown", { trigger: practiceFreeSample ? "free_topic_result" : "daily_result", subject });
                           setPremiumModalPlan("yearly");
                           setShowPremiumModal(true);
                         }}

@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Flame, Info, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Flame, Gift, Info, Lock, RefreshCw } from 'lucide-react';
 import { type FeedExamSummary, type FeedSubjectSummary, type View } from '../types/index';
 import { getCommissionEmblemSrc, getCommissionMark, getSubjectEmoji, getTopicEmoji } from '../lib/displayMeta';
 import { Chiluka } from '../components/mascot/Chiluka';
@@ -22,6 +22,20 @@ interface FeedViewProps {
   initialSubject?: string;
   feedLoading?: boolean;
   onRetryLoad?: () => void;
+  /** Free students practise only the free questions of each topic. */
+  isPremium?: boolean;
+  /** Free questions per topic, keyed "<subject>::<topic>" in lower case. */
+  freeCounts?: Record<string, number>;
+  freePerTopic?: number;
+  /** A free student opened a topic that has no free questions. */
+  onLockedTopic?: (subject: string, topic: string) => void;
+}
+
+/** What a free student gets in a topic: null for Premium students (everything). */
+type FreeAccess = { count: number } | null;
+
+function freeKey(subject: string, topic: string): string {
+  return `${subject.trim().toLowerCase()}::${topic.trim().toLowerCase()}`;
 }
 
 type FeedTab = 'by-topic' | 'by-exam';
@@ -73,7 +87,13 @@ function YearsBadge({ years }: { years: number }) {
   return null;
 }
 
-function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicItem; showSubject?: boolean; nested?: boolean; rank?: number; onClick: () => void }) {
+function FreeBadge({ access }: { access: FreeAccess }) {
+  if (!access) return null;
+  if (access.count > 0) return <span className="fd-free">{access.count} free</span>;
+  return <span className="fd-lock"><Lock size={11} aria-hidden="true" /> Premium</span>;
+}
+
+function TopicRow({ item, showSubject, nested, rank, access = null, onClick }: { item: TopicItem; showSubject?: boolean; nested?: boolean; rank?: number; access?: FreeAccess; onClick: () => void }) {
   const often = item.yearCount >= OFTEN_ASKED_YEARS;
   return (
     <li>
@@ -89,7 +109,7 @@ function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicIte
             {nested && often && <span className="fd-often-inline"><Flame size={11} /> Often asked</span>}
           </small>
         </span>
-        {!nested && <YearsBadge years={item.yearCount} />}
+        {access ? <FreeBadge access={access} /> : !nested && <YearsBadge years={item.yearCount} />}
         <span className="fd-topic-go" aria-hidden="true"><ArrowRight size={16} /></span>
       </button>
     </li>
@@ -97,8 +117,8 @@ function TopicRow({ item, showSubject, nested, rank, onClick }: { item: TopicIte
 }
 
 function SubjectCard({
-  subject, topics, expanded, index, onPractice,
-}: { subject: string; topics: TopicItem[]; expanded: boolean; index: number; onPractice: (item: TopicItem) => void }) {
+  subject, topics, expanded, index, onPractice, accessOf,
+}: { subject: string; topics: TopicItem[]; expanded: boolean; index: number; onPractice: (item: TopicItem) => void; accessOf: (item: TopicItem) => FreeAccess }) {
   const mixed = subject === OTHER_SUBJECTS;
   const [showAll, setShowAll] = useState(expanded);
   const total = topics.reduce((sum, t) => sum + t.count, 0);
@@ -118,7 +138,7 @@ function SubjectCard({
         </span>
       </header>
       <ul className="fd-topics fd-topics-list" aria-label={`${subject} topics`}>
-        {shown.map((item, i) => <TopicRow key={`${item.subject}::${item.topic}::${i}`} item={item} nested showSubject={mixed} rank={i + 1} onClick={() => onPractice(item)} />)}
+        {shown.map((item, i) => <TopicRow key={`${item.subject}::${item.topic}::${i}`} item={item} nested showSubject={mixed} rank={i + 1} access={accessOf(item)} onClick={() => onPractice(item)} />)}
       </ul>
       <footer className="fd-subject-foot">
         {topics.length > PREVIEW_TOPICS ? (
@@ -158,6 +178,10 @@ export function FeedView({
   initialSubject,
   feedLoading = false,
   onRetryLoad,
+  isPremium = true,
+  freeCounts,
+  freePerTopic = 5,
+  onLockedTopic,
 }: FeedViewProps) {
   const [tab, setTab] = useState<FeedTab>('by-topic');
   const [filterSubject, setFilterSubject] = useState(initialSubject && initialSubject !== 'All' ? subjectGroup(initialSubject) : 'All');
@@ -260,7 +284,17 @@ export function FeedView({
   const totalQuestions = useMemo(() => allTopics.reduce((sum, item) => sum + item.count, 0), [allTopics]);
   const oftenAsked = useMemo(() => allTopics.filter(item => item.yearCount >= OFTEN_ASKED_YEARS).length, [allTopics]);
 
+  // Without the free list (an older saved copy of the topics) show no badge and let
+  // the server decide: it answers a free student with that topic's free questions.
+  const accessOf = (item: TopicItem): FreeAccess =>
+    isPremium || !freeCounts ? null : { count: freeCounts[freeKey(item.subject, item.topic)] ?? 0 };
+
   const practiseTopic = (item: TopicItem) => {
+    const access = accessOf(item);
+    if (access && access.count === 0) {
+      onLockedTopic?.(item.subject, item.topic);
+      return;
+    }
     if (startTopicPractice) startTopicPractice(item.subject, item.topic);
     else startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic);
   };
@@ -311,8 +345,10 @@ export function FeedView({
           ) : (
             <ul className="fd-topics fd-topics-card">
               {examTopics.map((item, i) => (
-                <TopicRow key={`${item.subject}::${item.topic}::${i}`} item={item} showSubject
-                  onClick={() => startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic)} />
+                <TopicRow key={`${item.subject}::${item.topic}::${i}`} item={item} showSubject access={accessOf(item)}
+                  onClick={() => (isPremium
+                    ? startPractice?.(item.latestExam, item.latestYear, item.subject, item.topic)
+                    : practiseTopic(item))} />
               ))}
             </ul>
           )}
@@ -385,7 +421,9 @@ export function FeedView({
         <div>
           <span className="qb-kicker">Topic practice</span>
           <h1>Practise by topic</h1>
-          <p>Every topic from previous papers, with how often it has been asked. Pick one and start.</p>
+          <p>{isPremium
+            ? 'Every topic from previous papers, with how often it has been asked. Pick one and start.'
+            : `Every topic from previous papers. Try ${freePerTopic} real questions free in each one, with answers and explanations.`}</p>
         </div>
         {subjects.length > 0 && (
           <ul className="qb-head-stats" aria-label="Summary">
@@ -395,6 +433,13 @@ export function FeedView({
           </ul>
         )}
       </header>
+
+      {!isPremium && subjects.length > 0 && (
+        <div className="fd-free-note ph-rise" style={{ '--i': 1 } as CSSProperties}>
+          <Gift size={18} aria-hidden="true" />
+          <span>{freePerTopic} free questions in every topic, picked from real papers: complete, no repeats, each with an explanation. Premium unlocks all of them.</span>
+        </div>
+      )}
 
       {subjects.length > 0 && (
         <div className="fd-tabs ph-rise" style={{ '--i': 1 } as CSSProperties} role="tablist" aria-label="View">
@@ -436,6 +481,7 @@ export function FeedView({
                   expanded={filterSubject !== 'All'}
                   index={i}
                   onPractice={practiseTopic}
+                  accessOf={accessOf}
                 />
               ))}
             </div>

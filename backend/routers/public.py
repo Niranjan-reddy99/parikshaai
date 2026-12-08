@@ -26,6 +26,13 @@ from subscriptions import (
 )
 from papers import normalize_exam_name, refresh_paper_publish_state, latest_live_paper_ids
 from routers.daily import question_in_recent_daily_set
+from free_topic_sample import (
+    FREE_PER_TOPIC,
+    free_counts_by_topic,
+    free_question_ids,
+    free_question_ids_for_topic,
+    is_free_topic_question,
+)
 from public_metadata_helpers import build_exam_outline, safe_cursor_to_index
 from meta_cache import (
     _apply_public_question_filter,
@@ -241,17 +248,28 @@ _ANSWER_FIELDS = ("correct_answer", "correct_answers")
 
 
 def _require_exam_access_or_daily(user: dict, exam_name, exam_year, question_id: str) -> None:
-    """Premium gating, except for questions in the student's own Daily 10.
+    """Premium gating, except for questions in the student's own Daily 10 and the
+    free questions of each topic.
 
     Daily 10 draws from every paper of an exam board, so a free student can get a
     question from a premium paper; they may see that one question's answer and
-    explanation, nothing else from the paper.
+    explanation, nothing else from the paper. The same holds for the few clean
+    questions per topic in ``free_topic_questions`` (free topic practice).
     """
     try:
         _require_exam_access(user, exam_name, exam_year)
     except HTTPException as exc:
-        if exc.status_code != 403 or not question_in_recent_daily_set(user, question_id):
+        if exc.status_code != 403:
             raise
+        if is_free_topic_question(question_id):
+            return
+        if not question_in_recent_daily_set(user, question_id):
+            raise
+
+
+def _is_premium_user(user: dict) -> bool:
+    uid = user.get("uid") if isinstance(user, dict) else None
+    return bool(uid and _get_subscription_cached(uid).get("is_premium"))
 
 
 def _strip_answer_fields(questions: list[dict]) -> list[dict]:
@@ -364,10 +382,14 @@ async def get_feed_summary(
 ):
     try:
         uid = current_user.get("uid") if isinstance(current_user, dict) else None
-        if not uid or not _get_subscription_cached(uid).get("is_premium"):
-            raise HTTPException(403, "PYQ Feed requires a premium subscription.")
-        feed = _get_public_feed_summary()
-        # Premium-only, so never "public"; the app keeps its own copy and refreshes it.
+        if not uid:
+            raise HTTPException(403, "Sign in to see topics.")
+        # Every signed-in student may see the topic list. Free students practise the
+        # free questions of each topic (``free_counts``); the rest stays Premium.
+        feed = dict(_get_public_feed_summary())
+        feed["free_counts"] = free_counts_by_topic()
+        feed["free_per_topic"] = FREE_PER_TOPIC
+        # Never "public": the app keeps its own copy and refreshes it.
         response.headers["Cache-Control"] = "private, no-cache"
         return feed
     except HTTPException:
@@ -506,7 +528,11 @@ async def reveal_answers(body: dict, _current_user: dict = Depends(get_current_u
         for row in (r.data or []):
             if not _row_is_public(row, supported_cols):
                 continue
-            if allowed_paper_ids is not None and str(row.get("paper_id") or "") not in allowed_paper_ids:
+            if (
+                allowed_paper_ids is not None
+                and str(row.get("paper_id") or "") not in allowed_paper_ids
+                and not is_free_topic_question(str(row.get("id") or ""))
+            ):
                 continue
             qid = row.get("id")
             if not qid:
@@ -729,10 +755,16 @@ async def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = 
         )
         q_rows_fut = loop.run_in_executor(
             None,
-            lambda: supabase.table("questions").select("id, correct_answer, needs_review").in_("id", ids).execute(),
+            lambda: supabase.table("questions").select("id, correct_answer, needs_review, paper_id").in_("id", ids).execute(),
         )
         rows, q_rows = await asyncio.gather(rows_fut, q_rows_fut)
         q_map = {str(r["id"]): r for r in (q_rows.data or []) if r.get("id")}
+        # An explanation gives the answer away, so free students only get them in
+        # bulk for free papers and free topic questions. Anything else (e.g. a Daily
+        # 10 question from a premium paper) is left out here; the app then asks
+        # GET /explanation/{id}, which applies the full per-question check.
+        premium = _is_premium_user(_current_user)
+        free_paper_ids = set() if premium else _get_free_paper_ids()
         safe: dict[str, str] = {}
         for r in (rows.data or []):
             qid = str(r.get("question_id") or "")
@@ -740,6 +772,8 @@ async def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = 
             if not qid or not text:
                 continue
             q = q_map.get(qid) or {}
+            if not premium and str(q.get("paper_id") or "") not in free_paper_ids and not is_free_topic_question(qid):
+                continue
             source = str(r.get("source") or "")
             answer_now_verified = not bool(q.get("needs_review", False))
             stale_unverified = answer_now_verified and "unverified-answer" in source
@@ -925,7 +959,9 @@ async def get_questions_by_topic(
     _current_user: dict = Depends(get_current_user),
 ):
     try:
-        if offset == 0 and limit <= 100:
+        if not _is_premium_user(_current_user):
+            result = _free_topic_sample(subject=subject, topic=topic, offset=offset)
+        elif offset == 0 and limit <= 100:
             result = _topic_first_page_questions(
                 subject=subject,
                 topic=topic,
@@ -944,11 +980,66 @@ async def get_questions_by_topic(
             result = dict(result)
             result["questions"] = _strip_answer_fields(result["questions"])
         if response is not None:
-            response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+            # The answer depends on who is asking (free sample vs full topic).
+            response.headers["Cache-Control"] = "private, max-age=300, stale-while-revalidate=600"
         return result
     except Exception as e:
         print(f"[ERROR] Database error: {e}")
         raise HTTPException(500, "Database error")
+
+
+_FREE_SAMPLE_COLUMNS = [
+    "id", "question_text", "option_a", "option_b", "option_c", "option_d",
+    "correct_answer", "correct_answers", "answer_status", "subject", "topic", "subtopic", "difficulty",
+    "exam_name", "exam_year", "question_type", "concept", "question_number", "needs_review",
+    "has_image", "image_url", "paper_id", "practice_ready", "is_active", "public_visibility",
+    "pattern_tag", "trap_tag", "skill_tag", "question_style", "pattern_confidence", "pattern_reason", "solve_hint",
+]
+
+
+def _free_topic_sample(*, subject: str, topic: str, offset: int) -> dict:
+    """The free questions of one topic for a free student, plus how many stay locked.
+
+    Each question is re-checked here (still active, visible, complete), so one that
+    was hidden since the list was last rebuilt is never shown.
+    """
+    ids = free_question_ids_for_topic(subject, topic)
+    questions: list[dict] = []
+    if ids and offset == 0:
+        supported_cols = _question_supported_columns()
+        select_clause = _question_select_clause(_FREE_SAMPLE_COLUMNS, supported_cols)
+        rows = supabase.table("questions").select(select_clause).in_("id", ids).execute().data or []
+        by_id: dict[str, dict] = {}
+        for row in rows:
+            if not _row_is_public(row, supported_cols):
+                continue
+            sanitized = _sanitize_public_question_row(row)
+            if sanitized is None:
+                continue
+            by_id[str(row.get("id"))] = sanitized
+        questions = [by_id[qid] for qid in ids if qid in by_id]
+
+    topic_total = len(questions)
+    try:
+        full = _topic_first_page_questions(subject=subject, topic=topic, limit=20)
+        topic_total = max(int(full.get("total") or 0), len(questions))
+    except Exception as exc:  # the count is only for the "N more in Premium" line
+        print(f"WARN free topic total failed for {subject} / {topic}: {exc}")
+
+    return {
+        "questions": questions,
+        # "total" drives the session's progress ("2 of 5"); the topic's full size
+        # is in "topic_total".
+        "total": len(questions),
+        "topic_total": topic_total,
+        "total_is_exact": True,
+        "limit": FREE_PER_TOPIC,
+        "offset": offset,
+        "has_more": False,
+        "free_sample": True,
+        "free_limit": FREE_PER_TOPIC,
+        "locked_count": max(topic_total - len(questions), 0),
+    }
 
 
 @router.get("/stats")
