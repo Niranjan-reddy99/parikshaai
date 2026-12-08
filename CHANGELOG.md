@@ -7,13 +7,13 @@ is organized — not every commit.
 ## 2026-12-08 — Hidden questions rebuilt from the original papers; wrong APPSC answers fixed
 
 ### Fixed
-- Match-the-following, statement and figure questions that had been hidden because their lists or statements were missing were rebuilt from the original question papers and are visible again: TSLPRB SI Prelims 2016 (29), SI Prelims 2018 (24), and Constable Prelims 2018 (13). Every answer was checked by working the question out, not just copied from the paper's marks.
+- Match-the-following, statement and figure questions that had been hidden because their lists or statements were missing were rebuilt from the original question papers and are visible again: TSLPRB SI Prelims 2016 (29), SI Prelims 2018 (24), Constable Prelims 2018 (13) and Constable Prelims 2022 (7, so all 200 of that paper now show). Every answer was checked by working the question out, not just copied from the paper's marks.
 - Constable Prelims 2018 was missing 14 questions; they were added from the paper, so the full 200 are now there. Two of the paper's own circled answers were wrong (Q73 and Q127) and were corrected.
 - APPSC Group 1 Prelims 2019 had 15 wrong answers. They now match the official final key, and the old explanations that argued for the wrong answer were removed (a fresh one is made when a student opens the question). Students' earlier attempts at these 15 were marked against the old answers.
 - Questions officially deleted by APPSC, questions whose options do not match the official key, and placeholder rows with options like "Option A" (APPSC Group 1 2019, TSPSC CDPO 2023) are now hidden so students never see a doubtful answer.
 
 ### Not done yet
-- Constable Prelims 2022 (6 questions) still needs its question paper PDF. APPSC Group 1 2019 Q91 and Q106, and Paper II, need the question-booklet PDF, because the final-key PDF has no answer choices.
+- APPSC Group 1 2019 Q91 and Q106, and Paper II, need the question-booklet PDF, because the final-key PDF has no answer choices.
 
 ## 2026-12-08 — Sprint opens inside the app; refreshing keeps your page
 
