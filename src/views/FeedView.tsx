@@ -434,7 +434,7 @@ export function FeedView({
         )}
       </header>
 
-      {!isPremium && subjects.length > 0 && (
+      {!isPremium && subjects.length > 0 && Object.keys(freeCounts ?? {}).length > 0 && (
         <div className="fd-free-note ph-rise" style={{ '--i': 1 } as CSSProperties}>
           <Gift size={18} aria-hidden="true" />
           <span>{freePerTopic} free questions in every topic, picked from real papers: complete, no repeats, each with an explanation. Premium unlocks all of them.</span>

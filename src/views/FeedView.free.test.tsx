@@ -43,6 +43,12 @@ describe('Practise by topic for a free student', () => {
     expect(startTopicPractice).toHaveBeenCalledTimes(1);
   });
 
+  it('does not promise free questions before the free list exists', () => {
+    render(<FeedView subjects={subjects} setView={vi.fn()} startTopicPractice={vi.fn()} isPremium={false} freeCounts={{}} />);
+    expect(screen.queryByText(/5 free questions in every topic/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Premium').length).toBe(2);
+  });
+
   it('shows no free badges to a Premium student', () => {
     render(
       <FeedView subjects={subjects} setView={vi.fn()} startTopicPractice={vi.fn()} isPremium freeCounts={{ 'polity::parliament': 5 }} />,
