@@ -123,23 +123,29 @@ function isDynamicImportFetchError(reason: unknown): boolean {
   );
 }
 
-function reloadOnceForChunkMismatch() {
+// Returns true when a reload has started, false when this page was already
+// reloaded once for the same reason (then the error is shown instead, with a
+// Reload button, so the student is never left on an endless loader).
+function reloadOnceForChunkMismatch(): boolean {
   try {
     const guard = sessionStorage.getItem(CHUNK_RELOAD_KEY);
     const currentTarget = window.location.href;
     if (guard === currentTarget) {
-      return;
+      return false;
     }
     sessionStorage.setItem(CHUNK_RELOAD_KEY, currentTarget);
     window.location.reload();
+    return true;
   } catch {
     window.location.reload();
+    return true;
   }
 }
 
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
-  reloadOnceForChunkMismatch();
+  // Only swallow the error when the page is about to reload. Lazy views wait
+  // for that reload (see waitForReload in App.tsx) instead of crashing.
+  if (reloadOnceForChunkMismatch()) event.preventDefault();
 });
 
 // `isMobileUI` is read once, synchronously, before this module finishes

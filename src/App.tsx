@@ -51,93 +51,96 @@ import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
 
+// If a page file fails to download (usually a tab left open across a deploy),
+// main.tsx reloads the page and Vite resolves the import with no module. Keep
+// showing the loader until the reload happens instead of crashing the screen.
+const waitForReload = (): Promise<never> => new Promise<never>(() => {});
+
 const AICopilotView = lazy(() =>
-  import("./views/AICopilotView").then((m) => ({ default: m.AICopilotView }))
+  import("./views/AICopilotView").then((m) => (m ? { default: m.AICopilotView } : waitForReload()))
 );
 
 const DashboardView = lazy(() =>
   (isMobileUI ? import("./views/DashboardView.android") : import("./views/DashboardView"))
-    .then((m) => ({ default: m.DashboardView }))
+    .then((m) => (m ? { default: m.DashboardView } : waitForReload()))
 );
 const HomeView = lazy(() =>
   (isMobileUI ? import("./views/HomeView.android") : import("./views/HomeView"))
-    .then((m) => ({ default: m.HomeView }))
+    .then((m) => (m ? { default: m.HomeView } : waitForReload()))
 );
 const CommissionView = lazy(() =>
   (isMobileUI ? import("./views/CommissionView.android") : import("./views/CommissionView"))
-    .then((m) => ({ default: m.CommissionView }))
+    .then((m) => (m ? { default: m.CommissionView } : waitForReload()))
 );
 const MockView = lazy(() =>
-  import("./views/MockView").then((m) => ({ default: m.MockView }))
+  import("./views/MockView").then((m) => (m ? { default: m.MockView } : waitForReload()))
 );
 const ResultsView = lazy(() =>
-  import("./views/ResultsView").then((m) => ({ default: m.ResultsView }))
+  import("./views/ResultsView").then((m) => (m ? { default: m.ResultsView } : waitForReload()))
 );
 const ResultsQuestionReviewPage = lazy(() =>
-  import("./views/ResultsQuestionReviewPage").then((m) => ({ default: m.ResultsQuestionReviewPage }))
+  import("./views/ResultsQuestionReviewPage").then((m) => (m ? { default: m.ResultsQuestionReviewPage } : waitForReload()))
 );
 const BrowseView = lazy(() =>
   (isMobileUI ? import("./views/BrowseView.android") : import("./views/BrowseView"))
-    .then((m) => ({ default: m.BrowseView }))
+    .then((m) => (m ? { default: m.BrowseView } : waitForReload()))
 );
 const LeaderboardView = lazy(() =>
-  import("./views/LeaderboardView").then((m) => ({ default: m.LeaderboardView }))
+  import("./views/LeaderboardView").then((m) => (m ? { default: m.LeaderboardView } : waitForReload()))
 );
 const LandingPage = lazy(() =>
-  import("./views/LandingPage").then((m) => ({ default: m.LandingPage }))
+  import("./views/LandingPage").then((m) => (m ? { default: m.LandingPage } : waitForReload()))
 );
 const AuthWelcomeAndroid = lazy(() =>
-  import("./views/AuthWelcome.android").then((m) => ({ default: m.AuthWelcomeAndroid }))
+  import("./views/AuthWelcome.android").then((m) => (m ? { default: m.AuthWelcomeAndroid } : waitForReload()))
 );
 const FeedView = lazy(() =>
-  import("./views/FeedView").then((m) => ({ default: m.FeedView }))
+  import("./views/FeedView").then((m) => (m ? { default: m.FeedView } : waitForReload()))
 );
 const BadgesView = lazy(() =>
-  import("./views/BadgesView").then((m) => ({ default: m.BadgesView }))
+  import("./views/BadgesView").then((m) => (m ? { default: m.BadgesView } : waitForReload()))
 );
 const ExamDetailView = lazy(() =>
   (isMobileUI ? import("./views/ExamDetailView.android") : import("./views/ExamDetailView"))
-    .then((m) => ({ default: m.ExamDetailView }))
+    .then((m) => (m ? { default: m.ExamDetailView } : waitForReload()))
 );
 const PracticeView = lazy(() =>
-  import("./views/PracticeView").then((m) => ({ default: m.PracticeView }))
+  import("./views/PracticeView").then((m) => (m ? { default: m.PracticeView } : waitForReload()))
 );
 const ReportView = lazy(() =>
-  import("./views/ReportView").then((m) => ({ default: m.ReportView }))
+  import("./views/ReportView").then((m) => (m ? { default: m.ReportView } : waitForReload()))
 );
 const PatternPracticeView = lazy(() =>
-  import("./views/PatternPracticeView").then((m) => ({
-    default: m.PatternPracticeView,
-  }))
+  import("./views/PatternPracticeView").then((m) => (m ? { default: m.PatternPracticeView } : waitForReload()))
 );
 const ProfileView = lazy(() =>
   (isMobileUI ? import("./views/ProfileView.android") : import("./views/ProfileView"))
-    .then((m) => ({ default: m.ProfileView }))
+    .then((m) => (m ? { default: m.ProfileView } : waitForReload()))
 );
 const BookmarksView = lazy(() =>
-  import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView }))
+  import("./views/BookmarksView").then((m) => (m ? { default: m.BookmarksView } : waitForReload()))
 );
 const ReferralView = lazy(() =>
-  import("./views/ReferralView").then((m) => ({ default: m.ReferralView }))
+  import("./views/ReferralView").then((m) => (m ? { default: m.ReferralView } : waitForReload()))
 );
 const LegalView = lazy(() =>
-  import("./views/LegalView").then((m) => ({ default: m.LegalView }))
+  import("./views/LegalView").then((m) => (m ? { default: m.LegalView } : waitForReload()))
 );
 const BattleView = lazy(() =>
-  import("./views/BattleView").then((m) => ({ default: m.BattleView }))
+  import("./views/BattleView").then((m) => (m ? { default: m.BattleView } : waitForReload()))
 );
 const StudyHallView = lazy(() =>
-  import("./views/StudyHallView").then((m) => ({ default: m.StudyHallView }))
+  import("./views/StudyHallView").then((m) => (m ? { default: m.StudyHallView } : waitForReload()))
 );
 const CurrentAffairsView = lazy(() =>
-  import("./views/CurrentAffairsView").then((m) => ({ default: m.CurrentAffairsView }))
+  import("./views/CurrentAffairsView").then((m) => (m ? { default: m.CurrentAffairsView } : waitForReload()))
 );
 const StudyMaterialView = lazy(() =>
-  import("./views/StudyMaterialView").then((m) => ({ default: m.StudyMaterialView }))
+  import("./views/StudyMaterialView").then((m) => (m ? { default: m.StudyMaterialView } : waitForReload()))
 );
 const PremiumView = lazy(() =>
   (isMobileUI ? import("./views/PremiumView.android") : import("./views/PremiumView"))
-    .then((m) => ({ default: m.PremiumView }))
+    .then((m) => (m ? { default: m.PremiumView } : waitForReload()))
 );
 
 import {

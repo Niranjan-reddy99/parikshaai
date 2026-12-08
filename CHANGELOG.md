@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Pages no longer crash after an update
+
+### Fixed
+- When a student had ParikshaGPT open while a new version went live, opening another page (Home, Browse, Bookmarks…) could crash, because that page's old file was gone. The app tried to reload but crashed first, and on a second try left the student on a "Something went wrong" screen showing a technical error. Now the page quietly reloads into the new version; if that still fails, the student sees "ParikshaGPT was updated — tap Reload" instead of a raw error.
+
 ## 2026-12-08 — Faster pages and database fixes from the full audit
 
 ### Changed

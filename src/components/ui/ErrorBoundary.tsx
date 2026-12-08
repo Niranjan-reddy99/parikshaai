@@ -3,6 +3,13 @@ import { AlertCircle } from 'lucide-react';
 import { phCaptureException } from '../../lib/posthog';
 import { C } from '../../lib/tokens';
 
+// A page file that could not be downloaded, which almost always means the site
+// was updated while this tab was open. Reloading fixes it.
+export function isUpdateError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /dynamically imported module|Importing a module script failed|Unable to preload CSS|error loading dynamically imported module/i.test(message);
+}
+
 export class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
   constructor(props: any) {
     super(props);
@@ -26,8 +33,14 @@ export class ErrorBoundary extends Component<{ children: React.ReactNode }, { ha
       <div data-nosnippet className="min-h-screen flex items-center justify-center p-4" style={{ background: C.bg }}>
         <div className="max-w-md w-full glass-panel rounded-3xl p-8 text-center">
           <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold mb-2" style={{ color: C.text }}>Something went wrong</h1>
-          <p className="mb-6 text-sm" style={{ color: C.textSec }}>{this.state.error?.message}</p>
+          <h1 className="text-xl font-bold mb-2" style={{ color: C.text }}>
+            {isUpdateError(this.state.error) ? 'ParikshaGPT was updated' : 'Something went wrong'}
+          </h1>
+          <p className="mb-6 text-sm" style={{ color: C.textSec }}>
+            {isUpdateError(this.state.error)
+              ? 'A new version is ready. Tap Reload to continue where you left off.'
+              : 'Please tap Reload. If this keeps happening, tell us from the Contact page.'}
+          </p>
           <button onClick={() => window.location.reload()} className="w-full py-3 text-white rounded-xl font-medium" style={{ background: C.accent }}>Reload</button>
         </div>
       </div>
