@@ -812,7 +812,7 @@ def test_cards_are_written_in_batches_and_one_failed_batch_is_not_fatal():
         ], "mcqs": []}))
 
     state = ca.step_write({"picks": picks}, llm=llm, model="flash")
-    assert [len(b) for b in seen] == [8, 8, 4]
+    assert sorted(len(b) for b in seen) == [4, 8, 8]   # batches run in parallel: any order
     assert state["written_count"] == 12        # the batch with p9-p16 failed
     assert [c["pid"] for c in state["cards"]][:3] == ["p1", "p2", "p3"]
 
