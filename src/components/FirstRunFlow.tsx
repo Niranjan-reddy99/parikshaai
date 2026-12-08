@@ -107,7 +107,7 @@ export function FirstRunFlow({
       <div className="first-run-inner">
         <header className="first-run-header">
           <div className="first-run-brand">
-            <img src="/icon.svg" alt="" width={32} height={32} />
+            <img src="/pwa-192x192.png" alt="" width={32} height={32} />
             <span>Pariksha<b>GPT</b></span>
           </div>
           <button type="button" className="first-run-skip" onClick={onExplore}>

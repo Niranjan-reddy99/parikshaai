@@ -14,7 +14,7 @@ export function AuthWelcomeAndroid({ onGoogleSignIn, onOpenLegal }: AuthWelcomeA
     <main className="au-screen">
       <div className="au-screen-inner">
         <header className="au-brand">
-          <img src="/icon.svg" alt="" width={34} height={34} />
+          <img src="/pwa-192x192.png" alt="" width={34} height={34} />
           <span>Pariksha<b>GPT</b></span>
         </header>
 

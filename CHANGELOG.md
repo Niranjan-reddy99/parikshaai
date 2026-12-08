@@ -4,6 +4,13 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-08 — Faster pages and database fixes from the full audit
+
+### Changed
+- Pages load less JavaScript up front. The chart library (about 106 KB) used to download on every page because a tiny helper it shares with the app was bundled with it; it now loads only on the Report page. PostHog analytics (about 75 KB) now downloads after the page has finished loading; anything tracked before then waits and is sent once it is ready.
+- The UPSC, APPSC, TSPSC, TS Police and AP Police emblems were shrunk from up to 588 KB each to 10–30 KB, with no visible change. The browser-tab icon no longer uses a 196 KB image.
+- Production database: 17 security rules are now checked once per query instead of once per row, 5 missing indexes were added for links between tables, and a duplicate index was removed. Who can read or write what is unchanged.
+
 ## 2026-12-08 — Current Affairs page redesigned
 
 ### Changed

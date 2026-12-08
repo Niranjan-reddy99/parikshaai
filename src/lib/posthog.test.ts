@@ -4,9 +4,10 @@ const initMock = vi.fn();
 const identifyMock = vi.fn();
 const resetMock = vi.fn();
 const captureMock = vi.fn();
+const captureExceptionMock = vi.fn();
 
 vi.mock('posthog-js', () => ({
-  default: { init: initMock, identify: identifyMock, reset: resetMock, capture: captureMock },
+  default: { init: initMock, identify: identifyMock, reset: resetMock, capture: captureMock, captureException: captureExceptionMock },
 }));
 
 beforeEach(() => {
@@ -15,6 +16,7 @@ beforeEach(() => {
   identifyMock.mockReset();
   resetMock.mockReset();
   captureMock.mockReset();
+  captureExceptionMock.mockReset();
 });
 
 afterEach(() => {
@@ -31,20 +33,23 @@ describe('posthog helpers without a configured key', () => {
   });
 
   it('phIdentify does not call posthog.identify', async () => {
-    const { phIdentify } = await import('./posthog');
+    const { phIdentify, phReady } = await import('./posthog');
     phIdentify('uid1', {});
+    await phReady();
     expect(identifyMock).not.toHaveBeenCalled();
   });
 
   it('phReset does not call posthog.reset', async () => {
-    const { phReset } = await import('./posthog');
+    const { phReset, phReady } = await import('./posthog');
     phReset();
+    await phReady();
     expect(resetMock).not.toHaveBeenCalled();
   });
 
   it('phCapture does not call posthog.capture', async () => {
-    const { phCapture } = await import('./posthog');
+    const { phCapture, phReady } = await import('./posthog');
     phCapture('some_event');
+    await phReady();
     expect(captureMock).not.toHaveBeenCalled();
   });
 });
@@ -55,26 +60,30 @@ describe('posthog helpers with a configured key', () => {
   });
 
   it('phIdentify forwards uid and normalized props', async () => {
-    const { phIdentify } = await import('./posthog');
+    const { phIdentify, phReady } = await import('./posthog');
     phIdentify('uid1', { email: 'a@b.com', name: 'A', isPremium: true });
+    await phReady();
     expect(identifyMock).toHaveBeenCalledWith('uid1', { email: 'a@b.com', name: 'A', is_premium: true });
   });
 
   it('phIdentify defaults isPremium to false when not provided', async () => {
-    const { phIdentify } = await import('./posthog');
+    const { phIdentify, phReady } = await import('./posthog');
     phIdentify('uid1', {});
+    await phReady();
     expect(identifyMock).toHaveBeenCalledWith('uid1', { email: undefined, name: undefined, is_premium: false });
   });
 
   it('phReset calls posthog.reset', async () => {
-    const { phReset } = await import('./posthog');
+    const { phReset, phReady } = await import('./posthog');
     phReset();
+    await phReady();
     expect(resetMock).toHaveBeenCalled();
   });
 
   it('phCapture forwards event name and props', async () => {
-    const { phCapture } = await import('./posthog');
+    const { phCapture, phReady } = await import('./posthog');
     phCapture('question_answered', { correct: true });
+    await phReady();
     expect(captureMock).toHaveBeenCalledWith('question_answered', { correct: true });
   });
 
@@ -84,5 +93,13 @@ describe('posthog helpers with a configured key', () => {
     const { initPostHog } = await import('./posthog');
     initPostHog();
     expect(initMock).not.toHaveBeenCalled();
+  });
+
+  it('phCaptureException forwards the error', async () => {
+    const { phCaptureException, phReady } = await import('./posthog');
+    const err = new Error('boom');
+    phCaptureException(err, { componentStack: 'x' });
+    await phReady();
+    expect(captureExceptionMock).toHaveBeenCalledWith(err, { componentStack: 'x' });
   });
 });

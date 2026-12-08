@@ -96,6 +96,9 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
 
+            // Small helpers shared by app code and recharts. Without this rule Vite
+            // puts them in charts-vendor and every page has to download recharts.
+            if (id.includes('/clsx/') || id.includes('/tailwind-merge/')) return 'utils-vendor';
             if (id.includes('/recharts/')) return 'charts-vendor';
             if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'motion-vendor';
             if (id.includes('/lucide-react/')) return 'icons-vendor';

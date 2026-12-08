@@ -301,7 +301,6 @@ function shell(opts: {
 <meta name="twitter:title" content="${esc(opts.title)}" />
 <meta name="twitter:description" content="${esc(opts.description)}" />
 <meta name="twitter:image" content="${SITE_URL}/og-image-1200x630.png" />
-<link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <link rel="icon" href="/favicon.ico" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <style>${PAGE_CSS}</style>
