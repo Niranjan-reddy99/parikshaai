@@ -17,6 +17,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from config import supabase, _GENAI_EXECUTOR
+import owner_alerts
+from fastapi.concurrency import run_in_threadpool
 from auth import get_current_user, verify_admin
 from subscriptions import (
     _require_exam_access,
@@ -86,6 +88,7 @@ def submit_feedback(body: _FeedbackBody):
     except Exception as e:
         # Table may not exist yet — log and return ok so the UI doesn't break
         print(f"[FEEDBACK] insert failed (table missing?): {e}")
+    owner_alerts.flush()  # email the owner now; never raises
     return {"status": "ok"}
 
 
@@ -848,6 +851,7 @@ async def flag_question(question_id: str, body: FlagRequest, _current_user: dict
         except Exception:
             pass  # flag_count column might not exist yet
 
+        await run_in_threadpool(owner_alerts.flush)  # email the owner now; never raises
         return {"status": "flagged", "question_id": question_id}
     except HTTPException:
         raise

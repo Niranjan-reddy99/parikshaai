@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-09 — Student reports now arrive by email
+
+### Added
+- Every new feedback message, wrong-question report and current-affairs error report is now emailed to the owner within seconds, as one email per batch: the student's message or note, which paper and question (with its answer key and whether it is now hidden), or which current-affairs card, and when. If a send fails, the hourly job sends it again; the same report is never emailed twice, even with several servers. Recipients come from OWNER_ALERT_EMAILS (or ADMIN_EMAILS), and sending needs RESEND_API_KEY on the server. Reports sent before this went live are not emailed.
+
 ## 2026-12-08 — Google sign-in error address tidied
 
 ### Fixed

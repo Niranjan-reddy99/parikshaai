@@ -682,7 +682,13 @@ def run_reminders(x_cron_key: Optional[str] = Header(None)):
 def run_updates(x_cron_key: Optional[str] = Header(None)):
     _check_cron_key(x_cron_key)
     detail = _run_updates(_now())
-    if detail.get("broadcasts"):
+    # Hourly catch-up for owner emails (feedback and reports) that failed to send.
+    import owner_alerts
+    alerts = owner_alerts.flush()
+    detail["owner_alerts"] = alerts
+    if alerts.get("error"):
+        print(f"WARN owner alerts: {alerts['error']}")
+    if detail.get("broadcasts") or alerts.get("sent") or alerts.get("error"):
         try:
             supabase.table("reminder_runs").insert({
                 "push_sent": int(detail.get("sent", 0)), "push_failed": int(detail.get("failed", 0)),

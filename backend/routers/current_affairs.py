@@ -34,6 +34,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 
 import current_affairs as ca
+import owner_alerts
 from auth import ADMIN_EMAILS, optional_user
 from config import supabase
 from routers import reminders as _rem
@@ -431,6 +432,7 @@ def ca_report(
     if count >= REPORTS_TO_HIDE:
         fields["hidden"] = True
     supabase.table("ca_items").update(fields).eq("id", item_id).execute()
+    owner_alerts.flush()  # email the owner now; never raises
     return {"ok": True}
 
 

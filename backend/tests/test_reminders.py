@@ -341,7 +341,9 @@ def test_updates_run_sends_claimed_broadcasts(client, fake_db, monkeypatch):
     fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
     body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
     assert sent == [("s1", "Mock test is live")]
+    alerts = body.pop("owner_alerts")
     assert body == {"broadcasts": 1, "sent": 1, "failed": 0, "removed": 0}
+    assert alerts["sent"] is False  # no mail key in tests: nothing claimed, retried next hour
 
 
 def test_daily_run_skips_browsers_with_the_daily_reminder_off(client, fake_db, monkeypatch):
