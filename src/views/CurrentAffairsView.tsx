@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
-  Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
+  ArrowRight, Award, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
+  Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, LayoutGrid, Leaf, Lightbulb, ListFilter, MapPin, Newspaper, PenLine,
   Rocket, RotateCcw, Scale, Share2, Shield, Target, Trophy, type LucideIcon,
 } from 'lucide-react';
 import { type View } from '../types';
@@ -11,13 +11,12 @@ import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
 import '../styles/play/ca-news.css';
 
-/* Daily current affairs as a plain, scrollable news list. Each story shows
-   its topic, exams, headline and one-line summary; tapping it opens the full
-   story in place (Remember box, key points, Explained, For the exam). Filters
-   by exam and by topic, a day picker, the quiz after the list and earlier days
-   at the bottom. Nothing is fixed to the screen while scrolling. Published at
-   6 PM IST; works without signing in. The owner (admin email) also sees
-   unpublished days and can hide a story. */
+/* Daily current affairs. On a laptop the day's stories sit in a list beside a
+   reading pane (the list stays put; the pane shows the chosen story, then the
+   quiz). On a phone each story is a short row that opens the full story under
+   it. One bar holds the day (calendar) and the exam; the topic is a small menu
+   above the list. Published at 6 PM IST; works without signing in. The owner
+   (admin email) also sees unpublished days and can hide a story. */
 
 type Lang = 'en' | 'te';
 
@@ -44,6 +43,8 @@ interface CaItem {
   te: CardText | null;
   hidden?: boolean;
   report_count?: number;
+  /** Outlets the card was checked against, e.g. ["PIB", "The Hindu"]. */
+  source_names?: string[];
 }
 
 interface McqText {
@@ -164,6 +165,14 @@ const UI = {
     prevMonth: 'Previous month',
     nextMonth: 'Next month',
     hasNews: 'Days with news',
+    subtitle: 'Daily briefing for APPSC, TGPSC and UPSC. New every evening at 6 PM.',
+    storyOf: (i: number, n: number) => `Story ${i} of ${n}`,
+    prevStory: 'Previous',
+    nextStory: 'Next story',
+    takeQuiz: 'Take the quiz',
+    source: 'Source',
+    quizRow: (n: number) => `${n} questions on today’s news`,
+    pickStory: 'Pick a story from the list to read it here.',
   },
   te: {
     title: 'కరెంట్ అఫైర్స్',
@@ -236,6 +245,14 @@ const UI = {
     prevMonth: 'గత నెల',
     nextMonth: 'తర్వాతి నెల',
     hasNews: 'వార్తలు ఉన్న రోజులు',
+    subtitle: 'APPSC, TGPSC, UPSC కోసం రోజువారీ బ్రీఫింగ్. ప్రతి సాయంత్రం 6 గంటలకు కొత్తవి.',
+    storyOf: (i: number, n: number) => `${n}లో ${i}వ అంశం`,
+    prevStory: 'ముందుది',
+    nextStory: 'తర్వాతి అంశం',
+    takeQuiz: 'క్విజ్ రాయండి',
+    source: 'మూలం',
+    quizRow: (n: number) => `ఈరోజు వార్తలపై ${n} ప్రశ్నలు`,
+    pickStory: 'చదవడానికి జాబితా నుంచి ఒక అంశం ఎంచుకోండి.',
   },
 } as const;
 
@@ -551,6 +568,124 @@ function ScoreRing({ score, total }: { score: number; total: number }) {
   );
 }
 
+/** True when the page itself (not the screen) is at least `min` px wide: the app's
+ *  side menu takes room on laptops, so the screen width alone would mislead. */
+function useWide(ref: RefObject<HTMLElement | null>, min: number): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWide(el.getBoundingClientRect().width >= min);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, min]);
+  return wide;
+}
+
+interface TopicOption {
+  key: string;
+  label: string;
+  count: number;
+  Icon: LucideIcon;
+  tone?: string;
+}
+
+/** The topic filter: one button that opens a short menu (topics with their counts),
+ *  instead of a second row of chips. Arrow keys, Home/End and Escape work. */
+export function TopicMenu({ options, value, allLabel, allCount, label, onPick }: {
+  options: TopicOption[];
+  value: string;
+  allLabel: string;
+  allCount: number;
+  label: string;
+  onPick: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const all: TopicOption = { key: 'all', label: allLabel, count: allCount, Icon: LayoutGrid };
+  const choices = [all, ...options];
+  const current = options.find(o => o.key === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown, { passive: true });
+    const selected = list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    (selected ?? list.current?.querySelector<HTMLButtonElement>('button'))?.focus();
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+    };
+  }, [open]);
+
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (i: number) => { e.preventDefault(); buttons[Math.max(0, Math.min(buttons.length - 1, i))]?.focus(); };
+    if (e.key === 'ArrowDown') move(at + 1);
+    else if (e.key === 'ArrowUp') move(at - 1);
+    else if (e.key === 'Home') move(0);
+    else if (e.key === 'End') move(buttons.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') setOpen(false);
+  };
+  const Shown = current ? current.Icon : ListFilter;
+
+  return (
+    <div className="cn-topic" ref={box}>
+      <button
+        type="button"
+        ref={trigger}
+        className="cn-topic-btn"
+        data-active={current ? '' : undefined}
+        data-tone={current?.tone}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${label}: ${current ? current.label : allLabel}`}
+        onClick={() => setOpen(o => !o)}
+        onKeyDown={e => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}
+      >
+        <Shown size={15} aria-hidden />
+        <span>{current ? current.label : allLabel}</span>
+        <ChevronDown size={15} aria-hidden className="cn-topic-caret" />
+      </button>
+      {open ? (
+        <ul className="cn-topic-menu" role="listbox" aria-label={label} ref={list} onKeyDown={onKey}>
+          {choices.map(o => (
+            <li key={o.key} role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={o.key === value}
+                className="cn-topic-opt"
+                data-tone={o.tone}
+                onClick={() => { close(); if (o.key !== value) onPick(o.key); }}
+              >
+                <span className="cn-topic-ico" aria-hidden><o.Icon size={15} /></span>
+                <span className="cn-topic-name">{o.label}</span>
+                <span className="cn-topic-count">{o.count}</span>
+                <Check size={15} aria-hidden className="cn-topic-check" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 interface Props {
   setView?: (view: View) => void;
   signedIn: boolean;
@@ -560,8 +695,10 @@ interface Props {
   isPremium?: boolean;
 }
 
+/** From this page width the stories sit in a list beside a reading pane. */
+const READER_MIN_WIDTH = 900;
 
-export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
+export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
   const [lang, setLang] = useState<Lang>(readLang);
   const [date, setDate] = useState<string | null>(initialDate);
   // An edition already on this device (fetched by the home page, or saved from
@@ -574,6 +711,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const [reloadKey, setReloadKey] = useState(0);
   const [tag, setTag] = useState<string>('All');
   const [topic, setTopic] = useState<string>('all');
+  // The story being read: the reading pane on laptops, the opened row on phones.
   const [openId, setOpenId] = useState<number | null>(null);
   const [readIds, setReadIds] = useState<number[]>(() => (edition?.date ? loadRead(edition.date) : []));
   const shownDate = useRef<string | null>(null);
@@ -587,6 +725,9 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const [celebrate, setCelebrate] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [sharedCard, setSharedCard] = useState<string | null>(takeSharedCard);
+  const root = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const wide = useWide(root, READER_MIN_WIDTH);
 
   const t = UI[lang];
 
@@ -669,6 +810,9 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   const readCount = allItems.filter(i => readSet.has(i.id)).length;
   const correct = mcqs.filter(m => picked[m.rank] === m.answer).length;
 
+  // On laptops the pane always shows something: the chosen story, else the first in the list.
+  const paneItem = wide && !quizOpen ? items.find(i => i.id === openId) ?? items[0] ?? null : null;
+
   const changeLang = (next: Lang) => {
     if (next === lang) return;
     setLang(next);
@@ -687,22 +831,29 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     }
   }, [edition?.date, readSet, readIds, allItems, lang]);
 
-  /** Opens one story in place (closing any other) and brings its top into view. */
-  const toggleStory = useCallback((item: CaItem, scroll = false) => {
-    const opening = openId !== item.id;
+  /** Laptop: shows the story in the pane. Phone: opens it under its row (or closes it). */
+  const openStory = useCallback((item: CaItem, scroll = false) => {
+    const opening = wide || openId !== item.id;
     setReporting(null);
+    if (wide) setQuizOpen(false);
     setOpenId(opening ? item.id : null);
     if (opening) {
       markRead(item);
       phCapture('ca_story_opened', { date: edition?.date, rank: item.rank, lang });
     }
     window.setTimeout(() => {
+      if (wide) {
+        pane.current?.scrollTo({ top: 0 });
+        const top = pane.current?.getBoundingClientRect().top ?? 0;
+        if (top < 0) pane.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
       const el = document.getElementById(`ca-${item.rank}`);
       if (!el) return;
       const top = el.getBoundingClientRect().top;
       if (scroll || top < 70) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 30);
-  }, [openId, markRead, edition?.date, lang]);
+  }, [wide, openId, markRead, edition?.date, lang]);
 
   // A shared link (/current-affairs/2026-12-07#ca-3) opens that story.
   useEffect(() => {
@@ -711,8 +862,19 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     const item = allItems.find(i => i.rank === rank);
     setSharedCard(null);
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
-    if (item) { setTag('All'); setTopic('all'); toggleStory(item, true); }
-  }, [loading, edition?.date, sharedCard, allItems, toggleStory]);
+    if (item) { setTag('All'); setTopic('all'); openStory(item, true); }
+  }, [loading, edition?.date, sharedCard, allItems, openStory]);
+
+  const openQuiz = () => {
+    setQuizOpen(true);
+    if (wide) setOpenId(null);
+    phCapture('ca_quiz_started', { date: edition?.date });
+    window.setTimeout(() => {
+      const target = wide ? pane.current : document.getElementById('ca-quiz');
+      if (wide) target?.scrollTo({ top: 0 });
+      if (target && target.getBoundingClientRect().top < 0) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 30);
+  };
 
   const pick = (m: CaMcq, option: string) => {
     if (picked[m.rank]) return;
@@ -818,77 +980,55 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     phCapture('ca_date_changed', { date: d });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const dayLabel = (d: string) => (d === today ? t.today : formatDate(d, lang, 'chip'));
-  const earlierDays = (edition?.dates ?? []).filter(d => d !== edition?.date).slice(0, 7);
 
-  /* ── Header: title, day picker, language ────────────────────────────── */
+  const textFor = (item: CaItem) => {
+    const englishFallback = lang === 'te' && !item.te;
+    return { body: (lang === 'te' && item.te) || item.en, englishFallback, cardUi: englishFallback ? UI.en : t };
+  };
+
+  /* ── Header: title and language, as on the app's other pages ───────── */
   const header = (
     <header className="cn-head">
-      <div className="cn-head-row">
-        {setView && signedIn ? (
-          <button type="button" className="cn-icon-btn" aria-label="Back" onClick={() => setView('home')}><ArrowLeft size={18} /></button>
-        ) : null}
-        <div className="cn-head-text">
-          <span className="cn-kicker">{t.kicker}</span>
-          <h1 className="cn-title">{t.title}</h1>
-        </div>
-        <div className="cn-lang" role="group" aria-label="Language">
-          <button type="button" aria-pressed={lang === 'en'} onClick={() => changeLang('en')}>EN</button>
-          <button type="button" aria-pressed={lang === 'te'} onClick={() => changeLang('te')} lang="te">తెలుగు</button>
-        </div>
+      <div className="cn-head-copy">
+        <h1>{t.title}</h1>
+        <p>{t.subtitle}</p>
       </div>
-
-      {edition?.date ? (
-        <div className="cn-day">
-          <button type="button" className="cn-icon-btn" aria-label={t.prevDay} disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
-            <ChevronLeft size={18} />
-          </button>
-          <DayCalendar
-            dates={edition.dates}
-            value={edition.date}
-            today={today}
-            lang={lang}
-            labels={{ today: t.today, latest: t.latest, pickDay: t.pickDay, prevMonth: t.prevMonth, nextMonth: t.nextMonth, hasNews: t.hasNews }}
-            onPick={goTo}
-          />
-          <button type="button" className="cn-icon-btn" aria-label={t.nextDay} disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      ) : null}
-
-      {hasItems ? (
-        <p className="cn-meta">
-          {t.stories(allItems.length)} · {t.minRead(minutes)} · {t.progress(readCount, allItems.length)}
-        </p>
-      ) : null}
+      <div className="cn-lang" role="group" aria-label="Language">
+        <button type="button" aria-pressed={lang === 'en'} aria-label="English" onClick={() => changeLang('en')}>
+          <span className="cn-lang-long">English</span><span className="cn-lang-short" aria-hidden>EN</span>
+        </button>
+        <button type="button" aria-pressed={lang === 'te'} onClick={() => changeLang('te')} lang="te">తెలుగు</button>
+      </div>
     </header>
   );
 
-  /* ── Filters: exam, then topic ──────────────────────────────────────── */
-  const filters = hasItems ? (
-    <div className="cn-filters">
-      <div className="cn-chips" role="group" aria-label={t.exams}>
-        {['All', ...TAGS].map(x => {
-          const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
-          if (x !== 'All' && !count) return null;
-          return (
-            <button key={x} type="button" className="cn-chip" aria-pressed={tag === x} onClick={() => chooseTag(x)}>
-              {x === 'All' ? t.all : x}<span>{count}</span>
-            </button>
-          );
-        })}
+  /* ── One bar: the day, then the exam ────────────────────────────────── */
+  const toolbar = edition?.date ? (
+    <div className="cn-bar">
+      <div className="cn-day">
+        <button type="button" className="cn-icon-btn" aria-label={t.prevDay} disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
+          <ChevronLeft size={18} />
+        </button>
+        <DayCalendar
+          dates={edition.dates}
+          value={edition.date}
+          today={today}
+          lang={lang}
+          labels={{ today: t.today, latest: t.latest, pickDay: t.pickDay, prevMonth: t.prevMonth, nextMonth: t.nextMonth, hasNews: t.hasNews }}
+          onPick={goTo}
+        />
+        <button type="button" className="cn-icon-btn" aria-label={t.nextDay} disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
+          <ChevronRight size={18} />
+        </button>
       </div>
-      {topicKeys.length > 1 ? (
-        <div className="cn-chips cn-chips-topics" role="group" aria-label={t.topics}>
-          <button type="button" className="cn-chip cn-chip-soft" aria-pressed={topic === 'all'} onClick={() => chooseTopic('all')}>
-            {t.allTopics}
-          </button>
-          {topicKeys.map(k => {
-            const cat = CATEGORY[k] ?? FALLBACK_CATEGORY;
+      {hasItems ? (
+        <div className="cn-exams" role="group" aria-label={t.exams}>
+          {['All', ...TAGS].map(x => {
+            const count = x === 'All' ? allItems.length : tagCounts[x] ?? 0;
+            if (x !== 'All' && !count) return null;
             return (
-              <button key={k} type="button" className="cn-chip cn-chip-soft" data-tone={cat.tone} aria-pressed={topic === k} onClick={() => chooseTopic(k)}>
-                <cat.Icon size={13} aria-hidden />{cat[lang]}<span>{topicCounts[k]}</span>
+              <button key={x} type="button" aria-pressed={tag === x} onClick={() => chooseTag(x)}>
+                {x === 'All' ? t.all : x}<span>{count}</span>
               </button>
             );
           })}
@@ -897,13 +1037,34 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
     </div>
   ) : null;
 
-  /* ── The full story, shown inside the list item when opened ─────────── */
-  const renderFull = (item: CaItem, body: CardText, cardUi: typeof t | typeof UI.en, englishFallback: boolean) => {
+  /* ── The story itself: in the pane (laptop) or under its row (phone) ─ */
+  const renderStory = (item: CaItem, inPane: boolean) => {
+    const { body, englishFallback, cardUi } = textFor(item);
+    const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
     const syllabus = item.en.syllabus;
     const ctx = hasContext(body) ? body.context : null;
     const hidden = hiddenOverride[item.id] ?? item.hidden;
+    const index = items.findIndex(i => i.id === item.id);
+    const prev = index > 0 ? items[index - 1] : null;
+    const next = index >= 0 && index + 1 < items.length ? items[index + 1] : null;
+    const sources = item.source_names ?? [];
     return (
-      <div className="cn-full">
+      <div className="cn-story" data-tone={cat.tone} data-hidden={hidden ? '' : undefined}>
+        {inPane ? (
+          <>
+            <div className="cn-story-meta">
+              <span className="cn-cat"><cat.Icon size={14} aria-hidden />{cat[lang]}</span>
+              {item.tags.map(x => <span key={x} className="cn-tag">{x}</span>)}
+              {index >= 0 ? <span className="cn-story-count">{t.storyOf(index + 1, items.length)}</span> : null}
+            </div>
+            <h2 className="cn-story-title">{plain(body.headline)}</h2>
+          </>
+        ) : null}
+        <p className="cn-story-summary">{plain(body.summary)}</p>
+        {sources.length ? (
+          <p className="cn-source"><Newspaper size={14} aria-hidden />{cardUi.source}: {sources.join(', ')}</p>
+        ) : null}
+
         {body.key_fact ? (
           <div className="cn-keyfact">
             <small>{cardUi.keyFact} · {body.key_fact.label}</small>
@@ -922,7 +1083,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
         {ctx ? (
           <section className="cn-sec">
-            <h3><Lightbulb size={16} aria-hidden />{cardUi.tabExplain}</h3>
+            <h3><Lightbulb size={15} aria-hidden />{cardUi.tabExplain}</h3>
             {ctx.what ? <p><b>{cardUi.whatIs}</b> {plain(ctx.what)}</p> : null}
             {ctx.why ? <p><b>{cardUi.whyMatters}</b> {plain(ctx.why)}</p> : null}
             {ctx.related?.length ? (
@@ -937,7 +1098,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
         {body.exam_angle || body.static_link || body.mains_question ? (
           <section className="cn-sec">
-            <h3><Target size={16} aria-hidden />{cardUi.tabExam}</h3>
+            <h3><Target size={15} aria-hidden />{cardUi.tabExam}</h3>
             {body.exam_angle ? <p><b>{cardUi.examAngle}:</b> {plain(body.exam_angle)}</p> : null}
             {body.static_link ? <p><b>{cardUi.background}:</b> {plain(body.static_link)}</p> : null}
             {body.mains_question ? (
@@ -951,9 +1112,9 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
         {syllabus ? (
           <div className="cn-syllabus">
-            <span>
+            <span className="cn-syllabus-path">
               <small>{cardUi.syllabus}</small>
-              {syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}
+              <span>{syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}</span>
             </span>
             {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
               <button
@@ -974,153 +1135,235 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
         {englishFallback ? <p className="cn-note">{UI.te.englishOnly}</p> : null}
 
-        <div className="cn-foot">
-          {reported[item.id] ? (
-            <span className="cn-thanks">{t.reported}</span>
-          ) : reporting === item.id ? (
-            <div className="cn-report">
-              <span>{t.reportAsk}</span>
-              {t.reasons.map((reason, i) => (
-                <button key={reason} type="button" onClick={() => report(item, UI.en.reasons[i])}>{reason}</button>
-              ))}
-              <button type="button" className="cn-report-x" aria-label="Cancel" onClick={() => setReporting(null)}><CircleX size={16} /></button>
-            </div>
-          ) : (
-            <>
-              <button type="button" className="cn-link" onClick={() => share(item, body)}>
-                {copied === item.id ? <Check size={15} /> : <Share2 size={15} />}{copied === item.id ? t.copied : t.share}
+        <div className="cn-story-foot">
+          <div className="cn-story-actions">
+            {reported[item.id] ? (
+              <span className="cn-thanks">{t.reported}</span>
+            ) : reporting === item.id ? (
+              <div className="cn-report">
+                <span>{t.reportAsk}</span>
+                {t.reasons.map((reason, i) => (
+                  <button key={reason} type="button" onClick={() => report(item, UI.en.reasons[i])}>{reason}</button>
+                ))}
+                <button type="button" className="cn-report-x" aria-label="Cancel" onClick={() => setReporting(null)}><CircleX size={16} /></button>
+              </div>
+            ) : (
+              <>
+                <button type="button" className="cn-link" onClick={() => share(item, body)}>
+                  {copied === item.id ? <Check size={15} /> : <Share2 size={15} />}{copied === item.id ? t.copied : t.share}
+                </button>
+                <button type="button" className="cn-link" onClick={() => setReporting(item.id)}>
+                  <Flag size={14} />{t.report}
+                </button>
+              </>
+            )}
+            {edition?.preview ? (
+              <button type="button" className="cn-admin" onClick={() => toggleHidden(item)}>
+                {hidden ? <><Eye size={13} />Show card</> : <><EyeOff size={13} />Hide card</>}
+                {item.report_count ? ` · ${item.report_count} report${item.report_count === 1 ? '' : 's'}` : ''}
               </button>
-              <button type="button" className="cn-link" onClick={() => setReporting(item.id)}>
-                <Flag size={14} />{t.report}
+            ) : null}
+          </div>
+          <div className="cn-story-nav">
+            {inPane && prev ? (
+              <button type="button" className="cn-btn cn-btn-ghost cn-btn-small" onClick={() => openStory(prev)}>
+                <ChevronLeft size={16} aria-hidden />{t.prevStory}
               </button>
-            </>
-          )}
-          {edition?.preview ? (
-            <button type="button" className="cn-admin" onClick={() => toggleHidden(item)}>
-              {hidden ? <><Eye size={13} />Show card</> : <><EyeOff size={13} />Hide card</>}
-              {item.report_count ? ` · ${item.report_count} report${item.report_count === 1 ? '' : 's'}` : ''}
-            </button>
-          ) : null}
+            ) : null}
+            {next ? (
+              <button type="button" className="cn-btn cn-btn-small" onClick={() => openStory(next, true)}>
+                {t.nextStory}<ChevronRight size={16} aria-hidden />
+              </button>
+            ) : mcqs.length ? (
+              <button type="button" className="cn-btn cn-btn-small" onClick={openQuiz}>
+                {t.takeQuiz}<ArrowRight size={16} aria-hidden />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     );
   };
 
-  /* ── One story in the list ──────────────────────────────────────────── */
-  const renderItem = (item: CaItem, n: number) => {
-    const body = (lang === 'te' && item.te) || item.en;
-    const englishFallback = lang === 'te' && !item.te;
-    const cardUi = englishFallback ? UI.en : t;
+  /* ── One row in the list ────────────────────────────────────────────── */
+  const renderRow = (item: CaItem) => {
+    const { body } = textFor(item);
     const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
-    const isOpen = openId === item.id;
-    const pyqs = item.en.syllabus?.pyqs ?? 0;
+    const isRead = readSet.has(item.id);
+    const selected = wide ? paneItem?.id === item.id : openId === item.id;
     const hidden = hiddenOverride[item.id] ?? item.hidden;
     return (
-      <li key={`${item.id}-${lang}`}>
-        <article
-          id={`ca-${item.rank}`}
-          className="cn-item"
+      <li key={`${item.id}-${lang}`} id={`ca-${item.rank}`} className="cn-li" data-open={!wide && selected ? '' : undefined}>
+        <button
+          type="button"
+          className="cn-row"
+          data-ca-row=""
           data-tone={cat.tone}
-          data-open={isOpen ? '' : undefined}
           data-hidden={hidden ? '' : undefined}
+          aria-current={wide && selected ? 'true' : undefined}
+          aria-expanded={wide ? undefined : selected}
+          onClick={() => openStory(item)}
         >
-          <button type="button" className="cn-item-main" aria-expanded={isOpen} onClick={() => toggleStory(item)}>
-            <span className="cn-item-top">
-              <span className="cn-num" aria-hidden>{readSet.has(item.id) ? <Check size={13} /> : n}</span>
-              <span className="cn-cat"><cat.Icon size={13} aria-hidden />{cat[lang]}</span>
-              {item.tags.map(x => <span key={x} className="cn-tag">{x}</span>)}
+          <span className="cn-row-ico" aria-hidden><cat.Icon size={17} /></span>
+          <span className="cn-row-body">
+            <span className="cn-row-meta">
+              <span className="cn-row-cat">{cat[lang]}</span>
+              {item.tags.map(x => <span key={x} className="cn-row-tag">{x}</span>)}
+              {isRead ? <span className="cn-row-read"><Check size={12} aria-hidden />{t.read}</span> : null}
             </span>
-            <span className="cn-headline">{plain(body.headline)}</span>
-            <span className="cn-summary">{plain(body.summary)}</span>
-            <span className="cn-item-bottom">
-              {pyqs > 0 ? <span className="cn-pyq"><BookOpen size={13} aria-hidden />{cardUi.pyqLinked(pyqs)}</span> : <span />}
-              <span className="cn-more">
-                {isOpen ? cardUi.showLess : cardUi.readMore}
-                <ChevronDown size={16} aria-hidden className="cn-chev" />
-              </span>
-            </span>
-          </button>
-          {isOpen ? renderFull(item, body, cardUi, englishFallback) : null}
-        </article>
+            <span className="cn-row-title">{plain(body.headline)}</span>
+          </span>
+          {!wide ? <ChevronDown size={18} aria-hidden className="cn-row-chev" /> : null}
+        </button>
+        {!wide && selected ? <div className="cn-inline">{renderStory(item, false)}</div> : null}
       </li>
     );
   };
 
-  /* ── Quiz: a call to action that opens one question at a time ───────── */
-  const quiz = mcqs.length ? (
-    <section className="cn-quiz" id="ca-quiz" aria-labelledby="cn-quiz-title">
+  /* ── Quiz: one question at a time ───────────────────────────────────── */
+  const quizBody = mcqs.length ? (
+    <div className="cn-quiz-body">
+      <div className="cn-quiz-dots" aria-hidden>
+        {mcqs.map((m, i) => {
+          const choice = picked[m.rank];
+          const state = choice ? (choice === m.answer ? 'right' : 'wrong') : i === qIndex && !showScore ? 'now' : undefined;
+          return <span key={m.rank} data-state={state} />;
+        })}
+      </div>
+      {showScore ? (
+        <div className="cn-score">
+          <ScoreRing score={correct} total={mcqs.length} />
+          <strong>{t.score(correct, mcqs.length)}</strong>
+          <p>{correct >= Math.ceil(mcqs.length * 0.8) ? t.scoreGood : t.scoreOk}</p>
+          <div className="cn-score-actions">
+            <button type="button" className="cn-btn cn-btn-ghost" onClick={retryQuiz}><RotateCcw size={16} />{t.retry}</button>
+            {!signedIn && onSignIn ? <button type="button" className="cn-btn" onClick={onSignIn}>{t.signIn}</button> : null}
+          </div>
+        </div>
+      ) : (() => {
+        const m = mcqs[Math.min(qIndex, mcqs.length - 1)];
+        const q = (lang === 'te' && m.te) || m.en;
+        const choice = picked[m.rank];
+        return (
+          <div className="cn-q" key={m.rank}>
+            <small className="cn-q-count">{t.questionOf(qIndex + 1, mcqs.length)}</small>
+            <p className="cn-q-text">{plain(q.question)}</p>
+            <div className="cn-options">
+              {(['A', 'B', 'C', 'D'] as const).map(key => {
+                const state = !choice ? undefined : key === m.answer ? 'right' : key === choice ? 'wrong' : 'dim';
+                return (
+                  <button key={key} type="button" className="cn-option" data-state={state} disabled={Boolean(choice)} onClick={() => pick(m, key)}>
+                    <span className="cn-option-key">{key}</span>
+                    <span className="cn-option-text">{plain(q.options[key])}</span>
+                    {state === 'right' ? <CircleCheck size={19} /> : state === 'wrong' ? <CircleX size={19} /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {choice ? (
+              <>
+                {q.explanation ? <p className="cn-explain-ans"><Lightbulb size={15} aria-hidden /><span>{plain(q.explanation)}</span></p> : null}
+                <button type="button" className="cn-btn" onClick={nextQuestion}>
+                  {qIndex + 1 < mcqs.length ? t.next : t.seeScore}<ArrowRight size={17} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        );
+      })()}
+    </div>
+  ) : null;
+
+  /** The quiz entry under the list: opens the quiz in the pane (laptop) or below (phone). */
+  const quizEntry = mcqs.length ? (
+    <section className="cn-quiz" id="ca-quiz" data-open={quizOpen ? '' : undefined} aria-labelledby="cn-quiz-title">
       <div className="cn-quiz-head">
-        <span className="cn-quiz-icon" aria-hidden><Target size={20} /></span>
+        <span className="cn-quiz-icon" aria-hidden><Target size={19} /></span>
         <div>
           <h2 id="cn-quiz-title">{t.quizTitle}</h2>
-          <p>{t.quizCta(mcqs.length)}</p>
+          <p>{t.quizRow(mcqs.length)}</p>
         </div>
-        {!quizOpen ? (
-          <button type="button" className="cn-btn" onClick={() => { setQuizOpen(true); phCapture('ca_quiz_started', { date: edition?.date }); }}>
+        {!quizOpen || wide ? (
+          <button type="button" className="cn-btn cn-btn-small" aria-pressed={wide ? quizOpen : undefined} onClick={openQuiz}>
             {t.startQuiz}<ArrowRight size={16} />
           </button>
         ) : null}
       </div>
-
-      {quizOpen ? (
-        <div className="cn-quiz-body">
-          <div className="cn-quiz-dots" aria-hidden>
-            {mcqs.map((m, i) => {
-              const choice = picked[m.rank];
-              const state = choice ? (choice === m.answer ? 'right' : 'wrong') : i === qIndex && !showScore ? 'now' : undefined;
-              return <span key={m.rank} data-state={state} />;
-            })}
-          </div>
-          {showScore ? (
-            <div className="cn-score">
-              <ScoreRing score={correct} total={mcqs.length} />
-              <strong>{t.score(correct, mcqs.length)}</strong>
-              <p>{correct >= Math.ceil(mcqs.length * 0.8) ? t.scoreGood : t.scoreOk}</p>
-              <div className="cn-score-actions">
-                <button type="button" className="cn-btn cn-btn-ghost" onClick={retryQuiz}><RotateCcw size={16} />{t.retry}</button>
-                {!signedIn && onSignIn ? <button type="button" className="cn-btn" onClick={onSignIn}>{t.signIn}</button> : null}
-              </div>
-            </div>
-          ) : (() => {
-            const m = mcqs[Math.min(qIndex, mcqs.length - 1)];
-            const q = (lang === 'te' && m.te) || m.en;
-            const choice = picked[m.rank];
-            return (
-              <div className="cn-q" key={m.rank}>
-                <small className="cn-q-count">{t.questionOf(qIndex + 1, mcqs.length)}</small>
-                <p className="cn-q-text">{plain(q.question)}</p>
-                <div className="cn-options">
-                  {(['A', 'B', 'C', 'D'] as const).map(key => {
-                    const state = !choice ? undefined : key === m.answer ? 'right' : key === choice ? 'wrong' : 'dim';
-                    return (
-                      <button key={key} type="button" className="cn-option" data-state={state} disabled={Boolean(choice)} onClick={() => pick(m, key)}>
-                        <span className="cn-option-key">{key}</span>
-                        <span className="cn-option-text">{plain(q.options[key])}</span>
-                        {state === 'right' ? <CircleCheck size={19} /> : state === 'wrong' ? <CircleX size={19} /> : null}
-                      </button>
-                    );
-                  })}
-                </div>
-                {choice ? (
-                  <>
-                    {q.explanation ? <p className="cn-explain-ans"><Lightbulb size={15} aria-hidden /><span>{plain(q.explanation)}</span></p> : null}
-                    <button type="button" className="cn-btn" onClick={nextQuestion}>
-                      {qIndex + 1 < mcqs.length ? t.next : t.seeScore}<ArrowRight size={17} />
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            );
-          })()}
-        </div>
-      ) : null}
+      {!wide && quizOpen ? quizBody : null}
     </section>
+  ) : null;
+
+  /* ── The list of the day's stories ──────────────────────────────────── */
+  const pct = allItems.length ? Math.round((readCount / allItems.length) * 100) : 0;
+  const topicOptions: TopicOption[] = topicKeys.map(k => {
+    const cat = CATEGORY[k] ?? FALLBACK_CATEGORY;
+    return { key: k, label: cat[lang], count: topicCounts[k], Icon: cat.Icon, tone: cat.tone };
+  });
+  const listPanel = (
+    <section className="cn-panel" aria-label={t.inThisEdition}>
+      <div className="cn-panel-head">
+        <div className="cn-count">
+          <strong>{t.stories(allItems.length)}</strong>
+          <span>{t.minRead(minutes)}</span>
+        </div>
+        {topicKeys.length > 1 ? (
+          <TopicMenu
+            options={topicOptions}
+            value={topic}
+            allLabel={t.allTopics}
+            allCount={tag === 'All' ? allItems.length : tagCounts[tag] ?? 0}
+            label={t.topics}
+            onPick={chooseTopic}
+          />
+        ) : null}
+      </div>
+      <div className="cn-progress">
+        <div
+          className="cn-progress-bar"
+          role="progressbar"
+          aria-label={t.progress(readCount, allItems.length)}
+          aria-valuemin={0}
+          aria-valuemax={allItems.length}
+          aria-valuenow={readCount}
+        >
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <span>{t.progress(readCount, allItems.length)}</span>
+      </div>
+      {items.length ? (
+        <ol className="cn-list">{items.map(renderRow)}</ol>
+      ) : (
+        <div className="cn-none">
+          <p>{t.noneForFilter}</p>
+          <button type="button" className="cn-btn cn-btn-ghost cn-btn-small" onClick={() => chooseTag('All')}>{t.clearFilters}</button>
+        </div>
+      )}
+    </section>
+  );
+
+  /* ── Reading pane (laptop) ──────────────────────────────────────────── */
+  const readingPane = wide ? (
+    <div className="cn-pane" ref={pane}>
+      {quizOpen && mcqs.length ? (
+        <div className="cn-story cn-story-quiz">
+          <div className="cn-story-meta">
+            <span className="cn-cat cn-cat-quiz"><Target size={14} aria-hidden />{t.quizTitle}</span>
+          </div>
+          <h2 className="cn-story-title">{t.quizSub}</h2>
+          {quizBody}
+        </div>
+      ) : paneItem ? (
+        renderStory(paneItem, true)
+      ) : (
+        <p className="cn-pane-empty">{t.pickStory}</p>
+      )}
+    </div>
   ) : null;
 
   /* ── Body ───────────────────────────────────────────────────────────── */
   const body = loading ? (
     <div className="cn-skel" aria-hidden>
-      {[0, 1, 2, 3].map(i => <div key={i} className="cn-skel-row" />)}
+      {[0, 1, 2, 3, 4].map(i => <div key={i} className="cn-skel-row" />)}
     </div>
   ) : failed ? (
     <div className="cn-empty">
@@ -1134,25 +1377,22 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
       <p>{t.emptySub}</p>
     </div>
   ) : (
-    <>
-      {items.length ? (
-        <ol className="cn-list">{items.map((item, i) => renderItem(item, i + 1))}</ol>
-      ) : (
-        <div className="cn-empty">
-          <p>{t.noneForFilter}</p>
-          <button type="button" className="cn-btn cn-btn-ghost" onClick={() => chooseTag('All')}>{t.clearFilters}</button>
-        </div>
-      )}
-      {quiz}
-    </>
+    <div className="cn-layout">
+      <div className="cn-side">
+        {listPanel}
+        {quizEntry}
+      </div>
+      {readingPane}
+    </div>
   );
 
   /* ── Page ───────────────────────────────────────────────────────────── */
   return (
-    <div className="cn" data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>
+    <div className="cn" ref={root} data-wide={wide ? '' : undefined} data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>
       {celebrate && <Confetti onDone={() => setCelebrate(false)} particleCount={110} />}
 
       {header}
+      {toolbar}
 
       {edition?.preview ? (
         <div className="cn-preview">
@@ -1173,21 +1413,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
         </div>
       ) : null}
 
-      {filters}
       {body}
-
-      {earlierDays.length && !loading ? (
-        <nav className="cn-earlier" aria-label={t.earlier}>
-          <h2>{t.earlier}</h2>
-          <div className="cn-earlier-days">
-            {earlierDays.map(d => (
-              <button key={d} type="button" onClick={() => goTo(d)}>
-                <CalendarDays size={14} aria-hidden />{dayLabel(d)}
-              </button>
-            ))}
-          </div>
-        </nav>
-      ) : null}
 
       {hasItems ? <p className="cn-method">{t.howWeBuild}</p> : null}
     </div>

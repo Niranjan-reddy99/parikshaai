@@ -47,7 +47,63 @@ LOCK_S = 285
 MAX_ATTEMPTS = 3
 REPORTS_TO_HIDE = 3
 ARCHIVE_DAYS = 30
-_ITEM_FIELDS = "id, rank, category, tags, en, te, hidden, report_count"
+_ITEM_FIELDS = "id, rank, category, tags, en, te, hidden, report_count, sources"
+
+# Outlets students recognise, by the web address a card was checked against. Only
+# these names are shown ("Source: PIB, The Hindu"); other addresses (social media,
+# small sites) stay internal.
+SOURCE_NAMES = {
+    "pib.gov.in": "PIB",
+    "rbi.org.in": "RBI",
+    "mea.gov.in": "Ministry of External Affairs",
+    "isro.gov.in": "ISRO",
+    "sansad.in": "Parliament of India",
+    "ap.gov.in": "Government of Andhra Pradesh",
+    "telangana.gov.in": "Government of Telangana",
+    "ddnews.gov.in": "DD News",
+    "newsonair.gov.in": "All India Radio",
+    "thehindu.com": "The Hindu",
+    "thehindubusinessline.com": "BusinessLine",
+    "indianexpress.com": "The Indian Express",
+    "newindianexpress.com": "The New Indian Express",
+    "telanganatoday.com": "Telangana Today",
+    "thehansindia.com": "The Hans India",
+    "deccanchronicle.com": "Deccan Chronicle",
+    "deccanherald.com": "Deccan Herald",
+    "timesofindia.indiatimes.com": "The Times of India",
+    "economictimes.indiatimes.com": "The Economic Times",
+    "m.economictimes.com": "The Economic Times",
+    "hindustantimes.com": "Hindustan Times",
+    "livemint.com": "Mint",
+    "business-standard.com": "Business Standard",
+    "tribuneindia.com": "The Tribune",
+    "indiatoday.in": "India Today",
+    "ndtv.com": "NDTV",
+    "aninews.in": "ANI",
+    "downtoearth.org.in": "Down To Earth",
+    "reuters.com": "Reuters",
+    "bbc.com": "BBC",
+}
+OFFICIAL_SOURCES = {
+    SOURCE_NAMES[h] for h in SOURCE_NAMES
+    if h.endswith(".gov.in") or h in {"rbi.org.in", "sansad.in", "ap.gov.in", "telangana.gov.in"}
+}
+MAX_SOURCE_NAMES = 3
+
+
+def source_names(domains: Any) -> list[str]:
+    """Readable outlet names for a card, official ones first, at most three."""
+    if not isinstance(domains, list):
+        return []
+    names: list[str] = []
+    for raw in domains:
+        host = str(raw or "").strip().lower()
+        host = host[4:] if host.startswith("www.") else host
+        name = SOURCE_NAMES.get(host)
+        if name and name not in names:
+            names.append(name)
+    names.sort(key=lambda n: n not in OFFICIAL_SOURCES)  # stable: official first, order kept
+    return names[:MAX_SOURCE_NAMES]
 _MCQ_FIELDS = "rank, item_rank, answer, en, te"
 
 _profile_cache: dict[str, Any] = {}
@@ -442,10 +498,13 @@ def _edition_body(wanted: Optional[date], preview: bool) -> dict:
     )
     shown_ranks = {i["rank"] for i in items if not i.get("hidden")}
     mcqs = [m for m in mcqs if m.get("item_rank") is None or m["item_rank"] in shown_ranks]
+    for i in items:
+        i["source_names"] = source_names(i.get("sources"))
     if not preview:
         for i in items:
             i.pop("hidden", None)
             i.pop("report_count", None)
+            i.pop("sources", None)
     body: dict[str, Any] = {
         "date": wanted.isoformat(),
         "status": edition.get("status"),

@@ -433,7 +433,8 @@ def _as(app, user):
 
 
 ITEM = {"id": 5, "rank": 1, "category": "schemes", "tags": ["UPSC"], "en": {"headline": "H"}, "te": None,
-        "hidden": False, "report_count": 0}
+        "hidden": False, "report_count": 0,
+        "sources": ["instagram.com", "thehindu.com", "www.pib.gov.in", "propnewstime.com", "thehindu.com"]}
 
 
 def test_status_hidden_mode_tells_students_nothing(client, monkeypatch):
@@ -463,6 +464,8 @@ def test_edition_latest_hides_internal_fields(client, fake_db):
     body = client.get("/ca/edition").json()
     assert body["date"] == "2026-12-07"
     assert "hidden" not in body["items"][0] and "sources" not in body["items"][0]
+    # outlets students know, official first; social media and unknown sites left out
+    assert body["items"][0]["source_names"] == ["PIB", "The Hindu"]
     # the MCQ about a card that is not shown is left out
     assert [m["rank"] for m in body["mcqs"]] == [1]
     assert "stats" not in body
@@ -947,3 +950,11 @@ def test_token_use_and_cost_are_recorded(monkeypatch):
     assert ca.usage_cost_inr({}) == 0
     assert ca._price_for("gemini-3.5-flash") == (0.50, 3.00)
     assert ca._price_for("gemini-3.1-flash-lite") == (0.25, 1.50)
+
+
+def test_source_names_are_readable_and_capped():
+    assert mod.source_names(None) == []
+    assert mod.source_names(["x.com", "facebook.com"]) == []
+    assert mod.source_names(["thehindu.com", "indianexpress.com", "ddnews.gov.in", "newsonair.gov.in", "pib.gov.in"]) == [
+        "DD News", "All India Radio", "PIB"]
+    assert mod.source_names(["timesofindia.indiatimes.com", "m.economictimes.com"]) == ["The Times of India", "The Economic Times"]
