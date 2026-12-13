@@ -3256,16 +3256,16 @@ function AppContent() {
                       />
                     </Suspense>
                   )}
-                  {view === "home" && caStatus && showCurrentAffairs && (
-                    <CurrentAffairsHomeCard
-                      status={caStatus}
-                      onOpen={() => { phCapture("ca_home_card_clicked", { latest: caStatus.latest }); setView("current-affairs"); }}
-                    />
-                  )}
                   {view === "home" && (
                     <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
                       <HomeView
                         key={homeRefreshKey}
+                        currentAffairs={caStatus && showCurrentAffairs ? (
+                          <CurrentAffairsHomeCard
+                            status={caStatus}
+                            onOpen={() => { phCapture("ca_home_card_clicked", { latest: caStatus.latest }); setView("current-affairs"); }}
+                          />
+                        ) : null}
                         catalogSummary={catalogSummary}
                         commissionMap={commissionMap}
                         openCommission={openCommission}

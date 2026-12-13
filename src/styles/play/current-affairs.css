@@ -402,24 +402,45 @@ html[data-theme="dark"] .ca-mains summary { color: color-mix(in srgb, var(--pl-v
   .ca-keyfact strong { font-size: 16.5px; }
 }
 
-/* Home tile: "Today's current affairs" */
+/* Home tile: "Today's current affairs" — a plain home card, like the other cards on the home page. */
 .ca-home {
-  display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 14px; padding: 14px 16px;
+  display: flex; align-items: center; gap: 14px; width: 100%; margin: 0; padding: 14px 18px;
   border: 1px solid var(--pl-line); border-radius: 18px; text-align: left; cursor: pointer;
-  background:
-    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--pl-sky) 14%, transparent), transparent 60%),
-    var(--pl-card);
+  background: var(--pl-card);
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04), 0 8px 24px -16px rgba(15, 27, 45, 0.18);
   color: var(--pl-ink); font: inherit; font-family: var(--font-sans);
-  transition: transform 0.2s var(--pl-spring), box-shadow 0.2s ease;
+  transition: transform 0.2s var(--pl-ease), box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.ca-home:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -18px rgba(15, 27, 45, 0.35); }
+.ca-home:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--pl-sky) 35%, var(--pl-line));
+  box-shadow: 0 2px 4px rgba(15, 27, 45, 0.05), 0 18px 34px -18px rgba(15, 27, 45, 0.28);
+}
+.ca-home:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+html[data-theme="dark"] .ca-home { box-shadow: 0 10px 26px -18px rgba(0, 0, 0, 0.7); }
 .ca-home-icon {
-  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px;
-  background: linear-gradient(135deg, var(--pl-teal), var(--pl-sky)); color: #fff;
+  display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px;
+  background: var(--pl-sky-soft); color: var(--pl-sky);
 }
+html[data-theme="dark"] .ca-home-icon { color: color-mix(in srgb, var(--pl-sky) 55%, #fff); }
 .ca-home-text { flex: 1; min-width: 0; }
 .ca-home-text strong { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
-.ca-home-text span { display: block; margin-top: 2px; font-size: 13px; color: var(--pl-ink-2); }
-.ca-home-new { padding: 2px 7px; border-radius: 6px; background: var(--pl-green); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em; }
-.ca-home-go { flex: none; color: var(--pl-ink-3); }
+.ca-home-text > span { display: block; margin-top: 2px; font-size: 13px; color: var(--pl-ink-3); }
+.ca-home-new {
+  padding: 3px 8px; border-radius: 999px; background: var(--pl-green-soft); color: var(--pl-green);
+  font-size: 10px; font-weight: 900; letter-spacing: 0.06em;
+}
+.ca-home-new[data-tone="amber"] { background: var(--pl-amber-soft); color: #b45309; }
+.ca-home-cta { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 13px; font-weight: 800; color: var(--pl-teal-deep); }
+html[data-theme="dark"] .ca-home-cta { color: #5eead4; }
+.ca-home-cta svg { transition: transform 0.2s var(--pl-ease); }
+.ca-home:hover .ca-home-cta svg { transform: translateX(4px); }
+.ca-home-go { flex: none; color: var(--pl-ink-3); display: none; }
+@media (max-width: 760px) {
+  .ca-home { padding: 13px 14px; gap: 12px; }
+  .ca-home-text strong { font-size: 14.5px; }
+  .ca-home-text > span { font-size: 12.5px; }
+  .ca-home-cta { display: none; }
+  .ca-home-go { display: block; }
+}
 

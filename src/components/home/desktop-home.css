@@ -28,6 +28,7 @@ html[data-theme="dark"] .dh {
 .dh-row-today { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
 .dh-row-browse { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); align-items: start; margin-bottom: 0; }
 .dh-section { margin-bottom: 32px; }
+.dh-news { margin: -4px 0 20px; }
 .dh-row .dh-section { margin-bottom: 0; }
 
 .dh-section-head, .dh-card-head {

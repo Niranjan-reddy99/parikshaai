@@ -69,6 +69,8 @@ export interface DesktopHomeProps {
   boards: PaperRow[];
   onOpenBoard: (commission: string) => void;
   onAllBoards: () => void;
+  /** Today's current affairs card, shown under the greeting. */
+  news?: ReactNode;
 }
 
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
@@ -105,6 +107,8 @@ export function DesktopHome(p: DesktopHomeProps) {
           </button>
         </div>
       </header>
+
+      {p.news ? <div className="dh-news ph-rise" style={{ '--i': 1 } as CSSProperties}>{p.news}</div> : null}
 
       {/* 2. Today + This week */}
       <div className="dh-row dh-row-today">

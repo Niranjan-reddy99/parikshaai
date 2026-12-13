@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
@@ -28,6 +28,8 @@ interface HomeViewProps {
   stats: UserStats;
   userDisplayName: string | null;
   userId: string;
+  /** Today's current affairs card, shown under the greeting. */
+  currentAffairs?: ReactNode;
 }
 
 const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
@@ -136,6 +138,7 @@ export function HomeView({
   userDisplayName,
   userId,
   catalogSummary,
+  currentAffairs,
 }: HomeViewProps) {
   const commissions = useMemo(() => Object.keys(commissionMap).sort((a, b) => {
     const ai = COMMISSION_ORDER.indexOf(a);
@@ -331,6 +334,7 @@ export function HomeView({
         papers={buildPaperRows(commissions, catalogSummary, commissionMap)}
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
         onAllPapers={openQuestionBankHome}
+        news={currentAffairs}
       />
     </main>
   );

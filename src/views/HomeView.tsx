@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import '../styles/play/home-desktop.css';
 import { type CatalogSummary, type CommissionMap, type View } from '../types';
 import { type UserStats, localDateStr } from '../lib/stats';
@@ -31,6 +31,8 @@ interface HomeViewProps {
   stats: UserStats;
   userDisplayName: string | null;
   userId: string;
+  /** Today's current affairs card, shown under the greeting. */
+  currentAffairs?: ReactNode;
 }
 
 const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
@@ -127,7 +129,7 @@ export function HomeView({
   catalogSummary, commissionMap, openCommission,
   startPractice, startCommissionPractice, startDailyPractice, dailyDoneAction, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
-  stats, userDisplayName, userId,
+  stats, userDisplayName, userId, currentAffairs,
 }: HomeViewProps) {
   const [showGoals, setShowGoals] = useState(false);
   const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
@@ -342,6 +344,7 @@ export function HomeView({
         boards={buildPaperRows(commissions, catalogSummary, commissionMap).slice(0, 6)}
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
         onAllBoards={openQuestionBankHome}
+        news={currentAffairs}
       />
     </div>
   );

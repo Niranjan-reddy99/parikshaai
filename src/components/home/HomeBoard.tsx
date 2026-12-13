@@ -1,4 +1,4 @@
-import { type CSSProperties } from 'react';
+import { type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Play, Swords } from 'lucide-react';
 import { Chiluka, type ChilukaMood } from '../mascot/Chiluka';
 import { getCommissionEmblemSrc, getCommissionMark } from '../../lib/displayMeta';
@@ -111,6 +111,8 @@ export interface HomeBoardProps {
   papers: PaperRow[];
   onOpenBoard: (commission: string) => void;
   onAllPapers: () => void;
+  /** Today's current affairs card, shown under the greeting. */
+  news?: ReactNode;
 }
 
 export function HomeBoard(props: HomeBoardProps) {
@@ -156,6 +158,8 @@ export function HomeBoard(props: HomeBoardProps) {
             </button>
           </div>
         </section>
+
+        {props.news ? <div className="hb-news ph-rise" style={{ '--i': 1 } as CSSProperties}>{props.news}</div> : null}
 
         {/* 2. Play */}
         <section className="hb-section ph-rise" style={{ '--i': 1 } as CSSProperties} aria-labelledby="hb-play-title">
