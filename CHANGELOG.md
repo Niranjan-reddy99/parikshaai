@@ -6,6 +6,9 @@ is organized — not every commit.
 
 ## 2026-12-13 — Current affairs: missed days fixed, page opens instantly
 
+### Added
+- The public website now shows daily current affairs. A new "Daily current affairs" section, right after "How it works", shows the latest edition's date, how many stories and quiz questions it has, and up to 6 headlines with their topic and exams. Each headline opens that story on the free Current Affairs page, and a button opens the whole day. If the edition can't be loaded, the section still links to the page. The top menu, the footer and the pre-built pages Google reads also link to Current Affairs. On narrow laptops the top menu items are a little tighter so the extra link fits on one line.
+
 ### Fixed
 - On 9 and 11 December no current affairs were published, even though all 11 stories had been written. The database only accepts story numbers 1 to 10, so saving the 11th story failed and the day was never marked ready. Each day now has at most 10 stories: 6 national/international and 4 Andhra Pradesh/Telangana, and when one side is short the other fills in (for example 7 + 3). The save step also drops anything the database would refuse, so one extra story can no longer block a whole day.
 - When the final save fails for any other reason, the error is now recorded, and the next scheduled run tries the save again at no extra cost. Before, nothing was recorded and the day stayed stuck.

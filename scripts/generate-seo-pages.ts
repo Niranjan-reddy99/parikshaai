@@ -415,6 +415,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/papers">Solved Papers</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Notes</a>
+          <a href="/current-affairs">Current Affairs</a>
           <a href="/about">About</a>
           <a href="/contact">Support</a>
         </nav>
@@ -486,6 +487,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/papers">Solved papers</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Material</a>
+          <a href="/current-affairs">Current Affairs</a>
           <a href="/about">About Us</a>
           <a href="/contact">Contact</a>
           <a href="/legal">Privacy &amp; Terms</a>

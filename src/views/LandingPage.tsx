@@ -13,6 +13,7 @@ import { TryQuestions } from './landing/TryQuestions';
 import { FeatureTour } from './landing/FeatureTour';
 import { HabitSection } from './landing/HabitSection';
 import { StudentReviews } from './landing/StudentReviews';
+import { CurrentAffairsSection } from './landing/CurrentAffairsSection';
 import { useCountUp } from './landing/landingHooks';
 import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
 import '../styles/play/landing.css';
@@ -38,6 +39,7 @@ const NAV = [
   { href: '/#try', label: 'Try it' },
   { href: '/#play', label: 'Daily habit' },
   { href: '/#commissions', label: 'Exams' },
+  { href: '/current-affairs', label: 'Current affairs' },
   { href: '/#study-notes', label: 'Free notes' },
   { href: '/#pricing', label: 'Pricing' },
 ];
@@ -343,6 +345,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
         </div>
 
         <HowItWorks />
+        <CurrentAffairsSection />
         <FeatureTour />
         <TryQuestions onLogin={onLogin} />
         <HabitSection />
@@ -387,6 +390,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
               <div>
                 <h3>Help</h3>
                 <a href="/#study-notes" onClick={(e) => scrollTo(e, '/#study-notes')}>Free study notes</a>
+                <a href="/current-affairs">Daily current affairs</a>
                 <a href="/#faq">FAQ</a>
                 <a href="/contact">Contact</a>
               </div>

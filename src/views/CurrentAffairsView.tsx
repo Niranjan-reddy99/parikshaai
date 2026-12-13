@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
-  ArrowRight, Award, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
-  Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, LayoutGrid, Leaf, Lightbulb, ListFilter, MapPin, Newspaper, PenLine,
-  Rocket, RotateCcw, Scale, Share2, Shield, Target, Trophy, type LucideIcon,
+  ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
+  Crown, Eye, EyeOff, Flag, LayoutGrid, Lightbulb, ListFilter, Newspaper, PenLine,
+  RotateCcw, Share2, Target, type LucideIcon,
 } from 'lucide-react';
+import { CATEGORY, FALLBACK_CATEGORY } from '../lib/caCategories';
 import { type View } from '../types';
 import { API_BASE, apiFetch } from '../lib/api';
 import { clearCaEditionCache, fetchCaEdition, peekCaEdition } from '../lib/caCache';
@@ -73,23 +74,6 @@ interface Edition {
   error?: string | null;
 }
 
-const CATEGORY: Record<string, { en: string; te: string; Icon: LucideIcon; tone: string }> = {
-  'andhra-pradesh': { en: 'Andhra Pradesh', te: 'ఆంధ్రప్రదేశ్', Icon: MapPin, tone: 'teal' },
-  telangana: { en: 'Telangana', te: 'తెలంగాణ', Icon: MapPin, tone: 'coral' },
-  national: { en: 'National', te: 'జాతీయం', Icon: Flag, tone: 'sky' },
-  polity: { en: 'Polity & Governance', te: 'రాజ్యాంగం & పాలన', Icon: Scale, tone: 'violet' },
-  schemes: { en: 'Schemes', te: 'పథకాలు', Icon: HandCoins, tone: 'green' },
-  economy: { en: 'Economy & Banking', te: 'ఆర్థిక వ్యవస్థ', Icon: IndianRupee, tone: 'amber' },
-  international: { en: 'International', te: 'అంతర్జాతీయం', Icon: Globe, tone: 'sky' },
-  science: { en: 'Science & Tech', te: 'సైన్స్ & టెక్నాలజీ', Icon: Rocket, tone: 'violet' },
-  environment: { en: 'Environment', te: 'పర్యావరణం', Icon: Leaf, tone: 'green' },
-  defence: { en: 'Defence', te: 'రక్షణ', Icon: Shield, tone: 'slate' },
-  awards: { en: 'Awards & People', te: 'అవార్డులు & వ్యక్తులు', Icon: Award, tone: 'amber' },
-  sports: { en: 'Sports', te: 'క్రీడలు', Icon: Trophy, tone: 'coral' },
-  reports: { en: 'Reports & Indices', te: 'నివేదికలు & సూచీలు', Icon: ChartColumn, tone: 'teal' },
-  days: { en: 'Important Days', te: 'ముఖ్య దినోత్సవాలు', Icon: CalendarDays, tone: 'violet' },
-};
-const FALLBACK_CATEGORY = { en: 'Current affairs', te: 'కరెంట్ అఫైర్స్', Icon: Landmark, tone: 'slate' };
 
 const TAGS = ['APPSC', 'TGPSC', 'UPSC', 'Police'] as const;
 

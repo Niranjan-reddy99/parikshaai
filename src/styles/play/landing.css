@@ -74,12 +74,12 @@
 .ln-brand b { color: var(--pl-teal); font-weight: 900; }
 .ln-logo { border-radius: 9px; }
 .ln-nav { display: flex; align-items: center; gap: 4px; margin: 0 auto; }
-.ln-nav a { padding: 8px 12px; border-radius: 10px; font-size: 14.5px; font-weight: 700; color: var(--pl-ink-2) !important; transition: background 0.15s ease, color 0.15s ease; }
+.ln-nav a { padding: 8px 12px; border-radius: 10px; font-size: 14.5px; font-weight: 700; white-space: nowrap; color: var(--pl-ink-2) !important; transition: background 0.15s ease, color 0.15s ease; }
 .ln-nav a:hover { background: var(--pl-page); color: var(--pl-ink) !important; }
 .ln-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .ln-nav + .ln-header-actions { margin-left: 0; }
 .ln-icon-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid var(--pl-line); background: var(--pl-card); color: var(--pl-ink-2); cursor: pointer; }
-.ln-link-btn { padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--pl-ink); font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.ln-link-btn { padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--pl-ink); font: inherit; font-size: 14.5px; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .ln-link-btn:hover { background: var(--pl-page); }
 
 /* ── Hero ───────────────────────────────────────────────── */
@@ -368,6 +368,11 @@ html[data-theme="dark"] .ln-plan-note { color: #5eead4; }
 @keyframes ln-rise { from { height: 0; } }
 
 /* ── Laptop (narrow) ─────────────────────────────────────── */
+@media (max-width: 1260px) {
+  .ln-header-inner { gap: 16px; }
+  .ln-nav { gap: 2px; }
+  .ln-nav a { padding: 8px 8px; font-size: 14px; }
+}
 @media (max-width: 1080px) {
   .ln-nav { display: none; }
   .ln-nav + .ln-header-actions { margin-left: auto; }
