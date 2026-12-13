@@ -4,6 +4,16 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-13 — Current affairs: missed days fixed, page opens instantly
+
+### Fixed
+- On 9 and 11 December no current affairs were published, even though all 11 stories had been written. The database only accepts story numbers 1 to 10, so saving the 11th story failed and the day was never marked ready. Each day now has at most 10 stories: 6 national/international and 4 Andhra Pradesh/Telangana, and when one side is short the other fills in (for example 7 + 3). The save step also drops anything the database would refuse, so one extra story can no longer block a whole day.
+- When the final save fails for any other reason, the error is now recorded, and the next scheduled run tries the save again at no extra cost. Before, nothing was recorded and the day stayed stuck.
+- On 12 December only 3 stories were published because two of the three writing batches failed and were silently dropped. A failed batch is now tried once more, and failures show in the admin preview ("writing batches failed").
+
+### Changed
+- Current Affairs opens instantly. The home card now shows as soon as the home page opens, using the last known status. While the student is on the home page, the app quietly loads the day's edition and the page code, so tapping the card needs no wait. The last edition is also kept on the phone, so a returning student sees it at once while the newest copy loads. On the server, the edition and status replies are kept for one minute instead of being read from the database on every open (they took 1–3 seconds). Publishing, hiding a card or reports that hide a card refresh this copy at once.
+
 ## 2026-12-09 — Student reports now arrive by email
 
 ### Added

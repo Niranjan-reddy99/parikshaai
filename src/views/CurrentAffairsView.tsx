@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
   Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { type View } from '../types';
 import { API_BASE, apiFetch } from '../lib/api';
+import { clearCaEditionCache, fetchCaEdition, peekCaEdition } from '../lib/caCache';
 import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
 import '../styles/play/ca-news.css';
@@ -342,14 +343,19 @@ interface Props {
 export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
   const [lang, setLang] = useState<Lang>(readLang);
   const [date, setDate] = useState<string | null>(initialDate);
-  const [edition, setEdition] = useState<Edition | null>(null);
-  const [loading, setLoading] = useState(true);
+  // An edition already on this device (fetched by the home page, or saved from
+  // the last visit) shows at once; a fresh copy replaces it quietly.
+  const [edition, setEdition] = useState<Edition | null>(
+    () => (peekCaEdition(date, signedIn)?.data as Edition | undefined) ?? null,
+  );
+  const [loading, setLoading] = useState(() => !edition);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [tag, setTag] = useState<string>('All');
   const [topic, setTopic] = useState<string>('all');
   const [openId, setOpenId] = useState<number | null>(null);
-  const [readIds, setReadIds] = useState<number[]>([]);
+  const [readIds, setReadIds] = useState<number[]>(() => (edition?.date ? loadRead(edition.date) : []));
+  const shownDate = useRef<string | null>(null);
   const [quizOpen, setQuizOpen] = useState(false);
   const [picked, setPicked] = useState<Record<number, string>>({});
   const [qIndex, setQIndex] = useState(0);
@@ -365,33 +371,38 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Show a new day from a clean slate; a refreshed copy of the day already on
+    // screen only swaps the data, so an open story or quiz stays as it is.
+    const show = (data: Edition) => {
+      setEdition(data);
+      if (shownDate.current === data.date) return;
+      shownDate.current = data.date;
+      setOpenId(null);
+      setQuizOpen(false);
+      setPicked({});
+      setQIndex(0);
+      setShowScore(false);
+      setReporting(null);
+      setHiddenOverride({});
+      setReadIds(data.date ? loadRead(data.date) : []);
+      if (data.date) {
+        phCapture('ca_viewed', { date: data.date, lang, cards: data.items.length, preview: Boolean(data.preview) });
+      }
+    };
+    const cached = reloadKey === 0 ? peekCaEdition(date, signedIn) : null;
     setFailed(false);
-    const params = new URLSearchParams();
-    if (date) params.set('date', date);
-    if (signedIn) params.set('preview', '1');
-    apiFetch(`${API_BASE}/ca/edition?${params.toString()}`)
-      .then(async res => {
-        if (res.status === 404) return { date: null, items: [], mcqs: [], dates: [], next_at: '' } as Edition;
-        if (!res.ok) throw new Error(String(res.status));
-        return (await res.json()) as Edition;
-      })
-      .then(data => {
-        if (cancelled) return;
-        setEdition(data);
-        setOpenId(null);
-        setQuizOpen(false);
-        setPicked({});
-        setQIndex(0);
-        setShowScore(false);
-        setReporting(null);
-        setHiddenOverride({});
-        setReadIds(data.date ? loadRead(data.date) : []);
-        if (data.date) {
-          phCapture('ca_viewed', { date: data.date, lang, cards: data.items.length, preview: Boolean(data.preview) });
-        }
-      })
-      .catch(() => { if (!cancelled) setFailed(true); })
+    if (cached) {
+      show(cached.data as Edition);
+      if (cached.fresh) {
+        setLoading(false);
+        return () => { cancelled = true; };
+      }
+    } else {
+      setLoading(true);
+    }
+    fetchCaEdition(date, signedIn)
+      .then(data => { if (!cancelled) show(data as Edition); })
+      .catch(() => { if (!cancelled && !cached) setFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -531,6 +542,7 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
         body: JSON.stringify({ hidden }),
       });
       if (!res.ok) throw new Error(String(res.status));
+      clearCaEditionCache();
     } catch {
       setHiddenOverride(h => ({ ...h, [item.id]: !hidden }));
     }
@@ -940,8 +952,12 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
                 .filter(k => edition.stats?.[k] !== undefined)
                 .map(k => `${k.replace('_', ' ')}: ${String(edition.stats?.[k])}`)
                 .join(' · ')}
+              {Array.isArray(edition.stats.write_errors) && edition.stats.write_errors.length
+                ? ` · writing batches failed: ${edition.stats.write_errors.length}`
+                : ''}
             </span>
           ) : null}
+          {edition.error ? <span className="cn-preview-stats">Build problem: {edition.error}</span> : null}
         </div>
       ) : null}
 

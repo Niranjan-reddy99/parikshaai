@@ -423,6 +423,9 @@ def client(app):
 def _isolate(monkeypatch, fake_db):
     monkeypatch.setattr(mod, "supabase", fake_db)
     monkeypatch.setattr(mod._rem, "_setting", lambda name, default: "live")
+    mod.clear_public_cache()
+    yield
+    mod.clear_public_cache()
 
 
 def _as(app, user):
@@ -587,6 +590,46 @@ def test_run_build_failure_counts_attempts(fake_db):
     deps.llm = Boom()
     result = mod.run_build(DAY, now, deps=deps)
     assert result["status"] == "failed"
+
+
+def test_a_failed_save_is_recorded_and_the_lock_released(monkeypatch, fake_db):
+    """9 and 11 Dec 2026: the save failed after every step had run, with no error kept."""
+    now = datetime(2026, 12, 7, 11, 40, tzinfo=timezone.utc)
+    edition = {"edition_date": "2026-12-07", "status": "building", "stage": "done",
+               "state": {"cards": [{"rank": 1}]}, "attempts": 0}
+    fake_db.queue(ExecuteResult(data=[edition]), ExecuteResult(data=[edition]))
+    updates = []
+    monkeypatch.setattr(mod, "_update_edition", lambda day, fields: updates.append(fields))
+
+    def broken_save(day, state):
+        raise RuntimeError('new row violates check constraint "ca_items_rank_check"')
+
+    monkeypatch.setattr(mod, "_save_final", broken_save)
+    result = mod.run_build(DAY, now, deps=_deps())
+    assert result["status"] == "building" and "ca_items_rank_check" in result["error"]
+    assert updates[-1]["error"].startswith("save: ") and updates[-1]["attempts"] == 1
+    assert updates[-1]["locked_until"].startswith("1970")
+
+
+def test_students_share_one_cached_edition_until_a_card_is_hidden(client, app, fake_db):
+    def queue_edition():
+        fake_db.queue(
+            ExecuteResult(data=[{"edition_date": "2026-12-07", "status": "published"}]),
+            ExecuteResult(data=[{"edition_date": "2026-12-07", "status": "published", "stats": {}}]),
+            ExecuteResult(data=[dict(ITEM)]),
+            ExecuteResult(data=[]),
+        )
+
+    queue_edition()
+    first = client.get("/ca/edition").json()
+    # nothing more is queued: a second read must come from the cache, not Supabase
+    assert client.get("/ca/edition").json() == first
+    _as(app, {"uid": "a", "email": "admin@example.com"})
+    fake_db.queue(ExecuteResult(data=[dict(ITEM, hidden=True)]))
+    assert client.post("/ca/items/5/hidden", json={"hidden": True}).status_code == 200
+    _as(app, {})
+    queue_edition()
+    assert client.get("/ca/edition").json()["date"] == "2026-12-07"   # read again after the hide
 
 
 def test_hidden_mode_never_publishes(monkeypatch, fake_db):
@@ -770,12 +813,34 @@ def _mix_cards(n_national, n_state):
     return cards, picks
 
 
-def test_final_mix_is_seven_national_and_four_state():
+def test_final_mix_is_six_national_and_four_state():
     cards, picks = _mix_cards(12, 6)
     final = ca.choose_final(cards, picks)
     regions = [ca.card_region(c, picks[c["pid"]]) for c in final]
-    assert regions.count("national") == 7 and regions.count("state") == 4
-    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16)]
+    assert regions.count("national") == 6 and regions.count("state") == 4
+    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 13, 14, 15, 16)]
+
+
+def test_a_full_day_never_has_more_cards_than_the_database_allows():
+    # ca_items.rank must be 1-10: 11 cards stopped 9 and 11 Dec 2026 from saving.
+    assert ca.MAX_CARDS == 10 and ca.NATIONAL_CARDS + ca.STATE_CARDS <= 10
+    cards, picks = _mix_cards(20, 20)
+    assert len(ca.choose_final(cards, picks)) == 10
+    cards, picks = _mix_cards(3, 1)
+    assert len(ca.choose_final(cards, picks)) == 4
+
+
+def test_final_rows_keep_only_ranks_the_database_accepts():
+    state = {
+        "cards": [{"rank": r, "category": "economy", "tags": ["UPSC"], "headline": f"H{r}"} for r in range(1, 12)],
+        "mcqs": [{"rank": 1, "item_rank": 2, "answer": "A", "question": "Q", "options": {}},
+                 {"rank": 2, "item_rank": 11, "answer": "B", "question": "Q", "options": {}},
+                 {"rank": 6, "item_rank": 3, "answer": "C", "question": "Q", "options": {}}],
+        "te_cards": {}, "te_mcqs": {},
+    }
+    items, mcqs = ca.final_rows(state, DAY)
+    assert [i["rank"] for i in items] == list(range(1, 11))
+    assert [(m["rank"], m["item_rank"]) for m in mcqs] == [(1, 2)]
 
 
 def test_a_short_side_is_filled_from_the_other_up_to_ten():
@@ -812,9 +877,30 @@ def test_cards_are_written_in_batches_and_one_failed_batch_is_not_fatal():
         ], "mcqs": []}))
 
     state = ca.step_write({"picks": picks}, llm=llm, model="flash")
-    assert sorted(len(b) for b in seen) == [4, 8, 8]   # batches run in parallel: any order
-    assert state["written_count"] == 12        # the batch with p9-p16 failed
+    # batches run in parallel (any order); the failing batch is tried twice
+    assert sorted(len(b) for b in seen) == [4, 8, 8, 8]
+    assert state["written_count"] == 12        # the batch with p9-p16 failed twice
+    assert state["write_errors"] == ["reply cut off"]
     assert [c["pid"] for c in state["cards"]][:3] == ["p1", "p2", "p3"]
+
+
+def test_a_batch_that_fails_once_is_written_on_the_second_try():
+    picks = [{"pid": f"p{i}", "category": "economy", "tags": ["UPSC"], "region": "national",
+              "evidence": f"Story {i} happened on Monday. It was approved by the Cabinet."} for i in range(1, 17)]
+    failed_once: set[str] = set()
+
+    def llm(prompt, **kw):
+        pids = [line.split(" |")[0][4:] for line in prompt.splitlines() if line.startswith("### ")]
+        if "p9" in pids and "p9" not in failed_once:
+            failed_once.add("p9")
+            return ca.LLMResult('{"cards": [')      # a reply cut off mid-way
+        return ca.LLMResult(json.dumps({"cards": [
+            _card(pid, f"Story {pid[1:]} approved", ["Approved by the **Cabinet**", "Happened on **Monday**"],
+                  category="economy") for pid in pids
+        ], "mcqs": []}))
+
+    state = ca.step_write({"picks": picks}, llm=llm, model="flash")
+    assert state["written_count"] == 16 and state["write_errors"] == []
 
 
 def test_background_is_built_only_for_likely_cards(monkeypatch):

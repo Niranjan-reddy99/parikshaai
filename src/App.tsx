@@ -186,6 +186,7 @@ import {
 } from "./lib/questionCache";
 import { Avatar } from "./components/avatar/Avatar";
 import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
+import { prefetchCaEdition, readCachedCaStatus, writeCachedCaStatus } from "./lib/caCache";
 import {
   type ExamOutline,
   type ExamPaperManifest,
@@ -510,15 +511,29 @@ function AppContent() {
   // ── Daily current affairs: is there an edition to show? ─────────────────────
   // Students see it once the owner switches it live; the owner (admin email)
   // also sees editions that are built but not yet published.
+  // The last known status shows the home card at once; once the fresh status
+  // says an edition exists, the edition and the page code load in the
+  // background so opening Current Affairs is instant.
   const [caStatus, setCaStatus] = useState<CaStatus | null>(null);
   useEffect(() => {
     if (!user) { setCaStatus(null); return; }
+    const uid = user.uid;
+    setCaStatus(readCachedCaStatus<CaStatus>(uid));
     let cancelled = false;
+    let idle: number | undefined;
     apiFetch(`${API_BASE}/ca/status`)
       .then(res => (res.ok ? res.json() : null))
-      .then((data: CaStatus | null) => { if (!cancelled) setCaStatus(data); })
-      .catch(() => { /* optional feature: stay hidden */ });
-    return () => { cancelled = true; };
+      .then((data: CaStatus | null) => {
+        if (cancelled) return;
+        setCaStatus(data);
+        writeCachedCaStatus(uid, data);
+        if (data?.latest) idle = window.setTimeout(() => prefetchCaEdition(true), 1500);
+      })
+      .catch(() => { /* optional feature: keep the last known status */ });
+    return () => {
+      cancelled = true;
+      if (idle !== undefined) window.clearTimeout(idle);
+    };
   }, [user?.uid]);
   const showCurrentAffairs = Boolean(caStatus?.latest);
 

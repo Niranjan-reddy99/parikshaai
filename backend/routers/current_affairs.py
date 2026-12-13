@@ -53,6 +53,31 @@ _MCQ_FIELDS = "rank, item_rank, answer, en, te"
 _profile_cache: dict[str, Any] = {}
 _profile_lock = threading.Lock()
 
+# Students' status and edition replies are the same for everyone, so each server
+# copy keeps them for a minute instead of reading Supabase on every page open.
+# Publishing, saving and hiding a card clear this copy at once; other server copies
+# catch up within PUBLIC_CACHE_S.
+PUBLIC_CACHE_S = 60.0
+_public_cache: dict[str, tuple[float, Any]] = {}
+_public_lock = threading.Lock()
+
+
+def _cached_public(key: str, load):
+    now = time.monotonic()
+    with _public_lock:
+        hit = _public_cache.get(key)
+        if hit and now - hit[0] < PUBLIC_CACHE_S:
+            return hit[1]
+    value = load()
+    with _public_lock:
+        _public_cache[key] = (time.monotonic(), value)
+    return value
+
+
+def clear_public_cache() -> None:
+    with _public_lock:
+        _public_cache.clear()
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -210,11 +235,13 @@ def _save_final(day: date, state: dict) -> dict:
         "feeds": state.get("collect_report") or {},
         "feed_errors": state.get("feed_errors") or {},
         "select_errors": state.get("select_errors") or {},
+        "write_errors": state.get("write_errors") or [],
         "usage": state.get("usage") or {},
         "cost_inr": ca.usage_cost_inr(state.get("usage") or {}),
     }
     # The bulky working data is not needed once the cards are saved.
     _update_edition(day, {"status": "ready", "stage": "done", "state": {}, "stats": stats, "error": None})
+    clear_public_cache()
     return stats
 
 
@@ -231,6 +258,7 @@ def _publish(day: date, now: datetime) -> dict:
     if now < ca.publish_at_for(day):
         return {"published": False, "reason": "before 6 PM"}
     _update_edition(day, {"status": "published", "published_at": now.isoformat()})
+    clear_public_cache()
     stats = edition.get("stats") or {}
     count = stats.get("cards") or 10
     mcqs = stats.get("mcqs") or 0
@@ -294,7 +322,20 @@ def run_build(day: date, now: datetime, *, force: bool = False, deps: Optional[c
         _update_edition(day, {"locked_until": "1970-01-01T00:00:00+00:00"})
         return {"date": day.isoformat(), "status": "building", "stage": stage}
 
-    stats = _save_final(day, state)
+    try:
+        stats = _save_final(day, state)
+    except Exception as exc:
+        # The finished cards stay in `state`, so the next scheduled call retries the
+        # save at no extra cost; the error is kept where the owner's preview shows it.
+        attempts = int(edition.get("attempts") or 0) + 1
+        failed = attempts >= MAX_ATTEMPTS
+        _update_edition(day, {
+            "attempts": attempts, "error": f"save: {str(exc)[:400]}",
+            "status": "failed" if failed else "building",
+            "locked_until": "1970-01-01T00:00:00+00:00",
+        })
+        print(f"[ca] {day} save failed (attempt {attempts}): {exc}")
+        return {"date": day.isoformat(), "status": "failed" if failed else "building", "error": str(exc)[:400]}
     _update_edition(day, {"locked_until": "1970-01-01T00:00:00+00:00"})
     print(f"[ca] {day} ready: {stats}")
     return {"date": day.isoformat(), "status": "ready", "stats": stats, **_publish(day, now)}
@@ -333,6 +374,12 @@ def _visible_statuses(preview: bool) -> list[str]:
 @router.get("/ca/status")
 def ca_status(user: dict = Depends(optional_user)):
     admin = _is_admin(user)
+    if admin:
+        return _status_body(True)
+    return _cached_public("status", lambda: _status_body(False))
+
+
+def _status_body(admin: bool) -> dict:
     live = _live()
     if not live and not admin:
         return {"live": False}
@@ -360,17 +407,29 @@ def ca_edition(
     preview = preview and admin
     if not _live() and not preview:
         raise HTTPException(404, "Current affairs are not available yet.")
+    wanted = _parse_day(date_)
+    if preview:
+        return _edition_body(wanted, True)
+    return _cached_public(f"edition:{wanted.isoformat() if wanted else 'latest'}",
+                          lambda: _edition_body(wanted, False))
+
+
+def _edition_body(wanted: Optional[date], preview: bool) -> dict:
     statuses = _visible_statuses(preview)
     dates = (
         supabase.table("ca_editions").select("edition_date, status")
         .in_("status", statuses).order("edition_date", desc=True).limit(ARCHIVE_DAYS).execute().data or []
     )
-    wanted = _parse_day(date_)
     if wanted is None:
         if not dates:
             return {"date": None, "items": [], "mcqs": [], "dates": [], "next_at": ca.publish_at_for(ca.edition_date_for(_now())).isoformat()}
         wanted = date.fromisoformat(dates[0]["edition_date"])
-    edition = _get_edition(wanted)
+    # Only the small columns: `state` holds the whole day's working data while building.
+    rows = (
+        supabase.table("ca_editions").select("edition_date, status, stats, error")
+        .eq("edition_date", wanted.isoformat()).limit(1).execute().data or []
+    )
+    edition = rows[0] if rows else None
     if not edition or edition.get("status") not in statuses:
         raise HTTPException(404, "No current affairs for that day.")
     items_q = supabase.table("ca_items").select(_ITEM_FIELDS).eq("edition_date", wanted.isoformat())
@@ -432,6 +491,8 @@ def ca_report(
     if count >= REPORTS_TO_HIDE:
         fields["hidden"] = True
     supabase.table("ca_items").update(fields).eq("id", item_id).execute()
+    if fields.get("hidden") and not rows[0].get("hidden"):
+        clear_public_cache()
     owner_alerts.flush()  # email the owner now; never raises
     return {"ok": True}
 
@@ -448,4 +509,5 @@ def ca_set_hidden(item_id: int, payload: dict = Body(...), user: dict = Depends(
     res = supabase.table("ca_items").update(fields).eq("id", item_id).execute()
     if not res.data:
         raise HTTPException(404, "Card not found.")
+    clear_public_cache()
     return {"ok": True, "hidden": hidden}

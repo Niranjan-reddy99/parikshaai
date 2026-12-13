@@ -54,13 +54,17 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 IST = ZoneInfo("Asia/Kolkata")
-# Each edition: up to 7 national/international cards and up to 4 Andhra Pradesh /
-# Telangana cards (owner's mix, Dec 2026). When one side has too few cards that pass
-# the fact check, the other side fills in up to TARGET_CARDS.
-NATIONAL_CARDS = 7
+# Each edition: 10 cards, 6 national/international and 4 Andhra Pradesh / Telangana
+# (owner's mix, Dec 2026: "6-7 national, 3-4 regional"). When one side has too few
+# cards that pass the fact check, the other side fills in up to 10, so a thin state
+# day gives 7 national + 3 state. ca_items.rank is limited to 1-10 in the database
+# (and ca_mcqs.rank to 1-5), so MAX_CARDS must never exceed 10: 11 cards made the
+# save fail on 9 and 11 Dec 2026.
+NATIONAL_CARDS = 6
 STATE_CARDS = 4
 TARGET_CARDS = 10
-MAX_CARDS = NATIONAL_CARDS + STATE_CARDS
+MAX_CARDS = 10
+assert NATIONAL_CARDS + STATE_CARDS <= MAX_CARDS
 MAX_MCQS = 5
 MIN_CARDS_TO_PUBLISH = 3
 PUBLISH_HOUR_IST = 18
@@ -988,17 +992,26 @@ def _write_batch(picks: list[dict], llm: LLM, model: str) -> tuple[list[dict], l
 
 
 def step_write(state: dict, *, llm: LLM, model: str) -> dict:
-    """Cards in batches of WRITE_BATCH picks; a batch that fails does not sink the day."""
+    """Cards in batches of WRITE_BATCH picks. A batch whose call fails or whose reply has
+    no usable card is tried once more (12 Dec 2026 lost two of three batches); a batch
+    that still fails does not sink the day, and why it failed is kept in the stats."""
     picks = (state.get("picks") or [])[:WRITE_MAX]
     batches = [picks[i:i + WRITE_BATCH] for i in range(0, len(picks), WRITE_BATCH)]
     errors: list[str] = []
 
     def run(batch: list[dict]) -> tuple[list[dict], list[dict]]:
-        try:
-            return _write_batch(batch, llm, model)
-        except Exception as exc:
-            errors.append(str(exc)[:200])
-            return [], []
+        problem = ""
+        for _ in range(2):
+            try:
+                cards, mcqs = _write_batch(batch, llm, model)
+            except Exception as exc:
+                problem = str(exc)[:200]
+                continue
+            if cards:
+                return cards, mcqs
+            problem = "reply had no usable cards"
+        errors.append(problem)
+        return [], []
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(run, batches))
@@ -1007,7 +1020,7 @@ def step_write(state: dict, *, llm: LLM, model: str) -> dict:
     if len(cards) < MIN_CARDS_TO_PUBLISH:
         why = f" ({'; '.join(errors)})" if errors else ""
         raise RuntimeError(f"only {len(cards)} cards passed the evidence check{why}")
-    return {**state, "cards": cards, "mcqs": mcqs, "written_count": len(cards)}
+    return {**state, "cards": cards, "mcqs": mcqs, "written_count": len(cards), "write_errors": errors}
 
 
 # ── choosing the day's mix ───────────────────────────────────────────────────
@@ -1576,11 +1589,16 @@ def advance(stage: str, state: dict, day: date, deps: Deps, *, budget_s: float =
 
 
 def final_rows(state: dict, day: date) -> tuple[list[dict], list[dict]]:
-    """ca_items and ca_mcqs rows from a finished state."""
+    """ca_items and ca_mcqs rows from a finished state.
+
+    Only ranks the database accepts (cards 1-MAX_CARDS, quiz 1-MAX_MCQS) are kept, so
+    one extra card can never make the whole day fail to save."""
     te_cards = state.get("te_cards") or {}
     te_mcqs = state.get("te_mcqs") or {}
+    cards = [c for c in state.get("cards") or [] if 1 <= int(c.get("rank") or 0) <= MAX_CARDS]
+    kept_ranks = {int(c["rank"]) for c in cards}
     items = []
-    for c in state.get("cards") or []:
+    for c in cards:
         en = {k: c.get(k) for k in ("headline", "summary", "facts", "key_fact", "exam_angle", "static_link",
                                      "mains_question", "syllabus", "context")}
         items.append({
@@ -1594,6 +1612,10 @@ def final_rows(state: dict, day: date) -> tuple[list[dict], list[dict]]:
         })
     mcqs = []
     for m in state.get("mcqs") or []:
+        if not 1 <= int(m.get("rank") or 0) <= MAX_MCQS:
+            continue
+        if m.get("item_rank") is not None and int(m["item_rank"]) not in kept_ranks:
+            continue
         mcqs.append({
             "edition_date": day.isoformat(),
             "rank": m["rank"],
