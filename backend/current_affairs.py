@@ -7,12 +7,16 @@ runs as many steps as fit in its time budget, so no single request comes close
 to Cloud Run's 5-minute limit:
 
   collect    RSS feeds only (free): PIB and RBI releases, The Hindu, Indian
-             Express, Telangana Today and Google News topic searches, for the
-             last ~25 hours
+             Express, Telangana Today and Google News topic searches (one per
+             syllabus area, including Parliament, courts, defence and foreign
+             affairs), for the last ~25 hours
   select     Gemini Flash-Lite scores every item 0-10 against the board's real
              past current-affairs questions and the include/exclude rules,
-             groups duplicates and keeps the best 14; article text is fetched
-             as evidence
+             groups duplicates and keeps the best 16 national and 8 state
+             stories; article text is fetched as evidence. The final cards
+             always include constitutional/legal landmarks (shown first) and
+             cover polity, international, environment and defence when the
+             day has such a story (choose_final)
   write      Gemini Flash writes at most 10 cards and 5 MCQs from that evidence
              only; a code check drops any line whose numbers are not in the
              evidence
@@ -144,6 +148,14 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
         ("Appointments & Awards", "appointed+OR+award+conferred+India"),
         ("International", "India+signs+MoU+OR+summit+OR+bilateral"),
         ("Reports & Indices", "India+ranks+index+report"),
+        # Areas the first editions missed (13 Dec 2026: no polity, environment or
+        # defence story although the day had a Constitution amendment).
+        ("Parliament & Constitution",
+         "%22Constitution%22+amendment+OR+%22President+assents%22+OR+%22Lok+Sabha%22+passes+OR+%22Rajya+Sabha%22+passes+OR+ordinance+India"),
+        ("Courts", "%22Supreme+Court%22+verdict+OR+%22Supreme+Court%22+rules+OR+%22Constitution+Bench%22"),
+        ("Defence", "%22Indian+Navy%22+OR+%22Indian+Army%22+OR+%22Indian+Air+Force%22+OR+%22Defence+Ministry%22+OR+%22military+exercise%22"),
+        ("Foreign affairs", "%22External+Affairs%22+OR+MEA+OR+%22Prime+Minister+Modi%22+visit+OR+treaty+India"),
+        ("Climate & pollution", "climate+OR+pollution+OR+%22Environment+Ministry%22+OR+%22forest+clearance%22+India"),
         # Headlines from PIB and Indian Express even on days their own feeds do not
         # answer the server. A PIB item counts as an official source.
         ("PIB releases", "site%3Apib.gov.in"),
@@ -165,6 +177,38 @@ STATE_WORDS = re.compile(
 )
 STATE_CATEGORIES = ("andhra-pradesh", "telangana")
 REGIONS = ("national", "state")
+
+# Other addresses of the same feed, tried in order when the main one gives nothing.
+FEED_FALLBACKS: dict[str, list[str]] = {
+    "PIB": ["https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3"],
+}
+
+# Every day's national cards should cover these areas when the day has a story
+# that passed the checks (owner's request, 13 Dec 2026), and no area should take
+# more than MAX_PER_CATEGORY of the national cards.
+MUST_COVER = ("polity", "international", "environment", "defence")
+MAX_PER_CATEGORY = 2
+MAX_LANDMARKS = 3
+
+# Constitutional and legal landmarks: always picked and shown first.
+LANDMARK_RE = re.compile(
+    r"\b(?:constitution(?:al)?\s*\(?\s*(?:\d+\s*(?:st|nd|rd|th)\s*)?amendment"
+    r"|\d+\s*(?:st|nd|rd|th)\s+(?:constitution(?:al)?\s+)?amendment"
+    r"|amendment\s+(?:act|bill)"
+    r"|(?:president|governor)\s+(?:gives\s+)?assents?|assents?\s+to\s+(?:the\s+)?\w+\s+bill|receives?\s+(?:presidential\s+)?assent"
+    r"|(?:lok\s+sabha|rajya\s+sabha|parliament)\s+(?:passes|clears|approves)|bill\s+(?:passed|cleared)\s+(?:by|in)"
+    r"|(?:act|acts|law|laws|code|codes|sanhita)\s+(?:(?:is|are)\s+)?(?:notified|comes?\s+into\s+(?:force|effect))"
+    r"|ordinance\s+(?:promulgated|issued)|promulgates?\s+ordinance"
+    r"|constitution\s+bench"
+    r"|supreme\s+court\s+(?:strikes\s+down|upholds|quashes|rules|holds|declares|directs|sets\s+aside)"
+    r"|delimitation|women'?s\s+reservation"
+    r"|(?:ratif(?:y|ies|ied|ication)|signs?|signed)\s+(?:the\s+)?[\w\s-]{0,40}?(?:treaty|convention))",
+    re.I,
+)
+
+
+def is_landmark(text: str) -> bool:
+    return bool(LANDMARK_RE.search(text or ""))
 
 # Static syllabus areas a card can point to. They are the subject/topic names of
 # the question bank, so "Practise PYQs" opens real past questions on that topic.
@@ -632,9 +676,13 @@ def collect_feed_items(feeds: list[tuple[str, str, str]], day: date,
         name, url, kind = feed
         _fetch_note.error = ""
         body = get(url, 12.0)
+        why = last_fetch_error()
+        for alt in FEED_FALLBACKS.get(name, []) if not body else []:
+            body = get(alt, 12.0)
+            if body:
+                break
         if not body:
             report[name] = 0
-            why = last_fetch_error()
             errors[name] = f"no response ({why})" if why else "no response (site down, or it refused the server)"
             return []
         rows = parse_feed(body, name, kind)
@@ -712,6 +760,10 @@ PROBE_EXTRAS: list[tuple[str, str]] = [
     ("Indian Express main feed", "https://indianexpress.com/feed/"),
     ("Indian Express home page", "https://indianexpress.com/"),
     ("Google News PIB search", "https://news.google.com/rss/search?q=site%3Apib.gov.in+when:1d&hl=en-IN&gl=IN&ceid=IN:en"),
+    # Possible extra official national sources (their stories already reach us
+    # through Google News, headline only).
+    ("DD News feed", "https://ddnews.gov.in/en/feed/"),
+    ("All India Radio feed", "https://www.newsonair.gov.in/feed/"),
 ]
 
 
@@ -741,7 +793,9 @@ def probe_feeds(timeout: float = 12.0) -> list[dict]:
 
 REGION_BRIEF = {
     "national": """Pick NATIONAL and INTERNATIONAL stories only (Andhra Pradesh and Telangana stories are picked separately, skip them here).
-Return the best {want} different stories, best first, score 5 or more. Cover the whole day: Union Cabinet and ministries, schemes, polity, bills and judgments, economy, RBI and banking, international relations and summits, environment and species, science, health and space, defence, reports and indices, and two or three quick facts (awards, appointments, sports, important days). A national paper carries 20 or more exam-relevant stories a day, so a list shorter than {want} should be rare.""",
+Return the best {want} different stories, best first, score 5 or more. Cover the whole day: Union Cabinet and ministries, schemes, polity, bills and judgments, economy, RBI and banking, international relations and summits, environment and species, science, health and space, defence, reports and indices, and two or three quick facts (awards, appointments, sports, important days). A national paper carries 20 or more exam-relevant stories a day, so a list shorter than {want} should be rare.
+COVERAGE: when the day has them, the list must include at least 2 Polity & Governance stories (constitutional amendments, bills, acts, ordinances, judgments, constitutional and statutory bodies), 2 International relations, 1-2 Environment, 1 Defence and security and 2 Economy. No single category should take more than 4 places.
+LANDMARKS FIRST: a constitutional amendment, the President's assent to a bill, a bill passed by Parliament, an act or ordinance coming into force, a Supreme Court Constitution Bench or law-changing judgment, delimitation, or a treaty signed or ratified by India is always picked, with score 9 or 10. Candidates with "landmark": true probably are one; check the headline.""",
     "state": """Pick ANDHRA PRADESH and TELANGANA stories only (national stories are picked separately, skip them here).
 Return the best {want} different stories, best first, score 5 or more, about half from each state when both have news: state schemes, Cabinet decisions, budgets and finances, projects, irrigation and infrastructure, MoUs and investments, institutions and appointments, culture, heritage, firsts and records.""",
 }
@@ -751,10 +805,11 @@ def select_prompt(candidates: list[dict], profile: dict, recent_headlines: list[
                   region: str = "national", want: int = SHORTLIST_NATIONAL) -> str:
     lines = []
     for c in candidates:
-        lines.append(json.dumps({
-            "id": c["id"], "title": c["title"], "summary": c.get("summary", "")[:280], "source": c.get("source", ""),
-            "full": has_full_text(c),
-        }, ensure_ascii=False))
+        line = {"id": c["id"], "title": c["title"], "summary": c.get("summary", "")[:280], "source": c.get("source", ""),
+                "full": has_full_text(c)}
+        if is_landmark(c["title"]):
+            line["landmark"] = True
+        lines.append(json.dumps(line, ensure_ascii=False))
     mix = ", ".join(f"{k}: {v}" for k, v in (profile.get("mix") or {}).items())
     examples = "\n".join(f"- {q}" for q in (profile.get("examples") or [])[:20])
     recent = "\n".join(f"- {h}" for h in recent_headlines[:60]) or "- (none)"
@@ -894,6 +949,7 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
             "title": pick["members"][0]["title"],
             "domains": pick["domains"],
             "official": any(m.get("kind") == "official" for m in pick["members"]) or any(is_official(d) for d in pick["domains"]),
+            "landmark": any(is_landmark(m["title"]) for m in pick["members"]),
             "urls": [m["url"] for m in pick["members"] if m.get("url")][:4],
             "evidence": evidence,
         })
@@ -1099,32 +1155,67 @@ def card_region(card: dict, pick: Optional[dict]) -> str:
     return "national"
 
 
+def card_is_landmark(card: dict, pick: Optional[dict]) -> bool:
+    return bool((pick or {}).get("landmark")) or is_landmark(card.get("headline") or "")
+
+
+def _balanced(ranked: list[dict], picks: dict[str, dict], limit: int) -> list[dict]:
+    """Up to `limit` cards from one region, best first, but: constitutional and legal
+    landmarks always (at most MAX_LANDMARKS), then the best card of each MUST_COVER
+    area that has one, then the best card of every other area, then the rest with at
+    most MAX_PER_CATEGORY per area. Only when that leaves the list short are more
+    cards of a crowded area taken."""
+    chosen: list[dict] = []
+
+    def take(card: dict) -> None:
+        if len(chosen) < limit and card not in chosen:
+            chosen.append(card)
+
+    for card in [c for c in ranked if card_is_landmark(c, picks.get(c["pid"]))][:MAX_LANDMARKS]:
+        take(card)
+    for area in MUST_COVER:
+        if not any(c.get("category") == area for c in chosen):
+            best = next((c for c in ranked if c.get("category") == area and c not in chosen), None)
+            if best is not None:
+                take(best)
+    for card in ranked:                     # one of every other area first ...
+        if not any(c.get("category") == card.get("category") for c in chosen):
+            take(card)
+    for card in ranked:                     # ... then seconds
+        if sum(c.get("category") == card.get("category") for c in chosen) < MAX_PER_CATEGORY:
+            take(card)
+    for card in ranked:
+        take(card)
+    return chosen
+
+
 def choose_final(cards: list[dict], picks: dict[str, dict]) -> list[dict]:
-    """Up to NATIONAL_CARDS national and STATE_CARDS state cards, best first. When one
-    side is short, the best spare cards of the other side fill in up to TARGET_CARDS."""
+    """Up to NATIONAL_CARDS national and STATE_CARDS state cards (see _balanced). When
+    one side is short, the best spare cards of the other side fill in up to
+    TARGET_CARDS. Landmarks are shown first, then the rest in pick order."""
     order = {pid: i for i, pid in enumerate(picks)}
     ranked = sorted(cards, key=lambda c: order.get(c["pid"], len(order)))
     national = [c for c in ranked if card_region(c, picks.get(c["pid"])) == "national"]
     state = [c for c in ranked if card_region(c, picks.get(c["pid"])) == "state"]
-    chosen = national[:NATIONAL_CARDS] + state[:STATE_CARDS]
-    for card in sorted(national[NATIONAL_CARDS:] + state[STATE_CARDS:], key=lambda c: order.get(c["pid"], len(order))):
+    chosen = _balanced(national, picks, NATIONAL_CARDS) + _balanced(state, picks, STATE_CARDS)
+    for card in [c for c in ranked if c not in chosen]:
         if len(chosen) >= TARGET_CARDS:
             break
         chosen.append(card)
-    chosen.sort(key=lambda c: order.get(c["pid"], len(order)))
+    chosen.sort(key=lambda c: (0 if card_is_landmark(c, picks.get(c["pid"])) else 1, order.get(c["pid"], len(order))))
     return chosen[:MAX_CARDS]
 
 
 def _context_candidates(cards: list[dict], picks: dict[str, dict]) -> set[str]:
-    """pids of the cards likely to be published (plus spares) that get background."""
+    """pids of the cards likely to be published (choose_final), plus a few spares per
+    region in pick order, that get background."""
     order = {pid: i for i, pid in enumerate(picks)}
-    limits = {"national": NATIONAL_CARDS + CONTEXT_SPARE["national"], "state": STATE_CARDS + CONTEXT_SPARE["state"]}
-    taken = {"national": 0, "state": 0}
-    out: set[str] = set()
+    out = {c["pid"] for c in choose_final(cards, picks)}
+    spare = dict(CONTEXT_SPARE)
     for card in sorted(cards, key=lambda c: order.get(c["pid"], len(order))):
         region = card_region(card, picks.get(card["pid"]))
-        if taken[region] < limits[region]:
-            taken[region] += 1
+        if card["pid"] not in out and spare[region] > 0:
+            spare[region] -= 1
             out.add(card["pid"])
     return out
 

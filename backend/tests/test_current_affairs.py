@@ -1027,3 +1027,98 @@ def test_feeds_check_needs_cron_key_or_admin(client, monkeypatch):
     monkeypatch.setattr(mod._rem, "_check_cron_key", lambda key: None)
     body = client.get("/ca/feeds-check", headers={"X-Cron-Key": "k"}).json()
     assert body["ok"] == 1 and len(body["feeds"]) == 2
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("President assents to Constitution (107th Amendment) Bill", True),
+    ("Constitution 130th Amendment Bill introduced in Lok Sabha", True),
+    ("Lok Sabha passes the Waqf (Amendment) Bill", True),
+    ("Supreme Court strikes down electoral bonds scheme", True),
+    ("Five-judge Constitution Bench to hear Article 370 pleas", True),
+    ("India ratifies the High Seas Treaty", True),
+    ("New criminal laws come into force", True),
+    ("Cabinet approves Sagarmala 2.0", False),
+    ("ISRO opens registration for START 2027", False),
+    ("Supreme Court hears plea on stray dogs", False),
+])
+def test_landmarks_are_recognised(title, expected):
+    assert ca.is_landmark(title) is expected
+
+
+def _area_cards(spec):
+    """spec: (category, region, headline) per card, best first."""
+    picks, cards = {}, []
+    for i, (category, region, headline) in enumerate(spec, 1):
+        pid = f"p{i}"
+        picks[pid] = {"pid": pid, "region": region}
+        cards.append({"pid": pid, "category": category, "headline": headline,
+                      "tags": ["UPSC"] if region == "national" else ["APPSC"]})
+    return cards, picks
+
+
+def test_national_cards_cover_every_area_and_put_landmarks_first():
+    spec = [("science", "national", f"Science story {i}") for i in range(1, 5)]
+    spec += [("economy", "national", f"Economy story {i}") for i in range(1, 4)]
+    spec += [("international", "national", "India and Canada conclude CEPA talks"),
+             ("environment", "national", "EU backs Alang ship-recycling yards"),
+             ("defence", "national", "First fully indigenous AK-203 rifle"),
+             ("polity", "national", "President assents to Constitution (107th Amendment) Bill")]
+    spec += [("andhra-pradesh", "state", f"AP story {i}") for i in range(1, 5)]
+    cards, picks = _area_cards(spec)
+    final = ca.choose_final(cards, picks)
+    national = [c for c in final if ca.card_region(c, picks[c["pid"]]) == "national"]
+    assert len(national) == ca.NATIONAL_CARDS and len(final) == ca.TARGET_CARDS
+    assert final[0]["category"] == "polity"                        # the landmark is shown first
+    areas = [c["category"] for c in national]
+    assert {"polity", "international", "environment", "defence"} <= set(areas)
+    assert areas.count("science") == 1 and areas.count("economy") == 1   # best of the rest, at most 2 an area
+    assert [c["headline"] for c in national if c["category"] == "science"] == ["Science story 1"]
+
+
+def test_a_crowded_area_still_fills_a_thin_day():
+    cards, picks = _area_cards([("science", "national", f"S{i}") for i in range(1, 9)] +
+                               [("telangana", "state", f"T{i}") for i in range(1, 5)])
+    final = ca.choose_final(cards, picks)
+    assert len(final) == ca.TARGET_CARDS
+    assert [c["headline"] for c in final][:6] == [f"S{i}" for i in range(1, 7)]
+
+
+def test_landmarks_are_capped_so_the_day_stays_varied():
+    spec = [("polity", "national", f"Lok Sabha passes Bill number {i}") for i in range(1, 6)]
+    spec += [("economy", "national", f"Economy {i}") for i in range(1, 4)]
+    cards, picks = _area_cards(spec)
+    final = ca.choose_final(cards, picks)
+    national = [c for c in final if ca.card_region(c, picks[c["pid"]]) == "national"]
+    assert [c["category"] for c in national[:3]] == ["polity"] * 3
+    assert sum(c["category"] == "economy" for c in national) >= 2
+
+
+def test_select_prompt_flags_landmarks_and_asks_for_coverage():
+    cands = [{"id": "c1", "title": "President assents to Constitution (107th Amendment) Bill", "source": "x"},
+             {"id": "c2", "title": "Cabinet approves Sagarmala 2.0", "source": "x"}]
+    prompt = ca.select_prompt(cands, {"mix": {}, "examples": []}, [], "national", 16)
+    lines = {json.loads(l)["id"]: json.loads(l) for l in prompt.splitlines() if l.startswith('{"id"')}
+    assert lines["c1"].get("landmark") is True and "landmark" not in lines["c2"]
+    assert "COVERAGE" in prompt and "LANDMARKS FIRST" in prompt
+
+
+def test_pib_feed_falls_back_to_its_other_address():
+    feed = ("<rss><channel><item><title>Cabinet approves scheme</title><link>https://pib.gov.in/x</link>"
+            "<pubDate>Sun, 07 Dec 2026 10:00:00 +0530</pubDate></item></channel></rss>")
+
+    def get(url, timeout):
+        if url == ca.FEED_FALLBACKS["PIB"][0]:
+            return feed
+        ca._fetch_note.error = "timed out"
+        return None
+
+    rows, report, errors = ca.collect_feed_items([("PIB", "primary", "official")], DAY, get)
+    assert report == {"PIB": 1} and errors == {} and rows[0]["kind"] == "official"
+
+
+def test_new_topic_feeds_are_google_news_searches_for_the_day():
+    names = {name for name, _, _ in ca.DEFAULT_FEEDS}
+    for area in ("Parliament & Constitution", "Courts", "Defence", "Foreign affairs", "Climate & pollution"):
+        assert f"Google News: {area}" in names
+    urls = [u for n, u, _ in ca.DEFAULT_FEEDS if n.startswith("Google News: ")]
+    assert all("when:1d" in u and " " not in u for u in urls)
