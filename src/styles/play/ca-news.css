@@ -46,7 +46,7 @@ html[data-theme="dark"] .cn-kicker { color: var(--pl-teal); }
 .cn-lang button[aria-pressed="true"] { background: var(--pl-ink); color: var(--pl-card); }
 
 .cn-day { position: relative; display: flex; align-items: center; gap: 8px; }
-/* The menu spans the whole day row (arrows included) so dates fit on phones. */
+/* The calendar is placed against the whole day row (arrows included). */
 .cn-day-pick-wrap { flex: 1; min-width: 0; }
 .cn-day-pick {
   width: 100%; height: 40px;
@@ -69,31 +69,66 @@ html[data-theme="dark"] .cn-kicker { color: var(--pl-teal); }
 }
 .cn-day-pick[aria-expanded="true"] .cn-day-caret { transform: rotate(180deg); }
 
-.cn-day-menu {
-  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0;
-  margin: 0; padding: 6px; list-style: none;
-  max-height: min(340px, 60vh); overflow-y: auto; overscroll-behavior: contain;
-  border-radius: 14px; border: 1px solid var(--pl-line); background: var(--pl-card);
+/* Month calendar under the day row. On phones it spans the row; on wider screens
+   it keeps a calendar's natural width. */
+.cn-cal {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0;
+  width: min(100%, 344px); padding: 12px 12px 10px;
+  border-radius: 16px; border: 1px solid var(--pl-line); background: var(--pl-card);
   box-shadow: var(--pl-shadow), 0 12px 32px rgba(15, 23, 42, 0.12);
   animation: cn-menu-in 0.14s var(--pl-ease);
 }
 @keyframes cn-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.cn-day-opt {
-  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
-  padding: 8px 10px; border: 0; border-radius: 10px; background: transparent;
-  font: inherit; font-size: 14px; font-weight: 600; color: var(--pl-ink-2); text-align: left; cursor: pointer;
+.cn-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cn-cal-title { font-size: 15px; font-weight: 800; color: var(--pl-ink); }
+.cn-cal-nav {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--pl-ink-2); cursor: pointer;
 }
-.cn-day-opt:hover, .cn-day-opt:focus-visible { background: var(--pl-page); color: var(--pl-ink); outline: none; }
-.cn-day-opt[aria-selected="true"] { background: var(--pl-teal-soft); color: var(--pl-teal-deep); font-weight: 700; }
-.cn-day-opt-date { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-day-opt-tag {
-  flex: none; padding: 2px 8px; border-radius: 999px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
-  background: var(--pl-page); color: var(--pl-ink-3);
+.cn-cal-nav:hover:not(:disabled) { background: var(--pl-page); color: var(--pl-ink); }
+.cn-cal-nav:disabled { color: var(--pl-line); cursor: default; }
+.cn-cal-nav:focus-visible { outline: 2px solid var(--pl-teal); outline-offset: 1px; }
+.cn-cal-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cn-cal-grid th {
+  padding: 6px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--pl-ink-3); text-align: center; white-space: nowrap; overflow: hidden;
 }
-.cn-day-opt[aria-selected="true"] .cn-day-opt-tag { background: var(--pl-card); color: var(--pl-teal-deep); }
-.cn-day-opt-check { flex: none; visibility: hidden; color: var(--pl-teal-deep); }
-.cn-day-opt[aria-selected="true"] .cn-day-opt-check { visibility: visible; }
+.cn-cal-grid td { padding: 2px; text-align: center; }
+.cn-cal-day {
+  position: relative; width: 100%; max-width: 42px; height: 40px; margin: 0 auto;
+  display: grid; place-items: center;
+  border: 0; border-radius: 12px; background: transparent;
+  font: inherit; font-size: 14px; font-weight: 500; color: var(--pl-ink-3); opacity: 0.55;
+  font-variant-numeric: tabular-nums; cursor: default;
+}
+.cn-cal-day.has-news { color: var(--pl-ink); font-weight: 700; opacity: 1; cursor: pointer; }
+.cn-cal-day.has-news::after {
+  content: ''; position: absolute; bottom: 5px; left: 50%;
+  width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--pl-teal);
+}
+.cn-cal-day.has-news:hover { background: var(--pl-teal-soft); color: var(--pl-teal-deep); }
+.cn-cal-day.is-today { box-shadow: inset 0 0 0 1.5px var(--pl-teal); opacity: 1; }
+.cn-cal-day.is-selected, .cn-cal-day.is-selected:hover {
+  background: var(--pl-teal-deep); color: #fff; box-shadow: none;
+}
+.cn-cal-day.is-selected::after { background: #fff; }
+.cn-cal-day:focus-visible { outline: 2px solid var(--pl-ink); outline-offset: 1px; }
+.cn-cal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--pl-line);
+}
+.cn-cal-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--pl-ink-3); }
+.cn-cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pl-teal); }
+.cn-cal-latest {
+  height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--pl-line);
+  background: var(--pl-card); font: inherit; font-size: 13px; font-weight: 700; color: var(--pl-teal-deep); cursor: pointer;
+}
+.cn-cal-latest:hover:not(:disabled) { border-color: var(--pl-teal); }
+.cn-cal-latest:disabled { color: var(--pl-ink-3); opacity: 0.6; cursor: default; }
+.cn-cal-latest:focus-visible { outline: 2px solid var(--pl-teal); outline-offset: 2px; }
+html[data-theme="dark"] .cn-cal-latest:not(:disabled),
+html[data-theme="dark"] .cn-cal-day.has-news:not(.is-selected):hover { color: var(--pl-teal); }
+html[data-theme="dark"] .cn-cal-day:focus-visible { outline-color: var(--pl-teal); }
 
 .cn-meta { margin: 0; font-size: 13px; color: var(--pl-ink-3); }
 
@@ -346,5 +381,5 @@ html[data-theme="dark"] .cn-more { color: var(--pl-teal); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cn-full, .cn-chev, .cn-ring-fill, .cn-skel-row, .cn-day-menu, .cn-day-caret { animation: none; transition: none; }
+  .cn-full, .cn-chev, .cn-ring-fill, .cn-skel-row, .cn-cal, .cn-day-caret { animation: none; transition: none; }
 }

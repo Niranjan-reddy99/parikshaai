@@ -13,7 +13,7 @@ is organized — not every commit.
 
 ### Changed
 - Current Affairs opens instantly. The home card now shows as soon as the home page opens, using the last known status. While the student is on the home page, the app quietly loads the day's edition and the page code, so tapping the card needs no wait. The last edition is also kept on the phone, so a returning student sees it at once while the newest copy loads. On the server, the edition and status replies are kept for one minute instead of being read from the database on every open (they took 1–3 seconds). Publishing, hiding a card or reports that hide a card refresh this copy at once.
-- The day picker on the Current Affairs page is now the app's own menu instead of the phone's plain system list. It shows each day in full, marks Today and Yesterday, ticks the day being read, and works with a keyboard. On narrow phones the button reads "Today · 13 Dec" so it is never cut off.
+- The day picker on the Current Affairs page is now a month calendar instead of the phone's plain system list. Days with news have a dot and can be tapped, other days are greyed out, today has a ring and the day being read is filled. Students can move to earlier months and jump back to today; it works in Telugu, in dark mode and with a keyboard. On narrow phones the button reads "Today · 13 Dec" so it is never cut off.
 - 9 and 11 December, which were written but never published, are now published, so the day list has no gaps.
 
 ### Fixed

@@ -159,6 +159,11 @@ const UI = {
     clearFilters: 'Show all stories',
     prevDay: 'Previous day',
     nextDay: 'Next day',
+    latest: 'Latest',
+    pickDay: 'Pick a day',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    hasNews: 'Days with news',
   },
   te: {
     title: 'కరెంట్ అఫైర్స్',
@@ -226,6 +231,11 @@ const UI = {
     clearFilters: 'అన్ని అంశాలు చూపించు',
     prevDay: 'ముందు రోజు',
     nextDay: 'తర్వాతి రోజు',
+    latest: 'తాజా',
+    pickDay: 'రోజు ఎంచుకోండి',
+    prevMonth: 'గత నెల',
+    nextMonth: 'తర్వాతి నెల',
+    hasNews: 'వార్తలు ఉన్న రోజులు',
   },
 } as const;
 
@@ -292,31 +302,78 @@ function formatDate(iso: string, lang: Lang, style: 'long' | 'short' | 'chip'): 
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
 }
 
-function dayBefore(iso: string): string {
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
 
+/** Months counted from year 0, so "the month before" is just minus one. */
+function monthOf(iso: string): number {
+  return Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+}
+
+/** The month as weeks, Sunday first; null fills the days outside the month. */
+function monthWeeks(month: number): (string | null)[][] {
+  const y = Math.floor(month / 12);
+  const m = month % 12;
+  const lead = new Date(Date.UTC(y, m, 1)).getUTCDay();
+  const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const cells: (string | null)[] = Array.from({ length: lead }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(`${y}-${pad2(m + 1)}-${pad2(d)}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+const KEY_STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
 /**
- * The day picker: an in-app menu (the browser's own dropdown looked out of place),
- * newest day first, with Today / Yesterday marked. Arrow keys, Home/End and Escape
- * work as in any menu; a tap outside closes it.
+ * The day picker: a month calendar. Days with news are marked with a dot and can be
+ * picked; other days are greyed out. Today has a ring, the day being read is filled.
+ * Arrow keys move between days with news (across months), Home/End jump to the oldest
+ * and newest, Escape or a tap outside closes it.
  */
-export function DayMenu({ dates, value, today, lang, labels, onPick }: {
+export function DayCalendar({ dates, value, today, lang, labels, onPick }: {
   dates: string[];
   value: string;
   today: string;
   lang: Lang;
-  labels: { today: string; yesterday: string; earlier: string };
+  labels: { today: string; latest: string; pickDay: string; prevMonth: string; nextMonth: string; hasNews: string };
   onPick: (d: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => monthOf(value));
+  const [focusDay, setFocusDay] = useState(value);
   const box = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const grid = useRef<HTMLTableElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const yesterday = dayBefore(today);
+  const moveFocus = useRef(false);
+  const sorted = useMemo(() => [...dates].sort(), [dates]);
+  const available = useMemo(() => new Set(dates), [dates]);
   const canPick = dates.length > 1;
+  const locale = lang === 'te' ? 'te-IN' : 'en-IN';
+  const latest = sorted[sorted.length - 1] ?? value;
+  const firstMonth = Math.min(monthOf(sorted[0] ?? value), monthOf(value));
+  const lastMonth = Math.max(monthOf(latest), monthOf(value));
+
+  const weekdays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+    const full = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
+    // 1 January 2023 was a Sunday.
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(Date.UTC(2023, 0, 1 + i));
+      return { short: fmt.format(d), long: full.format(d) };
+    });
+  }, [locale]);
+  const monthTitle = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(Math.floor(month / 12), month % 12, 1)));
+  const weeks = useMemo(() => monthWeeks(month), [month]);
+  // One day in the shown month takes Tab focus; the arrow keys move between the rest.
+  const tabDay = monthOf(focusDay) === month ? focusDay : sorted.find(d => monthOf(d) === month) ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -325,26 +382,46 @@ export function DayMenu({ dates, value, today, lang, labels, onPick }: {
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown, { passive: true });
-    const selected = list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
-    (selected ?? list.current?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: false });
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('touchstart', onDown);
     };
   }, [open]);
 
-  const close = () => { setOpen(false); trigger.current?.focus(); };
-  const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
-    const items = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const move = (i: number) => { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, i))]?.focus(); };
-    if (e.key === 'ArrowDown') move(at + 1);
-    else if (e.key === 'ArrowUp') move(at - 1);
-    else if (e.key === 'Home') move(0);
-    else if (e.key === 'End') move(items.length - 1);
-    else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); close(); }
+  useEffect(() => {
+    if (!open || !moveFocus.current) return;
+    moveFocus.current = false;
+    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focusDay}"]`)?.focus();
+  }, [open, focusDay, month]);
+
+  const openCalendar = () => {
+    setMonth(monthOf(value));
+    setFocusDay(value);
+    moveFocus.current = true;
+    setOpen(true);
   };
-  const tagFor = (d: string) => (d === today ? labels.today : d === yesterday ? labels.yesterday : '');
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const pick = (d: string) => { close(); if (d !== value) onPick(d); };
+
+  /** The nearest day with news at or past `from + by`, in the direction of travel. */
+  const step = (from: string, by: number): string | null => {
+    const target = addDays(from, by);
+    if (by > 0) return sorted.find(d => d >= target) ?? null;
+    for (let i = sorted.length - 1; i >= 0; i--) if (sorted[i] <= target) return sorted[i];
+    return null;
+  };
+  const onGridKey = (e: KeyboardEvent<HTMLTableElement>) => {
+    let next: string | null;
+    if (e.key in KEY_STEP) next = step(focusDay, KEY_STEP[e.key]);
+    else if (e.key === 'Home') next = sorted[0] ?? null;
+    else if (e.key === 'End') next = latest;
+    else return;
+    e.preventDefault();
+    if (!next) return;
+    moveFocus.current = true;
+    setFocusDay(next);
+    setMonth(monthOf(next));
+  };
 
   return (
     <div className="cn-day-pick-wrap" ref={box}>
@@ -352,11 +429,11 @@ export function DayMenu({ dates, value, today, lang, labels, onPick }: {
         type="button"
         ref={trigger}
         className="cn-day-pick"
-        aria-haspopup={canPick ? 'listbox' : undefined}
+        aria-haspopup={canPick ? 'dialog' : undefined}
         aria-expanded={canPick ? open : undefined}
         disabled={!canPick}
-        onClick={() => setOpen(o => !o)}
-        onKeyDown={e => { if (e.key === 'ArrowDown' && canPick) { e.preventDefault(); setOpen(true); } }}
+        onClick={() => (open ? setOpen(false) : openCalendar())}
+        onKeyDown={e => { if (e.key === 'ArrowDown' && canPick && !open) { e.preventDefault(); openCalendar(); } }}
       >
         <CalendarDays size={16} aria-hidden />
         <span>
@@ -367,27 +444,70 @@ export function DayMenu({ dates, value, today, lang, labels, onPick }: {
         {canPick ? <ChevronDown size={15} aria-hidden className="cn-day-caret" /> : null}
       </button>
       {open ? (
-        <ul className="cn-day-menu" role="listbox" aria-label={labels.earlier} ref={list} onKeyDown={onKey}>
-          {dates.map(d => {
-            const selected = d === value;
-            const tag = tagFor(d);
-            return (
-              <li key={d} role="presentation">
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  className="cn-day-opt"
-                  onClick={() => { setOpen(false); trigger.current?.focus(); if (!selected) onPick(d); }}
-                >
-                  <span className="cn-day-opt-date">{formatDate(d, lang, 'long')}</span>
-                  {tag ? <span className="cn-day-opt-tag">{tag}</span> : null}
-                  <Check size={16} aria-hidden className="cn-day-opt-check" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div
+          className="cn-cal"
+          role="dialog"
+          aria-label={labels.pickDay}
+          onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}
+          onBlur={e => {
+            if (e.relatedTarget && box.current && !box.current.contains(e.relatedTarget as Node)) setOpen(false);
+          }}
+        >
+          <div className="cn-cal-head">
+            <button
+              type="button" className="cn-cal-nav" aria-label={labels.prevMonth}
+              disabled={month <= firstMonth} onClick={() => setMonth(m => m - 1)}
+            >
+              <ChevronLeft size={18} aria-hidden />
+            </button>
+            <span className="cn-cal-title" aria-live="polite">{monthTitle}</span>
+            <button
+              type="button" className="cn-cal-nav" aria-label={labels.nextMonth}
+              disabled={month >= lastMonth} onClick={() => setMonth(m => m + 1)}
+            >
+              <ChevronRight size={18} aria-hidden />
+            </button>
+          </div>
+          <table className="cn-cal-grid" role="grid" aria-label={monthTitle} ref={grid} onKeyDown={onGridKey}>
+            <thead>
+              <tr>
+                {weekdays.map((w, i) => (
+                  <th key={i} scope="col" abbr={w.long}>{w.short}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((week, wi) => (
+                <tr key={wi}>
+                  {week.map((d, di) => (
+                    <td key={di} role="gridcell" aria-selected={d === value ? true : undefined}>
+                      {d ? (
+                        <button
+                          type="button"
+                          data-day={d}
+                          className={`cn-cal-day${available.has(d) ? ' has-news' : ''}${d === value ? ' is-selected' : ''}${d === today ? ' is-today' : ''}`}
+                          disabled={!available.has(d)}
+                          tabIndex={d === tabDay ? 0 : -1}
+                          aria-current={d === today ? 'date' : undefined}
+                          aria-label={`${formatDate(d, lang, 'long')}${d === today ? ` (${labels.today})` : ''}`}
+                          onClick={() => pick(d)}
+                        >
+                          {Number(d.slice(8))}
+                        </button>
+                      ) : null}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="cn-cal-foot">
+            <span className="cn-cal-legend"><span className="cn-cal-dot" aria-hidden />{labels.hasNews}</span>
+            <button type="button" className="cn-cal-latest" disabled={value === latest} onClick={() => pick(latest)}>
+              {latest === today ? labels.today : labels.latest}
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );
@@ -723,12 +843,12 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           <button type="button" className="cn-icon-btn" aria-label={t.prevDay} disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
             <ChevronLeft size={18} />
           </button>
-          <DayMenu
+          <DayCalendar
             dates={edition.dates}
             value={edition.date}
             today={today}
             lang={lang}
-            labels={{ today: t.today, yesterday: t.yesterday, earlier: t.earlier }}
+            labels={{ today: t.today, latest: t.latest, pickDay: t.pickDay, prevMonth: t.prevMonth, nextMonth: t.nextMonth, hasNews: t.hasNews }}
             onPick={goTo}
           />
           <button type="button" className="cn-icon-btn" aria-label={t.nextDay} disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
