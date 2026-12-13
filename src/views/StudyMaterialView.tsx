@@ -1,22 +1,39 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  Atom,
+  CalendarDays,
+  ChartColumn,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock,
+  Compass,
   Download,
   Eye,
   FileText,
+  FlaskConical,
+  Landmark,
+  Lightbulb,
   Lock,
-  Sparkles,
+  Newspaper,
+  Palette,
+  Pin,
+  Ruler,
+  ScrollText,
+  Snowflake,
+  Target,
+  TestTubes,
+  TriangleAlert,
   X,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react';
 import { type AppUser, type View } from '../types';
 import { phCapture } from '../lib/posthog';
 import { useAuth } from '../contexts/AuthContext';
 import { API_BASE } from '../lib/api';
-import { Chiluka } from '../components/mascot/Chiluka';
 import '../styles/play/study-material.css';
 
 /* Free study notes in the "Play" design, shared by phone and laptop. Class prefix: sm-. */
@@ -49,7 +66,7 @@ interface MaterialItem {
   accuracyNote?: string;
   status: 'available' | 'coming_soon';
   chapters: ChapterInfo[];
-  features: { title: string; desc: string; icon: string }[];
+  features: { title: string; desc: string; Icon: LucideIcon }[];
   previewImages: { label: string; src: string }[];
 }
 
@@ -68,10 +85,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Designed specifically for rapid revision before competitive exams. Synthesizes 1,000+ NCERT facts into structured tables, comparative trap callouts, and memory hooks.',
     status: 'available',
     features: [
-      { title: '4-Color Learning Taxonomy', desc: 'Yellow for Core Facts, Green for Organs, Pink for Defects, Blue for Critical Data', icon: '🎨' },
-      { title: 'Examiner Trap Warnings', desc: '"Don\'t Confuse" comparative callouts targeting high-frequency trick options', icon: '⚠️' },
-      { title: 'High-Retention Mnemonics', desc: 'Proven memory hooks like D-T-K, P-F-A-N, and "In(sulin) sinks sugar"', icon: '💡' },
-      { title: '40 Golden Master One-Liners', desc: 'Rapid-fire static GK summary for 30-minute revision the night before exams', icon: '⚡' },
+      { title: '4-Color Learning Taxonomy', desc: 'Yellow for Core Facts, Green for Organs, Pink for Defects, Blue for Critical Data', Icon: Palette },
+      { title: 'Examiner Trap Warnings', desc: '"Don\'t Confuse" comparative callouts targeting high-frequency trick options', Icon: TriangleAlert },
+      { title: 'High-Retention Mnemonics', desc: 'Proven memory hooks like D-T-K, P-F-A-N, and "In(sulin) sinks sugar"', Icon: Lightbulb },
+      { title: '40 Golden Master One-Liners', desc: 'Rapid-fire static GK summary for 30-minute revision the night before exams', Icon: Zap },
     ],
     chapters: [
       { number: '01', title: 'Cell Biology — Unit of Life', subtopics: 'Cell theory, Organelles structure & function, Mitosis vs Meiosis' },
@@ -109,10 +126,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Complete 25-page handbook synthesizing Units & Dimensions, Mechanics, Gravitation, Thermodynamics, Wave Motion, Optics, Electricity, Quantum, and Scientific Instruments.',
     status: 'available',
     features: [
-      { title: '7 Fundamental SI Units & Constants', desc: 'Base dimensions, derived SI units, and astronomical units (Parsec > Ly > AU)', icon: '📐' },
-      { title: 'Examiner Trap Warnings', desc: 'Current is scalar, Parsec is distance not time, CSL mass limit', icon: '⚠️' },
-      { title: 'Newton\'s Laws & Mechanics', desc: 'Kinematics formulas, inertia, impulse (F·Δt = Δp), and action-reaction examples', icon: '🍎' },
-      { title: '30-Second Fast Revision Strips', desc: 'High-frequency exam triggers & 1-liner triggers on every single page', icon: '⚡' },
+      { title: '7 Fundamental SI Units & Constants', desc: 'Base dimensions, derived SI units, and astronomical units (Parsec > Ly > AU)', Icon: Ruler },
+      { title: 'Examiner Trap Warnings', desc: 'Current is scalar, Parsec is distance not time, CSL mass limit', Icon: TriangleAlert },
+      { title: 'Newton\'s Laws & Mechanics', desc: 'Kinematics formulas, inertia, impulse (F·Δt = Δp), and action-reaction examples', Icon: Atom },
+      { title: '30-Second Fast Revision Strips', desc: 'High-frequency exam triggers & 1-liner triggers on every single page', Icon: Zap },
     ],
     chapters: [
       { number: '01', title: 'Units, Measurements & Constants', subtopics: '7 Fundamental SI units, derived units, dimensional formulas, scalars vs vectors vs tensors' },
@@ -146,10 +163,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Complete 21-page handbook covering States of Matter, Atomic Models, Periodic Trends, Chemical Bonding, Acids & Bases, Metallurgy, Organic Chemistry, and Environmental Pollution.',
     status: 'available',
     features: [
-      { title: '5 States of Matter & Energy Trends', desc: 'Solid, Liquid, Gas, Plasma & BEC with intermolecular force and kinetic energy trends', icon: '🧊' },
-      { title: 'Colloids & Tyndall Effect Guide', desc: 'True solution (<1nm) vs Colloid (1–100nm) vs Suspension (>100nm)', icon: '🧪' },
-      { title: 'High-Retention Mnemonics', desc: 'C-N-A-D I Sublimation hook (Camphor, Naphthalene, NH₄Cl, Dry Ice, Iodine)', icon: '💡' },
-      { title: '9 Separation Techniques Chart', desc: 'Evaporation, Centrifugation, Fractional Distillation & Chromatography', icon: '⚗️' },
+      { title: '5 States of Matter & Energy Trends', desc: 'Solid, Liquid, Gas, Plasma & BEC with intermolecular force and kinetic energy trends', Icon: Snowflake },
+      { title: 'Colloids & Tyndall Effect Guide', desc: 'True solution (<1nm) vs Colloid (1–100nm) vs Suspension (>100nm)', Icon: TestTubes },
+      { title: 'High-Retention Mnemonics', desc: 'C-N-A-D I Sublimation hook (Camphor, Naphthalene, NH₄Cl, Dry Ice, Iodine)', Icon: Lightbulb },
+      { title: '9 Separation Techniques Chart', desc: 'Evaporation, Centrifugation, Fractional Distillation & Chromatography', Icon: FlaskConical },
     ],
     chapters: [
       { number: '01', title: 'Matter, States & Separation Techniques', subtopics: 'Five states of matter, Tyndall effect, Sublimation mnemonics, separation chart' },
@@ -185,10 +202,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Synthesizes all essential Press Information Bureau releases from September 2026 into 8 core thematic modules, exam-pin recall lines, rapid-fire statistical triggers, a complete Schemes-at-a-Glance master table, and 24 practice MCQs with solutions.',
     status: 'available',
     features: [
-      { title: '47 Thematic Topic Modules', desc: 'Economy, Sci-Tech, Energy, Infrastructure, Agriculture, Social Sector, Polity & Security', icon: '📰' },
-      { title: 'Exam-Pin Memory Triggers', desc: 'Dedicated "Exam pin" one-liner summaries on every single topic for rapid night-before recall', icon: '📌' },
-      { title: 'Schemes at a Glance Matrix', desc: 'Launch dates, nodal ministries, financial outlays, and key facts across 25+ government initiatives', icon: '🏛️' },
-      { title: 'Rapid-Fire Stats & 24 MCQs', desc: 'High-frequency economic indicators, September calendar, and 24 exam-tested MCQs with solutions', icon: '⚡' },
+      { title: '47 Thematic Topic Modules', desc: 'Economy, Sci-Tech, Energy, Infrastructure, Agriculture, Social Sector, Polity & Security', Icon: Newspaper },
+      { title: 'Exam-Pin Memory Triggers', desc: 'Dedicated "Exam pin" one-liner summaries on every single topic for rapid night-before recall', Icon: Pin },
+      { title: 'Schemes at a Glance Matrix', desc: 'Launch dates, nodal ministries, financial outlays, and key facts across 25+ government initiatives', Icon: Landmark },
+      { title: 'Rapid-Fire Stats & 24 MCQs', desc: 'High-frequency economic indicators, September calendar, and 24 exam-tested MCQs with solutions', Icon: Zap },
     ],
     chapters: [
       { number: '01', title: 'Economy & Business (7 Topics)', subtopics: 'GDP Q1 2026-27 (7.8%), 12 Yrs Make in India, Districts as Export Hubs (DEH), ECLGS 5.0, NSWS, Bharat Maritime Insurance Pool (BMIP), Global Fintech Fest 2026 & DPI' },
@@ -224,10 +241,10 @@ const STUDY_MATERIALS: MaterialItem[] = [
     accuracyNote: 'Study-aid notice: this analysis was prepared from available source data. Although reviewed, occasional transcription or classification errors may remain. Verify exam-critical details with the original question paper and report any issue to ParikshaGPT.',
     status: 'available',
     features: [
-      { title: '897 Questions, Six Papers', desc: 'Analysis covers 2016, 2018, 2022, and 2023 Telangana SI papers', icon: '🧭' },
-      { title: '30 Topics & 81 Patterns', desc: 'Prioritise recurring Arithmetic and Reasoning areas by actual question frequency', icon: '📊' },
-      { title: 'Attempt Strategy', desc: 'Separate easy, medium, and hard questions to manage time under pressure', icon: '🎯' },
-      { title: 'Source Question Bank', desc: 'Review each listed question with its level and preparation guidance', icon: '✅' },
+      { title: '897 Questions, Six Papers', desc: 'Analysis covers 2016, 2018, 2022, and 2023 Telangana SI papers', Icon: Compass },
+      { title: '30 Topics & 81 Patterns', desc: 'Prioritise recurring Arithmetic and Reasoning areas by actual question frequency', Icon: ChartColumn },
+      { title: 'Attempt Strategy', desc: 'Separate easy, medium, and hard questions to manage time under pressure', Icon: Target },
+      { title: 'Source Question Bank', desc: 'Review each listed question with its level and preparation guidance', Icon: CircleCheck },
     ],
     chapters: [
       { number: '01', title: 'Focus Topics', subtopics: 'Ranked Arithmetic and Reasoning topics by question frequency across six papers' },
@@ -251,9 +268,9 @@ const STUDY_MATERIALS: MaterialItem[] = [
     description: 'Comprehensive timeline from Operation Polo (1948), 1952 Mulki Agitation, Gentlemen\'s Agreement, 1969 Agitation, GO 36, to 2014 State Formation.',
     status: 'coming_soon',
     features: [
-      { title: 'Committee Recommendation Matrix', desc: 'Wanchoo, Vashishta Bhargava, and Kumarayya committees comparison', icon: '🏛️' },
-      { title: 'Official Orders & Accords', desc: 'GO 36, Eight-Point & Five-Point Formulae, 32nd Amendment', icon: '📜' },
-      { title: 'Phase I to III Chronology', desc: 'Exact dates, martyrs, student leaders, and literary poets catalog', icon: '📅' },
+      { title: 'Committee Recommendation Matrix', desc: 'Wanchoo, Vashishta Bhargava, and Kumarayya committees comparison', Icon: Landmark },
+      { title: 'Official Orders & Accords', desc: 'GO 36, Eight-Point & Five-Point Formulae, 32nd Amendment', Icon: ScrollText },
+      { title: 'Phase I to III Chronology', desc: 'Exact dates, martyrs, student leaders, and literary poets catalog', Icon: CalendarDays },
     ],
     chapters: [
       { number: '01', title: 'Phase I: The Idea of Telangana', subtopics: 'Hyderabad State (1948), Mulki rules, 1956 Gentlemen\'s Agreement' },
@@ -272,9 +289,6 @@ const SHORT_LABEL: Record<MaterialItem['category'], string> = {
   'current-affairs': 'PIB monthly',
   'exam-analysis': 'SI paper analysis',
   history: 'Telangana',
-};
-const CATEGORY_ICON: Record<MaterialItem['category'], string> = {
-  biology: '🧬', physics: '⚡', chemistry: '🧪', 'current-affairs': '📰', 'exam-analysis': '🎯', history: '🏛️',
 };
 const CHAPTER_PREVIEW = 4;
 
@@ -380,21 +394,38 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
   const availableCount = STUDY_MATERIALS.filter(m => m.status === 'available').length;
   const previewPage = previewItem?.previewImages[previewPageIndex];
 
+  const primaryAction = available ? (
+    user ? (
+      <button type="button" className="sm-btn sm-btn-wide" onClick={() => handleDownload(current)} disabled={downloading}>
+        <Download size={17} aria-hidden /> {downloading ? 'Getting your PDF…' : 'Download free PDF'}
+      </button>
+    ) : (
+      <button type="button" className="sm-btn sm-btn-wide" onClick={onOpenAuth}>
+        <Lock size={16} aria-hidden /> Sign in to download
+      </button>
+    )
+  ) : (
+    <button type="button" className="sm-btn sm-btn-wide" disabled>
+      <Clock size={16} aria-hidden /> Coming soon
+    </button>
+  );
+  const actionNote = !available
+    ? 'Still being written. Pick another set above.'
+    : user
+      ? `Printable PDF · ${current.fileSize}`
+      : 'Free with Google sign-in.';
+
   return (
     <div className="sm">
-      <header className="sm-head ph-rise">
+      <header className="sm-head">
         <div className="sm-head-copy">
-          <span className="sm-kicker"><Sparkles size={13} /> Free study notes</span>
-          <h1>Revision notes you can download free</h1>
+          <h1>Study Material</h1>
           <p>Hand-made PDF notes for quick revision before your exam. Free to download once you sign in.</p>
         </div>
-        <div className="sm-head-art" aria-hidden="true">
-          <Chiluka mood="wave" size={86} />
-          <span className="sm-head-stat"><b>{availableCount}</b> notes ready</span>
-        </div>
+        <span className="sm-head-stat"><FileText size={15} aria-hidden /> {availableCount} notes ready</span>
       </header>
 
-      <div className="sm-shelf ph-rise" style={{ '--i': 1 } as CSSProperties} role="tablist" aria-label="Study notes">
+      <div className="sm-shelf" role="tablist" aria-label="Study notes">
         {STUDY_MATERIALS.map((item, idx) => (
           <button
             key={item.id}
@@ -403,12 +434,11 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
             aria-selected={activeIdx === idx}
             className="sm-book"
             data-on={activeIdx === idx || undefined}
-            style={{ '--tone': item.categoryColor } as CSSProperties}
             onClick={() => select(idx)}
           >
             <span className="sm-book-cover"><img src={item.coverImage} alt="" loading="lazy" /></span>
             <span className="sm-book-copy">
-              <b>{CATEGORY_ICON[item.category]} {SHORT_LABEL[item.category]}</b>
+              <b>{SHORT_LABEL[item.category]}</b>
               <small data-soon={item.status !== 'available' || undefined}>
                 {item.status === 'available' ? `${item.pages} pages` : 'Coming soon'}
               </small>
@@ -419,36 +449,13 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
 
       <article
         key={current.id}
-        className="sm-detail ph-rise"
-        style={{ '--i': 2, '--tone': current.categoryColor } as CSSProperties}
+        className="sm-detail"
+        style={{ '--tone': current.categoryColor } as CSSProperties}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         aria-live="polite"
       >
-        <div className="sm-cover-col">
-          <button
-            type="button"
-            className="sm-cover"
-            onClick={() => hasPreview && handleOpenPreview(current)}
-            disabled={!hasPreview}
-            aria-label={hasPreview ? `Preview pages of ${current.title}` : current.title}
-          >
-            <img src={current.coverImage} alt="" loading="eager" />
-            <span className="sm-cover-badge" data-soon={!available || undefined}>
-              {available ? `${current.pages} pages · PDF` : 'Coming soon'}
-            </span>
-            {hasPreview && <span className="sm-cover-hover"><Eye size={18} /> Preview pages</span>}
-          </button>
-          {hasPreview ? (
-            <button type="button" className="sm-btn sm-btn-ghost" onClick={() => handleOpenPreview(current)}>
-              <Eye size={16} /> See sample pages
-            </button>
-          ) : (
-            <p className="sm-cover-note"><Clock size={14} /> Sample pages coming soon</p>
-          )}
-        </div>
-
-        <div className="sm-info">
+        <div className="sm-info-head">
           <div className="sm-info-top">
             <span className="sm-cat">{current.categoryLabel}</span>
             <span className="sm-nav">
@@ -459,26 +466,54 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
           </div>
           <h2>{current.title}</h2>
           <ul className="sm-facts">
-            <li><FileText size={15} /> {current.pages} pages</li>
-            <li><Download size={15} /> {current.fileSize}</li>
-            <li data-tone={available ? 'green' : 'amber'}>{available ? <><Check size={15} /> Free</> : <><Clock size={15} /> Being written</>}</li>
+            <li><FileText size={15} aria-hidden /> {current.pages} pages</li>
+            <li><Download size={15} aria-hidden /> {current.fileSize}</li>
+            <li data-tone={available ? 'green' : 'amber'}>{available ? <><Check size={15} aria-hidden /> Free</> : <><Clock size={15} aria-hidden /> Being written</>}</li>
           </ul>
-          <p className="sm-desc">{current.description}</p>
-          {current.accuracyNote && <p className="sm-warn">{current.accuracyNote}</p>}
+        </div>
 
-          <h3 className="sm-sub">What you get</h3>
-          <ul className="sm-features">
-            {current.features.map((feat) => (
-              <li key={feat.title}>
-                <span aria-hidden="true">{feat.icon}</span>
-                <span><b>{feat.title}</b><small>{feat.desc}</small></span>
-              </li>
-            ))}
-          </ul>
+        <aside className="sm-aside">
+          <button
+            type="button"
+            className="sm-cover"
+            onClick={() => hasPreview && handleOpenPreview(current)}
+            disabled={!hasPreview}
+            aria-label={hasPreview ? `Preview pages of ${current.title}` : current.title}
+          >
+            <img src={current.coverImage} alt="" loading="eager" />
+            {!available && <span className="sm-cover-badge">Coming soon</span>}
+            {hasPreview && <span className="sm-cover-hover"><Eye size={18} aria-hidden /> Preview pages</span>}
+          </button>
+          <div className="sm-actions">
+            {primaryAction}
+            {hasPreview ? (
+              <button type="button" className="sm-btn sm-btn-ghost sm-btn-wide" onClick={() => handleOpenPreview(current)}>
+                <Eye size={16} aria-hidden /> See sample pages
+              </button>
+            ) : null}
+            <small>{hasPreview || !available ? actionNote : `${actionNote} Sample pages coming soon.`}</small>
+          </div>
+        </aside>
+
+        <div className="sm-info">
+          <p className="sm-desc">{current.description}</p>
+          {current.accuracyNote && <p className="sm-warn"><TriangleAlert size={15} aria-hidden /><span>{current.accuracyNote}</span></p>}
+
+          <section className="sm-section">
+            <h3 className="sm-sub">What you get</h3>
+            <ul className="sm-features">
+              {current.features.map((feat) => (
+                <li key={feat.title}>
+                  <span className="sm-feature-ico" aria-hidden="true"><feat.Icon size={17} /></span>
+                  <span><b>{feat.title}</b><small>{feat.desc}</small></span>
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {current.chapters.length > 0 && (
-            <>
-              <h3 className="sm-sub">Inside ({current.chapters.length} {current.chapters.length === 1 ? 'section' : 'sections'})</h3>
+            <section className="sm-section">
+              <h3 className="sm-sub">Inside · {current.chapters.length} {current.chapters.length === 1 ? 'section' : 'sections'}</h3>
               <ol className="sm-chapters">
                 {chapters.map((ch) => (
                   <li key={ch.number}>
@@ -490,43 +525,18 @@ export function StudyMaterialView({ user, setView: _setView, onOpenAuth, onShowT
               {current.chapters.length > CHAPTER_PREVIEW && (
                 <button type="button" className="sm-more" aria-expanded={showAllChapters} onClick={() => setShowAllChapters(v => !v)}>
                   {showAllChapters ? 'Show fewer' : `Show all ${current.chapters.length} sections`}
-                  <ChevronDown size={15} data-open={showAllChapters || undefined} />
+                  <ChevronDown size={15} data-open={showAllChapters || undefined} aria-hidden />
                 </button>
               )}
-            </>
+            </section>
           )}
 
-          <h3 className="sm-sub">Useful for</h3>
-          <div className="sm-tags">
-            {current.examTags.map((tag) => <span key={tag}>{tag}</span>)}
-          </div>
-
-          <div className="sm-cta">
-            {available ? (
-              user ? (
-                <>
-                  <button type="button" className="sm-btn sm-btn-lg" onClick={() => handleDownload(current)} disabled={downloading}>
-                    <Download size={18} /> {downloading ? 'Getting your PDF…' : `Download free PDF · ${current.fileSize}`}
-                  </button>
-                  <small>A printable PDF, saved to your device.</small>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="sm-btn sm-btn-lg" onClick={onOpenAuth}>
-                    <Lock size={17} /> Sign in to download free
-                  </button>
-                  <small>Sign in with Google. The notes stay free.</small>
-                </>
-              )
-            ) : (
-              <>
-                <button type="button" className="sm-btn sm-btn-lg" disabled>
-                  <Clock size={17} /> Coming soon
-                </button>
-                <small>These notes are still being written. Pick another set above.</small>
-              </>
-            )}
-          </div>
+          <section className="sm-section">
+            <h3 className="sm-sub">Useful for</h3>
+            <div className="sm-tags">
+              {current.examTags.map((tag) => <span key={tag}>{tag}</span>)}
+            </div>
+          </section>
         </div>
       </article>
 

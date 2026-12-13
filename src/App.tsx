@@ -186,6 +186,7 @@ import {
 } from "./lib/questionCache";
 import { Avatar } from "./components/avatar/Avatar";
 import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
+import { PublicPageBar } from "./components/PublicPageBar";
 import { prefetchCaEdition, readCachedCaStatus, writeCachedCaStatus } from "./lib/caCache";
 import {
   type ExamOutline,
@@ -2694,72 +2695,12 @@ function AppContent() {
           inset: 0,
           overflowY: "auto",
           WebkitOverflowScrolling: "touch" as any,
-          background: "var(--c-bg)",
+          background: "var(--pl-page, var(--c-bg))",
         }}
       >
-        <header
-          style={{
-            position: "sticky",
-            top: 0,
-            zIndex: 100,
-            background: "var(--bg)",
-            borderBottom: "1px solid var(--border)",
-            padding: "12px 20px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <div
-            onClick={() => {
-              window.history.pushState({}, "", "/");
-              window.location.reload();
-            }}
-            style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer" }}
-          >
-            <img src="/pwa-192x192.png" alt="" width="28" height="28" />
-            <span style={{ fontSize: 15, fontWeight: 800, color: "var(--text)" }}>
-              Pariksha<span style={{ color: "#14b8a6" }}>GPT</span>
-            </span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button
-              onClick={() => {
-                window.history.pushState({}, "", "/");
-                window.location.reload();
-              }}
-              style={{
-                background: "transparent",
-                border: "1px solid var(--border)",
-                borderRadius: 8,
-                padding: "6px 12px",
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: "var(--text-sec)",
-                cursor: "pointer",
-              }}
-            >
-              ← Back to Home
-            </button>
-            <button
-              onClick={() => setShowAuthModal(true)}
-              style={{
-                background: "#2563eb",
-                border: "none",
-                borderRadius: 8,
-                padding: "6px 14px",
-                fontSize: 12.5,
-                fontWeight: 700,
-                color: "#ffffff",
-                cursor: "pointer",
-              }}
-            >
-              Sign In
-            </button>
-          </div>
-        </header>
+        <PublicPageBar onSignIn={() => setShowAuthModal(true)} />
 
-        <div style={{ padding: "20px 16px" }}>
+        <div style={{ padding: "16px 16px 0" }}>
           <Suspense fallback={<ViewLoadingFallback label="Loading study material..." />}>
             <StudyMaterialView
               user={user}
@@ -2792,22 +2733,7 @@ function AppContent() {
           background: "var(--pl-page, var(--c-bg))",
         }}
       >
-        <header className="ca-public-bar">
-          <button
-            type="button"
-            className="ca-public-brand"
-            onClick={() => {
-              window.history.pushState({}, "", "/");
-              window.location.reload();
-            }}
-          >
-            <img src="/pwa-192x192.png" alt="" width="28" height="28" />
-            <span>Pariksha<b>GPT</b></span>
-          </button>
-          <button type="button" className="ca-btn" onClick={() => setShowAuthModal(true)}>
-            Sign in
-          </button>
-        </header>
+        <PublicPageBar onSignIn={() => setShowAuthModal(true)} />
         <div style={{ padding: "16px 16px 0" }}>
           <Suspense fallback={<ViewLoadingFallback label="Loading current affairs..." />}>
             <CurrentAffairsView signedIn={false} onSignIn={() => setShowAuthModal(true)} />

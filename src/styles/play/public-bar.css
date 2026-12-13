@@ -1,0 +1,35 @@
+/* Top bar of the signed-out pages (current affairs, study material). Class prefix: pub-. */
+.pub-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--pl-line);
+  background: color-mix(in srgb, var(--pl-card) 92%, transparent);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-sans);
+}
+.pub-brand { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; cursor: pointer; font-family: inherit; }
+.pub-brand img { border-radius: 8px; }
+.pub-brand span { font-size: 15px; font-weight: 800; color: var(--pl-ink); }
+.pub-brand b { color: var(--pl-teal); }
+.pub-signin {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pl-teal);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--pl-teal-deep);
+  transition: transform 0.12s var(--pl-ease), box-shadow 0.12s var(--pl-ease);
+}
+.pub-signin:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--pl-teal-deep); }
+.pub-brand:focus-visible, .pub-signin:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }

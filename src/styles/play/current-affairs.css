@@ -423,13 +423,3 @@ html[data-theme="dark"] .ca-mains summary { color: color-mix(in srgb, var(--pl-v
 .ca-home-new { padding: 2px 7px; border-radius: 6px; background: var(--pl-green); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em; }
 .ca-home-go { flex: none; color: var(--pl-ink-3); }
 
-/* Signed-out page bar */
-.ca-public-bar {
-  position: sticky; top: 0; z-index: 10;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 16px; border-bottom: 1px solid var(--pl-line);
-  background: color-mix(in srgb, var(--pl-card) 92%, transparent); backdrop-filter: blur(8px);
-}
-.ca-public-brand { display: flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--font-sans); }
-.ca-public-brand span { font-size: 15px; font-weight: 800; color: var(--pl-ink); }
-.ca-public-brand b { color: var(--pl-teal); }
