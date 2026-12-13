@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
   Crown, Eye, EyeOff, Flag, Globe, HandCoins, IndianRupee, Landmark, Leaf, Lightbulb, MapPin, Newspaper, PenLine,
@@ -290,6 +290,107 @@ function formatDate(iso: string, lang: Lang, style: 'long' | 'short' | 'chip'): 
     return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
   }
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
+}
+
+function dayBefore(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The day picker: an in-app menu (the browser's own dropdown looked out of place),
+ * newest day first, with Today / Yesterday marked. Arrow keys, Home/End and Escape
+ * work as in any menu; a tap outside closes it.
+ */
+export function DayMenu({ dates, value, today, lang, labels, onPick }: {
+  dates: string[];
+  value: string;
+  today: string;
+  lang: Lang;
+  labels: { today: string; yesterday: string; earlier: string };
+  onPick: (d: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const yesterday = dayBefore(today);
+  const canPick = dates.length > 1;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown, { passive: true });
+    const selected = list.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    (selected ?? list.current?.querySelector<HTMLButtonElement>('button'))?.focus({ preventScroll: false });
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+    };
+  }, [open]);
+
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const onKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const items = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (i: number) => { e.preventDefault(); items[Math.max(0, Math.min(items.length - 1, i))]?.focus(); };
+    if (e.key === 'ArrowDown') move(at + 1);
+    else if (e.key === 'ArrowUp') move(at - 1);
+    else if (e.key === 'Home') move(0);
+    else if (e.key === 'End') move(items.length - 1);
+    else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); close(); }
+  };
+  const tagFor = (d: string) => (d === today ? labels.today : d === yesterday ? labels.yesterday : '');
+
+  return (
+    <div className="cn-day-pick-wrap" ref={box}>
+      <button
+        type="button"
+        ref={trigger}
+        className="cn-day-pick"
+        aria-haspopup={canPick ? 'listbox' : undefined}
+        aria-expanded={canPick ? open : undefined}
+        disabled={!canPick}
+        onClick={() => setOpen(o => !o)}
+        onKeyDown={e => { if (e.key === 'ArrowDown' && canPick) { e.preventDefault(); setOpen(true); } }}
+      >
+        <CalendarDays size={16} aria-hidden />
+        <span>
+          {value === today ? `${labels.today} · ` : ''}
+          <span className="cn-day-long">{formatDate(value, lang, 'long')}</span>
+          <span className="cn-day-short">{formatDate(value, lang, value === today ? 'chip' : 'short')}</span>
+        </span>
+        {canPick ? <ChevronDown size={15} aria-hidden className="cn-day-caret" /> : null}
+      </button>
+      {open ? (
+        <ul className="cn-day-menu" role="listbox" aria-label={labels.earlier} ref={list} onKeyDown={onKey}>
+          {dates.map(d => {
+            const selected = d === value;
+            const tag = tagFor(d);
+            return (
+              <li key={d} role="presentation">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className="cn-day-opt"
+                  onClick={() => { setOpen(false); trigger.current?.focus(); if (!selected) onPick(d); }}
+                >
+                  <span className="cn-day-opt-date">{formatDate(d, lang, 'long')}</span>
+                  {tag ? <span className="cn-day-opt-tag">{tag}</span> : null}
+                  <Check size={16} aria-hidden className="cn-day-opt-check" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 /** Renders **bold** markers as <strong>, everything else as plain text. */
@@ -584,7 +685,6 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
   };
 
   const today = istToday();
-  const isToday = edition?.date === today;
   const hasItems = Boolean(edition?.date && edition.items.length);
   const minutes = Math.max(2, Math.round(allItems.length * 0.7));
 
@@ -623,22 +723,14 @@ export function CurrentAffairsView({ setView, signedIn, onSignIn, onPractiseTopi
           <button type="button" className="cn-icon-btn" aria-label={t.prevDay} disabled={!olderDate} onClick={() => olderDate && goTo(olderDate)}>
             <ChevronLeft size={18} />
           </button>
-          <label className="cn-day-pick">
-            <CalendarDays size={16} aria-hidden />
-            <span>{isToday ? `${t.today} · ` : ''}{formatDate(edition.date, lang, 'long')}</span>
-            {edition.dates.length > 1 ? (
-              <>
-                <ChevronDown size={15} aria-hidden />
-                <select
-                  aria-label={t.earlier}
-                  value={edition.date}
-                  onChange={e => goTo(e.target.value)}
-                >
-                  {edition.dates.map(d => <option key={d} value={d}>{formatDate(d, lang, 'long')}</option>)}
-                </select>
-              </>
-            ) : null}
-          </label>
+          <DayMenu
+            dates={edition.dates}
+            value={edition.date}
+            today={today}
+            lang={lang}
+            labels={{ today: t.today, yesterday: t.yesterday, earlier: t.earlier }}
+            onPick={goTo}
+          />
           <button type="button" className="cn-icon-btn" aria-label={t.nextDay} disabled={!newerDate} onClick={() => newerDate && goTo(newerDate)}>
             <ChevronRight size={18} />
           </button>

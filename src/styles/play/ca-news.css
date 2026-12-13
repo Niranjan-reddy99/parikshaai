@@ -13,7 +13,7 @@
 .cn[data-lang="te"] { font-family: 'Noto Sans Telugu', 'Manrope', system-ui, sans-serif; }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
-.cn-head { display: grid; gap: 14px; margin-bottom: 18px; }
+.cn-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 18px; }
 .cn-head-row { display: flex; align-items: center; gap: 12px; }
 .cn-head-text { flex: 1; min-width: 0; }
 .cn-kicker {
@@ -45,16 +45,55 @@ html[data-theme="dark"] .cn-kicker { color: var(--pl-teal); }
 }
 .cn-lang button[aria-pressed="true"] { background: var(--pl-ink); color: var(--pl-card); }
 
-.cn-day { display: flex; align-items: center; gap: 8px; }
+.cn-day { position: relative; display: flex; align-items: center; gap: 8px; }
+/* The menu spans the whole day row (arrows included) so dates fit on phones. */
+.cn-day-pick-wrap { flex: 1; min-width: 0; }
 .cn-day-pick {
-  position: relative; flex: 1; min-width: 0; height: 40px;
+  width: 100%; height: 40px;
   display: flex; align-items: center; gap: 8px; padding: 0 14px;
   border-radius: 12px; border: 1px solid var(--pl-line); background: var(--pl-card);
-  font-size: 14px; font-weight: 700; color: var(--pl-ink);
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--pl-ink); text-align: left;
+  cursor: pointer; transition: border-color 0.15s var(--pl-ease);
 }
+.cn-day-pick:disabled { cursor: default; }
+.cn-day-pick:hover:not(:disabled), .cn-day-pick[aria-expanded="true"] { border-color: var(--pl-ink-3); }
+.cn-day-pick:focus-visible { outline: 2px solid var(--pl-teal); outline-offset: 2px; }
 .cn-day-pick > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-day-pick svg { flex: none; color: var(--pl-ink-3); }
-.cn-day-pick select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.cn-day-caret { transition: transform 0.18s var(--pl-ease); }
+.cn-day-short { display: none; }
+@media (max-width: 420px) {
+  .cn-day-pick { gap: 7px; padding: 0 12px; }
+  .cn-day-long { display: none; }
+  .cn-day-short { display: inline; }
+}
+.cn-day-pick[aria-expanded="true"] .cn-day-caret { transform: rotate(180deg); }
+
+.cn-day-menu {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0;
+  margin: 0; padding: 6px; list-style: none;
+  max-height: min(340px, 60vh); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 14px; border: 1px solid var(--pl-line); background: var(--pl-card);
+  box-shadow: var(--pl-shadow), 0 12px 32px rgba(15, 23, 42, 0.12);
+  animation: cn-menu-in 0.14s var(--pl-ease);
+}
+@keyframes cn-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.cn-day-opt {
+  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border: 0; border-radius: 10px; background: transparent;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--pl-ink-2); text-align: left; cursor: pointer;
+}
+.cn-day-opt:hover, .cn-day-opt:focus-visible { background: var(--pl-page); color: var(--pl-ink); outline: none; }
+.cn-day-opt[aria-selected="true"] { background: var(--pl-teal-soft); color: var(--pl-teal-deep); font-weight: 700; }
+.cn-day-opt-date { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-day-opt-tag {
+  flex: none; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  background: var(--pl-page); color: var(--pl-ink-3);
+}
+.cn-day-opt[aria-selected="true"] .cn-day-opt-tag { background: var(--pl-card); color: var(--pl-teal-deep); }
+.cn-day-opt-check { flex: none; visibility: hidden; color: var(--pl-teal-deep); }
+.cn-day-opt[aria-selected="true"] .cn-day-opt-check { visibility: visible; }
 
 .cn-meta { margin: 0; font-size: 13px; color: var(--pl-ink-3); }
 
@@ -307,5 +346,5 @@ html[data-theme="dark"] .cn-more { color: var(--pl-teal); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cn-full, .cn-chev, .cn-ring-fill, .cn-skel-row { animation: none; transition: none; }
+  .cn-full, .cn-chev, .cn-ring-fill, .cn-skel-row, .cn-day-menu, .cn-day-caret { animation: none; transition: none; }
 }
