@@ -11,6 +11,7 @@ Owner (admin email signed in):
                                     published, hidden cards and build stats
   POST /ca/items/{id}/hidden        hide or show a card
   POST /ca/run?force=1              rebuild today from scratch
+  GET  /ca/feeds-check              which news feeds the server can read (also cron key)
 
 Scheduled (pg_cron with X-Cron-Key, see migrations/20261207_current_affairs.sql):
   POST /ca/run      every 10 minutes 4:30-7:20 PM IST: runs the next build
@@ -419,6 +420,15 @@ def ca_publish(x_cron_key: Optional[str] = Header(None), user: dict = Depends(op
     now = _now()
     day = ca.edition_date_for(now)
     return {"date": day.isoformat(), **_publish(day, now)}
+
+
+@router.get("/ca/feeds-check")
+def ca_feeds_check(x_cron_key: Optional[str] = Header(None), user: dict = Depends(optional_user)):
+    """Which news feeds this server can read right now, and why the others fail."""
+    if not _is_admin(user):
+        _rem._check_cron_key(x_cron_key)
+    rows = ca.probe_feeds()
+    return {"checked_at": _now().isoformat(), "ok": sum(1 for r in rows if r["result"] == "ok"), "feeds": rows}
 
 
 # ── student endpoints ────────────────────────────────────────────────────────

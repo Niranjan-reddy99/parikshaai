@@ -471,19 +471,50 @@ def gemini_call(prompt: str, *, model: str, json_mode: bool = False,
     raise RuntimeError(f"Gemini call failed: {last}")
 
 
-def http_get(url: str, timeout: float = 10.0) -> Optional[str]:
+# How the server asks for feeds and articles. Some news sites answer a request
+# without Accept / Accept-Language headers with an error page.
+FEED_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; ParikshaGPT-CA/1.0; +https://parikshagpt.in)",
+    "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5",
+    "Accept-Language": "en-IN,en;q=0.9",
+}
+# Only used by probe_feeds(), to tell "this site refuses our client" apart from
+# "this site cannot be reached from the server".
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-IN,en;q=0.9",
+}
+
+_fetch_note = threading.local()
+
+
+def http_fetch(url: str, timeout: float = 10.0, headers: Optional[dict] = None) -> tuple[Optional[str], str]:
+    """(body, '') on HTTP 200, else (None, why): 'HTTP 403', 'timed out', 'could not connect: ...'."""
     import httpx
 
     try:
-        resp = httpx.get(
-            url, timeout=timeout, follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; ParikshaGPT-CA/1.0; +https://parikshagpt.in)"},
-        )
-        if resp.status_code != 200:
-            return None
-        return resp.text
-    except Exception:
-        return None
+        resp = httpx.get(url, timeout=timeout, follow_redirects=True, headers=headers or FEED_HEADERS)
+    except httpx.TimeoutException:
+        return None, "timed out"
+    except httpx.ConnectError as exc:
+        return None, f"could not connect: {str(exc)[:120] or type(exc).__name__}"
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:120]}"
+    if resp.status_code != 200:
+        return None, f"HTTP {resp.status_code}"
+    return resp.text, ""
+
+
+def http_get(url: str, timeout: float = 10.0) -> Optional[str]:
+    body, why = http_fetch(url, timeout)
+    _fetch_note.error = why
+    return body
+
+
+def last_fetch_error() -> str:
+    """Why the last http_get on this thread returned nothing ('' if it did not fail or is unknown)."""
+    return getattr(_fetch_note, "error", "") or ""
 
 
 # ── step 1: collect ──────────────────────────────────────────────────────────
@@ -599,10 +630,12 @@ def collect_feed_items(feeds: list[tuple[str, str, str]], day: date,
 
     def one(feed: tuple[str, str, str]) -> list[dict]:
         name, url, kind = feed
+        _fetch_note.error = ""
         body = get(url, 12.0)
         if not body:
             report[name] = 0
-            errors[name] = "no response (site down, or it refused the server)"
+            why = last_fetch_error()
+            errors[name] = f"no response ({why})" if why else "no response (site down, or it refused the server)"
             return []
         rows = parse_feed(body, name, kind)
         if not rows:
@@ -669,6 +702,39 @@ def step_collect(state: dict, day: date, *, get: HttpGet, feeds=None) -> dict:
     for name, why in feed_errors.items():
         print(f"[ca] feed '{name}': {why}")
     return {**state, "candidates": candidates, "collect_report": feed_report, "feed_errors": feed_errors}
+
+
+# Extra addresses tried by probe_feeds(), next to every direct feed, to find out how
+# a failing site can be reached from the server.
+PROBE_EXTRAS: list[tuple[str, str]] = [
+    ("PIB without www", "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3"),
+    ("PIB home page", "https://pib.gov.in/"),
+    ("Indian Express main feed", "https://indianexpress.com/feed/"),
+    ("Indian Express home page", "https://indianexpress.com/"),
+    ("Google News PIB search", "https://news.google.com/rss/search?q=site%3Apib.gov.in+when:1d&hl=en-IN&gl=IN&ceid=IN:en"),
+]
+
+
+def probe_feeds(timeout: float = 12.0) -> list[dict]:
+    """Fetch every direct feed (and PROBE_EXTRAS) from this server, once with the normal
+    feed headers and once with a browser's, and say what happened. Read-only; the
+    addresses are fixed here, never taken from the request."""
+    targets = [(name, url) for name, url, _ in DEFAULT_FEEDS if "news.google.com" not in url] + PROBE_EXTRAS
+    jobs = [(name, url, variant, headers) for name, url in targets
+            for variant, headers in (("feed", FEED_HEADERS), ("browser", BROWSER_HEADERS))]
+
+    def one(job: tuple[str, str, str, dict]) -> dict:
+        name, url, variant, headers = job
+        started = time.monotonic()
+        body, why = http_fetch(url, timeout, headers)
+        out = {"feed": name, "url": url, "headers": variant, "result": why or "ok",
+               "ms": int((time.monotonic() - started) * 1000), "chars": len(body or "")}
+        if body and "<" in body[:200]:
+            out["items"] = len(parse_feed(body, name, "news"))
+        return out
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(one, jobs))
 
 
 # ── step 2: select ───────────────────────────────────────────────────────────

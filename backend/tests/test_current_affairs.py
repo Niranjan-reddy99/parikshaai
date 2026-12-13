@@ -958,3 +958,72 @@ def test_source_names_are_readable_and_capped():
     assert mod.source_names(["thehindu.com", "indianexpress.com", "ddnews.gov.in", "newsonair.gov.in", "pib.gov.in"]) == [
         "DD News", "All India Radio", "PIB"]
     assert mod.source_names(["timesofindia.indiatimes.com", "m.economictimes.com"]) == ["The Times of India", "The Economic Times"]
+
+
+def test_feed_failure_reason_is_recorded(monkeypatch):
+    def failing(url, timeout):
+        ca._fetch_note.error = "HTTP 403" if url == "ie" else "timed out"
+        return None
+
+    rows, report, errors = ca.collect_feed_items([("IE", "ie", "news"), ("PIB", "pib", "official")], DAY, failing)
+    assert rows == [] and report == {"IE": 0, "PIB": 0}
+    assert errors == {"IE": "no response (HTTP 403)", "PIB": "no response (timed out)"}
+
+
+def test_http_fetch_explains_failures(monkeypatch):
+    import httpx
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code, self.text = code, "<rss/>"
+
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(kw["headers"])
+        if url == "slow":
+            raise httpx.ReadTimeout("slow")
+        if url == "refused":
+            raise httpx.ConnectError("Connection refused")
+        return Resp(403 if url == "blocked" else 200)
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    assert ca.http_fetch("ok") == ("<rss/>", "")
+    assert ca.http_fetch("blocked") == (None, "HTTP 403")
+    assert ca.http_fetch("slow") == (None, "timed out")
+    assert ca.http_fetch("refused") == (None, "could not connect: Connection refused")
+    assert calls[0]["Accept-Language"].startswith("en-IN") and "ParikshaGPT" in calls[0]["User-Agent"]
+    assert ca.http_get("blocked") is None and ca.last_fetch_error() == "HTTP 403"
+    assert ca.http_get("ok") == "<rss/>" and ca.last_fetch_error() == ""
+
+
+def test_probe_feeds_tries_both_header_sets(monkeypatch):
+    seen = []
+
+    def fake_fetch(url, timeout, headers):
+        seen.append((url, headers is ca.BROWSER_HEADERS))
+        if "indianexpress" in url and headers is ca.FEED_HEADERS:
+            return None, "HTTP 403"
+        return "<rss><channel><item><title>T</title></item></channel></rss>", ""
+
+    monkeypatch.setattr(ca, "http_fetch", fake_fetch)
+    rows = ca.probe_feeds()
+    direct = [u for _, u, _ in ca.DEFAULT_FEEDS if "news.google.com" not in u]
+    assert len(rows) == 2 * (len(direct) + len(ca.PROBE_EXTRAS))
+    ie = [r for r in rows if r["feed"] == "Indian Express India"]
+    assert {r["headers"]: r["result"] for r in ie} == {"feed": "HTTP 403", "browser": "ok"}
+    assert all(r.get("items") == 1 for r in rows if r["result"] == "ok")
+
+
+def test_feeds_check_needs_cron_key_or_admin(client, monkeypatch):
+    from fastapi import HTTPException
+
+    def deny(key):
+        raise HTTPException(403, "Forbidden")
+
+    monkeypatch.setattr(mod._rem, "_check_cron_key", deny)
+    monkeypatch.setattr(ca, "probe_feeds", lambda: [{"feed": "PIB", "result": "ok"}, {"feed": "IE", "result": "HTTP 403"}])
+    assert client.get("/ca/feeds-check").status_code == 403
+    monkeypatch.setattr(mod._rem, "_check_cron_key", lambda key: None)
+    body = client.get("/ca/feeds-check", headers={"X-Cron-Key": "k"}).json()
+    assert body["ok"] == 1 and len(body["feeds"]) == 2
