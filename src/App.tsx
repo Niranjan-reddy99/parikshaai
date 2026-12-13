@@ -1100,6 +1100,10 @@ function AppContent() {
       // The page reads the day from here; the address bar is rewritten before it mounts.
       try { sessionStorage.setItem("pg_ca_date", parts[1]); } catch { /* storage blocked */ }
     }
+    if (vName === "current-affairs" && /^\d{4}-\d{2}-\d{2}$/.test(parts[1] || "") && /^[a-z0-9-]{1,100}$/.test(parts[2] || "")) {
+      // A story page address (/current-affairs/2026-12-13/<story>) opened in the app.
+      try { sessionStorage.setItem("pg_ca_slug", parts[2]); } catch { /* storage blocked */ }
+    }
     if (vName === "current-affairs" && /^#ca-\d+$/.test(window.location.hash)) {
       // A shared card link (#ca-3): the address is rewritten before the page mounts.
       try { sessionStorage.setItem("pg_ca_card", window.location.hash.slice(1)); } catch { /* storage blocked */ }

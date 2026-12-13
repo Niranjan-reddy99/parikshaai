@@ -92,6 +92,32 @@ describe('Current affairs on a phone', () => {
     expect(rows().every(r => r.getAttribute('aria-expanded') === 'false')).toBe(true);
   });
 
+  it('opens the story a story page address points at, and shares that page', async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem('pg_ca_slug', 'india-and-canada-sign-cepa');
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    render(<CurrentAffairsView signedIn={false} />);
+    await screen.findByText('Zero-duty access.');
+    expect(rows()[2]).toHaveAttribute('aria-expanded', 'true');
+    expect(sessionStorage.getItem('pg_ca_slug')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Share/ }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/current-affairs/2026-12-13/india-and-canada-sign-cepa'));
+  });
+
+  it('links signed-out readers to the month archive', async () => {
+    render(<CurrentAffairsView signedIn={false} />);
+    const link = await screen.findByRole('link', { name: /All stories from December 2026/ });
+    expect(link).toHaveAttribute('href', '/current-affairs/2026-12');
+  });
+
+  it('keeps signed-in students inside the app (no archive link)', async () => {
+    render(<CurrentAffairsView signedIn />);
+    await screen.findByText('Solar plant opens in Kuppam');
+    expect(screen.queryByRole('link', { name: /All stories from/ })).toBeNull();
+  });
+
   it('filters by exam with the segmented buttons', async () => {
     const user = userEvent.setup();
     render(<CurrentAffairsView signedIn={false} />);

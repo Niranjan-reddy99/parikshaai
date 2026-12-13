@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+  # Every evening after the 6 PM IST current-affairs edition is published, so the
+  # day's public story pages (scripts/generate-ca-pages.ts) go up the same day.
+  # 13:20 UTC = 6:50 PM IST. Runs on main only.
+  schedule:
+    - cron: '20 13 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read

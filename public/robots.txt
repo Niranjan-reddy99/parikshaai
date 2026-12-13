@@ -9,6 +9,8 @@ Allow: /police-si-pyq
 Allow: /exams
 Allow: /pricing
 Allow: /study-material
+Allow: /current-affairs
+Allow: /papers
 Allow: /contact
 Allow: /legal
 Disallow: /dashboard/

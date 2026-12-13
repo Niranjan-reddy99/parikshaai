@@ -306,6 +306,9 @@ html[data-theme="dark"] .cn-row-read { color: #4ade80; }
 @keyframes cn-open { from { opacity: 0; transform: translateY(-4px); } }
 .cn-none { display: grid; justify-items: center; gap: 10px; padding: 28px 16px; text-align: center; }
 .cn-none p { margin: 0; color: var(--pl-ink-2); }
+.cn-archive { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 10px 4px; font-size: 14px; font-weight: 800; color: var(--pl-teal-deep) !important; text-decoration: none; }
+.cn-archive:hover { text-decoration: underline; }
+html[data-theme="dark"] .cn-archive { color: var(--pl-teal) !important; }
 
 /* ── Topic menu ─────────────────────────────────────────────────────────── */
 .cn-topic { position: relative; flex: none; }

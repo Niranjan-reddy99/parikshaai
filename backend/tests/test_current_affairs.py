@@ -1122,3 +1122,42 @@ def test_new_topic_feeds_are_google_news_searches_for_the_day():
         assert f"Google News: {area}" in names
     urls = [u for n, u, _ in ca.DEFAULT_FEEDS if n.startswith("Google News: ")]
     assert all("when:1d" in u and " " not in u for u in urls)
+
+
+def test_pages_lists_published_days_for_the_website(client, fake_db):
+    fake_db.queue_for("ca_editions", ExecuteResult(data=[{"edition_date": "2026-12-13"}, {"edition_date": "2026-12-12"},
+                                                         {"edition_date": "2026-12-11"}]))
+    fake_db.queue_for("ca_items", ExecuteResult(data=[
+        {"edition_date": "2026-12-13", "rank": 1, "category": "polity", "tags": ["UPSC"],
+         "en": {"headline": "President assents to the amendment"}, "sources": ["pib.gov.in", "thehindu.com"]},
+        {"edition_date": "2026-12-13", "rank": 3, "category": "mystery", "tags": [], "en": {"headline": "Odd one"},
+         "sources": None},
+        {"edition_date": "2026-12-12", "rank": 2, "category": "economy", "tags": ["UPSC"], "en": {}, "sources": []},
+    ]))
+    fake_db.queue_for("ca_mcqs", ExecuteResult(data=[
+        {"edition_date": "2026-12-13", "rank": 1, "item_rank": 1, "answer": "B", "en": {"question": "Q1"}},
+        {"edition_date": "2026-12-13", "rank": 2, "item_rank": 2, "answer": "C", "en": {"question": "about a hidden card"}},
+    ]))
+    body = client.get("/ca/pages").json()
+    # 12 Dec has no readable story and 11 Dec none at all: neither gets pages
+    assert [e["date"] for e in body["editions"]] == ["2026-12-13"]
+    first, odd = body["editions"][0]["items"]
+    assert first["category_label"] == "Polity & Governance" and first["source_names"] == ["PIB", "The Hindu"]
+    assert "sources" not in first and odd["category_label"] == "Current affairs"
+    assert [m["rank"] for m in body["editions"][0]["mcqs"]] == [1]
+
+
+def test_pages_page_through_more_than_one_database_page(client, fake_db, monkeypatch):
+    monkeypatch.setattr(mod, "_PAGE_ROWS", 2)
+    fake_db.queue_for("ca_editions", ExecuteResult(data=[{"edition_date": "2026-12-13"}]))
+    rows = [{"edition_date": "2026-12-13", "rank": r, "category": "economy", "tags": [], "en": {"headline": f"H{r}"},
+             "sources": []} for r in range(1, 6)]
+    fake_db.queue_for("ca_items", ExecuteResult(data=rows[:2]), ExecuteResult(data=rows[2:4]), ExecuteResult(data=rows[4:]))
+    fake_db.queue_for("ca_mcqs", ExecuteResult(data=[]))
+    body = client.get("/ca/pages").json()
+    assert [i["rank"] for i in body["editions"][0]["items"]] == [1, 2, 3, 4, 5]
+
+
+def test_pages_hidden_mode_is_404(client, monkeypatch):
+    monkeypatch.setattr(mod._rem, "_setting", lambda name, default: "hidden")
+    assert client.get("/ca/pages").status_code == 404

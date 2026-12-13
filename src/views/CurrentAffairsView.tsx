@@ -5,6 +5,7 @@ import {
   RotateCcw, Share2, Target, type LucideIcon,
 } from 'lucide-react';
 import { CATEGORY, FALLBACK_CATEGORY } from '../lib/caCategories';
+import { caMonthPath, caRankForSlug, caStoryPath, caStorySlugs } from '../lib/caSlug';
 import { type View } from '../types';
 import { API_BASE, apiFetch } from '../lib/api';
 import { clearCaEditionCache, fetchCaEdition, peekCaEdition } from '../lib/caCache';
@@ -154,6 +155,7 @@ const UI = {
     prevStory: 'Previous',
     nextStory: 'Next story',
     takeQuiz: 'Take the quiz',
+    monthArchive: (month: string) => `All stories from ${month}`,
     source: 'Source',
     quizRow: (n: number) => `${n} questions on today’s news`,
     pickStory: 'Pick a story from the list to read it here.',
@@ -234,6 +236,7 @@ const UI = {
     prevStory: 'ముందుది',
     nextStory: 'తర్వాతి అంశం',
     takeQuiz: 'క్విజ్ రాయండి',
+    monthArchive: (month: string) => `${month} అన్ని వార్తలు`,
     source: 'మూలం',
     quizRow: (n: number) => `ఈరోజు వార్తలపై ${n} ప్రశ్నలు`,
     pickStory: 'చదవడానికి జాబితా నుంచి ఒక అంశం ఎంచుకోండి.',
@@ -243,6 +246,7 @@ const UI = {
 const LANG_KEY = 'pg_ca_lang';
 const DATE_KEY = 'pg_ca_date';
 const CARD_KEY = 'pg_ca_card';
+const SLUG_KEY = 'pg_ca_slug';
 const readKey = (date: string) => `pg_ca_read_${date}`;
 
 function readLang(): Lang {
@@ -277,18 +281,28 @@ function initialDate(): string | null {
   return null;
 }
 
-/** The card a shared link points at (#ca-3), read once. */
+/** The card a shared link points at, read once: "ca-3" for #ca-3, or "slug:<story>"
+    for a story page address (/current-affairs/2026-12-13/<story>) opened in the app. */
 function takeSharedCard(): string | null {
   let id: string | null = /^#ca-\d+$/.test(window.location.hash) ? window.location.hash.slice(1) : null;
+  let slug: string | null = null;
   try {
     id = id ?? sessionStorage.getItem(CARD_KEY);
+    slug = sessionStorage.getItem(SLUG_KEY);
     sessionStorage.removeItem(CARD_KEY);
+    sessionStorage.removeItem(SLUG_KEY);
   } catch { /* storage blocked */ }
-  return id && /^ca-\d+$/.test(id) ? id : null;
+  if (id && /^ca-\d+$/.test(id)) return id;
+  return slug && /^[a-z0-9-]{1,100}$/.test(slug) ? `slug:${slug}` : null;
 }
 
 function istToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
+function formatMonth(iso: string, lang: Lang): string {
+  return new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${iso.slice(0, 7)}-01T00:00:00Z`));
 }
 
 function formatDate(iso: string, lang: Lang, style: 'long' | 'short' | 'chip'): string {
@@ -839,10 +853,12 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
     }, 30);
   }, [wide, openId, markRead, edition?.date, lang]);
 
-  // A shared link (/current-affairs/2026-12-07#ca-3) opens that story.
+  // A shared link (/current-affairs/2026-12-07#ca-3, or a story page address) opens that story.
   useEffect(() => {
     if (loading || !edition?.date || !sharedCard) return;
-    const rank = Number(sharedCard.slice(3));
+    const rank = sharedCard.startsWith('slug:')
+      ? caRankForSlug(allItems, sharedCard.slice(5))
+      : Number(sharedCard.slice(3));
     const item = allItems.find(i => i.rank === rank);
     setSharedCard(null);
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -916,7 +932,11 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
   };
 
   const share = async (item: CaItem, body: CardText) => {
-    const url = `${window.location.origin}/current-affairs/${edition?.date ?? ''}#ca-${item.rank}`;
+    // The story's own public page: readable without the app, and found by Google.
+    const slug = edition?.date ? caStorySlugs(allItems).get(item.rank) : undefined;
+    const url = edition?.date && slug
+      ? `${window.location.origin}${caStoryPath(edition.date, slug)}`
+      : `${window.location.origin}/current-affairs#ca-${item.rank}`;
     const kf = body.key_fact ? ` — ${body.key_fact.label}: ${body.key_fact.value}` : '';
     const text = `${plain(body.headline)}${kf}`;
     phCapture('ca_card_shared', { date: edition?.date, rank: item.rank, lang });
@@ -1322,6 +1342,11 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           <button type="button" className="cn-btn cn-btn-ghost cn-btn-small" onClick={() => chooseTag('All')}>{t.clearFilters}</button>
         </div>
       )}
+      {!signedIn && edition?.date ? (
+        <a className="cn-archive" href={caMonthPath(edition.date)}>
+          {t.monthArchive(formatMonth(edition.date, lang))}<ArrowRight size={15} aria-hidden />
+        </a>
+      ) : null}
     </section>
   );
 

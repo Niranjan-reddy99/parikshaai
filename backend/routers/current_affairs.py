@@ -4,6 +4,8 @@ Students (no sign-in needed):
   GET  /ca/status                   is the page live, latest date, card count
   GET  /ca/edition?date=YYYY-MM-DD  one day's cards + MCQs (latest when no date)
                                     and the list of recent dates
+  GET  /ca/pages                    every published day's stories in English, for
+                                    the public story pages the website build writes
   POST /ca/items/{id}/report        "Report an error"; 3 different people hide a card
 
 Owner (admin email signed in):
@@ -48,6 +50,8 @@ LOCK_S = 285
 MAX_ATTEMPTS = 3
 REPORTS_TO_HIDE = 3
 ARCHIVE_DAYS = 30
+PAGES_DAYS = 400        # days of stories the website's public pages cover
+_PAGE_ROWS = 1000       # Supabase returns at most this many rows per request
 _ITEM_FIELDS = "id, rank, category, tags, en, te, hidden, report_count, sources"
 
 # Outlets students recognise, by the web address a card was checked against. Only
@@ -528,6 +532,72 @@ def _edition_body(wanted: Optional[date], preview: bool) -> dict:
         body["stats"] = edition.get("stats") or {}
         body["error"] = edition.get("error")
     return body
+
+
+@router.get("/ca/pages")
+def ca_pages():
+    """Every published day (newest first, at most PAGES_DAYS) with its visible stories
+    and quiz questions in English. The website build turns each story into a public
+    page (scripts/generate-ca-pages.ts); hidden cards are left out."""
+    if not _live():
+        raise HTTPException(404, "Current affairs are not available yet.")
+    return _cached_public("pages", _pages_body)
+
+
+def _all_rows(build) -> list[dict]:
+    """Every row of a query, a page of _PAGE_ROWS at a time."""
+    rows: list[dict] = []
+    start = 0
+    while True:
+        batch = build().range(start, start + _PAGE_ROWS - 1).execute().data or []
+        rows.extend(batch)
+        if len(batch) < _PAGE_ROWS:
+            return rows
+        start += _PAGE_ROWS
+
+
+def _pages_body() -> dict:
+    days = (
+        supabase.table("ca_editions").select("edition_date").eq("status", "published")
+        .order("edition_date", desc=True).limit(PAGES_DAYS).execute().data or []
+    )
+    dates = [d["edition_date"] for d in days]
+    if not dates:
+        return {"editions": []}
+    oldest = dates[-1]
+    items = _all_rows(lambda: supabase.table("ca_items").select("edition_date, rank, category, tags, en, sources")
+                      .eq("hidden", False).gte("edition_date", oldest)
+                      .order("edition_date", desc=True).order("rank"))
+    mcqs = _all_rows(lambda: supabase.table("ca_mcqs").select("edition_date, rank, item_rank, answer, en")
+                     .gte("edition_date", oldest).order("edition_date", desc=True).order("rank"))
+    by_day: dict[str, list[dict]] = {}
+    for i in items:
+        en = i.get("en") if isinstance(i.get("en"), dict) else None
+        if not en or not en.get("headline"):
+            continue
+        category = i.get("category") or "national"
+        by_day.setdefault(i["edition_date"], []).append({
+            "rank": i["rank"],
+            "category": category,
+            "category_label": ca.CATEGORIES.get(category, ("Current affairs", ""))[0],
+            "tags": i.get("tags") or [],
+            "en": en,
+            "source_names": source_names(i.get("sources")),
+        })
+    quiz: dict[str, list[dict]] = {}
+    for m in mcqs:
+        if isinstance(m.get("en"), dict) and m.get("item_rank") is not None:
+            quiz.setdefault(m["edition_date"], []).append(
+                {"rank": m["rank"], "item_rank": m["item_rank"], "answer": m.get("answer"), "en": m["en"]})
+    editions = []
+    for day in dates:
+        stories = by_day.get(day) or []
+        if not stories:
+            continue
+        shown = {s["rank"] for s in stories}
+        editions.append({"date": day, "items": stories,
+                         "mcqs": [m for m in quiz.get(day, []) if m["item_rank"] in shown]})
+    return {"editions": editions}
 
 
 def _reporter_key(user: dict, request: Request) -> str:
