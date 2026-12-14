@@ -5,6 +5,8 @@
  *   dist/current-affairs/<date>/<story>.html  → /current-affairs/2026-12-13/<story>
  *   dist/current-affairs/<yyyy-mm>.html       → /current-affairs/2026-12  (month archive)
  *   dist/current-affairs/archive.html         → /current-affairs/archive  (all months)
+ *   dist/ca-latest.json                       → the latest day's headlines, for the
+ *                                               website's "Daily current affairs" section
  *
  * Firebase Hosting has `cleanUrls: true`, so these are served without rewrites;
  * /current-affairs and /current-affairs/<date> stay the app's own pages (no file
@@ -16,6 +18,11 @@
  * (.github/workflows/firebase-deploy.yml), so each day's stories get pages the
  * same evening. If the backend cannot be reached, the script logs a warning and
  * exits without failing the build.
+ *
+ * ca-latest.json lets the website show the latest headlines as soon as the page
+ * opens, from the website host itself, without waiting for the API server (which
+ * can take seconds to wake up). The section still asks the API and shows its copy
+ * when it arrives, so an edition published after the build is not missed.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -418,6 +425,25 @@ export function addToSitemap(distDir: string, days: Day[], months: string[]): vo
   writeFileSync(file, xml.replace('</urlset>', `${entries}\n</urlset>`), 'utf-8');
 }
 
+// ── Latest headlines for the website ─────────────────────────
+
+export const LATEST_FILE = 'ca-latest.json';
+
+/** The latest day in the shape the website section reads: headlines and labels only. */
+export function latestSnapshot(day: Day): object {
+  return {
+    date: day.date,
+    items: day.stories.map(s => ({ id: s.rank, rank: s.rank, category: s.category, tags: s.tags, en: { headline: s.en.headline } })),
+    mcqs: [],
+    quiz: day.quizCount,
+  };
+}
+
+export function writeLatestSnapshot(days: Day[], outDir: string): void {
+  if (!days.length) return;
+  writeFileSync(join(outDir, LATEST_FILE), JSON.stringify(latestSnapshot(days[0])), 'utf-8');
+}
+
 // ── Main ─────────────────────────────────────────────────────
 
 export function writePages(days: Day[], outDir: string): { stories: number; months: string[] } {
@@ -464,7 +490,8 @@ async function main(): Promise<void> {
   }
   const { stories, months } = writePages(days, DIST_DIR);
   addToSitemap(DIST_DIR, days, months);
-  console.log(`generate-ca-pages: wrote ${stories} story pages from ${days.length} days, ${months.length} month pages and /current-affairs/archive.`);
+  writeLatestSnapshot(days, DIST_DIR);
+  console.log(`generate-ca-pages: wrote ${stories} story pages from ${days.length} days, ${months.length} month pages, /current-affairs/archive and ${LATEST_FILE} (${days[0].date}).`);
 }
 
 if (!process.env.VITEST) {

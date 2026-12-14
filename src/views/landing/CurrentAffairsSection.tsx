@@ -5,7 +5,13 @@ import { CATEGORY, FALLBACK_CATEGORY } from '../../lib/caCategories';
 import '../../styles/play/landing-ca.css';
 
 /* Public website: today's current affairs, straight from the latest published edition.
-   Every headline links to the free Current Affairs page; nothing here is invented. */
+   Every headline links to the free Current Affairs page; nothing here is invented.
+
+   The headlines show as soon as the page opens: the website build saves the latest
+   day's headlines next to the page (/ca-latest.json, see scripts/generate-ca-pages.ts),
+   which the website host serves at once. The API copy is asked for at the same time
+   and replaces it when it arrives, so an edition published after the build still
+   shows, and the section never waits for the API server to wake up. */
 
 interface Story {
   id: number;
@@ -18,10 +24,13 @@ interface Story {
 interface Edition {
   date: string | null;
   items: Story[];
-  mcqs: unknown[];
+  mcqs?: unknown[];
+  /** Quiz size in the build's headline file, which leaves the questions out. */
+  quiz?: number;
 }
 
 const SHOWN = 6;
+export const LATEST_URL = '/ca-latest.json';
 
 const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
 
@@ -37,7 +46,21 @@ function dayLabel(iso: string): string {
 
 function readEdition(data: unknown): Edition | null {
   const e = data as Edition | null;
-  return e && e.date && Array.isArray(e.items) && e.items.length ? e : null;
+  return e && typeof e.date === 'string' && Array.isArray(e.items) && e.items.length ? e : null;
+}
+
+/** The newer of two editions; the first one wins a tie. */
+function newer(a: Edition | null, b: Edition | null): Edition | null {
+  if (!a) return b;
+  if (!b) return a;
+  return (b.date ?? '') > (a.date ?? '') ? b : a;
+}
+
+function fetchLatestFile(): Promise<Edition | null> {
+  return fetch(LATEST_URL, { headers: { Accept: 'application/json' } })
+    .then(res => (res.ok ? res.json() : null))
+    .then(readEdition)
+    .catch(() => null);
 }
 
 export function CurrentAffairsSection() {
@@ -46,20 +69,33 @@ export function CurrentAffairsSection() {
 
   useEffect(() => {
     let cancelled = false;
+    let apiShown = false;
     const cached = peekCaEdition(null, false);
     if (cached?.fresh) {
       setLoading(false);
       return () => { cancelled = true; };
     }
+    // Shown at once; an edition from the API replaces it.
+    void fetchLatestFile().then(file => {
+      if (cancelled || apiShown || !file) return;
+      setEdition(current => newer(current, file));
+      setLoading(false);
+    });
     fetchCaEdition(null, false)
-      .then(data => { if (!cancelled) setEdition(readEdition(data) ?? readEdition(cached?.data)); })
-      .catch(() => { /* the section still offers the page itself */ })
+      .then(data => {
+        if (cancelled) return;
+        const fresh = readEdition(data);
+        if (fresh) apiShown = true;
+        setEdition(current => fresh ?? newer(current, readEdition(cached?.data)));
+      })
+      .catch(() => { /* keep the build's headlines; the section still offers the page */ })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
 
   const stories = edition?.items.slice(0, SHOWN) ?? [];
   const more = edition ? edition.items.length - stories.length : 0;
+  const quiz = edition ? (edition.quiz ?? edition.mcqs?.length ?? 0) : 0;
   const pageHref = edition?.date ? `/current-affairs/${edition.date}` : '/current-affairs';
 
   return (
@@ -79,7 +115,7 @@ export function CurrentAffairsSection() {
                 <strong>{edition?.date ? dayLabel(edition.date) : 'Daily edition'}</strong>
                 <span>
                   {edition
-                    ? `${edition.items.length} ${edition.items.length === 1 ? 'story' : 'stories'}${edition.mcqs.length ? ` · ${edition.mcqs.length}-question quiz` : ''}`
+                    ? `${edition.items.length} ${edition.items.length === 1 ? 'story' : 'stories'}${quiz ? ` · ${quiz}-question quiz` : ''}`
                     : 'New every evening at 6 PM'}
                 </span>
               </div>

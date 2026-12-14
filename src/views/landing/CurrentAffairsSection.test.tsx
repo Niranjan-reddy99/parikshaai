@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { CurrentAffairsSection } from './CurrentAffairsSection';
+import { CurrentAffairsSection, LATEST_URL } from './CurrentAffairsSection';
 
 const { fetchCaEdition, peekCaEdition } = vi.hoisted(() => ({
   fetchCaEdition: vi.fn(),
@@ -26,11 +26,34 @@ const EDITION = {
   mcqs: [{}, {}, {}, {}, {}],
 };
 
+/** The build's headline file: answers `file` for LATEST_URL, or 404 when null. */
+const fetchMock = vi.fn();
+function serveLatestFile(file: unknown) {
+  fetchMock.mockImplementation((url: string) =>
+    Promise.resolve(url === LATEST_URL && file
+      ? { ok: true, json: () => Promise.resolve(file) }
+      : { ok: false, json: () => Promise.resolve(null) }));
+}
+
+beforeEach(() => {
+  serveLatestFile(null);
+  vi.stubGlobal('fetch', fetchMock);
+});
+
 afterEach(() => {
   fetchCaEdition.mockReset();
   peekCaEdition.mockReset();
   peekCaEdition.mockReturnValue(null);
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
 });
+
+const FILE = {
+  date: '2026-12-13',
+  items: EDITION.items.slice(0, 3),
+  mcqs: [],
+  quiz: 5,
+};
 
 describe('CurrentAffairsSection (public website)', () => {
   it('lists the latest stories, each linking to that story on the free page', async () => {
@@ -63,6 +86,35 @@ describe('CurrentAffairsSection (public website)', () => {
     const cta = await screen.findByRole('link', { name: /Open current affairs/ });
     expect(cta).toHaveAttribute('href', '/current-affairs');
     expect(screen.getByText('New every evening at 6 PM')).toBeInTheDocument();
+  });
+
+  it('shows the build’s headlines at once, without waiting for the API', async () => {
+    serveLatestFile(FILE);
+    fetchCaEdition.mockReturnValue(new Promise(() => { /* the API server is still waking up */ }));
+    render(<CurrentAffairsSection />);
+    expect(await screen.findByText('Solar plant opens in Kuppam')).toBeInTheDocument();
+    expect(screen.getByText(/3 stories · 5-question quiz/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(LATEST_URL, expect.anything());
+  });
+
+  it('replaces the build’s headlines with a newer edition from the API', async () => {
+    serveLatestFile(FILE);
+    let answer: (value: unknown) => void = () => {};
+    fetchCaEdition.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    render(<CurrentAffairsSection />);
+    await screen.findByText('Solar plant opens in Kuppam');
+    answer({ ...EDITION, date: '2026-12-14', items: [story(9, 'polity', 'Parliament passes the new bill', ['UPSC'])] });
+    expect(await screen.findByText('Parliament passes the new bill')).toBeInTheDocument();
+    expect(screen.queryByText('Solar plant opens in Kuppam')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Read today’s current affairs/ })).toHaveAttribute('href', '/current-affairs/2026-12-14');
+  });
+
+  it('keeps the build’s headlines when the API cannot be reached', async () => {
+    serveLatestFile(FILE);
+    fetchCaEdition.mockRejectedValue(new Error('offline'));
+    render(<CurrentAffairsSection />);
+    expect(await screen.findByText('Nipah watch in Telangana')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Read today’s current affairs/ })).toHaveAttribute('href', '/current-affairs/2026-12-13');
   });
 
   it('treats an empty edition like no edition', async () => {

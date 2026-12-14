@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addToSitemap, renderStoryPage, toDays, writePages } from '../../scripts/generate-ca-pages';
+import { LATEST_FILE, addToSitemap, renderStoryPage, toDays, writeLatestSnapshot, writePages } from '../../scripts/generate-ca-pages';
 
 const story = (rank: number, headline: string, extra: Record<string, unknown> = {}) => ({
   rank, category: 'polity', category_label: 'Polity & Governance', tags: ['UPSC', 'APPSC'],
@@ -69,6 +69,25 @@ describe('generate-ca-pages', () => {
     const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(m => JSON.parse(m[1]));
     expect(ld[0]['@type']).toBe('NewsArticle');
     expect(ld[0].datePublished).toBe('2026-12-13T18:00:00+05:30');
+  });
+
+  it('saves the latest day’s headlines for the website section, and nothing more', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ca-latest-'));
+    writeLatestSnapshot(toDays(EDITIONS), dir);
+    const file = JSON.parse(readFileSync(join(dir, LATEST_FILE), 'utf8'));
+    expect(file.date).toBe('2026-12-13');
+    expect(file.quiz).toBe(1);
+    expect(file.mcqs).toEqual([]);
+    expect(file.items).toEqual([
+      { id: 1, rank: 1, category: 'polity', tags: ['UPSC', 'APPSC'], en: { headline: 'President assents to the 107th Amendment' } },
+      { id: 2, rank: 2, category: 'polity', tags: ['UPSC', 'APPSC'], en: { headline: 'Second story' } },
+    ]);
+  });
+
+  it('writes no headline file when there are no days', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ca-latest-'));
+    writeLatestSnapshot([], dir);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it('adds the archive, months and stories to the sitemap once', () => {

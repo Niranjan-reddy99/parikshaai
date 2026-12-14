@@ -11,6 +11,7 @@ is organized — not every commit.
 - The rest of the website matches it. Buttons and cards are flat with soft shadows instead of the raised "game" edges, every button uses one deeper teal that keeps white text easy to read, each section's small label above its heading is now a pill with a saffron dot, and headings are slightly lighter. The closing "Stop guessing" banner is now deep navy instead of teal.
 
 ### Fixed
+- The "Daily current affairs" section on the website showed grey loading bars until the API server answered, which took 1–2 seconds and longer when the server had to wake up. The nightly website build (and every deploy) now also saves the latest day's headlines as a small file on the website itself, which shows at once. The section still asks the API at the same time and switches to its copy when it arrives, so an edition published after the build still shows. In a test with the API held back for 8 seconds, the headlines showed after about 1 second instead of 9.
 - The practice demo at the top of the website showed an empty card for a moment between questions. The next question now slides in while the last one slides out, so the card is never empty.
 
 ## 2026-12-14 — Popups and phone menu: shared building blocks (step 1)
