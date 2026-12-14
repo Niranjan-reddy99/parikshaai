@@ -4,6 +4,15 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Popups and phone menu: shared building blocks (step 1)
+
+### Added
+- Two shared building blocks, from the shadcn/ui collection: a popup and a side panel. They use our own colours, and they take care of the details each screen used to do on its own: keyboard focus stays inside while they are open, Escape and a tap outside close them, screen readers announce them by name, and the page behind does not scroll. More popups can now move to these one at a time.
+
+### Changed
+- The "Submit your exam?" popup in mock tests now uses the shared popup. It looks the same and still starts on "Keep going", so an accidental Enter never submits the exam. Escape or a tap outside still means "Keep going". The Tab key can no longer move to the exam page behind it.
+- The phone menu now uses the shared side panel. It looks the same. It now also keeps keyboard focus inside, has a name for screen readers ("Menu"), and puts the focus back on the menu button when it closes.
+
 ## 2026-12-14 — Current affairs: PIB and Indian Express feeds read again
 
 ### Fixed

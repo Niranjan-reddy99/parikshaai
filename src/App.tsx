@@ -40,6 +40,7 @@ import { PremiumGateModal } from "./components/PremiumGateModal";
 import { ReviewPrompt } from "./components/reviews/ReviewPrompt";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
 import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
+import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet";
 import { ToastProvider, useToast } from "./components/Toast";
 import { ComingSoonModal } from "./components/ComingSoonModal";
 import { ExamGradingOverlay } from "./components/ExamGradingOverlay";
@@ -448,6 +449,7 @@ function AppContent() {
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [desktopSidebarHidden, setDesktopSidebarHidden] = useState(() => {
     try {
       return localStorage.getItem("app-sidebar-hidden") === "true";
@@ -631,15 +633,6 @@ function AppContent() {
   useEffect(() => {
     if (!isMobileLayout) setMobileNavOpen(false);
   }, [isMobileLayout]);
-
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [mobileNavOpen]);
 
   // ── User Stats (localStorage) ────────────────────────────────────────────────
   const [userStats, setUserStats] = useState<UserStats>(() =>
@@ -2936,6 +2929,7 @@ function AppContent() {
 
                 <button
                   type="button"
+                  ref={mobileMenuButtonRef}
                   onClick={() => setMobileNavOpen(true)}
                   style={{
                     width: 42,
@@ -3010,9 +3004,20 @@ function AppContent() {
         )}
         {/* ── End Top Bar ─────────────────────────────────────────────────────── */}
 
-        {showMobileAppChrome && mobileNavOpen && (
-          <div className="mobile-drawer-backdrop" onClick={() => setMobileNavOpen(false)}>
-            <div className="nav-drawer-surface" onClick={(event) => event.stopPropagation()}>
+        <Sheet open={showMobileAppChrome && mobileNavOpen} onOpenChange={setMobileNavOpen}>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            aria-describedby={undefined}
+            className="nav-drawer-sheet nav-drawer-surface gap-0 overflow-y-auto border-r-0 p-0"
+            overlayClassName="mobile-drawer-backdrop nav-drawer-overlay"
+            onCloseAutoFocus={(event) => {
+              // the menu button lives outside the sheet, so hand focus back to it
+              event.preventDefault();
+              mobileMenuButtonRef.current?.focus({ preventScroll: true });
+            }}
+          >
+            <SheetTitle className="sr-only">Menu</SheetTitle>
               <PlatformNavbar
                 user={user}
                 view={view}
@@ -3046,9 +3051,8 @@ function AppContent() {
                 onOpenPremium={() => { setPremiumModalPlan('yearly'); setShowPremiumModal(true); }}
                 showCurrentAffairs={showCurrentAffairs}
               />
-            </div>
-          </div>
-        )}
+          </SheetContent>
+        </Sheet>
 
         {/* ── Body: sidebar + content ─────────────────────────────────────────── */}
         <div className="app-frame" style={{ flex: 1, overflow: "hidden" }}>

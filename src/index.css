@@ -1,6 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Telugu:wght@400;500;600;700;800&display=swap');
 
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* shadcn/ui colour names (src/components/ui/dialog.tsx and sheet.tsx), mapped onto
+   the Play tokens so they follow light and dark mode. Only these five names are
+   added, so the Tailwind classes already in use keep their meaning. */
+@theme inline {
+  --color-background: var(--pl-card);
+  --color-foreground: var(--pl-ink);
+  --color-muted-foreground: var(--pl-ink-2);
+  --color-border: var(--pl-line);
+  --color-ring: var(--pl-teal);
+}
 
 :root {
   color-scheme: light;
@@ -2310,6 +2322,16 @@ body {
   display: flex;
   background: rgba(15, 23, 42, 0.42);
   backdrop-filter: blur(4px);
+}
+
+/* The phone menu is a Radix sheet (src/components/ui/sheet.tsx): the panel and the
+   dimmed layer are siblings now. In the app shell the panel starts below the status
+   bar and above the system bar, like the old backdrop did. */
+html.native-shell .nav-drawer-sheet {
+  top: var(--app-safe-top) !important;
+  bottom: var(--app-safe-bottom) !important;
+  left: var(--app-safe-left) !important;
+  height: auto;
 }
 
 .mobile-bottom-nav {

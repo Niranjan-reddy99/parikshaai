@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Send } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog';
 import '../../styles/play/exam.css';
 
 interface MockSubmitConfirmModalProps {
@@ -20,29 +21,28 @@ export function MockSubmitConfirmModal({
   const unanswered = Math.max(0, total - answered);
   const keepGoingRef = useRef<HTMLButtonElement>(null);
   // the exam timer re-renders the parent every second, so keep the latest
-  // handler in a ref and run the focus / Escape setup only once
+  // handler in a ref
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
 
-  useEffect(() => {
-    keepGoingRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') cancelRef.current(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
+  // Escape and a tap outside both mean "keep going".
   return (
-    <div className="mk-modal-backdrop" onClick={onCancel}>
-      <div
-        className="mk-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mk-submit-title"
-        onClick={(event) => event.stopPropagation()}
+    <Dialog open onOpenChange={(open) => { if (!open) cancelRef.current(); }}>
+      <DialogContent
+        className="mk-modal block"
+        overlayClassName="mk-modal-backdrop"
+        showCloseButton={false}
+        onOpenAutoFocus={(event) => {
+          // start on the safe choice, so Enter never submits by accident
+          event.preventDefault();
+          keepGoingRef.current?.focus();
+        }}
       >
         <span className="mk-modal-icon" aria-hidden="true"><Send size={22} /></span>
-        <h2 id="mk-submit-title">Submit your exam?</h2>
-        <p>You can't change your answers after this. Your score and the answer review come next.</p>
+        <DialogTitle asChild><h2>Submit your exam?</h2></DialogTitle>
+        <DialogDescription asChild>
+          <p>You can't change your answers after this. Your score and the answer review come next.</p>
+        </DialogDescription>
 
         <ul className="mk-modal-stats">
           <li data-tone="teal"><b>{answered}</b><span>Answered</span></li>
@@ -59,7 +59,7 @@ export function MockSubmitConfirmModal({
           <button type="button" ref={keepGoingRef} className="mk-btn mk-btn-ghost" onClick={onCancel}>Keep going</button>
           <button type="button" className="mk-btn" onClick={onConfirm}>Submit exam</button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
