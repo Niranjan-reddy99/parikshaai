@@ -12,7 +12,7 @@ Shared context for the marketing skills in `.claude/skills/`. Drafted from the s
 - **What it does:** Official past papers turned into practice tests (Practice Mode and timed Exam Mode), every question explained by AI, attempt history and weak-area tracking, a daily current affairs briefing with a quiz, plus game-like practice (Battle, Sprint, Study Hall, Daily 10 streak).
 - **Category (how people search):** "APPSC Group 2 previous year papers", "TGPSC Group 1 PYQ", "UPSC prelims PYQ with explanation", "AP police constable previous papers", "current affairs in Telugu".
 - **Type:** Consumer web app (PWA at parikshagpt.in) plus Android app; freemium subscription.
-- **Pricing:** Free plan = one full paper per commission (Practice + Exam mode). Premium: **₹299 for 6 months** or **₹599 for 12 months**, paid once via Razorpay (no auto-renewal). One free Premium day (24 h, once per account and per mobile number, checked by SMS code) after the first 10 answers. No struck-through "original" prices or "first 100" claims (removed 2026-12-14 as untrue).
+- **Pricing:** Free plan = one full paper per commission (Practice + Exam mode). Premium: **₹299 for 6 months** or **₹599 for 12 months**, paid once via Razorpay (no auto-renewal). One free Premium day (24 h, once per account) after the first 10 answers. No struck-through "original" prices or "first 100" claims (removed 2026-12-14 as untrue).
 
 ## 2. Target audience
 - **Who:** Government-job aspirants in Andhra Pradesh and Telangana, mostly 20–30, preparing for APPSC Group 1/2/3, TGPSC Group 1/2/3/4, AP/TS Police (SI, constable) and UPSC prelims. Many study in Telugu medium; many cannot afford big coaching fees. **[to confirm: age, share of Telugu-medium users]**

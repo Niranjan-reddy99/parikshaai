@@ -1,21 +1,11 @@
-/* The free Premium day: 24 hours of Premium, once per account and once per phone
-   number, after the student has answered 10 questions and checked their mobile number
-   with an SMS code. The server decides (POST /user/trial/start); these helpers only
-   read its answers and word the end time for students.
-
-   need_phone          everything else is fine; check a phone number, then call again
-   phone_used          that number already had a free day (another number can be tried)
-   phone_check_failed  the SMS check did not go through; send a new code */
+/* The free Premium day: 24 hours of Premium, once per account, after the student has
+   answered 10 questions. The server decides (POST /user/trial/start); these helpers
+   only read its answers and word the end time for students. */
 
 export type FreeDayResult =
   | { ok: true; endsAt: string }
   | { ok: false; code: 'need_answers'; answered: number; needed: number }
-  | {
-      ok: false;
-      code: 'used' | 'already_premium' | 'need_phone' | 'phone_used' | 'phone_check_failed' | 'signin' | 'error';
-    };
-
-const PLAIN_REFUSALS = new Set(['used', 'already_premium', 'need_phone', 'phone_used']);
+  | { ok: false; code: 'used' | 'already_premium' | 'signin' | 'error' };
 
 /* Turns the server's reply into a FreeDayResult. */
 export function readFreeDayReply(status: number, body: unknown): FreeDayResult {
@@ -36,11 +26,8 @@ export function readFreeDayReply(status: number, body: unknown): FreeDayResult {
         needed: Number.isFinite(needed) && needed > 0 ? needed : 10,
       };
     }
-    if (typeof detail.code === 'string' && PLAIN_REFUSALS.has(detail.code)) {
-      return { ok: false, code: detail.code as 'used' | 'already_premium' | 'need_phone' | 'phone_used' };
-    }
+    if (detail.code === 'used' || detail.code === 'already_premium') return { ok: false, code: detail.code };
   }
-  if (status === 400 && detail.code === 'phone_check_failed') return { ok: false, code: 'phone_check_failed' };
   return { ok: false, code: 'error' };
 }
 

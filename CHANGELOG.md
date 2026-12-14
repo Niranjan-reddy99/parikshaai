@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Phone check removed before going live
+
+### Removed
+- The SMS code (OTP) step before the free Premium day, described in the entry below, was taken out before it ever went live. Google charges about ₹6 per SMS after the first 10 a day, and the extra free days someone could get by making new Google accounts cost nothing to give. The free day stays once per account, locked in the database exactly as in "Free Premium day locked down before going live" below. No Firebase setup is needed for it, and phone numbers are not asked for or kept anywhere.
+
 ## 2026-12-14 — Phone check before the free Premium day
 
 ### Added

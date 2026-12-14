@@ -225,40 +225,18 @@ def test_get_user_subscription(app, client, monkeypatch):
 def test_start_free_day_uses_the_students_real_id(app, client, monkeypatch):
     _authed(app, uid="supabase-uuid", auth_provider="supabase")
     monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: ("supabase-uuid", "firebase-1"))
-    started: list[tuple] = []
-    monkeypatch.setattr(router_mod, "_start_free_day", lambda key, phone=None: started.append((key, phone)) or {"plan": "trial", "ends_at": "x"})
+    started: list[str] = []
+    monkeypatch.setattr(router_mod, "_start_free_day", lambda key: started.append(key) or {"plan": "trial", "ends_at": "x"})
     router_mod._subscription_cache["supabase-uuid"] = (0.0, {"is_premium": False})
     resp = client.post("/user/trial/start")
     assert resp.status_code == 200 and resp.json()["plan"] == "trial"
-    assert started == [("firebase-1", None)]
+    assert started == ["firebase-1"]
     assert "supabase-uuid" not in router_mod._subscription_cache
-
-
-def test_start_free_day_uses_only_the_number_from_the_checked_sms_token(app, client, monkeypatch):
-    _authed(app)
-    checked: list[str] = []
-    monkeypatch.setattr(router_mod, "_verified_free_day_phone", lambda token: checked.append(token) or "+919876543210")
-    started: list[tuple] = []
-    monkeypatch.setattr(router_mod, "_start_free_day", lambda key, phone=None: started.append((key, phone)) or {"plan": "trial", "ends_at": "x"})
-    resp = client.post("/user/trial/start", json={"phone_token": "sms-token", "phone": "+919999999999"})
-    assert resp.status_code == 200
-    assert checked == ["sms-token"]
-    assert started[0][1] == "+919876543210"   # a number sent in the body is ignored
-
-
-def test_start_free_day_stops_at_a_failed_sms_check(app, client, monkeypatch):
-    _authed(app)
-    def refuse(_token):
-        raise HTTPException(400, {"code": "phone_check_failed", "message": "m"})
-    monkeypatch.setattr(router_mod, "_verified_free_day_phone", refuse)
-    monkeypatch.setattr(router_mod, "_start_free_day", lambda *a, **k: pytest.fail("must not start without a checked number"))
-    resp = client.post("/user/trial/start", json={"phone_token": "forged"})
-    assert resp.status_code == 400 and resp.json()["detail"]["code"] == "phone_check_failed"
 
 
 def test_start_free_day_passes_the_reason_it_cannot_start(app, client, monkeypatch):
     _authed(app)
-    def refuse(_key, _phone=None):
+    def refuse(_key):
         raise HTTPException(409, {"code": "need_answers", "answered": 3, "needed": 10, "message": "m"})
     monkeypatch.setattr(router_mod, "_start_free_day", refuse)
     resp = client.post("/user/trial/start")

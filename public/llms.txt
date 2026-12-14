@@ -9,7 +9,7 @@
 - **Timed Exam Simulation**: Simulates official hall conditions with countdown timers and exact negative marking (-0.66 for UPSC, -0.33 for APPSC, etc.).
 - **Pricing & Free Access**:
   - Free Plan: 1 free verified paper per commission, up to 100 bookmarks, no card required.
-  - Free Premium Day: after the first 10 answers and an SMS check of an Indian mobile number, one free day (24 hours) of Premium per account and per number, no payment.
+  - Free Premium Day: after the first 10 answers, one free day (24 hours) of Premium per account, no payment.
   - Premium: ₹299 for 6 months or ₹599 for 12 months, paid once (no auto-renewal).
   - All-Inclusive: One subscription unlocks all commissions; all future papers added during subscription are included at zero extra cost.
 - **Study Notes**: Free downloadable visual revision handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.

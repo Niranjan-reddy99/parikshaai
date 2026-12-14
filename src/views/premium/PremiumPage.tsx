@@ -44,7 +44,7 @@ const PLAN_KEYS: PremiumPlanKey[] = ['yearly', 'half_yearly'];
 /* Answers to what stops students from paying. Keep every line true. */
 const FAQ: Array<{ q: string; a: string }> = [
   { q: 'Is this a subscription?', a: 'No. You pay once for 6 or 12 months. It does not renew, and we never charge you again on our own.' },
-  { q: 'Can I try before I pay?', a: `Yes. One full paper per exam board is always free, in Practice Mode and Exam Mode. After your first ${FREE_DAY.minAnswers} answers you can also turn on one free Premium day: every paper for ${FREE_DAY.hours} hours, with no payment. You check your mobile number with a one-time SMS code first; each account and each number gets one free day.` },
+  { q: 'Can I try before I pay?', a: `Yes. One full paper per exam board is always free, in Practice Mode and Exam Mode. After your first ${FREE_DAY.minAnswers} answers you can also turn on one free Premium day: every paper for ${FREE_DAY.hours} hours, with no payment.` },
   { q: 'Which exams are covered?', a: 'Official papers from UPSC, APPSC, TGPSC/TSPSC, APSLPRB and TSLPRB. New papers are added while your plan is active, at no extra cost.' },
   { q: 'How can I pay?', a: 'Through Razorpay: UPI apps, debit and credit cards, and net banking.' },
   { q: 'I paid but Premium is not on. What now?', a: `Please do not pay again. Email ${PAYMENT_HELP_EMAIL} with your payment ID and we will switch it on.` },

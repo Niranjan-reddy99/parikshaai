@@ -1,6 +1,4 @@
 """Unit tests for backend/subscriptions.py — plan normalization + exam paywall gating."""
-import time
-
 import pytest
 from fastapi import HTTPException
 
@@ -168,7 +166,7 @@ def test_start_free_day_asks_the_database_for_this_account(subs_db):
     subs_db.queue(ExecuteResult(data={"ok": True, "ends_at": ends, "hours": 24}))
     subscriptions._subscription_cache["u1"] = (0.0, {"is_premium": False})
     result = subscriptions._start_free_day("  u1 ")
-    assert subs_db.rpc_calls == [("start_free_premium_day", {"p_uid": "u1", "p_phone": None})]
+    assert subs_db.rpc_calls == [("start_free_premium_day", {"p_uid": "u1"})]
     assert result == {"plan": "trial", "is_premium": True, "ends_at": ends, "hours": 24}
     assert "u1" not in subscriptions._subscription_cache
 
@@ -183,7 +181,7 @@ def test_start_free_day_passes_on_the_answers_still_needed(subs_db):
     assert "6 more" in exc_info.value.detail["message"]
 
 
-@pytest.mark.parametrize("code", ["used", "already_premium", "need_phone", "phone_used"])
+@pytest.mark.parametrize("code", ["used", "already_premium"])
 def test_start_free_day_refuses_a_second_day_or_a_paying_student(subs_db, code):
     subs_db.queue(ExecuteResult(data={"ok": False, "code": code}))
     with pytest.raises(HTTPException) as exc_info:
@@ -210,63 +208,3 @@ def test_start_free_day_needs_an_account(subs_db):
         subscriptions._start_free_day("   ")
     assert exc_info.value.status_code == 400
     assert subs_db.rpc_calls == []
-
-
-def test_start_free_day_passes_the_checked_number_to_the_database(subs_db):
-    subs_db.queue(ExecuteResult(data={"ok": True, "ends_at": "2026-12-15T10:00:00+00:00", "hours": 24}))
-    subscriptions._start_free_day("u1", "+919876543210")
-    assert subs_db.rpc_calls == [("start_free_premium_day", {"p_uid": "u1", "p_phone": "+919876543210"})]
-
-
-def test_start_free_day_reports_a_number_the_database_refuses_as_a_failed_check(subs_db):
-    subs_db.queue(ExecuteResult(data={"ok": False, "code": "bad_phone"}))
-    with pytest.raises(HTTPException) as exc_info:
-        subscriptions._start_free_day("u1", "+911234")
-    assert exc_info.value.status_code == 400
-    assert exc_info.value.detail["code"] == "phone_check_failed"
-
-
-# ── The SMS check: only a fresh, genuine SMS sign-in for an Indian mobile counts ──
-
-def _sms_claims(**overrides):
-    claims = {
-        "sub": "phone-user",
-        "phone_number": "+919876543210",
-        "auth_time": int(time.time()) - 30,
-        "firebase": {"sign_in_provider": "phone", "identities": {"phone": ["+919876543210"]}},
-    }
-    claims.update(overrides)
-    return claims
-
-
-def test_a_fresh_sms_sign_in_gives_the_number(monkeypatch):
-    monkeypatch.setattr(subscriptions, "verify_firebase_token", lambda token: _sms_claims())
-    assert subscriptions._verified_free_day_phone("token") == "+919876543210"
-
-
-def _not_genuine(_token):
-    raise ValueError("Invalid Firebase token")
-
-
-@pytest.mark.parametrize("token,claims", [
-    ("", None),                                                                   # nothing sent
-    ("x" * 5000, None),                                                           # absurd size
-    ("token", _not_genuine),                                                      # bad signature, wrong project, expired
-    ("token", _sms_claims(firebase={"sign_in_provider": "google.com"})),          # a Google sign-in, not an SMS one
-    ("token", _sms_claims(firebase={"sign_in_provider": "custom"})),
-    ("token", _sms_claims(phone_number="+15555550100")),                          # not an Indian number
-    ("token", _sms_claims(phone_number="+915876543210")),                         # not a mobile number
-    ("token", _sms_claims(phone_number=None)),
-    ("token", _sms_claims(auth_time=int(time.time()) - 16 * 60)),                 # SMS checked too long ago
-    ("token", _sms_claims(auth_time=int(time.time()) + 600)),                     # time from the future
-    ("token", _sms_claims(auth_time="soon")),
-])
-def test_anything_but_a_fresh_indian_sms_sign_in_is_refused(monkeypatch, token, claims):
-    if callable(claims):
-        monkeypatch.setattr(subscriptions, "verify_firebase_token", claims)
-    else:
-        monkeypatch.setattr(subscriptions, "verify_firebase_token", lambda _t: claims)
-    with pytest.raises(HTTPException) as exc_info:
-        subscriptions._verified_free_day_phone(token)
-    assert exc_info.value.status_code == 400
-    assert exc_info.value.detail["code"] == "phone_check_failed"

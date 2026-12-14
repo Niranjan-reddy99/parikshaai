@@ -570,7 +570,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ctaSecondaryHref: '/exams',
     highlights: [
       { title: 'Free Trial Always Available', desc: '1 free paper per commission, 100 bookmarks, zero payment card required.' },
-      { title: 'One Free Premium Day', desc: 'After your first 10 answers and a quick SMS check of your mobile number, open every paper for 24 hours, once per account and number, with no payment.' },
+      { title: 'One Free Premium Day', desc: 'After your first 10 answers, open every paper for 24 hours, once per account, with no payment.' },
       { title: 'All Commissions Included', desc: 'UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB under one single subscription.' },
       { title: 'Zero Hidden Fees', desc: 'Every future paper added during your subscription is included at zero extra cost.' },
     ],

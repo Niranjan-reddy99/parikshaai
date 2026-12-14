@@ -30,8 +30,7 @@ interface AuthContextValue {
   freeDayAvailable: boolean;
   /** When the running free Premium day ends (ISO time), or null. */
   freeDayEndsAt: string | null;
-  /** Without a phone token it only checks ('need_phone' means: check a number next). */
-  startFreeDay: (phoneToken?: string) => Promise<FreeDayResult>;
+  startFreeDay: () => Promise<FreeDayResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -353,7 +352,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await fetchSubscription(user.uid);
   };
 
-  const startFreeDay = async (phoneToken?: string): Promise<FreeDayResult> => {
+  const startFreeDay = async (): Promise<FreeDayResult> => {
     if (!user) return { ok: false, code: 'signin' };
     const token = await getApiToken();
     if (!token) return { ok: false, code: 'signin' };
@@ -361,10 +360,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await fetch(`${API_BASE}/user/trial/start`, {
         method: 'POST',
-        headers: phoneToken
-          ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-          : { Authorization: `Bearer ${token}` },
-        body: phoneToken ? JSON.stringify({ phone_token: phoneToken }) : undefined,
+        headers: { Authorization: `Bearer ${token}` },
       });
       result = readFreeDayReply(res.status, await res.json().catch(() => null));
     } catch {

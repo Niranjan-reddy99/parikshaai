@@ -20,13 +20,6 @@ describe('readFreeDayReply', () => {
     expect(readFreeDayReply(401, null)).toEqual({ ok: false, code: 'signin' });
   });
 
-  it('reads the phone check answers', () => {
-    expect(readFreeDayReply(409, { detail: { code: 'need_phone' } })).toEqual({ ok: false, code: 'need_phone' });
-    expect(readFreeDayReply(409, { detail: { code: 'phone_used' } })).toEqual({ ok: false, code: 'phone_used' });
-    expect(readFreeDayReply(400, { detail: { code: 'phone_check_failed' } })).toEqual({ ok: false, code: 'phone_check_failed' });
-    expect(readFreeDayReply(400, { detail: 'Missing firebase_uid' })).toEqual({ ok: false, code: 'error' });
-  });
-
   it('treats anything else as an error, never as started', () => {
     expect(readFreeDayReply(200, { plan: 'trial' })).toEqual({ ok: false, code: 'error' });
     expect(readFreeDayReply(500, { detail: 'boom' })).toEqual({ ok: false, code: 'error' });
