@@ -255,3 +255,13 @@ def test_blank_lines_between_question_options_and_explanation():
     weekly = tc.build_weekly(DAY, [{"question": "Q", "options": ["a", "b", "c", "d"], "correct": 0,
                                     "total_voters": 4, "correct_votes": 1}])[-1]["html"]
     assert "<b>1. Q</b>\n\nA) a" in weekly and "D) d\n\nAnswer:" in weekly
+
+
+def test_preview_explains_why_a_long_question_comes_first_as_text():
+    long_question = "Consider the following statements: " + " ".join(
+        f"{n}. Statement number {n} says something long and detailed about the Act." for n in range(1, 8))
+    steps = tc.build_ca_quiz(DAY, [mcq(1, question=long_question, te=False)], lang="en")
+    preview = "\n".join(tc.preview_messages("ca_quiz", datetime(2026, 12, 14, 13, 30, tzinfo=timezone.utc), steps,
+                                             datetime(2026, 12, 14, 12, 40, tzinfo=timezone.utc)))
+    assert "📄 <i>Full question, sent as a message first" in preview
+    assert "Full question" not in steps[1]["html"]       # only in the owner's preview, never the channel

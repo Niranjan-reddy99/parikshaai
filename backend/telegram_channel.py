@@ -501,6 +501,9 @@ def step_preview(step: dict) -> str:
         if step.get("explanation"):
             lines += ["", f"💡 {esc(step['explanation'])}"]
         return "\n".join(lines)
+    if str(step.get("ref") or "").endswith(":text"):
+        return ("📄 <i>Full question, sent as a message first because it is longer than a Telegram "
+                "poll allows. The answer poll with ✅ and 💡 comes right after it.</i>\n\n" + (step.get("html") or ""))
     return step.get("html") or ""
 
 
