@@ -1,157 +1,116 @@
-# ParikshaGPT — PYQ Intelligence Platform
+# ParikshaGPT
 
-AI-powered exam preparation for UPSC, TSPSC, APPSC, and other Indian PSC exams. Aggregates official PYQ question banks, surfaces topic patterns, and tracks your preparation progress.
+Exam preparation for UPSC, TSPSC, APPSC, Police SI and other Indian government exams: real
+previous-year papers with answers and explanations, mock tests, daily current affairs in English
+and Telugu, and progress tracking.
 
 **Live:** [parikshagpt.in](https://parikshagpt.in)
 
----
-
-## Architecture
+## How it fits together
 
 ```
-Browser (React 19 + TypeScript + Vite + Tailwind)
-    │   served from Firebase Hosting, deployed via
-    │   .github/workflows/firebase-deploy.yml on push to `main`
-    │
-    └── API_BASE ──► FastAPI Backend (Render.com, Docker Web Service)
-                     backend/main.py — APP_ROLE=both (public + admin routes together)
-                         │
-                         ├── Supabase PostgreSQL  ← questions, papers, jobs
-                         ├── Vertex AI            ← extraction, tagging, explanations
-                         └── Firebase Auth        ← user identity, JWT verification
+Students (website, phone website, Android app)
+        │
+        ▼
+Website ── React 19 + Vite, on Firebase Hosting (parikshagpt.in)
+        │  sign-in: Supabase Auth (Google)
+        ▼
+Backend ── FastAPI on Google Cloud Run, reached at api.parikshagpt.in
+        │
+        ├── Supabase PostgreSQL ── questions, papers, students, payments, current affairs
+        ├── Google Vertex AI (Gemini) ── explanations, AI tutor, current affairs writing
+        ├── Razorpay (website) / Google Play Billing (Android) ── Premium payments
+        └── Resend (email), Web Push (notifications), Telegram (channel posts)
 ```
 
-Previously deployed on Railway (backend) and Vercel (frontend) — both fully migrated
-away from; no leftover config for either remains in this repo.
+Full picture: [docs/architecture.md](docs/architecture.md).
 
----
+## Documentation
 
-## Repository Structure
+| Read this | For |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | the parts, who can do what, limits, AI models, costs |
+| [docs/frontend.md](docs/frontend.md) | website pages, phone layout, static pages for Google, Android app |
+| [docs/backend.md](docs/backend.md) | the API: every address and who can use it |
+| [docs/database.md](docs/database.md) | tables, switches, scheduled jobs, how to change the database |
+| [docs/operations.md](docs/operations.md) | deploys, settings, the daily timeline, common jobs, undoing a bad release |
+| [docs/scripts.md](docs/scripts.md) | the hand-run scripts and which are still useful |
+| [CHANGELOG.md](CHANGELOG.md) | plain-language history of changes |
+| [deploy/cloudrun/README.md](deploy/cloudrun/README.md) | Cloud Run setup details |
+
+Older plans and reviews are kept in [docs/history/](docs/history/) for reference; they may be out
+of date.
+
+## Folders
 
 ```
-/
-├── src/                          # React frontend
-│   ├── App.tsx                   # Root — shared state, auth, navigation
-│   ├── views/                    # One file per page/view
-│   ├── components/               # Shared UI components
-│   │   ├── admin/                # Admin-only modals and panels
-│   │   ├── skeletons/            # Loading state components
-│   │   └── ui/                   # Reusable primitives (Button, Card…)
-│   ├── contexts/                 # Auth, Catalog, Exam React contexts
-│   ├── lib/                      # Utilities (api.ts, stats.ts, tokens.ts…)
-│   └── types/                    # Shared TypeScript types
-│
-├── backend/                      # FastAPI Python backend
-│   ├── main.py                   # All REST endpoints (~9200 lines)
-│   ├── pipeline.py               # PDF → questions extraction pipeline
-│   ├── config.py                 # Supabase + Firebase clients
-│   ├── models.py                 # Pydantic schemas
-│   ├── papers.py                 # Paper/exam metadata helpers
-│   ├── canonical_taxonomy.py     # Subject/topic normalisation rules
-│   ├── pattern_classifier.py     # ML pattern classification
-│   ├── public_metadata_helpers.py # Feed/catalog builders
-│   ├── public_metadata_queries.py # Supabase query helpers
-│   ├── row_quality.py            # Data quality scoring
-│   ├── ai_models.py              # Vertex AI / Gemini client init
-│   ├── extractor/                # PDF extraction modules
-│   ├── scripts/                  # One-off repair, backfill, audit scripts
-│   ├── schema.sql                # Supabase table definitions
-│   └── migrations/               # Dated DB migration scripts (run manually in Supabase SQL Editor)
-│
-├── frontend/                     # Admin frontend (local only, port 4001)
-│   └── src/App.tsx               # Paper upload, job tracking, editing
-│
-└── server.ts                     # Legacy Express server (local dev only)
+src/                 website and Android app (React)
+  views/             one file per page; *.android.tsx = phone version
+  components/        shared parts (admin/, home/, papers/, play/, reviews/, sprint/, ui/)
+  contexts/          shared state: sign-in, catalog, exam, practice, mock
+  lib/               API calls, payments, notifications, caches, helpers
+  sprint/            Daily Sprint game (/sprint)
+frontend/            admin app (owner's laptop only)
+scripts/             build-time page generators for Google
+backend/
+  main.py            builds the API app (middleware, routers, health checks)
+  routers/           the API, one file per area
+  extractor/         PDF → questions (used by the admin app)
+  migrations/        dated database changes
+  scripts/           hand-run tools (see docs/scripts.md)
+  tests/             backend tests
+deploy/cloudrun/     Cloud Run setup scripts
+android/             Android project (Capacitor)
+.github/workflows/   checks and deploys
 ```
 
----
+## Run it on your laptop
 
-## Local Development
+You need Node.js 20+ and Python 3.13. Copy `.env.example` to `.env.local` and
+`backend/.env.example` to `backend/.env`, and fill them in. Never commit them.
 
-### Prerequisites
-- Node.js 20+
-- Python 3.11+
-- A `.env.local` (frontend) and `backend/.env` (see `.env.example` files)
-
-### Frontend (student app)
 ```bash
 npm install
-npm run dev          # http://localhost:4005
+npm run dev
 ```
 
-### Admin Frontend
-```bash
-npm run dev:admin    # http://localhost:4001
-```
+The website opens at http://localhost:4005.
 
-### Backend
 ```bash
 cd backend
-python -m venv venv && source venv/activate
+python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
----
+For owner tools (paper upload), set `APP_ROLE=admin` in `backend/.env` and run
+`npm run dev:admin` (http://localhost:4001).
 
-## Deployment
+## Checks
 
-| Service | Platform | URL | Deploys via |
-|---|---|---|---|
-| Student frontend | Firebase Hosting | parikshagpt.in | `.github/workflows/firebase-deploy.yml` on push to `main` |
-| FastAPI backend | Render.com (Docker Web Service) | api.parikshagpt.in | Manual Deploy / auto-deploy from `main`, via root `Dockerfile` |
-| Admin frontend | Localhost only | 127.0.0.1:4001 | not deployed |
-| Staging frontend | Firebase Hosting (2nd site, same project) | parikshagpt-staging.web.app | `.github/workflows/firebase-deploy-staging.yml` on push to `staging` |
-| Staging backend | Render.com (separate "Staging" environment) | parikshagpt-backend-staging.onrender.com | Same root `Dockerfile`, tracks `staging` branch |
-
-The backend is moving from Render to Google Cloud Run (production and staging). Setup, the cutover steps and the day-to-day commands are in [`deploy/cloudrun/README.md`](deploy/cloudrun/README.md). Render stays live until the domain switch is verified.
-
-Staging uses a **separate Supabase project** — isolated from prod's real user/payment data, seeded with a copy of the real question/paper content so it's realistic to test against.
-
-### Firebase Hosting build-time env vars (GitHub Secrets, consumed by the workflow)
-| Variable | Purpose |
-|---|---|
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | Supabase client |
-| `VITE_POSTHOG_KEY` / `VITE_POSTHOG_HOST` | Analytics |
-
-The static frontend must not receive service-account JSON or Gemini/Vertex credentials.
-
-### Render backend environment variables
-| Variable | Purpose |
-|---|---|
-| `SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | Supabase service role key |
-| `FIREBASE_PROJECT_ID` | Firebase project ID |
-| `ADMIN_API_KEY` | Protects all `/admin/*` endpoints |
-| `ADMIN_EMAILS` | Allowlist for Bearer-JWT admin auth (comma-separated) |
-| `APP_ROLE` | `public` strips `/admin/*` routes entirely; `both` (current prod setting) keeps everything |
-| `GOOGLE_CLOUD_PROJECT` | GCP project for Vertex AI |
-| `GOOGLE_CLOUD_LOCATION` | GCP region (us-central1) |
-| `GOOGLE_GENAI_USE_VERTEXAI` | Must be `true`; AI Studio fallback is disabled |
-| `ALLOW_LAZY_EXPLANATION_GENERATION` | Keep `false` to serve cached explanations only and prevent user-triggered AI charges |
-| `GOOGLE_APPLICATION_CREDENTIALS_JSON` | Vertex AI service-account JSON |
-| `PUBLIC_INCLUDE_ALL_QUESTIONS` | `1` = serve all questions |
-| `DISABLE_EXAM_GATING` | `true` = disable paywall |
-
----
-
-## PDF Upload Workflow (Admin)
-
-All paper ingestion is done locally — data persists in Supabase and becomes immediately available to public users via Render.
-
-```
-1. Start local backend:  cd backend && uvicorn main:app --reload --port 8000
-2. Start admin frontend: npm run dev:admin
-3. Open http://localhost:4001 → upload PDF → pipeline extracts questions → saved to Supabase
-4. Public users see new questions immediately — no redeploy needed, the frontend reads live from Supabase
+```bash
+npm run lint
+npm test
+cd backend && pytest -q
 ```
 
----
+The same checks run on GitHub for every push to `main` and `staging`.
 
-## Security
+## Going live
 
-- All question endpoints require Firebase JWT (`Authorization: Bearer <token>`)
-- Admin endpoints require `X-Admin-Key` header (never deployed publicly)
-- Per-UID rate limiting: 200 requests / 10 min — scraper detection logged to stdout
-- CORS: explicit `CORS_ORIGINS` allowlist (set per-environment via env var) plus a regex permitting any localhost/127.0.0.1 port for local dev
-- No secrets committed to git (see `.gitignore`)
+- Push to `main` → the website and (when backend files changed) the backend deploy
+  automatically. The backend is checked after deploy and rolled back if it does not answer.
+- Push to `staging` → the staging website and staging backend, with a separate staging database.
+- Nothing goes to `main` without the owner's approval.
+
+Details: [docs/operations.md](docs/operations.md).
+
+## Security basics
+
+- Keys live in Cloud Run settings, GitHub Actions secrets and local `.env` files, never in git.
+- The website reads and writes data only through the backend; database tables do not accept the
+  website's public key.
+- Owner tools are off unless `APP_ROLE` is set to `admin` or `both`; the live server should use
+  `public` (the default).
+- Found a security problem? Please contact us privately through parikshagpt.in/contact instead of
+  opening a public issue.

@@ -4,6 +4,13 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Project documentation brought up to date
+
+### Changed
+- New documentation in `docs/`, checked against the code and the live setup on 14 Dec 2026: how the parts fit together, every website page, every API address and who may use it, every database table and daily job, how things go live, where settings live, and which hand-run scripts are still useful. `docs/README.md` is the index.
+- The main README and the facts in CLAUDE.md (architecture, files, commands, settings, AI model names) now describe today's setup: Cloud Run instead of Render, Supabase sign-in instead of Firebase, and the backend split into routers. The working rules in CLAUDE.md are unchanged.
+- Old plans, reviews and the first project guide moved to `docs/history/`, marked as no longer kept up to date. No code changed.
+
 ## 2026-12-14 — Telegram channel auto-poster (owner approves every post)
 
 ### Added

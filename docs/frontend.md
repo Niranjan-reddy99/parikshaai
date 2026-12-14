@@ -1,0 +1,132 @@
+# Website and apps
+
+Last checked: **14 Dec 2026** (commit `f1798ee`).
+
+React 19, TypeScript, Vite, Tailwind. One code base serves the laptop website, the phone website
+(installable as a PWA) and the Android app (Capacitor).
+
+## Entry points
+
+| Page | Entry file | Address |
+|---|---|---|
+| The app (every page below) | `index.html` → `src/main.tsx` → `src/App.tsx` | `parikshagpt.in/...` |
+| Daily Sprint (standalone game) | `sprint/index.html` → `src/sprint/main.tsx` | `/sprint` |
+| Admin app (local only) | `frontend/index.html` → `frontend/src/App.tsx` | `127.0.0.1:4001` |
+
+`src/App.tsx` holds the shared state (signed-in user, selected exam, current page) and switches
+between pages. It is not a router library: each page is a "view", and the address is `/<view>`
+(see `buildViewPath` in `App.tsx`). Firebase Hosting sends every app address to `index.html`
+(`firebase.json`, `rewrites`).
+
+**Phone vs laptop.** On screens under 768 px, and always in the Android app, `App.tsx` loads the
+`*.android.tsx` version of a page where one exists (`DashboardView`, `HomeView`, `CommissionView`,
+`ExamDetailView`, `BrowseView`, `PremiumView`, `ProfileView`, `Navbar`). The test is `isMobileUI` in
+`src/lib/platform.ts`. `AuthWelcome.android.tsx` is the phone-only sign-in welcome screen.
+
+## Pages
+
+Pages that work without signing in: Home (landing), Current Affairs, Study Material, Legal
+(`GUEST_VIEWS` in `App.tsx`). Every other page asks the student to sign in.
+
+| View | Address | File | What the student does there |
+|---|---|---|---|
+| home | `/` (landing when signed out) / `/home` | `LandingPage.tsx`, `HomeView(.android).tsx` | start page |
+| dashboard | `/dashboard` | `DashboardView(.android).tsx` | overview and progress |
+| commission | `/commission/<board>` | `CommissionView(.android).tsx` | one exam board's exams |
+| exam-detail | `/exam-detail/<board>/<exam>/<year>/<type>` | `ExamDetailView(.android).tsx` | one paper: practise or take a mock |
+| practice | `/practice` | `PracticeView.tsx`, `views/practice/` | practise questions with answers and explanations |
+| mock | `/mock` | `MockView.tsx`, `views/mock/` | timed mock test |
+| results / results-review | `/results`, `/results-review` | `ResultsView.tsx`, `ResultsQuestionReviewPage.tsx` | score and answer review |
+| report | `/report` | `ReportView.tsx` | AI paper analysis (not working; see Known gaps) |
+| browse | `/browse` | `BrowseView(.android).tsx` | browse papers and topics |
+| feed | `/feed` | `FeedView.tsx` | PYQ feed |
+| pattern-practice | `/pattern-practice` | `PatternPracticeView.tsx` | SSC pattern books |
+| current-affairs | `/current-affairs`, `/current-affairs/<date>` | `CurrentAffairsView.tsx`, `views/currentAffairs/` | daily current affairs (cards, MCQs, phone "shorts" reader) |
+| study-material | `/study-material` | `StudyMaterialView.tsx` | study notes |
+| bookmarks | `/bookmarks` | `BookmarksView.tsx` | saved questions |
+| leaderboard | `/leaderboard` | `LeaderboardView.tsx` | rankings |
+| badges | `/badges` | `BadgesView.tsx` | badges |
+| profile | `/profile` | `ProfileView(.android).tsx`, `views/profile/` | name, avatar, settings, notifications |
+| premium | `/premium` | `PremiumView(.android).tsx`, `views/premium/` | plans and payment |
+| referral | `/referral` | `ReferralView.tsx` | invite friends |
+| ai-copilot | `/ai-copilot` | `AICopilotView.tsx` | AI tutor (Premium) |
+| battle | `/battle` | `BattleView.tsx` | quiz battle against ParikshaBot |
+| study-hall | `/study-hall` | `StudyHallView.tsx` | focus timer |
+| sprint | `/sprint/play` | `src/sprint/` | Daily Sprint inside the app |
+| legal | `/legal` | `LegalView.tsx` | terms and privacy |
+
+`PatternBookIngestionView.tsx` and `PatternDebugView.tsx` are admin-only tools.
+
+## Shared state (`src/contexts/`)
+
+| Context | Holds |
+|---|---|
+| `AuthContext.tsx` | the signed-in user (Supabase Google sign-in), Premium status, sign-out |
+| `CatalogContext.tsx` | exam boards, exams and papers |
+| `ExamContext.tsx` | the selected paper and its loaded questions (with a local cache) |
+| `PracticeContext.tsx`, `MockContext.tsx` | the current practice set or mock test |
+
+## Useful files in `src/lib/`
+
+| File | What it does |
+|---|---|
+| `api.ts` | every call to the backend (adds the login token) |
+| `adminApi.ts` | calls used by admin tools |
+| `razorpay.ts`, `pricing.ts`, `playBilling.ts` | payments (website: Razorpay; Android: Google Play Billing) |
+| `push.ts` | browser notification subscribe and unsubscribe |
+| `posthog.ts` | analytics |
+| `questionCache.ts`, `caCache.ts` | local caches of question pages and current affairs |
+| `stats.ts`, `parikshaScore.ts` | progress numbers and the Pariksha Score |
+| `daily.ts` | Daily 10 |
+| `platform.ts` | phone / laptop / Android app detection |
+| `seoRoutes.ts`, `seoContent.ts` | text for the static landing pages |
+| `caSlug.ts`, `caCategories.ts` | current-affairs story addresses and categories |
+| `oauthReturn.ts` | returning from Google sign-in |
+| `secureConsole.ts` | hides debug logs in production |
+
+`src/supabase.ts` creates the Supabase client (sign-in only; data goes through the backend).
+`src/firebase.ts` / `src/lib/firebaseConfig.ts` keep the legacy Firebase setup.
+
+## Static pages written at build time
+
+`npm run build` runs `vite build`, then three scripts that write plain HTML into `dist/` so Google
+and AI search can read the content:
+
+| Script | Writes |
+|---|---|
+| `scripts/generate-seo-pages.ts` | landing pages: `/pricing`, `/exams`, `/upsc-pyq`, `/appsc-pyq`, `/tspsc-pyq`, `/police-si-pyq`, `/contact`, ... and `sitemap.xml` |
+| `scripts/generate-paper-pages.ts` | `/papers` and one page per paper (`/papers/<slug>`, 10 sample questions), from `GET /meta/paper-pages` |
+| `scripts/generate-ca-pages.ts` | one page per current-affairs story (`/current-affairs/<date>/<story>`), month archives, `/current-affairs/archive`, `ca-latest.json` |
+
+Because current affairs publish at 6 PM IST, the website workflow also rebuilds once a day at
+6:50 PM IST so the new story pages appear.
+
+## Admin app (`frontend/`)
+
+Runs only on the owner's laptop: `npm run dev:admin` (port 4001) with a local backend on port 8000.
+Used to upload paper PDFs, follow extraction jobs, edit questions, publish papers and handle
+student reports. It is never deployed.
+
+## Android app
+
+Capacitor wraps the built website (`capacitor.config.ts`, app id `in.parikshagpt.app`). Build and
+release commands are in `package.json` (`android:*`). Payments in the app use Google Play Billing.
+Testing notes: [android-testing.md](android-testing.md).
+
+## Known gaps
+
+- **`/report` does not work on the live site.** No button in the app leads to it, and its
+  "Analyse" and chat buttons call `/api/generate-report` and `/api/chat`. Those addresses exist
+  only in `server.ts`, the old Express server, which is not deployed. Either move the two calls
+  to the backend or remove the page.
+- **`server.ts`** (`npm run server`) is kept for local experiments only. Production does not run it.
+
+## Running and testing
+
+```bash
+npm install
+npm run dev          # http://localhost:4005, talks to VITE_API_URL
+npm run lint         # TypeScript check
+npm test             # Vitest (the same tests CI runs)
+npm run build        # production build plus the static pages
+```

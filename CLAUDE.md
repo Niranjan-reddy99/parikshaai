@@ -23,70 +23,80 @@ You are a senior full-stack engineer AND product architect. Not an assistant wai
 
 ## Architecture
 
+Full, current docs: `docs/README.md` (architecture, frontend, backend, database, operations, scripts).
+Read the relevant page before changing an area, and update it in the same branch when a change makes it wrong.
+
 ```
-Browser (React 19 + TypeScript + Vite + Tailwind)
-    ↓ fetch
-Express server (server.ts, port 4000)         ← AI report generation (Gemini 2.0-Flash)
-    ↓
-FastAPI backend (backend/main.py, port 8000)  ← CRUD, auth, question bank, PDF pipeline
-    ↓
-Supabase PostgreSQL                           ← questions, explanations, jobs tables
-Firebase Firestore                            ← legacy user data
-Firebase Authentication                       ← Google OAuth, JWT verification
+Browser / phone / Android app (React 19 + TypeScript + Vite + Tailwind, Capacitor for Android)
+    │  Firebase Hosting (parikshagpt.in); sign-in with Supabase Auth (Google)
+    ↓ fetch (src/lib/api.ts)
+FastAPI backend (backend/main.py + backend/routers/) on Google Cloud Run, at api.parikshagpt.in
+    ├── Supabase PostgreSQL   ← all app data (service-role key; RLS on every table)
+    ├── Vertex AI (Gemini)    ← explanations, AI tutor, current affairs
+    ├── Razorpay / Play Billing, Resend email, Web Push, Telegram
+    └── pg_cron in Supabase calls the backend for daily jobs (current affairs, reminders, Telegram)
 ```
+
+Firestore is no longer used. `user_id_mapping` links Supabase user ids to old Firebase ids
+(most student tables still use a `firebase_uid` column). `server.ts` (Express) is legacy and not deployed.
 
 ### Key Files
 
 | File | Role |
 |---|---|
-| `src/App.tsx` | Root component + all shared state (auth, questions, navigation) — view-state driven |
-| `src/views/` | One file per view: `DashboardView`, `HomeView`, `CommissionView`, `ExamDetailView`, `PracticeView`, `MockView`, `ResultsView`, `BrowseView`, `ReportView`, `FeedView`, `BadgesView` |
-| `src/components/` | `Navbar`, `QuestionModal`, `admin/` (CostModal, DeleteExamModal, RenameModal, EditQuestionModal, UploadPaperModal) |
-| `src/lib/` | `utils.ts` (cn, normalizeSubject), `examUtils.ts`, `stats.ts` (localStorage), `tokens.ts` |
+| `src/App.tsx` | Root component + shared state; view-state navigation (`/<view>` addresses); loads `*.android.tsx` pages on phones |
+| `src/views/` | One file per page (Dashboard, Home, Commission, ExamDetail, Practice, Mock, Results, Browse, Feed, CurrentAffairs, Premium, Profile, Battle, StudyHall, ...) |
+| `src/contexts/` | Auth, Catalog, Exam, Practice, Mock state |
+| `src/lib/` | `api.ts` (all backend calls), `razorpay.ts`, `playBilling.ts`, `push.ts`, `posthog.ts`, caches, helpers |
+| `src/sprint/` | Daily Sprint, its own page at `/sprint` |
 | `src/types/index.ts` | Shared TypeScript types: `Question`, `View`, `ExamSession`, `CommissionMap`, `WeightageItem` |
-| `server.ts` | Express — `/api/generate-report`, `/api/chat` (Gemini 2.0-Flash), Vite middleware |
-| `backend/main.py` | FastAPI — all REST endpoints; admin auth via `X-Admin-Key` header |
-| `backend/pipeline.py` | PDF → questions pipeline |
-| `backend/models.py` | Pydantic schemas |
-| `backend/schema.sql` | Supabase table definitions |
+| `frontend/` | Admin app (owner's laptop only, port 4001) |
+| `scripts/generate-*.ts` | Static pages for Google, written during `npm run build` |
+| `backend/main.py` | Builds the FastAPI app: middleware, routers, health checks (`/livez`, `/readyz`) |
+| `backend/routers/` | The API: public, admin, payments, ai_layer, engagement, current_affairs, reminders, telegram, reviews, daily, sprint, exam_sessions, paper_pages |
+| `backend/auth.py`, `backend/subscriptions.py` | Sign-in checks, owner check, Premium / free-paper rules |
+| `backend/pipeline.py`, `backend/extractor/` | PDF → questions (admin only) |
+| `backend/ai_models.py` | Which Gemini model each job uses |
+| `backend/migrations/` | Dated SQL changes, run by hand in the Supabase SQL editor |
+| `backend/tests/` | Backend tests (`pytest`) |
 
 ### Views (navigation flow)
 
-`dashboard → home → commission → exam-detail → practice / mock → results → report → browse / feed / badges`
+`home (landing) → dashboard → commission → exam-detail → practice / mock → results → results-review`
+Also: browse, feed, pattern-practice, current-affairs, study-material, bookmarks, leaderboard, badges,
+profile, premium, referral, ai-copilot, battle, study-hall, sprint, legal.
+Without sign-in: home, current-affairs, study-material, legal.
 
 ### File Structure
 
 ```
 /
-├── src/
-│   ├── App.tsx           # Root + shared state
-│   ├── firebase.ts
-│   ├── views/
-│   ├── components/
-│   │   └── admin/
+├── src/                     # website + Android app
+│   ├── App.tsx
+│   ├── views/               # *.android.tsx = phone version
+│   ├── components/          # admin/, home/, papers/, play/, reviews/, sprint/, ui/
+│   ├── contexts/
 │   ├── lib/
+│   ├── sprint/
 │   └── types/
-├── server.ts
+├── frontend/                # admin app (local only)
+├── scripts/                 # build-time static page generators
 ├── backend/
-│   ├── main.py                        # FastAPI server — all REST endpoints
-│   ├── pipeline.py                    # PDF → questions pipeline (legacy path)
-│   ├── config.py                      # Supabase + Firebase clients
-│   ├── models.py                      # Pydantic schemas
-│   ├── schema.sql                     # Supabase table definitions
-│   ├── migrations/                    # Dated DB migration scripts (run manually in Supabase SQL Editor)
+│   ├── main.py              # app setup
+│   ├── routers/             # all REST endpoints
+│   ├── auth.py, subscriptions.py, config.py, ai_models.py, current_affairs.py, telegram_channel.py
+│   ├── pipeline.py          # PDF → questions pipeline
 │   ├── extractor/
 │   │   ├── universal_extractor.py     # PRIMARY: vision-based extractor (all exam types)
 │   │   ├── answer_key_parser.py       # Parse standalone answer key PDFs
 │   │   └── vision_extractor.py        # Fallback vision extractor (called by pipeline.py)
-│   ├── generate_all_explanations.py   # Bulk generate missing explanations
-│   ├── repair_explanations.py         # Re-generate bad explanations for statement questions
-│   ├── parse_and_ingest.py            # Import clean text files → questions
-│   ├── inject_answers.py              # AI-infer missing correct answers
-│   ├── repair_missing.py              # Re-extract missing question numbers from PDF
-│   ├── fix_duplicate_options.py       # Strip options embedded in question_text
-│   ├── delete_pdf_questions.py        # CLI to delete all questions from a source PDF
-│   ├── cache/                         # SHA256-keyed extraction cache
-│   └── archive/                       # Dead/one-off scripts (do not import)
+│   ├── migrations/          # dated SQL migrations
+│   ├── scripts/             # hand-run tools (see docs/scripts.md)
+│   ├── tests/
+│   ├── cache/               # SHA256-keyed extraction cache (made on first run, not in git)
+│   └── archive/             # Dead/one-off scripts (do not import)
+├── deploy/cloudrun/         # Cloud Run setup
+├── docs/                    # project documentation (docs/history = old plans)
 ├── .env.local
 └── backend/.env
 ```
@@ -94,44 +104,61 @@ Firebase Authentication                       ← Google OAuth, JWT verification
 ## Commands
 
 ```bash
-# Frontend / Express
-npm install && npm run dev        # Start dev server (port 4000)
-npm run build                     # Production build
+# Website
+npm install && npm run dev        # http://localhost:4005
+npm run dev:admin                 # admin app, http://localhost:4001 (needs local backend with APP_ROLE=admin)
+npm run build                     # production build + static pages
 npm run lint                      # TypeScript type check (tsc --noEmit)
+npm test                          # Vitest
 
 # Backend
 cd backend && source venv/bin/activate
 uvicorn main:app --reload --port 8000
+pytest -q
 
 # Manual paper processing (rarely needed)
 python pipeline.py <pdf_path> <exam_name> <year>
 
 # Fix missing explanations
-python repair_explanations.py [--dry-run]
+python scripts/repair_explanations.py [--dry-run]
 ```
+
+Deploys: push to `main` → Firebase Hosting + Cloud Run (backend files only); push to `staging` → staging.
+Nothing goes to `main` without the owner's approval. Details: `docs/operations.md`.
 
 ## Environment Variables
 
+Full list grouped by job: `docs/operations.md`. Live values are in Cloud Run settings and GitHub
+Actions secrets; local values in `.env.local` and `backend/.env`.
+
 ```bash
-# .env.local (frontend + Express)
-GEMINI_API_KEY=         # Gemini API key (used by server.ts for report/chat)
-APP_URL=                # Public URL of the app (e.g. http://localhost:4000)
+# .env.local (website)
+VITE_API_URL=           # backend address
+VITE_SUPABASE_URL=      # Supabase project URL (sign-in)
+VITE_SUPABASE_ANON_KEY= # Supabase public key
+VITE_POSTHOG_KEY=       # analytics
+VITE_POSTHOG_HOST=
 
 # backend/.env
 SUPABASE_URL=           # Supabase project URL
 SUPABASE_SERVICE_KEY=   # Supabase service-role key (bypasses RLS)
-FIREBASE_PROJECT_ID=    # Firebase project ID for auth token verification
-ADMIN_API_KEY=          # Required for all /admin/* FastAPI endpoints (X-Admin-Key header)
+SUPABASE_ANON_KEY=
+FIREBASE_PROJECT_ID=    # verifies old Firebase sign-ins
+ADMIN_API_KEY=          # required at startup; X-Admin-Key for local admin calls
+ADMIN_EMAILS=           # owner accounts (comma-separated)
+APP_ROLE=               # public (default, no /admin/*) | admin | both
+CORS_ORIGINS=           # allowed website addresses
 
 # Vertex AI — required by ALL Gemini calls in Python backend
-GOOGLE_CLOUD_PROJECT=   # GCP project ID (e.g. my-project-123456)
+GOOGLE_CLOUD_PROJECT=   # GCP project ID
 GOOGLE_CLOUD_LOCATION=  # GCP region (default: us-central1)
 GOOGLE_APPLICATION_CREDENTIALS=  # Path to GCP service account JSON key file
+GOOGLE_GENAI_USE_VERTEXAI=true
 
-# Unused in core pipeline (telegram_scraper.py only — optional)
-# TELEGRAM_API_ID=
-# TELEGRAM_API_HASH=
-# TELEGRAM_PHONE=
+# Payments, email, Telegram (only for those features)
+RAZORPAY_KEY_ID= RAZORPAY_KEY_SECRET= RAZORPAY_WEBHOOK_SECRET=
+RESEND_API_KEY= EMAIL_FROM=
+TELEGRAM_BOT_TOKEN= TELEGRAM_CHANNEL_ID= TELEGRAM_ADMIN_CHAT_ID=
 ```
 
 Never hardcode these. Always use `os.getenv("KEY")` in Python (never `os.environ["KEY"]`
@@ -217,10 +244,12 @@ If validation fails, do NOT skip. Instead:
 | Operation | Model | Max cost per paper |
 |---|---|---|
 | OCR / text extraction | Local (Tesseract + PyMuPDF) | ₹0 |
-| Question tagging (subject/topic) | gemini-1.5-flash-8b | ₹0.10–0.15 |
-| Explanation generation | gemini-1.5-flash-8b (lazy, on demand) | ₹0.02/question |
-| Report generation | gemini-2.0-flash (Express server) | ₹0.05/report |
-| Vision / image questions | gemini-1.5-flash (only if image present) | ₹0.03/image |
+| Question tagging (subject/topic) | `AI_MODEL_TAGGING` (default gemini-2.5-flash; bulk retags used Flash-Lite) | ₹0.10–0.15 |
+| Explanation generation | `AI_MODEL_EXPLANATION` (default gemini-2.5-flash; lazy, on demand) | ₹0.02/question |
+| Current affairs (daily) | Flash-Lite chain, Flash chain for writing (`CA_LITE_MODELS`, `CA_FLASH_MODELS`) | keep low; don't change without the owner |
+| Vision / image questions | `AI_MODEL_EXTRACTION` (default gemini-2.5-flash; only if image present) | ₹0.03/image |
+
+Model names live in `backend/ai_models.py` and `backend/current_affairs.py`; see `docs/architecture.md`.
 
 - Never use vision model on text-only PDFs
 - Batch tagging — send 20–30 questions per API call
