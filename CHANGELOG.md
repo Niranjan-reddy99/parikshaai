@@ -8,7 +8,8 @@ is organized — not every commit.
 
 ### Fixed
 - The PIB press-release feed had been giving nothing. A check from the live server showed PIB refuses the server's feed reader (error 403) but serves the same public feed to a normal browser. The server now asks PIB like a browser does, and gets the day's releases again.
-- Indian Express refuses every request from the live server, whatever it sends, because it blocks Google Cloud addresses. The same feeds load fine from the database server, so Indian Express feeds and articles are now fetched through the database. That route only works for Indian Express addresses and only the server can use it. Until the database change is applied, Indian Express keeps coming only as headlines through Google News, as before. The feed check now also tests this route.
+- Indian Express refuses every request from the live server, whatever it sends, because it blocks Google Cloud addresses. The same feeds load fine from the database server, so Indian Express feeds and articles are now fetched through the database. That route only works for Indian Express addresses and only the server can use it. The feed check now also tests this route.
+- The first version of that route queued each fetch and waited for the answer. On the live check the answers came back only after the server had stopped waiting, because the database works through its queue in batches and the daily build is itself started from that queue. It now fetches directly and answers within 7 seconds. If the route fails, Indian Express still comes as headlines through Google News, as before.
 
 ## 2026-12-13 — Current affairs: missed days fixed, page opens instantly
 

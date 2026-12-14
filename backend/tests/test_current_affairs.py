@@ -1060,62 +1060,56 @@ def test_feeds_check_needs_cron_key_or_admin(client, monkeypatch):
 
 
 class FakeRelay:
-    """Stands in for the ca_relay_start / ca_relay_take database functions."""
+    """Stands in for the ca_relay_fetch database function."""
 
-    def __init__(self, answers, start_error=None):
-        self.answers = list(answers)   # what each ca_relay_take call returns
-        self.start_error = start_error
+    def __init__(self, answers, error=None):
+        self.answers = list(answers)   # what each call returns
+        self.error = error
         self.calls = []
 
     def __call__(self, name, params):
         self.calls.append((name, params))
-        if name == "ca_relay_start":
-            if self.start_error:
-                raise self.start_error
-            return 42
-        assert name == "ca_relay_take" and params == {"p_id": 42}
+        assert name == "ca_relay_fetch"
+        if self.error:
+            raise self.error
         return self.answers.pop(0) if self.answers else []
 
 
-def _relay(rpc, **kw):
-    clock = iter(range(0, 1000, 5))
-    return ca.relay_fetch("https://indianexpress.com/section/india/feed/", rpc, 10.0,
-                          sleep=lambda s: None, clock=lambda: next(clock), **kw)
+def _ok(content):
+    return [{"status_code": 200, "content": content, "error_msg": None}]
 
 
-def test_relay_fetch_waits_for_the_database_answer():
-    rpc = FakeRelay([[], [], [{"status_code": 200, "content": "<rss/>", "error_msg": None, "timed_out": False}]])
-    assert _relay(rpc) == ("<rss/>", "")
-    start = rpc.calls[0]
-    assert start[0] == "ca_relay_start" and start[1]["p_url"].startswith("https://indianexpress.com/")
-    assert start[1]["p_headers"] is ca.BROWSER_HEADERS and start[1]["p_timeout_ms"] == 10000
-    assert [c[0] for c in rpc.calls].count("ca_relay_take") == 3
+def test_relay_fetch_returns_the_database_answer():
+    rpc = FakeRelay([_ok("<rss/>")])
+    assert ca.relay_fetch("https://indianexpress.com/section/india/feed/", rpc, 12.0) == ("<rss/>", "")
+    name, params = rpc.calls[0]
+    assert params["p_url"] == "https://indianexpress.com/section/india/feed/"
+    assert params["p_headers"] is ca.BROWSER_HEADERS
+    assert params["p_timeout_ms"] == 7000  # under the API's 8 s limit, whatever the caller asks
 
 
 @pytest.mark.parametrize("answer,why", [
-    ({"status_code": 403, "content": "denied", "error_msg": None, "timed_out": False}, "relay: HTTP 403"),
-    ({"status_code": None, "content": None, "error_msg": None, "timed_out": True}, "relay: timed out"),
-    ({"status_code": None, "content": None, "error_msg": "Couldn't resolve host", "timed_out": False},
-     "relay: Couldn't resolve host"),
-    ({"status_code": 200, "content": "", "error_msg": None, "timed_out": False}, "relay: empty answer"),
+    ([{"status_code": 403, "content": "denied", "error_msg": None}], "relay: HTTP 403"),
+    ([{"status_code": None, "content": None, "error_msg": "Operation timed out after 7000 milliseconds"}],
+     "relay: Operation timed out after 7000 milliseconds"),
+    ([{"status_code": 200, "content": "", "error_msg": None}], "relay: empty answer"),
+    ([], "relay: HTTP None"),
 ])
 def test_relay_fetch_explains_failures(answer, why):
-    assert _relay(FakeRelay([[answer]])) == (None, why)
+    assert ca.relay_fetch("https://indianexpress.com/feed/", FakeRelay([answer]), 5.0) == (None, why)
 
 
-def test_relay_fetch_gives_up_and_survives_a_missing_function():
-    assert _relay(FakeRelay([])) == (None, "relay: no answer in time")
-    body, why = _relay(FakeRelay([], start_error=RuntimeError("function ca_relay_start does not exist")))
-    assert body is None and why.startswith("relay could not start: RuntimeError")
+def test_relay_fetch_survives_a_missing_function():
+    body, why = ca.relay_fetch("https://indianexpress.com/feed/",
+                               FakeRelay([], error=RuntimeError("function ca_relay_fetch does not exist")))
+    assert body is None and why.startswith("relay: RuntimeError")
 
 
 def test_make_get_sends_only_relay_hosts_through_the_database(monkeypatch):
     direct = []
     monkeypatch.setattr(ca, "http_get", lambda url, timeout=10.0: direct.append(url) or "<direct/>")
     assert ca.make_get(None) is ca.http_get
-    monkeypatch.setattr(ca, "RELAY_POLL_S", 0)
-    rpc = FakeRelay([[{"status_code": 200, "content": "<ie/>", "error_msg": None, "timed_out": False}],
-                     [{"status_code": 403, "content": "", "error_msg": None, "timed_out": False}]])
+    rpc = FakeRelay([_ok("<ie/>"), [{"status_code": 403, "content": "", "error_msg": None}]])
     get = ca.make_get(rpc)
     assert get("https://indianexpress.com/section/india/feed/", 12.0) == "<ie/>"
     assert ca.last_fetch_error() == ""
@@ -1123,7 +1117,7 @@ def test_make_get_sends_only_relay_hosts_through_the_database(monkeypatch):
     assert ca.last_fetch_error() == "relay: HTTP 403"
     assert get("https://www.thehindu.com/feeder/default.rss", 12.0) == "<direct/>"
     assert direct == ["https://www.thehindu.com/feeder/default.rss"]
-    assert [p["p_url"] for n, p in rpc.calls if n == "ca_relay_start"] == [
+    assert [p["p_url"] for _, p in rpc.calls] == [
         "https://indianexpress.com/section/india/feed/", "https://www.indianexpress.com/article/explained/x/"]
 
 

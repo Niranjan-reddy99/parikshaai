@@ -534,10 +534,11 @@ BROWSER_HEADERS = {
 # gave HTTP 403 to FEED_HEADERS and its 20 releases to BROWSER_HEADERS.
 BROWSER_HOSTS = ("pib.gov.in",)
 # Sites that refuse the Cloud Run server whatever it sends (Indian Express: HTTP 403
-# with both header sets) but answer Supabase's pg_net. They are fetched through the
-# database: migrations/20261214_ca_feed_relay.sql, which allows only these hosts.
+# with both header sets) but answer the database server. They are fetched through
+# the database: migrations/20261214_ca_feed_relay_sync.sql, which allows only these
+# hosts. The API stops any database call after 8 s, so a relay fetch gets 7 s.
 RELAY_HOSTS = ("indianexpress.com",)
-RELAY_POLL_S = 1.0
+RELAY_TIMEOUT_S = 7.0
 
 Rpc = Callable[[str, dict], Any]
 
@@ -585,36 +586,22 @@ def last_fetch_error() -> str:
     return getattr(_fetch_note, "error", "") or ""
 
 
-def relay_fetch(url: str, rpc: Rpc, timeout: float = 10.0, *,
-                sleep: Callable[[float], None] = time.sleep,
-                clock: Callable[[], float] = time.monotonic) -> tuple[Optional[str], str]:
+def relay_fetch(url: str, rpc: Rpc, timeout: float = 10.0) -> tuple[Optional[str], str]:
     """Fetch url through the database relay: (body, '') on HTTP 200, else (None, why).
     rpc(name, params) calls a Supabase function and returns its data."""
     try:
-        request_id = int(rpc("ca_relay_start", {"p_url": url, "p_headers": BROWSER_HEADERS,
-                                                 "p_timeout_ms": int(timeout * 1000)}))
+        rows = rpc("ca_relay_fetch", {"p_url": url, "p_headers": BROWSER_HEADERS,
+                                      "p_timeout_ms": int(min(timeout, RELAY_TIMEOUT_S) * 1000)})
     except Exception as exc:
-        return None, f"relay could not start: {type(exc).__name__}: {str(exc)[:100]}"
-    deadline = clock() + timeout + 8.0
-    while True:
-        sleep(RELAY_POLL_S)
-        try:
-            rows = rpc("ca_relay_take", {"p_id": request_id}) or []
-        except Exception as exc:
-            return None, f"relay: {type(exc).__name__}: {str(exc)[:100]}"
-        if rows:
-            row = rows[0]
-            if row.get("timed_out"):
-                return None, "relay: timed out"
-            if row.get("error_msg"):
-                return None, f"relay: {str(row['error_msg'])[:120]}"
-            if row.get("status_code") != 200:
-                return None, f"relay: HTTP {row.get('status_code')}"
-            if not row.get("content"):
-                return None, "relay: empty answer"
-            return row["content"], ""
-        if clock() >= deadline:
-            return None, "relay: no answer in time"
+        return None, f"relay: {type(exc).__name__}: {str(exc)[:100]}"
+    row = rows[0] if isinstance(rows, list) and rows else rows if isinstance(rows, dict) else {}
+    if row.get("error_msg"):
+        return None, f"relay: {str(row['error_msg'])[:120]}"
+    if row.get("status_code") != 200:
+        return None, f"relay: HTTP {row.get('status_code')}"
+    if not row.get("content"):
+        return None, "relay: empty answer"
+    return row["content"], ""
 
 
 def make_get(rpc: Optional[Rpc] = None) -> HttpGet:
