@@ -192,6 +192,7 @@ from routers import sprint as _sprint_router
 from routers import paper_pages as _paper_pages_router
 from routers import current_affairs as _current_affairs_router
 from routers import reviews as _reviews_router
+from routers import telegram as _telegram_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
@@ -204,6 +205,7 @@ app.include_router(_sprint_router.router)
 app.include_router(_paper_pages_router.router)
 app.include_router(_current_affairs_router.router)
 app.include_router(_reviews_router.router)
+app.include_router(_telegram_router.router)
 
 
 @app.on_event("startup")
@@ -437,6 +439,10 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
         # and counting OPTIONS + authenticated admin reads against the same
         # per-IP bucket causes false 429s during normal use.
         if request.method == "OPTIONS":
+            return await call_next(request)
+        # Telegram's webhook (button taps, quiz votes) all comes from Telegram's own
+        # servers; the route itself rejects anything without the secret header.
+        if request.url.path == "/telegram/webhook" and request.headers.get("x-telegram-bot-api-secret-token"):
             return await call_next(request)
 
         now = time.time()
