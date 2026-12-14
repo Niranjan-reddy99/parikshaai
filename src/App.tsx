@@ -39,6 +39,7 @@ import { FlagQuestionModal } from "./components/FlagQuestionModal";
 import { PremiumGateModal } from "./components/PremiumGateModal";
 import { ReviewPrompt } from "./components/reviews/ReviewPrompt";
 import { PostLoginOfferPopup } from "./components/PostLoginOfferPopup";
+import { NotifyAsk } from "./components/NotifyAsk";
 import { AITutorChatDrawer } from "./components/AITutorChatDrawer";
 import { Sheet, SheetContent, SheetTitle } from "./components/ui/sheet";
 import { ToastProvider, useToast } from "./components/Toast";
@@ -188,6 +189,7 @@ import {
 } from "./lib/questionCache";
 import { Avatar } from "./components/avatar/Avatar";
 import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
+import { CaNotify } from "./views/currentAffairs/CaNotify";
 import { PublicPageBar } from "./components/PublicPageBar";
 import { prefetchCaEdition, readCachedCaStatus, writeCachedCaStatus } from "./lib/caCache";
 import {
@@ -450,6 +452,9 @@ function AppContent() {
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // The home page "turn on notifications" popup: shown this visit (other popups wait), and open now.
+  const [notifyAskShown, setNotifyAskShown] = useState(false);
+  const [notifyAskOpen, setNotifyAskOpen] = useState(false);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [desktopSidebarHidden, setDesktopSidebarHidden] = useState(() => {
     try {
@@ -2839,6 +2844,10 @@ function AppContent() {
   const promotionsAllowed = Boolean(user) && !showOnboarding && !showPremiumModal
     && !examFocusMode && !practiceFocusMode && !copilotFocusMode;
   const promptAnswered = userStats.totalAnswered || 0;
+  const userCommission = (() => {
+    if (!user) return null;
+    try { return localStorage.getItem(`pyq_targetcommission_${user.uid}`) || null; } catch { return null; }
+  })();
   const showMobileBottomNav = showMobileAppChrome && !mobileNavOpen;
 
   return (
@@ -3228,7 +3237,7 @@ function AppContent() {
                         signedIn={Boolean(user)}
                         setView={setView}
                         isPremium={hasPremiumAccess}
-                        commission={user ? (() => { try { return localStorage.getItem(`pyq_targetcommission_${user.uid}`) || null; } catch { return null; } })() : null}
+                        commission={userCommission}
                         onPractiseTopic={(subject, topic) => { void startTopicPractice(subject, topic); }}
                       />
                     </Suspense>
@@ -3273,10 +3282,13 @@ function AppContent() {
                       <HomeView
                         key={homeRefreshKey}
                         currentAffairs={caStatus && showCurrentAffairs ? (
-                          <CurrentAffairsHomeCard
-                            status={caStatus}
-                            onOpen={() => { phCapture("ca_home_card_clicked", { latest: caStatus.latest }); setView("current-affairs"); }}
-                          />
+                          <>
+                            <CurrentAffairsHomeCard
+                              status={caStatus}
+                              onOpen={() => { phCapture("ca_home_card_clicked", { latest: caStatus.latest }); setView("current-affairs"); }}
+                            />
+                            {user ? <CaNotify commission={userCommission} lang="en" place="home" /> : null}
+                          </>
                         ) : null}
                         catalogSummary={catalogSummary}
                         commissionMap={commissionMap}
@@ -3691,16 +3703,24 @@ function AppContent() {
             onClose={() => setShowPremiumModal(false)}
           />
         )}
+        {user && !isNativeRuntime && (
+          <NotifyAsk
+            enabled={promotionsAllowed && view === "home"}
+            commission={userCommission}
+            onShow={() => setNotifyAskShown(true)}
+            onOpenChange={setNotifyAskOpen}
+          />
+        )}
         {user && (
           <ReviewPrompt
-            blocked={showOnboarding || showPremiumModal}
-            exam={(() => { try { return localStorage.getItem(`pyq_targetcommission_${user.uid}`) || ""; } catch { return ""; } })()}
+            blocked={showOnboarding || showPremiumModal || notifyAskOpen}
+            exam={userCommission || ""}
           />
         )}
         {!isNativeRuntime && <PWAInstallBanner enabled={promotionsAllowed && promptAnswered >= 10} />}
         <PostLoginOfferPopup
           isPremium={realIsPremium}
-          enabled={subscriptionLoaded && promotionsAllowed && view === "home" && promptAnswered >= 20}
+          enabled={subscriptionLoaded && promotionsAllowed && view === "home" && promptAnswered >= 20 && !notifyAskShown}
           onOpenPremium={() => setView("premium")}
         />
         <AITutorChatDrawer

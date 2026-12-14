@@ -41,8 +41,8 @@ const TEXT = {
 } as const;
 
 /**
- * "Get today's current affairs at 6 PM" card for signed-in students on the
- * current affairs page and at the end of the phone swipe reader. Shown only where
+ * "Get today's current affairs at 6 PM" card for signed-in students on the home
+ * page, the current affairs page and at the end of the phone swipe reader. Shown only where
  * the browser can show notifications, they are not on yet, not blocked, and the
  * card was not closed in the last two weeks.
  */
@@ -53,10 +53,11 @@ export function CaNotify({
 }: {
   commission: string | null;
   lang: Lang;
-  /** Where it sits: the story list ('page') or the reader's last slide ('reader'). */
-  place: 'page' | 'reader';
+  /** Where it sits: the home page, the story list ('page') or the reader's last slide ('reader'). */
+  place: 'home' | 'page' | 'reader';
 }) {
   const t = TEXT[lang];
+  const from = place === 'home' ? 'home_card' : `current_affairs_${place}`;
   const [state, setState] = useState<ReminderState | 'loading'>('loading');
   const [hidden, setHidden] = useState(caNotifyDismissed);
   const [busy, setBusy] = useState(false);
@@ -72,7 +73,7 @@ export function CaNotify({
         setState(s);
         if (s === 'off' && !caNotifyDismissed() && !shownLogged.current) {
           shownLogged.current = true;
-          phCapture('reminder_prompt_shown', { commission, from: `current_affairs_${place}` });
+          phCapture('reminder_prompt_shown', { commission, from });
         }
       })
       .catch(() => { if (!cancelled) setState('unsupported'); });
@@ -82,7 +83,7 @@ export function CaNotify({
       cancelled = true;
       window.removeEventListener(ON_EVENT, onElsewhere);
     };
-  }, [commission, place]);
+  }, [commission, from]);
 
   if (justOn) {
     return (
@@ -97,17 +98,17 @@ export function CaNotify({
   const turnOn = async () => {
     setBusy(true);
     setError('');
-    phCapture('reminder_enable_clicked', { commission, from: `current_affairs_${place}` });
+    phCapture('reminder_enable_clicked', { commission, from });
     try {
       const result = await enableReminders(commission);
       if (result === 'on') {
         setJustOn(true);
         window.dispatchEvent(new Event(ON_EVENT));
-        phCapture('reminder_enabled', { commission, from: `current_affairs_${place}` });
+        phCapture('reminder_enabled', { commission, from });
       } else if (result === 'denied') {
         setError(t.blocked);
         setState('denied');
-        phCapture('reminder_permission_denied', { commission, from: `current_affairs_${place}` });
+        phCapture('reminder_permission_denied', { commission, from });
       } else {
         setError(t.askAgain);
       }
@@ -121,7 +122,7 @@ export function CaNotify({
   const close = () => {
     dismissCaNotify();
     setHidden(true);
-    phCapture('reminder_prompt_dismissed', { commission, from: `current_affairs_${place}` });
+    phCapture('reminder_prompt_dismissed', { commission, from });
   };
 
   return (
