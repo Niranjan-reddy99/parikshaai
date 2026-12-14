@@ -13,6 +13,8 @@
 --   * A trigger keeps trial_started_at for good once it is set, and refuses any
 --     'trial' row without a start time or longer than 24 hours, whoever writes it.
 --   * It never replaces a paid plan, even if a payment lands at the same moment.
+--   * Only an account that has never had Premium can get it (plan 'free', never
+--     'expired'); an account whose paid plan ran out does not.
 --
 --   trial_started_at   when the free day began; never cleared, so never a second one
 --   trial_reminded_at  when the "your free day ends at …" notification was sent
@@ -99,7 +101,9 @@ BEGIN
        AND (v_sub.plan_expires_at IS NULL OR v_sub.plan_expires_at > v_now) THEN
       RETURN jsonb_build_object('ok', false, 'code', 'already_premium');
     END IF;
-    IF v_sub.trial_started_at IS NOT NULL OR v_sub.plan = 'trial' OR v_sub.status = 'expired' THEN
+    -- Had a free day already, or had any Premium plan that has run out (even one the
+    -- server has not marked 'expired' yet): no free day.
+    IF v_sub.trial_started_at IS NOT NULL OR v_sub.plan <> 'free' OR v_sub.status = 'expired' THEN
       RETURN jsonb_build_object('ok', false, 'code', 'used');
     END IF;
   END IF;
@@ -123,10 +127,8 @@ BEGIN
         trial_started_at = EXCLUDED.trial_started_at, trial_reminded_at = NULL,
         updated_at = EXCLUDED.updated_at
     WHERE s.trial_started_at IS NULL
-      AND s.plan <> 'trial'
+      AND s.plan = 'free'
       AND s.status <> 'expired'
-      AND NOT (s.plan <> 'free' AND s.status = 'active'
-               AND (s.plan_expires_at IS NULL OR s.plan_expires_at > v_now))
   RETURNING s.plan_expires_at INTO v_written;
 
   IF v_written IS NULL THEN
@@ -147,5 +149,8 @@ REVOKE ALL ON TABLE public.user_subscriptions FROM anon, authenticated;
 REVOKE ALL ON TABLE public.user_attempts      FROM anon, authenticated;
 REVOKE ALL ON TABLE public.payments           FROM anon, authenticated;
 REVOKE ALL ON TABLE public.user_id_mapping    FROM anon, authenticated;
+
+-- Let the API see the new function straight away.
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

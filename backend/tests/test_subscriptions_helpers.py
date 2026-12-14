@@ -134,6 +134,8 @@ def test_a_new_student_can_have_a_free_day(subs_db):
     {"trial_started_at": "2026-12-01T10:00:00+00:00"},            # had one already
     {"plan": "free", "status": "expired"},                         # a plan that ran out
     {"plan": "yearly", "plan_expires_at": "2099-01-01T00:00:00+00:00"},  # paying
+    {"plan": "pro", "status": "cancelled"},                        # had a plan before
+    {"plan": "yearly", "plan_expires_at": "2020-01-01T00:00:00+00:00"},  # paid plan just ran out
 ])
 def test_no_free_day_for_students_who_had_one_or_a_plan(subs_db, fields):
     subs_db.queue_for("user_subscriptions", _row(**fields))
@@ -208,3 +210,41 @@ def test_start_free_day_needs_an_account(subs_db):
         subscriptions._start_free_day("   ")
     assert exc_info.value.status_code == 400
     assert subs_db.rpc_calls == []
+
+
+# ── How long a Premium answer is reused ──────────────────────────────────────
+
+def _cached_for(subs_db, monkeypatch, result: dict) -> float:
+    monkeypatch.setattr(subscriptions, "_get_subscription", lambda uid: result)
+    monkeypatch.setattr(subscriptions.time, "time", lambda: 1_000_000.0)
+    subscriptions._get_subscription_cached("u1")
+    return subscriptions._subscription_cache["u1"][0] - 1_000_000.0
+
+
+def test_a_not_premium_answer_is_reused_for_one_minute(subs_db, monkeypatch):
+    assert _cached_for(subs_db, monkeypatch, {"is_premium": False}) == 60
+
+
+def test_a_premium_answer_is_never_reused_past_the_plan_end(subs_db, monkeypatch):
+    ends = datetime.fromtimestamp(1_000_000.0 + 90, tz=timezone.utc).isoformat()
+    assert _cached_for(subs_db, monkeypatch, {"is_premium": True, "plan_expires_at": ends}) == 90
+
+
+def test_a_long_premium_plan_is_reused_for_five_minutes(subs_db, monkeypatch):
+    ends = datetime.fromtimestamp(1_000_000.0 + 86_400, tz=timezone.utc).isoformat()
+    assert _cached_for(subs_db, monkeypatch, {"is_premium": True, "plan_expires_at": ends}) == 300
+    assert _cached_for(subs_db, monkeypatch, {"is_premium": True, "plan_expires_at": None}) == 300
+
+
+def test_a_cached_answer_is_read_again_once_it_runs_out(subs_db, monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(subscriptions, "_get_subscription", lambda uid: calls.append(uid) or {"is_premium": False})
+    clock = {"now": 1_000_000.0}
+    monkeypatch.setattr(subscriptions.time, "time", lambda: clock["now"])
+    subscriptions._get_subscription_cached("u1")
+    clock["now"] += 59
+    subscriptions._get_subscription_cached("u1")
+    assert calls == ["u1"]
+    clock["now"] += 2
+    subscriptions._get_subscription_cached("u1")
+    assert calls == ["u1", "u1"]

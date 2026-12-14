@@ -15,7 +15,7 @@ import razorpay as _razorpay
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from auth import get_current_user, verify_admin, _resolve_uid_pair
+from auth import get_current_user, verify_admin, _resolve_uid_pair, ensure_uid_mapping, signed_in_with_google
 from config import supabase
 from subscriptions import (
     _get_subscription_cached,
@@ -193,6 +193,8 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
     sub = _get_subscription_cached(user["uid"])
     return {
         **sub,
+        # The free day is offered only to accounts that sign in with Google.
+        "trial_available": bool(sub.get("trial_available")) and signed_in_with_google(user),
         "firebase_uid": user.get("uid"),
         "email": user.get("email"),
     }
@@ -201,7 +203,16 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
 @router.post("/user/trial/start")
 def start_free_premium_day(user: dict = Depends(get_current_user)):
     """The free Premium day (24 hours, once per account, after 10 answered questions).
-    409 with detail.code 'already_premium', 'used' or 'need_answers' when it cannot start."""
+    409 with detail.code 'already_premium', 'used', 'need_answers' or 'google_only'
+    when it cannot start."""
+    if not signed_in_with_google(user):
+        raise HTTPException(409, {
+            "code": "google_only",
+            "message": "The free Premium day is for accounts that sign in with Google.",
+        })
+    # Link this login to the student's account first, so the free day is written to the
+    # same row every Premium check reads (and the answers counted are theirs).
+    ensure_uid_mapping(user)
     # Same identity as payments and answers: the real firebase_uid when the student has one.
     _, resolved_uid = _resolve_uid_pair(user)
     key = resolved_uid or user["uid"]

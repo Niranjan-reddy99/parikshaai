@@ -154,3 +154,58 @@ def test_verify_admin_rejects_no_credentials():
             authorization=None,
         ))
     assert exc_info.value.status_code == 403
+
+
+# ── Who can have the free Premium day ────────────────────────────────────────
+
+@pytest.mark.parametrize("user, google", [
+    ({"auth_provider": "supabase", "sign_in_providers": ["google"], "is_anonymous": False}, True),
+    ({"auth_provider": "supabase", "sign_in_providers": ["email", "google"], "is_anonymous": False}, True),
+    ({"auth_provider": "supabase", "sign_in_providers": ["google"], "is_anonymous": True}, False),
+    ({"auth_provider": "supabase", "sign_in_providers": ["email"], "is_anonymous": False}, False),
+    ({"auth_provider": "supabase", "sign_in_providers": [], "is_anonymous": True}, False),
+    ({"auth_provider": "supabase"}, False),
+    ({"firebase": {"sign_in_provider": "google.com"}}, True),
+    ({"firebase": {"sign_in_provider": "password"}}, False),
+    ({"firebase": "google.com"}, False),
+    ({}, False),
+    (None, False),
+])
+def test_signed_in_with_google(user, google):
+    assert auth.signed_in_with_google(user) is google
+
+
+def test_ensure_uid_mapping_links_a_new_supabase_login_once(monkeypatch):
+    calls: list[tuple] = []
+    monkeypatch.setattr(auth, "_backfill_uid_mapping", lambda *a: calls.append(a))
+    monkeypatch.setattr(auth, "_uid_backfill_done", {"done-uid"})
+    auth.ensure_uid_mapping({"uid": "new-uid", "email": "a@example.com", "name": "A", "auth_provider": "supabase"})
+    auth.ensure_uid_mapping({"uid": "done-uid", "email": "b@example.com", "auth_provider": "supabase"})
+    auth.ensure_uid_mapping({"uid": "fb-uid", "email": "c@example.com", "auth_provider": "firebase"})
+    auth.ensure_uid_mapping({"uid": "no-email", "auth_provider": "supabase"})
+    assert calls == [("new-uid", "a@example.com", "A")]
+
+
+def test_supabase_login_records_how_the_account_signs_in(monkeypatch):
+    class _Key:
+        key = "k"
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            return _Key()
+    payloads = {
+        "google-token": {"sub": "u-google", "email": "g@example.com",
+                         "app_metadata": {"provider": "google", "providers": ["google"]}, "is_anonymous": False},
+        "anon-token": {"sub": "u-anon", "app_metadata": {}, "is_anonymous": True},
+        "email-token": {"sub": "u-email", "email": "e@example.com", "app_metadata": {"provider": "email"}},
+    }
+    monkeypatch.setattr(auth, "_get_sb_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(auth.jwt, "decode", lambda token, *a, **k: payloads[token])
+    auth._sb_token_cache.clear()
+    google = auth._verify_supabase_token_cached("google-token")
+    anon = auth._verify_supabase_token_cached("anon-token")
+    email = auth._verify_supabase_token_cached("email-token")
+    auth._sb_token_cache.clear()
+    assert google["sign_in_providers"] == ["google"] and google["is_anonymous"] is False
+    assert anon["sign_in_providers"] == [] and anon["is_anonymous"] is True
+    assert email["sign_in_providers"] == ["email"]
+    assert [auth.signed_in_with_google(u) for u in (google, anon, email)] == [True, False, False]

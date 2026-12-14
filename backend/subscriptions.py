@@ -18,8 +18,15 @@ from papers import normalize_exam_name
 _UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
 
 # Per-user subscription cache — avoids a Supabase hit on every paginated question fetch.
+# Each entry is (time it stops being used, result). The server runs as several copies
+# that do not share this cache, so:
+#   * a Premium answer is kept at most 5 minutes and never past the plan's end time,
+#     so a free day (or any plan) stops exactly when it ends on every copy;
+#   * a not-Premium answer is kept 1 minute, so a free day or payment started on one
+#     copy shows on the others within a minute.
 _subscription_cache: dict[str, tuple[float, dict]] = {}
-_SUBSCRIPTION_CACHE_TTL = 300  # 5 min
+_SUBSCRIPTION_CACHE_TTL = 300  # 5 min, Premium answers
+_SUBSCRIPTION_CACHE_TTL_FREE = 60  # 1 min, not-Premium answers
 
 # Free-papers cache — frozenset of (exam_name_lower, year) pairs accessible on free plan.
 # Derived from catalog snapshot; refreshed every 15 min.
@@ -107,8 +114,10 @@ def _get_subscription(firebase_uid: str) -> dict:
         plan   = str(sub.get("plan") or "free").lower()
         status = str(sub.get("status") or "active").lower()
         expires_at = sub.get("plan_expires_at")
-        # An account that has had a free day, or a plan that has run out, gets no free day.
-        trial_spent = bool(sub.get("trial_started_at")) or plan == TRIAL_PLAN or status == "expired"
+        # Only an account that has never had Premium gets a free day: not one that has
+        # had a free day, or any plan, even one that has run out. Same rule as the
+        # database function start_free_premium_day.
+        trial_spent = bool(sub.get("trial_started_at")) or plan != "free" or status == "expired"
         if plan != "free" and expires_at:
             expiry = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
             if expiry < datetime.now(timezone.utc):
@@ -149,18 +158,33 @@ def _get_subscription(firebase_uid: str) -> dict:
         }
 
 
+def _cache_seconds(result: dict, now: float) -> float:
+    """How long this answer may be reused (see _subscription_cache)."""
+    if not result.get("is_premium"):
+        return _SUBSCRIPTION_CACHE_TTL_FREE
+    expires_at = result.get("plan_expires_at")
+    if not expires_at:
+        return _SUBSCRIPTION_CACHE_TTL
+    try:
+        ends = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+        if ends.tzinfo is None:
+            ends = ends.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return _SUBSCRIPTION_CACHE_TTL_FREE
+    return max(0.0, min(float(_SUBSCRIPTION_CACHE_TTL), ends.timestamp() - now))
+
+
 def _get_subscription_cached(firebase_uid: str) -> dict:
-    """_get_subscription with a 5-min in-process cache to avoid a DB hit on every question page."""
+    """_get_subscription with a short in-process cache to avoid a DB hit on every question page."""
     now = time.time()
     cached = _subscription_cache.get(firebase_uid)
-    if cached and (now - cached[0]) < _SUBSCRIPTION_CACHE_TTL:
+    if cached and now < cached[0]:
         return cached[1]
     result = _get_subscription(firebase_uid)
-    _subscription_cache[firebase_uid] = (now, result)
+    _subscription_cache[firebase_uid] = (now + _cache_seconds(result, now), result)
     # Evict stale entries occasionally to prevent unbounded growth.
     if len(_subscription_cache) > 5000:
-        cutoff = now - _SUBSCRIPTION_CACHE_TTL
-        stale = [k for k, v in _subscription_cache.items() if v[0] < cutoff]
+        stale = [k for k, v in _subscription_cache.items() if v[0] <= now]
         for k in stale:
             del _subscription_cache[k]
     return result

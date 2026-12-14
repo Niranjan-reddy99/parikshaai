@@ -132,11 +132,19 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
             or user_meta.get("name")
             or ""
         ).strip()
+        # How the account signs in. app_metadata and is_anonymous are set by Supabase
+        # itself (a student cannot change them), so the free Premium day can trust them.
+        app_meta = payload.get("app_metadata") or {}
+        providers = [str(p) for p in (app_meta.get("providers") or []) if p]
+        if app_meta.get("provider") and str(app_meta["provider"]) not in providers:
+            providers.append(str(app_meta["provider"]))
         result = {
             "uid": uid,
             "email": payload.get("email", ""),
             "name": name,
             "auth_provider": "supabase",
+            "sign_in_providers": providers,
+            "is_anonymous": bool(payload.get("is_anonymous")),
         }
         with _sb_token_cache_lock:
             _sb_token_cache[token] = (now, result)
@@ -236,6 +244,31 @@ def _resolve_uid_pair(user: dict) -> tuple[str, str | None]:
     except Exception:
         pass
     return uid, None
+
+
+def signed_in_with_google(user: dict) -> bool:
+    """True when the account signs in with Google. The app only offers Google sign-in;
+    an account made any other way (email and password, anonymous) can only come from
+    someone calling Supabase directly, often to make many accounts, so it gets no free
+    Premium day. Uses only values the login provider sets, never ones the student sends."""
+    if not isinstance(user, dict):
+        return False
+    if user.get("auth_provider") == "supabase":
+        return not user.get("is_anonymous") and "google" in (user.get("sign_in_providers") or [])
+    firebase_claims = user.get("firebase") or {}
+    return isinstance(firebase_claims, dict) and firebase_claims.get("sign_in_provider") == "google.com"
+
+
+def ensure_uid_mapping(user: dict) -> None:
+    """Links a Supabase login to the student's account row now, instead of in the
+    background, so a write that must land where Premium checks read (the free day)
+    never races the first sign-in."""
+    if user.get("auth_provider") != "supabase":
+        return
+    uid = user.get("uid")
+    email = user.get("email")
+    if uid and email and uid not in _uid_backfill_done:
+        _backfill_uid_mapping(uid, email, user.get("name", ""))
 
 
 def get_current_user(authorization: str = Header(None)) -> dict:

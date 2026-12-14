@@ -220,22 +220,62 @@ def test_get_user_subscription(app, client, monkeypatch):
     assert body["email"] == "user@example.com"
 
 
+@pytest.mark.parametrize("extra, offered", [
+    ({"auth_provider": "supabase", "sign_in_providers": ["google"], "is_anonymous": False}, True),
+    ({"firebase": {"sign_in_provider": "google.com"}}, True),
+    ({"auth_provider": "supabase", "sign_in_providers": ["email"], "is_anonymous": False}, False),
+    ({"auth_provider": "supabase", "sign_in_providers": [], "is_anonymous": True}, False),
+])
+def test_free_day_is_offered_only_to_google_accounts(app, client, monkeypatch, extra, offered):
+    _authed(app, uid="uid-1", **extra)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached",
+                        lambda uid: {"plan": "free", "is_premium": False, "trial_available": True})
+    assert client.get("/user/subscription").json()["trial_available"] is offered
+
+
 # ── POST /user/trial/start ───────────────────────────────────────────────────
 
+_GOOGLE_SUPABASE = {"auth_provider": "supabase", "sign_in_providers": ["google"], "is_anonymous": False}
+_GOOGLE_FIREBASE = {"firebase": {"sign_in_provider": "google.com"}}
+
+
 def test_start_free_day_uses_the_students_real_id(app, client, monkeypatch):
-    _authed(app, uid="supabase-uuid", auth_provider="supabase")
-    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: ("supabase-uuid", "firebase-1"))
+    _authed(app, uid="supabase-uuid", **_GOOGLE_SUPABASE)
+    steps: list[str] = []
+    monkeypatch.setattr(router_mod, "ensure_uid_mapping", lambda user: steps.append("link " + user["uid"]))
+    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: steps.append("resolve") or ("supabase-uuid", "firebase-1"))
     started: list[str] = []
     monkeypatch.setattr(router_mod, "_start_free_day", lambda key: started.append(key) or {"plan": "trial", "ends_at": "x"})
     router_mod._subscription_cache["supabase-uuid"] = (0.0, {"is_premium": False})
     resp = client.post("/user/trial/start")
     assert resp.status_code == 200 and resp.json()["plan"] == "trial"
     assert started == ["firebase-1"]
+    # The login is linked to the account before the id is worked out.
+    assert steps == ["link supabase-uuid", "resolve"]
     assert "supabase-uuid" not in router_mod._subscription_cache
 
 
+@pytest.mark.parametrize("extra", [
+    {"auth_provider": "supabase", "sign_in_providers": ["email"], "is_anonymous": False},
+    {"auth_provider": "supabase", "sign_in_providers": [], "is_anonymous": True},
+    {"auth_provider": "supabase", "sign_in_providers": ["google"], "is_anonymous": True},
+    {"auth_provider": "supabase"},
+    {"firebase": {"sign_in_provider": "password"}},
+    {"firebase": {"sign_in_provider": "anonymous"}},
+    {},
+])
+def test_start_free_day_only_for_google_accounts(app, client, monkeypatch, extra):
+    _authed(app, **extra)
+    started: list[str] = []
+    monkeypatch.setattr(router_mod, "_start_free_day", lambda key: started.append(key) or {"plan": "trial", "ends_at": "x"})
+    resp = client.post("/user/trial/start")
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "google_only"
+    assert started == []
+
+
 def test_start_free_day_passes_the_reason_it_cannot_start(app, client, monkeypatch):
-    _authed(app)
+    _authed(app, **_GOOGLE_FIREBASE)
     def refuse(_key):
         raise HTTPException(409, {"code": "need_answers", "answered": 3, "needed": 10, "message": "m"})
     monkeypatch.setattr(router_mod, "_start_free_day", refuse)

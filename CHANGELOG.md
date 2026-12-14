@@ -4,6 +4,15 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Free Premium day: safety check before going live
+
+### Fixed
+- A student whose paid plan had run out could still get a free day by calling the server directly, if the server had not yet marked the plan as ended. Now only an account that has never had any Premium plan can get one; the database and the app use the same rule.
+- The free day is now only for accounts that sign in with Google, the only sign-in the app offers. An account made another way (email and password, or a guest account made by calling Supabase directly, which is how someone would make many accounts) is refused and never shown the offer.
+- When a free day (or any plan) ended, the server could keep treating the student as Premium for up to 5 more minutes. It now stops exactly at the end time. A free day or payment that starts now shows on every server copy within a minute, instead of up to 5 minutes later.
+- On a student's very first visit after a login change, the free day could be saved under a different account id from the one the Premium checks read, so it would not unlock papers until a later visit. The login is now linked to the student's account before the free day starts.
+- The database change now tells the API to pick up the new function straight away.
+
 ## 2026-12-14 — Phone check removed before going live
 
 ### Removed
