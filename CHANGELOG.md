@@ -7,7 +7,7 @@ is organized — not every commit.
 ## 2026-12-14 — Website: fresh light look
 
 ### Changed
-- The public website has a new, lighter look. The top section is now light, with soft teal, sky and lilac washes instead of the dark panel. The headline is dark navy, the exam name sits in a navy tag, and "real previous papers." has a hand-drawn saffron underline. Dark mode keeps a deep navy top section with the same layout.
+- The public website has a new, lighter look. The top section is now light, with soft teal, sky and lilac washes instead of the dark panel. The headline is dark navy, the exam name keeps its see-through teal tag (as on the old dark design, with darker teal letters so it reads on the light background), and "real previous papers." has a hand-drawn saffron underline. Dark mode keeps a deep navy top section with the same layout and the same tag as before.
 - The rest of the website matches it. Buttons and cards are flat with soft shadows instead of the raised "game" edges, every button uses one deeper teal that keeps white text easy to read, each section's small label above its heading is now a pill with a saffron dot, and headings are slightly lighter. The closing "Stop guessing" banner is now deep navy instead of teal.
 
 ### Fixed

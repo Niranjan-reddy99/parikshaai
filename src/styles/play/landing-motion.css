@@ -27,7 +27,7 @@
 
 /* ── Hero: a fresh light panel ─────────────────────────────
    Palette: navy headline #0b1324, slate body text, deep teal buttons (white text
-   stays readable on them), a navy exam chip and one saffron underline. Soft washes
+   stays readable on them), a see-through teal exam chip and one saffron underline. Soft washes
    of teal, sky, lilac and amber keep the light panel lively. Dark mode keeps a
    deep navy panel with the same layout. */
 .ln-hero {
@@ -39,8 +39,6 @@
   --hero-line: rgba(15, 27, 45, 0.1);
   --hero-accent: #0f766e;
   --hero-accent-hi: #115e59;
-  --hero-chip: #0f1b2d;
-  --hero-chip-ink: #fff;
   --hero-mark: #f97316;
   --hero-glow: rgba(13, 148, 136, 0.08);
   --hero-grid: rgba(15, 27, 45, 0.05);
@@ -64,8 +62,6 @@ html[data-theme="dark"] .ln-hero {
   --hero-line: rgba(255, 255, 255, 0.1);
   --hero-accent: #2dd4bf;
   --hero-accent-hi: #5eead4;
-  --hero-chip: #f1f5f9;
-  --hero-chip-ink: #0b1324;
   --hero-mark: #fb923c;
   --hero-glow: rgba(45, 212, 191, 0.09);
   --hero-grid: rgba(255, 255, 255, 0.045);
@@ -188,16 +184,19 @@ html[data-theme="dark"] .ln-fact-icon { background: rgba(45, 212, 191, 0.1); box
   overflow: hidden;
   padding: 0 0.26em 0 0.12em;
   border-radius: 0.24em;
-  background: var(--hero-chip);
-  box-shadow: 0 0.3em 0.9em -0.35em rgba(15, 27, 45, 0.6);
-  color: var(--hero-chip-ink);
+  background: linear-gradient(180deg, rgba(45, 212, 191, 0.24), rgba(45, 212, 191, 0.1));
+  box-shadow: inset 0 0 0 1.5px rgba(13, 148, 136, 0.45), 0 0.3em 0.9em -0.3em rgba(45, 212, 191, 0.45);
+  color: #0f766e;
   line-height: 1;
   perspective: 600px;
 }
-html[data-theme="dark"] .ln-exam-badge { box-shadow: 0 0.3em 0.9em -0.35em rgba(0, 0, 0, 0.6); }
+html[data-theme="dark"] .ln-exam-badge {
+  background: linear-gradient(180deg, rgba(45, 212, 191, 0.2), rgba(45, 212, 191, 0.08));
+  box-shadow: inset 0 0 0 1.5px rgba(94, 234, 212, 0.45), 0 0.3em 0.9em -0.3em rgba(45, 212, 191, 0.45);
+  color: #a7f3e7;
+}
 .ln-exam-badge-in { display: inline-flex; align-items: center; gap: 0.16em; line-height: 1; white-space: nowrap; transform-origin: 50% 50%; }
-.ln-exam-badge-icon { display: grid; place-items: center; flex: 0 0 auto; width: 0.7em; height: 0.7em; overflow: hidden; border-radius: 50%; background: #fff; color: #0f766e; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
-html[data-theme="dark"] .ln-exam-badge-icon { box-shadow: 0 0 0 2px rgba(15, 27, 45, 0.12); }
+.ln-exam-badge-icon { display: grid; place-items: center; flex: 0 0 auto; width: 0.7em; height: 0.7em; overflow: hidden; border-radius: 50%; background: #fff; color: #0f766e; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6); }
 .ln-exam-badge-icon img { width: 0.6em; height: 0.6em; object-fit: contain; }
 .ln-exam-badge-icon svg { width: 0.42em; height: 0.42em; }
 @media (max-width: 900px) { .ln-h1-row { justify-content: center; } }
