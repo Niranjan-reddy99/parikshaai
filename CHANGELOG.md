@@ -13,6 +13,9 @@ is organized — not every commit.
 - A "test now" call for the owner: it sends today's previews straight away, and each post goes out the moment it is approved, so the bot can be tried on a test channel without waiting for the evening.
 - Long questions are never cut: if a question does not fit a Telegram poll, the full question goes as a message first and the poll just asks for the answer. Match-the-following questions are written out as List I and List II. Questions, options and explanations have a blank line between them so they are easy to read.
 
+### Fixed
+- A website test sometimes failed because it read the page address a moment before the page had updated it. That test failure stopped one website update from going out. The test now waits for the address to change, so it no longer fails at random.
+
 ## 2026-12-14 — Daily current affairs notification and daily email
 
 ### Added

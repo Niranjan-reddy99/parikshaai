@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Globe, MapPin } from 'lucide-react';
 import { CurrentAffairsView, TopicMenu } from './CurrentAffairsView';
@@ -66,7 +66,7 @@ describe('Current affairs on a phone', () => {
     expect(screen.getByText('3 stories')).toBeInTheDocument();
     expect(screen.getByText('0 of 3 read')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /back/i })).toBeNull();
-    expect(window.location.pathname).toBe('/current-affairs/2026-12-13');
+    await waitFor(() => expect(window.location.pathname).toBe('/current-affairs/2026-12-13'));
   });
 
   it('opens a story under its row, marks it read, and closes it again', async () => {
