@@ -806,9 +806,6 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
 def _verify_premium_access(request: Optional[Request], user: dict) -> None:
     if os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes"):
         return
-    client_host = getattr(getattr(request, "client", None), "host", "") if request else ""
-    if client_host in ("127.0.0.1", "localhost") and not user:
-        return
     if not user or not user.get("uid"):
         raise HTTPException(
             status_code=401,

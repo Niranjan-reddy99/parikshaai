@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import razorpay as _razorpay
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from auth import get_current_user, verify_admin, _resolve_uid_pair
 from config import supabase
@@ -211,13 +211,23 @@ def start_free_premium_day(user: dict = Depends(get_current_user)):
 
 
 class _GrantPremiumBody(BaseModel):
-    firebase_uid: str
+    firebase_uid: str = Field(min_length=1, max_length=128)
     plan: str = "pro"
-    days: int = 30
+    days: int = Field(default=30, ge=1, le=3650)
+
+
+# An admin grant can use any plan label except these two: 'free' is not Premium, and
+# 'trial' is the free Premium day, which only the student starts (POST /user/trial/start),
+# once per account. The database refuses a 'trial' row written any other way too.
+_ADMIN_BLOCKED_PLANS = {"free", "trial"}
 
 
 @router.post("/admin/grant-premium", dependencies=[Depends(verify_admin)])
 def admin_grant_premium(body: _GrantPremiumBody):
+    plan = body.plan.strip().lower()
+    if not plan or len(plan) > 40 or plan in _ADMIN_BLOCKED_PLANS:
+        raise HTTPException(400, "plan must be a Premium plan name, not 'free' or 'trial'.")
+    body.plan = plan
     expires_at = (datetime.now(timezone.utc) + timedelta(days=body.days)).isoformat()
     supabase.table("user_subscriptions").upsert({
         "firebase_uid": body.firebase_uid,

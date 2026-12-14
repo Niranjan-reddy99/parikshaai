@@ -48,8 +48,10 @@ _PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
 # expiry, so every existing Premium check (papers, AI, bookmarks) treats it as Premium
 # and it lapses on its own like any other plan. trial_started_at stays on the row after
 # it ends, so the same account never gets a second one. It unlocks once the student has
-# answered TRIAL_MIN_ANSWERS questions (today's 10 counts), so they try Premium after
-# they have seen how the app works, not in their first minute.
+# answered TRIAL_MIN_ANSWERS different questions (today's 10 counts), so they try Premium
+# after they have seen how the app works, not in their first minute.
+# The database enforces these numbers (start_free_premium_day and its trigger); the
+# values here only word the replies and must match it.
 TRIAL_PLAN = "trial"
 TRIAL_HOURS = 24
 TRIAL_MIN_ANSWERS = 10
@@ -261,57 +263,55 @@ def _activate_premium_subscription(firebase_uid: str, plan: str) -> str:
     return expires_at
 
 
-def _answered_count(firebase_uid: str) -> int:
-    """How many questions this student has answered (practice, today's 10 and mock tests
-    all save their answers in user_attempts)."""
-    res = (
-        supabase.table("user_attempts")
-        .select("id", count="exact")
-        .eq("firebase_uid", firebase_uid)
-        .limit(1)
-        .execute()
-    )
-    if res.count is not None:
-        return int(res.count)
-    return len(res.data or [])
+_FREE_DAY_REFUSALS: dict[str, str] = {
+    "already_premium": "Premium is already on for this account.",
+    "used": "This account has already had its free Premium day.",
+}
 
 
 def _start_free_day(firebase_uid: str) -> dict:
     """Turns on the free Premium day for this account, or raises 409 with a code the app
-    explains: 'already_premium', 'used' or 'need_answers' (with answered and needed)."""
+    explains: 'already_premium', 'used' or 'need_answers' (with answered and needed).
+
+    Every rule is checked and written by one database function,
+    public.start_free_premium_day (migrations/20261214_premium_free_day.sql). It locks the
+    account while it works, so two taps at once, or a payment landing at the same moment,
+    can never give a second free day or replace a paid plan. A database trigger refuses
+    any free day longer than 24 hours or a second one, whoever tries to write it."""
     uid = str(firebase_uid or "").strip()
     if not uid:
         raise HTTPException(400, "Missing firebase_uid for the free day.")
-    sub = _get_subscription(uid)
-    if sub.get("is_premium"):
-        raise HTTPException(409, {"code": "already_premium", "message": "Premium is already on for this account."})
-    if not sub.get("trial_available"):
-        raise HTTPException(409, {"code": "used", "message": "This account has already had its free Premium day."})
     try:
-        answered = _answered_count(uid)
+        res = supabase.rpc("start_free_premium_day", {"p_uid": uid}).execute()
     except Exception as exc:
-        raise HTTPException(503, f"Could not check your answers just now: {exc}")
-    if answered < TRIAL_MIN_ANSWERS:
+        print(f"WARN _start_free_day({uid}): {exc}")
+        raise HTTPException(503, "The free Premium day could not start just now. Please try again in a minute.")
+    finally:
+        _subscription_cache.pop(uid, None)
+    reply = res.data[0] if isinstance(res.data, list) and res.data else res.data
+    if not isinstance(reply, dict):
+        print(f"WARN _start_free_day({uid}): unexpected reply {reply!r}")
+        raise HTTPException(503, "The free Premium day could not start just now. Please try again in a minute.")
+    if reply.get("ok") is True and reply.get("ends_at"):
+        return {
+            "plan": TRIAL_PLAN,
+            "is_premium": True,
+            "ends_at": str(reply["ends_at"]),
+            "hours": int(reply.get("hours") or TRIAL_HOURS),
+        }
+    code = str(reply.get("code") or "")
+    if code in _FREE_DAY_REFUSALS:
+        raise HTTPException(409, {"code": code, "message": _FREE_DAY_REFUSALS[code]})
+    if code == "need_answers":
+        needed = int(reply.get("needed") or TRIAL_MIN_ANSWERS)
+        answered = int(reply.get("answered") or 0)
         raise HTTPException(409, {
             "code": "need_answers",
             "answered": answered,
-            "needed": TRIAL_MIN_ANSWERS,
-            "message": f"Answer {TRIAL_MIN_ANSWERS - answered} more questions to unlock your free Premium day.",
+            "needed": needed,
+            "message": f"Answer {needed - answered} more questions to unlock your free Premium day.",
         })
-    from datetime import timedelta
-    started = datetime.now(timezone.utc)
-    ends_at = (started + timedelta(hours=TRIAL_HOURS)).isoformat()
-    try:
-        supabase.table("user_subscriptions").upsert({
-            "firebase_uid": uid,
-            "plan": TRIAL_PLAN,
-            "status": "active",
-            "plan_expires_at": ends_at,
-            "trial_started_at": started.isoformat(),
-            "trial_reminded_at": None,
-            "updated_at": started.isoformat(),
-        }, on_conflict="firebase_uid").execute()
-    except Exception as exc:
-        raise HTTPException(500, f"Could not start the free day: {exc}")
-    _subscription_cache.pop(uid, None)
-    return {"plan": TRIAL_PLAN, "is_premium": True, "ends_at": ends_at, "hours": TRIAL_HOURS}
+    if code == "bad_uid":
+        raise HTTPException(400, "Missing firebase_uid for the free day.")
+    print(f"WARN _start_free_day({uid}): unexpected reply {reply!r}")
+    raise HTTPException(503, "The free Premium day could not start just now. Please try again in a minute.")

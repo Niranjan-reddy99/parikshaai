@@ -97,6 +97,7 @@ class FakeSupabaseClient:
         self._queue: list = []
         self._table_queues: dict[str, list] = {}
         self._lock = threading.Lock()
+        self.rpc_calls: list[tuple] = []  # (function name, params) per .rpc() call
 
     def queue(self, *results) -> None:
         self._queue.extend(results)
@@ -108,6 +109,7 @@ class FakeSupabaseClient:
         return _FakeChain(self, table_name=name)
 
     def rpc(self, _name=None, _params=None):
+        self.rpc_calls.append((_name, _params))
         return _FakeChain(self)
 
     def _pop_result(self, table_name=None):

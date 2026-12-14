@@ -268,6 +268,21 @@ def test_grant_premium_success(app, client, monkeypatch, fake_db):
     assert "uid-1" not in router_mod._subscription_cache
 
 
+@pytest.mark.parametrize("payload", [
+    {"firebase_uid": "uid-1", "plan": "trial", "days": 30},   # the free day is the student's, once
+    {"firebase_uid": "uid-1", "plan": " Trial ", "days": 1},
+    {"firebase_uid": "uid-1", "plan": "free", "days": 30},
+    {"firebase_uid": "uid-1", "plan": "pro", "days": 0},
+    {"firebase_uid": "uid-1", "plan": "pro", "days": 99999},
+    {"firebase_uid": "", "plan": "pro", "days": 30},
+])
+def test_grant_premium_refuses_trial_free_and_odd_lengths(app, client, monkeypatch, fake_db, payload):
+    _as_admin(app)
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/admin/grant-premium", json=payload)
+    assert resp.status_code in (400, 422)
+
+
 def test_revoke_premium_success(app, client, monkeypatch, fake_db):
     _as_admin(app)
     fake_db.queue(ExecuteResult(data=[{"firebase_uid": "uid-1"}]))

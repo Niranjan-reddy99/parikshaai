@@ -118,7 +118,9 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
         payload = jwt.decode(
             token,
             signing_key.key,
-            algorithms=["ES256", "RS256", "HS256"],
+            # Only the public-key algorithms Supabase's JWKS publishes. HS256 is never
+            # accepted here, so a token cannot be signed with a public key as its secret.
+            algorithms=["ES256", "RS256"],
             options={"verify_exp": True, "verify_aud": False},
         )
         uid = payload.get("sub")

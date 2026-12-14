@@ -161,34 +161,50 @@ def test_a_finished_free_day_ends_premium_and_is_not_offered_again(subs_db):
     assert sub["trial_available"] is False and sub["trial_ends_at"] is None
 
 
-def test_start_free_day_needs_ten_answers(subs_db):
-    subs_db.queue_for("user_subscriptions", ExecuteResult(data=[]))
-    subs_db.queue_for("user_attempts", ExecuteResult(data=[{"id": 1}], count=4))
+def test_start_free_day_asks_the_database_for_this_account(subs_db):
+    ends = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+    subs_db.queue(ExecuteResult(data={"ok": True, "ends_at": ends, "hours": 24}))
+    subscriptions._subscription_cache["u1"] = (0.0, {"is_premium": False})
+    result = subscriptions._start_free_day("  u1 ")
+    assert subs_db.rpc_calls == [("start_free_premium_day", {"p_uid": "u1"})]
+    assert result == {"plan": "trial", "is_premium": True, "ends_at": ends, "hours": 24}
+    assert "u1" not in subscriptions._subscription_cache
+
+
+def test_start_free_day_passes_on_the_answers_still_needed(subs_db):
+    subs_db.queue(ExecuteResult(data={"ok": False, "code": "need_answers", "answered": 4, "needed": 10}))
     with pytest.raises(HTTPException) as exc_info:
         subscriptions._start_free_day("u1")
     assert exc_info.value.status_code == 409
     assert exc_info.value.detail["code"] == "need_answers"
     assert exc_info.value.detail["answered"] == 4 and exc_info.value.detail["needed"] == 10
+    assert "6 more" in exc_info.value.detail["message"]
 
 
-@pytest.mark.parametrize("fields,code", [
-    ({"trial_started_at": "2026-12-01T10:00:00+00:00"}, "used"),
-    ({"plan": "half_yearly", "plan_expires_at": "2099-01-01T00:00:00+00:00"}, "already_premium"),
-])
-def test_start_free_day_refuses_a_second_day_or_a_paying_student(subs_db, fields, code):
-    subs_db.queue_for("user_subscriptions", _row(**fields))
+@pytest.mark.parametrize("code", ["used", "already_premium"])
+def test_start_free_day_refuses_a_second_day_or_a_paying_student(subs_db, code):
+    subs_db.queue(ExecuteResult(data={"ok": False, "code": code}))
     with pytest.raises(HTTPException) as exc_info:
         subscriptions._start_free_day("u1")
     assert exc_info.value.status_code == 409 and exc_info.value.detail["code"] == code
 
 
-def test_start_free_day_turns_premium_on_for_24_hours(subs_db):
-    subs_db.queue_for("user_subscriptions", ExecuteResult(data=[]), ExecuteResult(data=[{}]))
-    subs_db.queue_for("user_attempts", ExecuteResult(data=[], count=12))
-    subscriptions._subscription_cache["u1"] = (0.0, {"is_premium": False})
-    before = datetime.now(timezone.utc)
-    result = subscriptions._start_free_day("u1")
-    ends = datetime.fromisoformat(result["ends_at"])
-    assert result["plan"] == "trial" and result["is_premium"] is True
-    assert timedelta(hours=23, minutes=59) < ends - before <= timedelta(hours=24, seconds=5)
-    assert "u1" not in subscriptions._subscription_cache
+@pytest.mark.parametrize("reply", [
+    RuntimeError("function public.start_free_premium_day(text) does not exist"),
+    ExecuteResult(data=None),
+    ExecuteResult(data={"ok": False, "code": "something_new"}),
+    ExecuteResult(data={"ok": True}),   # no end time: never report a free day that may not exist
+])
+def test_start_free_day_never_reports_success_it_cannot_prove(subs_db, reply):
+    subs_db.queue(reply)
+    with pytest.raises(HTTPException) as exc_info:
+        subscriptions._start_free_day("u1")
+    assert exc_info.value.status_code == 503
+    assert "does not exist" not in str(exc_info.value.detail)   # no database detail shown to students
+
+
+def test_start_free_day_needs_an_account(subs_db):
+    with pytest.raises(HTTPException) as exc_info:
+        subscriptions._start_free_day("   ")
+    assert exc_info.value.status_code == 400
+    assert subs_db.rpc_calls == []

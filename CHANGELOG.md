@@ -4,6 +4,17 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Free Premium day locked down before going live
+
+### Changed
+- The free Premium day is now enforced by the database itself, not only by the server code. One database step locks the account, checks the rules and turns the day on, so 30 taps at the same moment still give exactly one free day, and a payment that lands at the same moment is never replaced by it. A database rule also refuses any free day longer than 24 hours or a second one, whoever tries to write it, and the record that an account had its free day can never be cleared. The 10 answers now have to be 10 different questions, so answering the same question again does not count. Tested on a copy of the database: first day works, every second try is refused, and students' browsers cannot run the step or read or change the Premium tables. The database change has to be applied before the server update goes live; until then the free day simply does not start.
+- Students' browsers no longer have any access at all to the payments, Premium and answer tables or the account-link table. They never used it and the existing rules already blocked them; this is a second lock.
+
+### Fixed
+- Pariksha AI let a signed-out request in when it came from the server's own address. Every request now needs a signed-in Premium account (or a running free day).
+- The admin "grant Premium" tool could write a "trial" or "free" plan or any number of days. It now refuses those, and accepts 1 day to 10 years.
+- Sign-in tokens are now only accepted with the two public-key signing methods Supabase uses.
+
 ## 2026-12-14 — Free Premium day, plain answers above Pay, honest prices
 
 ### Added
