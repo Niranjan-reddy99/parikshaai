@@ -1,0 +1,87 @@
+/* "Get today's current affairs at 6 PM" card (src/views/currentAffairs/CaNotify.tsx):
+   on the current affairs page and at the end of the phone swipe reader. */
+.ca-notify {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 12px 10px 12px 14px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 16px;
+  background: var(--pl-card);
+  color: var(--pl-ink);
+  text-align: left;
+}
+.ca-notify-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--pl-teal-soft);
+  color: var(--pl-teal-deep);
+}
+html[data-theme="dark"] .ca-notify-ico { color: #2dd4bf; }
+.ca-notify-copy { display: grid; flex: 1; gap: 2px; min-width: 0; margin: 0; }
+.ca-notify-copy strong { font-size: 14px; font-weight: 800; line-height: 1.35; }
+.ca-notify-copy small { font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--pl-ink-2); }
+.ca-notify-copy .ca-notify-error { color: #b42318; }
+html[data-theme="dark"] .ca-notify-copy .ca-notify-error { color: #fda29b; }
+.ca-notify-btn {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pl-teal);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 0 0 var(--pl-teal-deep);
+}
+.ca-notify-btn:disabled { opacity: 0.7; cursor: default; }
+.ca-notify-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pl-ink-3);
+  cursor: pointer;
+}
+.ca-notify :is(.ca-notify-btn, .ca-notify-close):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent);
+  outline-offset: 2px;
+}
+.ca-notify.is-on { border-color: color-mix(in srgb, var(--pl-teal) 40%, var(--pl-line)); background: var(--pl-teal-soft); }
+
+/* At the end of the swipe reader: a little narrower, below the progress line,
+   with a lighter button so "Take the quiz" stays the main one. */
+.ca-notify-reader { width: min(100%, 360px); margin: 6px 0 2px; }
+.ca-notify-reader .ca-notify-btn {
+  border: 1.5px solid color-mix(in srgb, var(--pl-teal) 45%, var(--pl-line));
+  background: var(--pl-teal-soft);
+  color: var(--pl-teal-deep);
+  box-shadow: none;
+}
+html[data-theme="dark"] .ca-notify-reader .ca-notify-btn { color: #2dd4bf; }
+
+/* The button goes under the words where they would wrap a lot: very narrow
+   phones, Telugu on phones, and the reader's last slide on phones. */
+@media (max-width: 359px) {
+  .ca-notify { flex-wrap: wrap; }
+  .ca-notify-copy { flex-basis: calc(100% - 96px); }
+  .ca-notify-btn { order: 3; flex: 1 1 100%; }
+}
+@media (max-width: 520px) {
+  .ca-notify:is([data-lang="te"], .ca-notify-reader) { flex-wrap: wrap; }
+  .ca-notify:is([data-lang="te"], .ca-notify-reader) .ca-notify-copy { flex-basis: calc(100% - 96px); }
+  .ca-notify:is([data-lang="te"], .ca-notify-reader) .ca-notify-btn { order: 3; flex: 1 1 100%; }
+}

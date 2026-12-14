@@ -83,6 +83,8 @@ interface Props {
   onQuiz: (id: number | null) => void;
   onShare: (id: number) => void;
   onOlder?: () => void;
+  /** Shown on the last slide, under the progress line (the "get it at 6 PM" card). */
+  endExtra?: ReactNode;
   /** Layers shown above the reader (the full story, the quiz). */
   children?: ReactNode;
 }
@@ -106,7 +108,7 @@ function Bold({ text }: { text: string }) {
 
 export function CaShorts({
   open, onClose, lang, onLang, dateLabel, stories, loading, labels, jump, copiedId,
-  readCount, total, quizCount, onSeen, onReadMore, onQuiz, onShare, onOlder, children,
+  readCount, total, quizCount, onSeen, onReadMore, onQuiz, onShare, onOlder, endExtra, children,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
@@ -298,6 +300,7 @@ export function CaShorts({
                       <i style={{ width: `${pct}%` }} />
                     </div>
                     <p>{labels.progress}</p>
+                    {endExtra}
                     {quizCount ? (
                       <button type="button" className="cs-btn cs-btn-main" onClick={() => onQuiz(null)}>
                         <Target size={17} aria-hidden />{labels.startQuiz}

@@ -1,22 +1,34 @@
 import { API_BASE, apiFetch } from './api';
 
 /**
- * Daily reminder notifications (Web Push). The service worker in
- * public/push-sw.js only shows notifications; it is registered with the narrow
- * scope /reminders/ so it never controls or caches app pages. The backend
- * (backend/routers/reminders.py) sends one reminder at 7 PM IST to students who
- * have not finished Today's 10, and update notifications (new papers for their
- * exam, announcements). Each browser has its own two switches for these.
+ * Notifications (Web Push). The service worker in public/push-sw.js only shows
+ * notifications; it is registered with the narrow scope /reminders/ so it never
+ * controls or caches app pages. The backend (backend/routers/reminders.py) sends
+ * one notification a day: today's current affairs at 6 PM IST (or, on a day
+ * without them, a 7 PM Today's 10 reminder), plus a note when new papers for the
+ * student's exam are added. Students see one switch per browser; it sets both
+ * stored switches (daily_reminder, updates) together.
  */
 const SW_URL = '/push-sw.js';
 const SW_SCOPE = '/reminders/';
 const DISMISS_KEY = 'pyq_reminder_prompt_dismissed';
+const CA_DISMISS_KEY = 'pg_ca_notify_dismissed';
+const DISMISS_MS = 14 * 24 * 3600 * 1000;
 
 export type ReminderState = 'unsupported' | 'denied' | 'on' | 'off';
 
 export interface PushPrefs {
   daily_reminder: boolean;
   updates: boolean;
+}
+
+/** The one switch students see, turned on or off. */
+export const NOTIFY_ON: PushPrefs = { daily_reminder: true, updates: true };
+export const NOTIFY_OFF: PushPrefs = { daily_reminder: false, updates: false };
+
+/** On unless both stored switches are off (the server reads them the same way). */
+export function notificationsOn(prefs: PushPrefs | null): boolean {
+  return Boolean(prefs && (prefs.daily_reminder || prefs.updates));
 }
 
 export function pushSupported(): boolean {
@@ -58,7 +70,7 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
  */
 export async function enableReminders(
   commission: string | null,
-  prefs: PushPrefs = { daily_reminder: true, updates: true },
+  prefs: PushPrefs = NOTIFY_ON,
 ): Promise<ReminderState> {
   if (!pushSupported()) return 'unsupported';
   const permission = await Notification.requestPermission();
@@ -91,10 +103,8 @@ export async function enableReminders(
   if (!res.ok) throw new Error('Could not turn on reminders. Please try again.');
 
   try {
-    await registration.showNotification(prefs.daily_reminder ? 'Reminders are on' : 'Updates are on', {
-      body: prefs.daily_reminder
-        ? "We'll remind you at 7 PM if Today's 10 isn't done yet."
-        : "We'll let you know when new papers for your exam are added.",
+    await registration.showNotification('Notifications are on', {
+      body: "Today's current affairs will reach you at 6 PM, one notification a day.",
       icon: '/pwa-192x192.png',
       tag: 'reminders-on',
     });
@@ -170,19 +180,37 @@ function waitForActive(registration: ServiceWorkerRegistration): Promise<Service
   });
 }
 
-export function reminderPromptDismissed(): boolean {
+function dismissedRecently(key: string): boolean {
   try {
-    const at = Number(localStorage.getItem(DISMISS_KEY) || 0);
-    return at > 0 && Date.now() - at < 14 * 24 * 3600 * 1000;
+    const at = Number(localStorage.getItem(key) || 0);
+    return at > 0 && Date.now() - at < DISMISS_MS;
   } catch {
     return false;
   }
 }
 
-export function dismissReminderPrompt(): void {
+function rememberDismissed(key: string): void {
   try {
-    localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    localStorage.setItem(key, String(Date.now()));
   } catch { /* ignore */ }
+}
+
+/** The "turn on notifications" card on the Today's 10 results, closed in the last two weeks. */
+export function reminderPromptDismissed(): boolean {
+  return dismissedRecently(DISMISS_KEY);
+}
+
+export function dismissReminderPrompt(): void {
+  rememberDismissed(DISMISS_KEY);
+}
+
+/** The "get current affairs at 6 PM" card on the current affairs page, closed in the last two weeks. */
+export function caNotifyDismissed(): boolean {
+  return dismissedRecently(CA_DISMISS_KEY);
+}
+
+export function dismissCaNotify(): void {
+  rememberDismissed(CA_DISMISS_KEY);
 }
 
 /** True for the push service worker, which must survive the app's SW cleanup. */

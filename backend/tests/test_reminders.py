@@ -54,55 +54,187 @@ def test_push_message_for_a_new_student_names_the_board():
     assert "TSPSC" in msg["body"]
 
 
-def test_email_content_escapes_name_and_has_unsubscribe():
-    content = mod.email_content("start", "<b>Ravi</b> Kumar", 0, "https://api.example/unsub?token=x")
-    assert "<b>Ravi</b>" not in content["html"]
-    assert "&lt;b&gt;Ravi&lt;/b&gt;" in content["html"]
-    assert "unsub?token=x" in content["text"] and "unsub?token=x" in content["html"]
-    assert content["subject"].startswith("<b>Ravi</b>,")  # plain-text subject, not HTML
+# ── The daily current affairs notification and email ─────────────────────────
+
+def test_ca_slug_matches_the_website_addresses():
+    # Same cases as src/lib/caSlug.test.ts: email links must open the same story page.
+    assert mod.ca_slug("India and Canada Conclude **CEPA** Talks") == "india-and-canada-conclude-cepa-talks"
+    assert mod.ca_slug("HYDRAA Reclaims Land Worth ₹250 Crore") == "hydraa-reclaims-land-worth-rs-250-crore"
+    assert mod.ca_slug("India's R&D push: Sagarmala 2.0") == "indias-r-and-d-push-sagarmala-2-0"
+    assert mod.ca_slug("") == "story"
+    assert mod.ca_slug("తెలుగు") == "story"
+    slug = mod.ca_slug("Union Cabinet approves the National Critical Mineral Mission with an outlay of "
+                       "sixteen thousand crore rupees over seven years")
+    assert len(slug) <= 80 and not slug.endswith("-")
+    assert "union-cabinet-approves-the-national-critical-mineral-mission-with-an-outlay-of-sixteen".startswith(slug)
+    items = [
+        {"rank": 2, "en": {"headline": "Nipah watch"}},
+        {"rank": 1, "en": {"headline": "Nipah watch"}},
+        {"rank": 3, "en": {"headline": "ISRO opens START"}},
+    ]
+    assert mod.ca_story_slugs(items) == {1: "nipah-watch", 2: "nipah-watch-2", 3: "isro-opens-start"}
 
 
-def test_email_content_comeback_says_days_away():
-    assert "5 days ago" in mod.email_content("comeback", "Sita", 5, "u")["text"]
+def test_daily_news_message_counts_and_mentions_a_streak_at_risk():
+    msg = mod.daily_news_message(10, 10)
+    assert msg["title"] == "Today's current affairs are ready"
+    assert msg["body"] == "10 exam-focused updates for APPSC, TGPSC and UPSC, with a 10-question quiz."
+    assert msg["url"].startswith("/current-affairs?") and msg["tag"] == "daily"
+    assert "streak" not in mod.daily_news_message(10, 0, streak=6, set_done=True)["body"]
+    assert "6-day streak" in mod.daily_news_message(10, 0, streak=6, set_done=False)["body"]
 
 
-# ── Who gets an email ────────────────────────────────────────────────────────
+CA_ITEMS = [
+    {"rank": 2, "category": "economy", "en": {"headline": "RBI keeps the **repo rate** at 5.5%"}},
+    {"rank": 1, "category": "polity", "en": {"headline": "India & Canada sign CEPA"}},
+]
 
-def _kind(*, created_days=10, last_active=None, prefs=None):
-    return mod.pick_email_kind(
-        created_at=NOW - timedelta(days=created_days), last_active=last_active,
-        prefs=prefs or {}, today=TODAY, now=NOW,
+
+def test_news_email_lists_headlines_with_story_links_and_unsubscribe():
+    content = mod.news_email_content(
+        day=TODAY, items=CA_ITEMS, mcqs=10, name="<b>Ravi</b> Kumar",
+        papers=[{"title": "APPSC Group 2 Prelims 2025", "commission": "APPSC"}],
+        unsubscribe_url="https://api.example/unsub?token=x",
     )
+    assert content["subject"] == "3 Dec current affairs: India & Canada sign CEPA"
+    assert "&lt;b&gt;Ravi&lt;/b&gt;" in content["html"] and "<b>Ravi</b>" not in content["html"]
+    story = "/current-affairs/2026-12-03/india-and-canada-sign-cepa?utm_source=daily"
+    assert story in content["html"] and story in content["text"]
+    html_body = content["html"]
+    assert html_body.index("India &amp; Canada") < html_body.index("RBI keeps the repo rate")  # rank order
+    assert "**" not in html_body and "Polity &amp; Governance" in html_body
+    assert "Read all 2 and take the quiz" in html_body
+    assert "APPSC Group 2 Prelims 2025" in html_body and "/commission/APPSC?" in html_body
+    assert "unsub?token=x" in content["text"] and "unsub?token=x" in html_body
 
 
-def test_never_started_student_gets_start_email_after_a_day():
-    assert _kind(created_days=3) == "start"
-    assert _kind(created_days=0) is None
+def _sub(sid, uid, **extra):
+    return {"id": sid, "firebase_uid": uid, "endpoint": ENDPOINT + sid, "p256dh": "k", "auth": "a",
+            "failure_count": 0, "last_sent_date": None, **extra}
 
 
-def test_inactive_student_gets_comeback_and_active_one_does_not():
-    assert _kind(last_active=TODAY - timedelta(days=2)) == "comeback"
-    assert _kind(last_active=TODAY - timedelta(days=1)) is None
-    assert _kind(last_active=TODAY) is None
+def test_news_push_claims_each_browser_once_and_gives_back_failed_claims(fake_db, monkeypatch):
+    sent: list[tuple[str, dict]] = []
+    outcomes = {"a": "sent", "b": "failed"}
+    monkeypatch.setattr(mod, "_send_push", lambda sub, msg: sent.append((sub["id"], msg)) or outcomes[sub["id"]])
+    updates: list[dict] = []
+    fake_db.queue_for("push_subscriptions",
+        ExecuteResult(data=[
+            _sub("a", "u1"), _sub("b", "u2", last_sent_date="2026-12-01"),
+            _sub("c", "u3"),                                         # another run took it first
+            _sub("off", "u4", daily_reminder=False, updates=False),  # switched off
+            _sub("done", "u5", last_sent_date=TODAY.isoformat()),    # already notified today
+        ]),
+        ExecuteResult(data=[{"id": "a"}, {"id": "b"}]),               # the claim
+        ExecuteResult(data=[{}]),                                     # failed: give the claim back
+    )
+    fake_db.queue_for("daily_sets", ExecuteResult(data=[]))
+    fake_db.queue_for("user_stats_cache", ExecuteResult(data=[{"firebase_uid": "u1", "daily_activity": {"2026-12-02": 10, "2026-12-01": 10}}]))
+    original = mod._record_outcome
+    monkeypatch.setattr(mod, "_record_outcome", lambda sub, outcome, counts, **kw: updates.append(kw) or original(sub, outcome, counts, **kw))
+    counts = mod.run_news_push(TODAY, 10, 10)
+    assert sorted(sid for sid, _ in sent) == ["a", "b"]
+    assert "2-day streak" in dict(sent)["a"]["body"]
+    assert counts == {"sent": 1, "failed": 1, "removed": 0}
+    assert {"on_failed": {"last_sent_date": "2026-12-01"}} in updates
 
 
-def test_opt_out_and_recent_email_stop_emails():
-    assert _kind(prefs={"email_opt_out": True}) is None
-    recent = (NOW - timedelta(days=EMAIL_GAP_MINUS_ONE)).isoformat()
-    assert _kind(prefs={"email_last_sent_at": recent}) is None
-    old = (NOW - timedelta(days=mod.EMAIL_GAP_DAYS)).isoformat()
-    assert _kind(prefs={"email_last_sent_at": old}) == "start"
+def test_seven_pm_reminder_skips_browsers_notified_by_the_news_push(client, fake_db, monkeypatch):
+    monkeypatch.setattr(mod, "ist_today", lambda: TODAY)
+    monkeypatch.setattr(mod, "_send_push", lambda sub, msg: (_ for _ in ()).throw(AssertionError("no second push")))
+    fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
+    fake_db.queue_for("push_subscriptions", ExecuteResult(data=[_sub("a", "u1", last_sent_date=TODAY.isoformat())]))
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
+    fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
+    body = client.post("/reminders/run", headers={"X-Cron-Key": "cron"}).json()
+    assert body["push"]["sent"] == 0
 
 
-EMAIL_GAP_MINUS_ONE = mod.EMAIL_GAP_DAYS - 1
+EVENING = datetime(2026, 12, 3, 12, 35, tzinfo=timezone.utc)  # 6:05 PM IST
 
 
-def test_unanswered_emails_stop_unless_the_student_came_back():
-    sent = (NOW - timedelta(days=10)).isoformat()
-    prefs = {"email_last_sent_at": sent, "email_unanswered": mod.EMAIL_MAX_UNANSWERED}
-    assert _kind(prefs=prefs) is None
-    # They practised after that email, then went quiet again: the count resets.
-    assert _kind(prefs=prefs, last_active=TODAY - timedelta(days=5)) == "comeback"
+def _email_setup(fake_db, monkeypatch, *, limit="3", prefs=None, profiles=None):
+    monkeypatch.setattr(mod, "_RESEND_API_KEY", "test-key")
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "true"}]), ExecuteResult(data=[{"value": limit}]))
+    fake_db.queue_for("ca_editions", ExecuteResult(data=[{"status": "published", "stats": {"mcqs": 10}}]))
+    created = (EVENING - timedelta(days=30)).isoformat()
+    fake_db.queue_for("user_profiles", ExecuteResult(data=profiles or [
+        {"firebase_uid": "new", "display_name": "New", "email": "new@example.com", "created_at": created},
+        {"firebase_uid": "away", "display_name": "Away", "email": "away@example.com", "created_at": created},
+        {"firebase_uid": "active", "display_name": "Act", "email": "act@example.com", "created_at": created},
+        {"firebase_uid": "twin", "display_name": "Act", "email": "ACT@example.com", "created_at": created},
+        {"firebase_uid": "out", "display_name": "Out", "email": "out@example.com", "created_at": created},
+        {"firebase_uid": "bad", "display_name": "Bad", "email": "not-an-email", "created_at": created},
+    ]))
+    fake_db.queue_for("user_stats_cache", ExecuteResult(data=[
+        {"firebase_uid": "away", "daily_activity": {"2026-11-28": 5}},
+        {"firebase_uid": "active", "daily_activity": {"2026-12-03": 5}},
+        {"firebase_uid": "twin", "daily_activity": {"2026-11-01": 5}},
+    ]))
+    fake_db.queue_for("ca_items", ExecuteResult(data=CA_ITEMS))
+    fake_db.queue_for("push_broadcasts", ExecuteResult(data=[]))
+    fake_db.queue_for("reminder_prefs", ExecuteResult(data=prefs if prefs is not None else [
+        {"firebase_uid": "out", "email_opt_out": True, "unsubscribe_token": "t-out"},
+        {"firebase_uid": "active", "email_opt_out": False, "unsubscribe_token": "t-active"},
+    ]))
+
+
+def test_news_email_goes_to_each_address_once_within_the_daily_limit(fake_db, monkeypatch):
+    _email_setup(fake_db, monkeypatch, limit="2")
+    batches: list[list[dict]] = []
+    monkeypatch.setattr(mod, "_send_email_batch", lambda payloads: batches.append(payloads) or "sent")
+    fake_db.queue_for("reminder_prefs",
+        ExecuteResult(data=[{}]),                                               # create missing rows
+        ExecuteResult(data=[{"firebase_uid": "active", "unsubscribe_token": "t-active"},
+                            {"firebase_uid": "away", "unsubscribe_token": "t-away"}]),  # the claim
+    )
+    counts = mod.run_news_email(EVENING)
+    assert [p["to"][0] for p in batches[0]] == ["act@example.com", "away@example.com"]  # most recently active first
+    assert counts == {"enabled": True, "sent": 2, "failed": 0, "eligible": 3}  # twin shares act@; out unsubscribed
+    first = batches[0][0]
+    assert first["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert "token=t-active" in first["headers"]["List-Unsubscribe"] and "token=t-active" in first["html"]
+    assert first["subject"].startswith("3 Dec current affairs:")
+
+
+def test_news_email_gives_claims_back_when_the_mail_service_refuses(fake_db, monkeypatch):
+    _email_setup(fake_db, monkeypatch, limit="1")
+    monkeypatch.setattr(mod, "_send_email_batch", lambda payloads: "rate_limited")
+    fake_db.queue_for("reminder_prefs",
+        ExecuteResult(data=[{"firebase_uid": "active", "unsubscribe_token": "t-active"}]),  # the claim
+        ExecuteResult(data=[{}]),                                                           # give it back
+    )
+    counts = mod.run_news_email(EVENING)
+    assert counts["sent"] == 0 and counts["failed"] == 1 and counts["error"] == "rate_limited"
+    assert not fake_db._table_queues["reminder_prefs"]  # the give-back ran
+
+
+def test_news_email_stops_at_the_daily_limit(fake_db, monkeypatch):
+    sent_today = _utc_iso(EVENING - timedelta(minutes=5))
+    _email_setup(fake_db, monkeypatch, limit="1", prefs=[
+        {"firebase_uid": "away", "email_opt_out": False, "email_last_sent_at": sent_today, "unsubscribe_token": "t"},
+    ])
+    monkeypatch.setattr(mod, "_send_email_batch", lambda payloads: (_ for _ in ()).throw(AssertionError("over the limit")))
+    assert mod.run_news_email(EVENING)["skipped"] == "daily limit reached"
+
+
+def _utc_iso(moment):
+    return moment.astimezone(timezone.utc).isoformat()
+
+
+def test_news_email_waits_for_the_edition_and_the_evening(fake_db, monkeypatch):
+    monkeypatch.setattr(mod, "_RESEND_API_KEY", "test-key")
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "true"}]))
+    morning = datetime(2026, 12, 3, 4, 0, tzinfo=timezone.utc)  # 9:30 AM IST
+    assert mod.run_news_email(morning)["skipped"] == "outside sending hours"
+    fake_db.queue_for("ca_editions", ExecuteResult(data=[{"status": "ready"}]))
+    assert mod.run_news_email(EVENING)["skipped"] == "today's current affairs are not published"
+
+
+def test_news_email_is_off_until_switched_on(fake_db):
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
+    assert mod.run_news_email(EVENING) == {"enabled": False, "sent": 0, "failed": 0}
 
 
 def test_last_active_ignores_zero_and_bad_keys():
@@ -177,39 +309,6 @@ def test_run_pushes_only_to_students_who_have_not_finished(client, fake_db, monk
     assert "2-day streak" in dict(sent)["pending"]["title"]
     assert body["push"] == {"sent": 1, "failed": 0, "skipped_done": 1, "removed": 1}
     assert body["email"]["enabled"] is False
-
-
-def test_run_sends_capped_emails_when_enabled(client, fake_db, monkeypatch):
-    monkeypatch.setattr(mod, "ist_today", lambda: TODAY)
-    monkeypatch.setattr(mod, "_now", lambda: NOW)
-    monkeypatch.setattr(mod, "_RESEND_API_KEY", "test-key")
-    emails: list[str] = []
-    monkeypatch.setattr(mod, "_send_email", lambda to, content, u, o: emails.append(to) or True)
-
-    fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
-    fake_db.queue_for("push_subscriptions", ExecuteResult(data=[]))
-    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "true"}]), ExecuteResult(data=[{"value": "1"}]))
-    created = (NOW - timedelta(days=30)).isoformat()
-    fake_db.queue_for("user_profiles", ExecuteResult(data=[
-        {"firebase_uid": "new", "display_name": "New", "email": "new@example.com", "created_at": created},
-        {"firebase_uid": "away", "display_name": "Away", "email": "away@example.com", "created_at": created},
-        {"firebase_uid": "active", "display_name": "Act", "email": "act@example.com", "created_at": created},
-        {"firebase_uid": "bad", "display_name": "Bad", "email": "not-an-email", "created_at": created},
-    ]))
-    fake_db.queue_for("user_stats_cache", ExecuteResult(data=[
-        {"firebase_uid": "away", "daily_activity": {"2026-11-28": 5}},
-        {"firebase_uid": "active", "daily_activity": {"2026-12-03": 5}},
-    ]))
-    fake_db.queue_for("reminder_prefs",
-        ExecuteResult(data=[]),                                   # prefs read
-        ExecuteResult(data=[{"firebase_uid": "away", "unsubscribe_token": "11111111-1111-1111-1111-111111111111"}]),
-        ExecuteResult(data=[{}]),                                 # record the send
-    )
-    fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
-
-    body = client.post("/reminders/run", headers={"X-Cron-Key": "cron"}).json()
-    assert emails == ["away@example.com"]  # cap 1; a returning student goes before a never-started one
-    assert body["email"]["sent"] == 1 and body["email"]["eligible"] == 2
 
 
 # ── Email opt-out ────────────────────────────────────────────────────────────
@@ -302,7 +401,8 @@ def test_plan_updates_matches_boards_and_respects_the_switch():
     subs = [
         {"id": "a", "commission": "APPSC"},
         {"id": "t", "commission": "TSPSC"},
-        {"id": "off", "commission": "APPSC", "updates": False},
+        {"id": "off", "commission": "APPSC", "updates": False, "daily_reminder": False},
+        {"id": "half", "commission": "TSPSC", "updates": False, "daily_reminder": True},
         {"id": "none", "commission": None},
     ]
     plan = mod.plan_updates(broadcasts, subs)
@@ -310,6 +410,7 @@ def test_plan_updates_matches_boards_and_respects_the_switch():
     assert sent == {
         ("a", "For everyone"), ("a", "2 new APPSC papers added"),
         ("t", "For everyone"), ("t", "TSPSC only"),
+        ("half", "For everyone"), ("half", "TSPSC only"),
         ("none", "For everyone"),
     }
     paper_ids = next(ids for sub, msg, ids in plan if msg["title"].startswith("2 new"))
@@ -318,6 +419,7 @@ def test_plan_updates_matches_boards_and_respects_the_switch():
 
 def test_updates_wait_for_daytime(client, fake_db, monkeypatch):
     fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
     monkeypatch.setattr(mod, "_now", lambda: datetime(2026, 12, 3, 17, 0, tzinfo=timezone.utc))  # 22:30 IST
     body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
     assert body["skipped"] == "outside sending hours"
@@ -336,23 +438,25 @@ def test_updates_run_sends_claimed_broadcasts(client, fake_db, monkeypatch):
     )
     fake_db.queue_for("push_subscriptions", ExecuteResult(data=[
         {"id": "s1", "firebase_uid": "u1", "commission": "APPSC", "updates": True, "failure_count": 0},
-        {"id": "s2", "firebase_uid": "u2", "commission": "TSPSC", "updates": False, "failure_count": 0},
+        {"id": "s2", "firebase_uid": "u2", "commission": "TSPSC", "updates": False, "daily_reminder": False, "failure_count": 0},
     ]))
+    fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
     fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
     body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
     assert sent == [("s1", "Mock test is live")]
     alerts = body.pop("owner_alerts")
+    assert body.pop("email") == {"enabled": False, "sent": 0, "failed": 0}
     assert body == {"broadcasts": 1, "sent": 1, "failed": 0, "removed": 0}
     assert alerts["sent"] is False  # no mail key in tests: nothing claimed, retried next hour
 
 
-def test_daily_run_skips_browsers_with_the_daily_reminder_off(client, fake_db, monkeypatch):
+def test_daily_run_skips_browsers_with_notifications_off(client, fake_db, monkeypatch):
     monkeypatch.setattr(mod, "ist_today", lambda: TODAY)
     monkeypatch.setattr(mod, "_send_push", lambda sub, msg: (_ for _ in ()).throw(AssertionError("should not send")))
     fake_db.queue_for("app_secrets", ExecuteResult(data=[{"value": "cron"}]))
     fake_db.queue_for("push_subscriptions", ExecuteResult(data=[
         {"id": "1", "firebase_uid": "u", "endpoint": ENDPOINT, "p256dh": "k", "auth": "a",
-         "daily_reminder": False, "failure_count": 0, "last_sent_date": None},
+         "daily_reminder": False, "updates": False, "failure_count": 0, "last_sent_date": None},
     ]))
     fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
     fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))

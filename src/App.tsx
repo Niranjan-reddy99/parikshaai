@@ -3228,6 +3228,7 @@ function AppContent() {
                         signedIn={Boolean(user)}
                         setView={setView}
                         isPremium={hasPremiumAccess}
+                        commission={user ? (() => { try { return localStorage.getItem(`pyq_targetcommission_${user.uid}`) || null; } catch { return null; } })() : null}
                         onPractiseTopic={(subject, topic) => { void startTopicPractice(subject, topic); }}
                       />
                     </Suspense>

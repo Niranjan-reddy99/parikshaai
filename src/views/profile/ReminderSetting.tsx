@@ -1,18 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BellRing, Megaphone } from 'lucide-react';
+import { BellRing } from 'lucide-react';
 import { phCapture } from '../../lib/posthog';
 import {
   enableReminders,
   getPushPrefs,
   getReminderState,
+  notificationsOn,
+  NOTIFY_OFF,
+  NOTIFY_ON,
   setPushPrefs,
-  type PushPrefs,
   type ReminderState,
 } from '../../lib/push';
-
-type Switch = keyof PushPrefs;
-
-const OFF: PushPrefs = { daily_reminder: false, updates: false };
 
 function isIos(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -26,7 +24,7 @@ function blockedNote(state: ReminderState): string | null {
   }
   if (state === 'unsupported') {
     return isIos()
-      ? 'On iPhone, add ParikshaGPT to your Home Screen (Share → Add to Home Screen), open it from there, then turn these on.'
+      ? 'On iPhone, add ParikshaGPT to your Home Screen (Share → Add to Home Screen), open it from there, then turn this on.'
       : 'This app or browser cannot show notifications. Open parikshagpt.in in Chrome to turn them on.';
   }
   return null;
@@ -67,11 +65,13 @@ function SwitchRow({
   );
 }
 
-/** Profile "Notifications" card: Daily reminder and Updates switches for this browser. */
+/** Profile "Notifications" card: one switch for this browser. When it is on, the
+ * student gets one notification a day (today's current affairs at 6 PM) and a
+ * note when new papers for their exam are added. */
 export function ReminderSetting({ commission }: { commission: string | null }) {
   const [state, setState] = useState<ReminderState | 'loading'>('loading');
-  const [prefs, setPrefs] = useState<PushPrefs>(OFF);
-  const [busy, setBusy] = useState<Switch | null>(null);
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -81,8 +81,8 @@ export function ReminderSetting({ commission }: { commission: string | null }) {
         const s = await getReminderState();
         const p = s === 'on' ? await getPushPrefs().catch(() => null) : null;
         if (cancelled) return;
-        setPrefs(p ?? OFF);
-        setState(s === 'on' && !p ? 'off' : s);
+        setOn(notificationsOn(p));
+        setState(s === 'on' && !notificationsOn(p) ? 'off' : s);
       } catch {
         if (!cancelled) setState('unsupported');
       }
@@ -91,23 +91,21 @@ export function ReminderSetting({ commission }: { commission: string | null }) {
   }, []);
 
   const usable = state === 'on' || state === 'off';
-  const event = (which: Switch) => (which === 'daily_reminder' ? 'reminder' : 'updates');
 
-  const toggle = async (which: Switch) => {
+  const toggle = async () => {
     if (!usable || busy) return;
-    const turningOn = !prefs[which];
-    const next: PushPrefs = { ...prefs, [which]: turningOn };
-    setBusy(which);
+    const turningOn = !on;
+    setBusy(true);
     setError('');
     try {
       if (state === 'off') {
-        // First switch on this browser: ask for permission and subscribe with only this one on.
-        phCapture(`${event(which)}_enable_clicked`, { commission, from: 'profile' });
-        const result = await enableReminders(commission, next);
+        // First time on this browser: ask for permission and subscribe.
+        phCapture('reminder_enable_clicked', { commission, from: 'profile' });
+        const result = await enableReminders(commission, NOTIFY_ON);
         setState(result);
         if (result === 'on') {
-          setPrefs(next);
-          phCapture(`${event(which)}_enabled`, { commission, from: 'profile' });
+          setOn(true);
+          phCapture('reminder_enabled', { commission, from: 'profile' });
         } else if (result === 'denied') {
           phCapture('reminder_permission_denied', { commission, from: 'profile' });
         } else {
@@ -115,18 +113,18 @@ export function ReminderSetting({ commission }: { commission: string | null }) {
         }
         return;
       }
-      const saved = await setPushPrefs(next);
-      if (saved) {
-        setPrefs(saved);
+      const saved = await setPushPrefs(turningOn ? NOTIFY_ON : NOTIFY_OFF);
+      if (notificationsOn(saved)) {
+        setOn(true);
       } else {
-        setPrefs(OFF);
+        setOn(false);
         setState('off');
       }
-      phCapture(`${event(which)}_${turningOn ? 'enabled' : 'disabled'}`, { commission, from: 'profile' });
+      phCapture(turningOn ? 'reminder_enabled' : 'reminder_disabled', { commission, from: 'profile' });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -136,24 +134,14 @@ export function ReminderSetting({ commission }: { commission: string | null }) {
   return (
     <div className="pf-reminder">
       <SwitchRow
-        id="pf-reminder-daily"
+        id="pf-reminder-notify"
         icon={<BellRing size={17} />}
-        label="Daily reminder"
-        hint="One notification at 7 PM on days you haven't finished Today's 10."
-        on={prefs.daily_reminder}
-        disabled={!usable || busy !== null}
-        busy={busy === 'daily_reminder'}
-        onToggle={() => void toggle('daily_reminder')}
-      />
-      <SwitchRow
-        id="pf-reminder-updates"
-        icon={<Megaphone size={17} />}
-        label="Updates"
-        hint={`When new ${board}papers are added, and important news from ParikshaGPT. Daytime only.`}
-        on={prefs.updates}
-        disabled={!usable || busy !== null}
-        busy={busy === 'updates'}
-        onToggle={() => void toggle('updates')}
+        label="Notifications"
+        hint={`Today's current affairs every evening at 6 PM, one notification a day. Also a note when new ${board}papers are added.`}
+        on={on}
+        disabled={!usable || busy}
+        busy={busy}
+        onToggle={() => void toggle()}
       />
       {state === 'loading' && <p className="pf-reminder-status">Checking…</p>}
       {busy && <p className="pf-reminder-status">Saving…</p>}

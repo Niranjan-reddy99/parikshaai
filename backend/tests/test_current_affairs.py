@@ -538,7 +538,7 @@ def test_run_needs_cron_key_or_admin(client, monkeypatch):
 
 
 def test_run_build_end_to_end_and_publish(monkeypatch, fake_db):
-    """Build in one call, save rows, publish (it is after 6 PM) and queue a push."""
+    """Build in one call, save rows, publish (it is after 6 PM), then notify and email."""
     now = datetime(2026, 12, 7, 12, 40, tzinfo=timezone.utc)  # 6:10 PM IST
     edition = {"edition_date": "2026-12-07", "status": "building", "stage": "collect", "state": {}, "attempts": 0}
     ready = dict(edition, status="ready", stats={"cards": 2})
@@ -555,14 +555,29 @@ def test_run_build_end_to_end_and_publish(monkeypatch, fake_db):
         ExecuteResult(data=[{}]),               # release lock
         ExecuteResult(data=[ready]),            # _publish reads edition
         ExecuteResult(data=[{}]),               # mark published
-        ExecuteResult(data=[{}]),               # push_broadcasts upsert
     )
-    pushed = []
-    monkeypatch.setattr(mod._rem, "_run_updates", lambda n: pushed.append(n) or {"sent": 4})
+    pushed, emailed, logged = [], [], []
+    monkeypatch.setattr(mod._rem, "run_news_push", lambda day, count, mcqs: pushed.append((day, count, mcqs)) or {"sent": 4})
+    monkeypatch.setattr(mod._rem, "run_news_email", lambda n: emailed.append(n) or {"sent": 9})
+    monkeypatch.setattr(mod._rem, "log_run", lambda kind, push, email, **kw: logged.append((kind, push, email)))
     result = mod.run_build(DAY, now, deps=_deps(), budget_s=999)
     assert result["status"] == "ready" and result["published"] is True
     assert result["stats"]["cards"] == 3 and result["stats"]["telugu_cards"] == 2 and result["stats"]["mcqs"] == 1
-    assert pushed == [now]
+    assert pushed == [(DAY, 2, 0)] and emailed == [now]
+    assert result["push"] == {"sent": 4} and result["email"] == {"sent": 9}
+    assert logged == [("current_affairs", {"sent": 4}, {"sent": 9})]
+
+
+def test_publishing_an_older_day_sends_no_notification(monkeypatch, fake_db):
+    now = datetime(2026, 12, 8, 12, 40, tzinfo=timezone.utc)  # the next day, 6:10 PM IST
+    ready = {"edition_date": "2026-12-07", "status": "ready", "stats": {"cards": 10, "mcqs": 10}}
+    fake_db.queue(ExecuteResult(data=[ready]), ExecuteResult(data=[{}]))
+    monkeypatch.setattr(mod, "_live", lambda: True)
+    monkeypatch.setattr(mod._rem, "run_news_push", lambda *a: (_ for _ in ()).throw(AssertionError("no push")))
+    monkeypatch.setattr(mod._rem, "run_news_email", lambda n: {"skipped": "not published"})
+    monkeypatch.setattr(mod._rem, "log_run", lambda *a, **kw: None)
+    result = mod._publish(DAY, now)
+    assert result["published"] is True and result["push"] == {"skipped": "not today's edition"}
 
 
 def test_run_build_before_six_pm_waits_to_publish(monkeypatch, fake_db):

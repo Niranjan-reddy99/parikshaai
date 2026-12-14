@@ -18,8 +18,8 @@ Owner (admin email signed in):
 Scheduled (pg_cron with X-Cron-Key, see migrations/20261207_current_affairs.sql):
   POST /ca/run      every 10 minutes 4:30-7:20 PM IST: runs the next build
                     steps, then publishes once it is 6 PM
-  POST /ca/publish  6:00 PM IST: publishes today's edition and queues the
-                    push notification
+  POST /ca/publish  6:00 PM IST: publishes today's edition, then sends the day's
+                    one notification and the daily email (routers/reminders.py)
 
 app_settings.ca_mode = 'hidden' keeps everything owner-only (editions are still
 built every day so they can be checked); 'live' publishes at 6 PM.
@@ -326,22 +326,23 @@ def _publish(day: date, now: datetime) -> dict:
     _update_edition(day, {"status": "published", "published_at": now.isoformat()})
     clear_public_cache()
     stats = edition.get("stats") or {}
-    count = stats.get("cards") or 10
-    mcqs = stats.get("mcqs") or 0
-    quiz = f", with a {mcqs}-question quiz" if mcqs else ""
+    count = int(stats.get("cards") or 10)
+    mcqs = int(stats.get("mcqs") or 0)
+    # The day's one notification and the daily email. Both claim each browser or
+    # student first, so a second publish call never sends anything twice.
+    if day == now.astimezone(_rem.IST).date():
+        try:
+            push = _rem.run_news_push(day, count, mcqs)
+        except Exception as exc:
+            push = {"error": str(exc)[:300]}
+    else:
+        push = {"skipped": "not today's edition"}
     try:
-        supabase.table("push_broadcasts").upsert({
-            "kind": "announcement",
-            "title": "Today's current affairs are ready",
-            "body": f"{count} exam-focused updates for APPSC, TGPSC and UPSC{quiz}.",
-            "url": "/current-affairs",
-            "commission": None,
-            "dedupe_key": f"ca:{day.isoformat()}",
-        }, on_conflict="dedupe_key", ignore_duplicates=True).execute()
-        push = _rem._run_updates(now)
+        email = _rem.run_news_email(now)
     except Exception as exc:
-        push = {"error": str(exc)[:300]}
-    return {"published": True, "push": push}
+        email = {"error": str(exc)[:300]}
+    _rem.log_run("current_affairs", push, email, date=day.isoformat())
+    return {"published": True, "push": push, "email": email}
 
 
 def run_build(day: date, now: datetime, *, force: bool = False, deps: Optional[ca.Deps] = None,

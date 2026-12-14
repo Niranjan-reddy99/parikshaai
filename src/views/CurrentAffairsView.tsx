@@ -13,6 +13,7 @@ import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
 import { CaShorts, type ShortStory, type ShortsJump } from './currentAffairs/CaShorts';
+import { CaNotify } from './currentAffairs/CaNotify';
 import '../styles/play/ca-news.css';
 
 /* Daily current affairs. On a laptop the day's stories sit in a list beside a
@@ -756,12 +757,14 @@ interface Props {
   /** Opens past questions on a syllabus topic (premium; free users see the plans). */
   onPractiseTopic?: (subject: string, topic: string) => void;
   isPremium?: boolean;
+  /** The student's exam board, saved with their notification subscription. */
+  commission?: string | null;
 }
 
 /** From this page width the stories sit in a list beside a reading pane. */
 const READER_MIN_WIDTH = 900;
 
-export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPremium }: Props) {
+export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPremium, commission = null }: Props) {
   const [lang, setLang] = useState<Lang>(readLang);
   const [date, setDate] = useState<string | null>(initialDate);
   // An edition already on this device (fetched by the home page, or saved from
@@ -1494,6 +1497,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           <ArrowRight size={17} aria-hidden />
         </button>
       ) : null}
+      {signedIn && allItems.length ? <CaNotify commission={commission} lang={lang} place="page" /> : null}
       <div className="cn-progress">
         <div
           className="cn-progress-bar"
@@ -1645,6 +1649,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
         if (item) void share(item, textFor(item).body);
       }}
       onOlder={olderDate ? () => goTo(olderDate) : undefined}
+      endExtra={signedIn ? <CaNotify commission={commission} lang={lang} place="reader" /> : null}
     >
       <Sheet open={shortsOpen && readMoreOpen && Boolean(sheetItem)} onOpenChange={o => { if (!o) setReadMoreOpen(false); }}>
         <SheetContent side="bottom" className="cs-sheet z-[960]" overlayClassName="z-[960]" aria-describedby={undefined}>

@@ -4,6 +4,16 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Daily current affairs notification and daily email
+
+### Added
+- Students now get one notification a day on their phone or laptop when the day's current affairs are published at 6 PM: "Today's current affairs are ready", with the number of stories and the quiz. If their Today's 10 streak is at risk, the same notification mentions it. The 7 PM Today's 10 reminder now only goes to browsers that got nothing that day (for example, a day the current affairs could not be built), so nobody gets two daily notifications. Each browser is marked before it is sent to, so a second publish run never sends it again.
+- A daily email with the day's headlines, each linking to its story page, a "Read all and take the quiz" button, any papers added that day, and a link to Today's 10. It goes to every signed-up student who has not unsubscribed, between 6 PM and 10 PM, once per address per day, most recently active students first, with the one-click unsubscribe link mail apps show. It replaces the old "come back" reminder emails. It stays off until it is switched on, and at most 90 go out a day (the free mail plan's limit) unless that setting is raised.
+- A "Get today's current affairs at 6 PM" card on the current affairs page and on the last screen of the phone swipe stories, for signed-in students whose browser can show notifications and has not turned them on. Closing it hides it for two weeks. Works in Telugu, light and dark.
+
+### Changed
+- Notifications have one switch now. The Profile page had two ("Daily reminder" and "Updates"); it now has one "Notifications" switch that turns both on or off together. A browser that had only one of the two on counts as on. The Today's 10 results card now offers the same thing ("Turn on notifications").
+
 ## 2026-12-14 — Current Affairs: swipe stories on phones
 
 ### Added

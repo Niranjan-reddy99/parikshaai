@@ -10,9 +10,10 @@ import {
 } from '../../lib/push';
 
 /**
- * "Remind me at 7 PM" card on the Today's 10 results screen. Shown only where
- * the browser supports push, the student has not turned reminders on, has not
- * blocked notifications and has not closed the card in the last two weeks.
+ * "Turn on notifications" card on the Today's 10 results screen (one a day:
+ * today's current affairs at 6 PM). Shown only where the browser supports push,
+ * the student has not turned notifications on, has not blocked them and has not
+ * closed the card in the last two weeks.
  */
 export function ReminderPrompt({ commission }: { commission: string | null }) {
   const [state, setState] = useState<ReminderState | 'loading'>('loading');
@@ -39,7 +40,7 @@ export function ReminderPrompt({ commission }: { commission: string | null }) {
     return (
       <div className="practice-summary-reminder is-on" role="status">
         <BellRing size={18} aria-hidden="true" />
-        <p><strong>Reminders are on.</strong> We'll remind you at 7 PM if today's set isn't done.</p>
+        <p><strong>Notifications are on.</strong> Today's current affairs will reach you at 6 PM, one notification a day.</p>
       </div>
     );
   }
@@ -58,10 +59,10 @@ export function ReminderPrompt({ commission }: { commission: string | null }) {
         setState('denied');
         phCapture('reminder_permission_denied', { commission });
       } else {
-        setError('Allow notifications when your browser asks, so we can remind you.');
+        setError('Allow notifications when your browser asks, so we can send them.');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not turn on reminders. Please try again.');
+      setError(e instanceof Error ? e.message : 'Could not turn on notifications. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -77,10 +78,10 @@ export function ReminderPrompt({ commission }: { commission: string | null }) {
     <div className="practice-summary-reminder">
       <Bell size={18} aria-hidden="true" />
       <div className="practice-summary-reminder-body">
-        <p><strong>Don't break your streak.</strong> Get one reminder at 7 PM on days you haven't done your 10, and a heads-up when new papers are added.</p>
+        <p><strong>Stay on top every day.</strong> Get one notification a day with today's current affairs at 6 PM, and a heads-up when new papers are added.</p>
         {error && <p className="practice-summary-reminder-error" role="alert">{error}</p>}
         <button type="button" className="practice-summary-reminder-btn" onClick={turnOn} disabled={busy}>
-          {busy ? 'Turning on…' : 'Turn on reminders'}
+          {busy ? 'Turning on…' : 'Turn on notifications'}
         </button>
       </div>
       <button type="button" className="practice-summary-reminder-close" onClick={close} aria-label="Not now">
