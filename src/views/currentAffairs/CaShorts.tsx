@@ -6,9 +6,9 @@ import '../../styles/play/ca-shorts.css';
 
 /* The day's current affairs as a swipe reader for phones: one story fills the
    screen, swipe up for the next (scroll snap, so it is the phone's own smooth
-   scrolling). Each card has its topic colour and icon in place of a photo, the
-   number to remember, the headline, the summary and the key facts, with buttons
-   for the full story and the quiz. The last screen offers the quiz and the
+   scrolling). Each card is all text (there are no pictures to show): the topic,
+   the headline, the summary, the number to remember, the key facts and why it
+   matters, with buttons for the full story and the quiz. The last screen offers the quiz and the
    previous day. Arrow keys and Page Up/Down move one story at a time; Escape,
    the × button and the phone's back button close it. */
 
@@ -24,9 +24,12 @@ export interface ShortStory {
   /** May hold **bold** markers. */
   facts: string[];
   keyFact: { label: string; value: string } | null;
-  /** "Remember" / "Source" in the card's own language. */
+  /** Why the news matters, when the story explains it. */
+  why: string | null;
+  /** "Remember" / "Source" / "Why it matters" in the card's own language. */
   keyFactLabel: string;
   sourceLabel: string;
+  whyLabel: string;
   tags: string[];
   sources: string[];
   /** The quiz has a question on this story. */
@@ -218,21 +221,11 @@ export function CaShorts({
                   return (
                     <section key={s.id} className="cs-slide" aria-label={labels.storyOf(i + 1, stories.length)}>
                       <article className="cs-card" data-tone={s.tone} data-story={s.id} lang={s.english ? 'en' : undefined}>
-                        <div className="cs-art">
-                          <s.Icon className="cs-art-icon" aria-hidden />
-                          <div className="cs-art-top">
+                        <div className="cs-body">
+                          <div className="cs-head">
                             <span className="cs-cat"><s.Icon size={14} aria-hidden /><span>{s.category}</span></span>
                             <span className="cs-count">{i + 1} / {stories.length}</span>
                           </div>
-                          {s.keyFact ? (
-                            <div className="cs-fact">
-                              <small>{s.keyFactLabel} · {s.keyFact.label}</small>
-                              <strong>{s.keyFact.value}</strong>
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="cs-body">
                           {s.sources.length || s.tags.length ? (
                             <div className="cs-meta">
                               {s.tags.map(x => <span key={x} className="cs-tag">{x}</span>)}
@@ -242,10 +235,22 @@ export function CaShorts({
                           <h2 className="cs-headline">{s.headline}</h2>
                           <div className="cs-more">
                             <p className="cs-summary">{s.summary}</p>
+                            {s.keyFact ? (
+                              <div className="cs-fact">
+                                <small>{s.keyFactLabel} · {s.keyFact.label}</small>
+                                <strong>{s.keyFact.value}</strong>
+                              </div>
+                            ) : null}
                             {s.facts.length ? (
                               <ul className="cs-facts">
-                                {s.facts.slice(0, 3).map((f, k) => <li key={k}><Bold text={f} /></li>)}
+                                {s.facts.map((f, k) => <li key={k}><Bold text={f} /></li>)}
                               </ul>
+                            ) : null}
+                            {s.why ? (
+                              <div className="cs-why">
+                                <small>{s.whyLabel}</small>
+                                <p>{s.why}</p>
+                              </div>
                             ) : null}
                           </div>
                         </div>

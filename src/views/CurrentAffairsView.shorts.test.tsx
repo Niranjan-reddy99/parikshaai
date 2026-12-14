@@ -29,7 +29,10 @@ const EDITION = {
   next_at: '',
   dates: ['2026-12-13', '2026-12-12'],
   items: [
-    { id: 1, rank: 1, category: 'andhra-pradesh', tags: ['APPSC'], en: card('Solar plant opens in Kuppam', 'A 4.90 MW plant.'), te: null, source_names: ['PIB', 'The Hindu'] },
+    {
+      id: 1, rank: 1, category: 'andhra-pradesh', tags: ['APPSC'], te: null, source_names: ['PIB', 'The Hindu'],
+      en: { ...card('Solar plant opens in Kuppam', 'A 4.90 MW plant.'), context: { why: 'Cheaper **power** for farmers.' } },
+    },
     { id: 2, rank: 2, category: 'telangana', tags: ['TGPSC'], en: card('Nipah watch in Telangana', 'Seventh case confirmed.'), te: null },
     {
       id: 3, rank: 3, category: 'international', tags: ['UPSC', 'APPSC'],
@@ -92,6 +95,8 @@ describe('Current affairs swipe reader (phone)', () => {
     expect(first.getByText(/PIB, The Hindu/)).toBeInTheDocument();
     expect(first.getByText('1 / 3')).toBeInTheDocument();
     expect(first.getByText('fact').tagName).toBe('STRONG');
+    expect(first.getByText('Why it matters')).toBeInTheDocument();
+    expect(first.getByText('Cheaper power for farmers.')).toBeInTheDocument();
     expect(first.getByText('Swipe up for the next story')).toBeInTheDocument();
     expect(within(slides()[3] as HTMLElement).getByRole('heading', { name: /That’s all for/ })).toBeInTheDocument();
     // The story on screen counts as read after a moment.
