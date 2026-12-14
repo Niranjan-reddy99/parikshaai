@@ -522,13 +522,37 @@ FEED_HEADERS = {
     "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.8, */*;q=0.5",
     "Accept-Language": "en-IN,en;q=0.9",
 }
-# Only used by probe_feeds(), to tell "this site refuses our client" apart from
-# "this site cannot be reached from the server".
+# Used for BROWSER_HOSTS, and by probe_feeds() to tell "this site refuses our
+# client" apart from "this site cannot be reached from the server".
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-IN,en;q=0.9",
 }
+# Sites that refuse FEED_HEADERS but serve the same public feed to a browser.
+# Checked from the live server with /ca/feeds-check on 13 Dec 2026: pib.gov.in
+# gave HTTP 403 to FEED_HEADERS and its 20 releases to BROWSER_HEADERS.
+BROWSER_HOSTS = ("pib.gov.in",)
+# Sites that refuse the Cloud Run server whatever it sends (Indian Express: HTTP 403
+# with both header sets) but answer Supabase's pg_net. They are fetched through the
+# database: migrations/20261214_ca_feed_relay.sql, which allows only these hosts.
+RELAY_HOSTS = ("indianexpress.com",)
+RELAY_POLL_S = 1.0
+
+Rpc = Callable[[str, dict], Any]
+
+
+def _host_in(url: str, hosts: tuple[str, ...]) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return any(host == h or host.endswith("." + h) for h in hosts)
+
+
+def headers_for(url: str) -> dict:
+    """FEED_HEADERS, or BROWSER_HEADERS for a BROWSER_HOSTS site or one of its subdomains."""
+    return BROWSER_HEADERS if _host_in(url, BROWSER_HOSTS) else FEED_HEADERS
 
 _fetch_note = threading.local()
 
@@ -538,7 +562,7 @@ def http_fetch(url: str, timeout: float = 10.0, headers: Optional[dict] = None) 
     import httpx
 
     try:
-        resp = httpx.get(url, timeout=timeout, follow_redirects=True, headers=headers or FEED_HEADERS)
+        resp = httpx.get(url, timeout=timeout, follow_redirects=True, headers=headers or headers_for(url))
     except httpx.TimeoutException:
         return None, "timed out"
     except httpx.ConnectError as exc:
@@ -559,6 +583,54 @@ def http_get(url: str, timeout: float = 10.0) -> Optional[str]:
 def last_fetch_error() -> str:
     """Why the last http_get on this thread returned nothing ('' if it did not fail or is unknown)."""
     return getattr(_fetch_note, "error", "") or ""
+
+
+def relay_fetch(url: str, rpc: Rpc, timeout: float = 10.0, *,
+                sleep: Callable[[float], None] = time.sleep,
+                clock: Callable[[], float] = time.monotonic) -> tuple[Optional[str], str]:
+    """Fetch url through the database relay: (body, '') on HTTP 200, else (None, why).
+    rpc(name, params) calls a Supabase function and returns its data."""
+    try:
+        request_id = int(rpc("ca_relay_start", {"p_url": url, "p_headers": BROWSER_HEADERS,
+                                                 "p_timeout_ms": int(timeout * 1000)}))
+    except Exception as exc:
+        return None, f"relay could not start: {type(exc).__name__}: {str(exc)[:100]}"
+    deadline = clock() + timeout + 8.0
+    while True:
+        sleep(RELAY_POLL_S)
+        try:
+            rows = rpc("ca_relay_take", {"p_id": request_id}) or []
+        except Exception as exc:
+            return None, f"relay: {type(exc).__name__}: {str(exc)[:100]}"
+        if rows:
+            row = rows[0]
+            if row.get("timed_out"):
+                return None, "relay: timed out"
+            if row.get("error_msg"):
+                return None, f"relay: {str(row['error_msg'])[:120]}"
+            if row.get("status_code") != 200:
+                return None, f"relay: HTTP {row.get('status_code')}"
+            if not row.get("content"):
+                return None, "relay: empty answer"
+            return row["content"], ""
+        if clock() >= deadline:
+            return None, "relay: no answer in time"
+
+
+def make_get(rpc: Optional[Rpc] = None) -> HttpGet:
+    """http_get, except that RELAY_HOSTS addresses go through the database relay when
+    rpc is given. last_fetch_error() works for both."""
+    if rpc is None:
+        return http_get
+
+    def get(url: str, timeout: float = 10.0) -> Optional[str]:
+        if not _host_in(url, RELAY_HOSTS):
+            return http_get(url, timeout)
+        body, why = relay_fetch(url, rpc, timeout)
+        _fetch_note.error = why
+        return body
+
+    return get
 
 
 # ── step 1: collect ──────────────────────────────────────────────────────────
@@ -767,18 +839,24 @@ PROBE_EXTRAS: list[tuple[str, str]] = [
 ]
 
 
-def probe_feeds(timeout: float = 12.0) -> list[dict]:
+def probe_feeds(timeout: float = 12.0, rpc: Optional[Rpc] = None) -> list[dict]:
     """Fetch every direct feed (and PROBE_EXTRAS) from this server, once with the normal
-    feed headers and once with a browser's, and say what happened. Read-only; the
-    addresses are fixed here, never taken from the request."""
+    feed headers and once with a browser's, plus through the database relay for
+    RELAY_HOSTS when rpc is given, and say what happened. Read-only; the addresses
+    are fixed here, never taken from the request."""
     targets = [(name, url) for name, url, _ in DEFAULT_FEEDS if "news.google.com" not in url] + PROBE_EXTRAS
     jobs = [(name, url, variant, headers) for name, url in targets
             for variant, headers in (("feed", FEED_HEADERS), ("browser", BROWSER_HEADERS))]
+    if rpc is not None:
+        jobs += [(name, url, "relay", BROWSER_HEADERS) for name, url in targets if _host_in(url, RELAY_HOSTS)]
 
     def one(job: tuple[str, str, str, dict]) -> dict:
         name, url, variant, headers = job
         started = time.monotonic()
-        body, why = http_fetch(url, timeout, headers)
+        if variant == "relay":
+            body, why = relay_fetch(url, rpc, timeout)
+        else:
+            body, why = http_fetch(url, timeout, headers)
         out = {"feed": name, "url": url, "headers": variant, "result": why or "ok",
                "ms": int((time.monotonic() - started) * 1000), "chars": len(body or "")}
         if body and "<" in body[:200]:

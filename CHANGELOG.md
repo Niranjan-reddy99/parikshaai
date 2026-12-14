@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Current affairs: PIB and Indian Express feeds read again
+
+### Fixed
+- The PIB press-release feed had been giving nothing. A check from the live server showed PIB refuses the server's feed reader (error 403) but serves the same public feed to a normal browser. The server now asks PIB like a browser does, and gets the day's releases again.
+- Indian Express refuses every request from the live server, whatever it sends, because it blocks Google Cloud addresses. The same feeds load fine from the database server, so Indian Express feeds and articles are now fetched through the database. That route only works for Indian Express addresses and only the server can use it. Until the database change is applied, Indian Express keeps coming only as headlines through Google News, as before. The feed check now also tests this route.
+
 ## 2026-12-13 — Current affairs: missed days fixed, page opens instantly
 
 ### Added

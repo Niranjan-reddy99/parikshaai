@@ -164,6 +164,11 @@ def _parse_day(value: Optional[str]) -> Optional[date]:
 
 # ── build inputs ─────────────────────────────────────────────────────────────
 
+def _rpc(name: str, params: dict) -> Any:
+    """Call a Supabase database function (used for the feed relay, see ca.relay_fetch)."""
+    return supabase.rpc(name, params).execute().data
+
+
 def _pyq_profile() -> dict:
     """How often each current-affairs area appears in real past questions, plus
     25 sample questions. Cached for 6 hours."""
@@ -211,7 +216,7 @@ def _deps(day: date) -> ca.Deps:
     except Exception as exc:
         print(f"WARN ca recent headlines unavailable: {exc}")
         recent = []
-    return ca.Deps(llm=ca.gemini_call, get=ca.http_get, profile=profile, recent_headlines=recent)
+    return ca.Deps(llm=ca.gemini_call, get=ca.make_get(_rpc), profile=profile, recent_headlines=recent)
 
 
 # ── edition rows ─────────────────────────────────────────────────────────────
@@ -431,7 +436,7 @@ def ca_feeds_check(x_cron_key: Optional[str] = Header(None), user: dict = Depend
     """Which news feeds this server can read right now, and why the others fail."""
     if not _is_admin(user):
         _rem._check_cron_key(x_cron_key)
-    rows = ca.probe_feeds()
+    rows = ca.probe_feeds(rpc=_rpc)
     return {"checked_at": _now().isoformat(), "ok": sum(1 for r in rows if r["result"] == "ok"), "feeds": rows}
 
 

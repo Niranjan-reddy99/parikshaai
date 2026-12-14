@@ -997,6 +997,29 @@ def test_http_fetch_explains_failures(monkeypatch):
     assert ca.http_get("ok") == "<rss/>" and ca.last_fetch_error() == ""
 
 
+def test_pib_is_fetched_with_browser_headers(monkeypatch):
+    # PIB answers HTTP 403 to the feed client but serves a browser (live check, 13 Dec 2026).
+    assert ca.headers_for("https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3") is ca.BROWSER_HEADERS
+    assert ca.headers_for("https://pib.gov.in/PressReleasePage.aspx?PRID=1") is ca.BROWSER_HEADERS
+    assert ca.headers_for("https://www.thehindu.com/news/national/feeder/default.rss") is ca.FEED_HEADERS
+    assert ca.headers_for("https://notpib.gov.in/feed") is ca.FEED_HEADERS
+    assert ca.headers_for("https://pib.gov.in.example.com/feed") is ca.FEED_HEADERS
+    assert ca.headers_for("not a url") is ca.FEED_HEADERS
+
+    sent = []
+
+    class Resp:
+        status_code = 200
+        text = "<rss/>"
+
+    import httpx
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: sent.append((url, kw["headers"])) or Resp())
+    ca.http_get("https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3")
+    ca.http_get("https://www.rbi.org.in/pressreleases_rss.xml")
+    assert sent[0][1] is ca.BROWSER_HEADERS and "Chrome" in sent[0][1]["User-Agent"]
+    assert sent[1][1] is ca.FEED_HEADERS
+
+
 def test_probe_feeds_tries_both_header_sets(monkeypatch):
     seen = []
 
@@ -1022,11 +1045,98 @@ def test_feeds_check_needs_cron_key_or_admin(client, monkeypatch):
         raise HTTPException(403, "Forbidden")
 
     monkeypatch.setattr(mod._rem, "_check_cron_key", deny)
-    monkeypatch.setattr(ca, "probe_feeds", lambda: [{"feed": "PIB", "result": "ok"}, {"feed": "IE", "result": "HTTP 403"}])
+    got = {}
+
+    def fake_probe(rpc=None):
+        got["rpc"] = rpc
+        return [{"feed": "PIB", "result": "ok"}, {"feed": "IE", "result": "HTTP 403"}]
+
+    monkeypatch.setattr(ca, "probe_feeds", fake_probe)
     assert client.get("/ca/feeds-check").status_code == 403
     monkeypatch.setattr(mod._rem, "_check_cron_key", lambda key: None)
     body = client.get("/ca/feeds-check", headers={"X-Cron-Key": "k"}).json()
     assert body["ok"] == 1 and len(body["feeds"]) == 2
+    assert got["rpc"] is mod._rpc  # the check also tries the database relay
+
+
+class FakeRelay:
+    """Stands in for the ca_relay_start / ca_relay_take database functions."""
+
+    def __init__(self, answers, start_error=None):
+        self.answers = list(answers)   # what each ca_relay_take call returns
+        self.start_error = start_error
+        self.calls = []
+
+    def __call__(self, name, params):
+        self.calls.append((name, params))
+        if name == "ca_relay_start":
+            if self.start_error:
+                raise self.start_error
+            return 42
+        assert name == "ca_relay_take" and params == {"p_id": 42}
+        return self.answers.pop(0) if self.answers else []
+
+
+def _relay(rpc, **kw):
+    clock = iter(range(0, 1000, 5))
+    return ca.relay_fetch("https://indianexpress.com/section/india/feed/", rpc, 10.0,
+                          sleep=lambda s: None, clock=lambda: next(clock), **kw)
+
+
+def test_relay_fetch_waits_for_the_database_answer():
+    rpc = FakeRelay([[], [], [{"status_code": 200, "content": "<rss/>", "error_msg": None, "timed_out": False}]])
+    assert _relay(rpc) == ("<rss/>", "")
+    start = rpc.calls[0]
+    assert start[0] == "ca_relay_start" and start[1]["p_url"].startswith("https://indianexpress.com/")
+    assert start[1]["p_headers"] is ca.BROWSER_HEADERS and start[1]["p_timeout_ms"] == 10000
+    assert [c[0] for c in rpc.calls].count("ca_relay_take") == 3
+
+
+@pytest.mark.parametrize("answer,why", [
+    ({"status_code": 403, "content": "denied", "error_msg": None, "timed_out": False}, "relay: HTTP 403"),
+    ({"status_code": None, "content": None, "error_msg": None, "timed_out": True}, "relay: timed out"),
+    ({"status_code": None, "content": None, "error_msg": "Couldn't resolve host", "timed_out": False},
+     "relay: Couldn't resolve host"),
+    ({"status_code": 200, "content": "", "error_msg": None, "timed_out": False}, "relay: empty answer"),
+])
+def test_relay_fetch_explains_failures(answer, why):
+    assert _relay(FakeRelay([[answer]])) == (None, why)
+
+
+def test_relay_fetch_gives_up_and_survives_a_missing_function():
+    assert _relay(FakeRelay([])) == (None, "relay: no answer in time")
+    body, why = _relay(FakeRelay([], start_error=RuntimeError("function ca_relay_start does not exist")))
+    assert body is None and why.startswith("relay could not start: RuntimeError")
+
+
+def test_make_get_sends_only_relay_hosts_through_the_database(monkeypatch):
+    direct = []
+    monkeypatch.setattr(ca, "http_get", lambda url, timeout=10.0: direct.append(url) or "<direct/>")
+    assert ca.make_get(None) is ca.http_get
+    monkeypatch.setattr(ca, "RELAY_POLL_S", 0)
+    rpc = FakeRelay([[{"status_code": 200, "content": "<ie/>", "error_msg": None, "timed_out": False}],
+                     [{"status_code": 403, "content": "", "error_msg": None, "timed_out": False}]])
+    get = ca.make_get(rpc)
+    assert get("https://indianexpress.com/section/india/feed/", 12.0) == "<ie/>"
+    assert ca.last_fetch_error() == ""
+    assert get("https://www.indianexpress.com/article/explained/x/", 10.0) is None
+    assert ca.last_fetch_error() == "relay: HTTP 403"
+    assert get("https://www.thehindu.com/feeder/default.rss", 12.0) == "<direct/>"
+    assert direct == ["https://www.thehindu.com/feeder/default.rss"]
+    assert [p["p_url"] for n, p in rpc.calls if n == "ca_relay_start"] == [
+        "https://indianexpress.com/section/india/feed/", "https://www.indianexpress.com/article/explained/x/"]
+
+
+def test_probe_feeds_adds_relay_rows_for_relay_hosts(monkeypatch):
+    monkeypatch.setattr(ca, "http_fetch", lambda url, timeout, headers: (None, "HTTP 403"))
+    monkeypatch.setattr(ca, "relay_fetch",
+                        lambda url, rpc, timeout: ("<rss><channel><item><title>T</title></item></channel></rss>", ""))
+    rows = ca.probe_feeds(rpc=lambda name, params: None)
+    relay = [r for r in rows if r["headers"] == "relay"]
+    ie_targets = [u for _, u, _ in ca.DEFAULT_FEEDS if "indianexpress.com" in u and "news.google.com" not in u]
+    ie_targets += [u for _, u in ca.PROBE_EXTRAS if "indianexpress.com" in u]
+    assert sorted(r["url"] for r in relay) == sorted(ie_targets)
+    assert all(r["result"] == "ok" and r["items"] == 1 for r in relay)
 
 
 @pytest.mark.parametrize("title,expected", [
