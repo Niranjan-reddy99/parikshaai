@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import {
   ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX,
-  Crown, Eye, EyeOff, Flag, LayoutGrid, Lightbulb, ListFilter, Newspaper, PenLine,
+  Crown, Eye, EyeOff, Flag, GalleryVerticalEnd, LayoutGrid, Lightbulb, ListFilter, Newspaper, PenLine,
   RotateCcw, Share2, Target, type LucideIcon,
 } from 'lucide-react';
 import { CATEGORY, FALLBACK_CATEGORY } from '../lib/caCategories';
@@ -11,14 +11,18 @@ import { API_BASE, apiFetch } from '../lib/api';
 import { clearCaEditionCache, fetchCaEdition, peekCaEdition } from '../lib/caCache';
 import { phCapture } from '../lib/posthog';
 import { Confetti } from '../components/ui/Confetti';
+import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
+import { CaShorts, type ShortStory, type ShortsJump } from './currentAffairs/CaShorts';
 import '../styles/play/ca-news.css';
 
 /* Daily current affairs. On a laptop the day's stories sit in a list beside a
    reading pane (the list stays put; the pane shows the chosen story, then the
    quiz). On a phone each story is a short row that opens the full story under
    it. One bar holds the day (calendar) and the exam; the topic is a small menu
-   above the list. Published at 6 PM IST; works without signing in. The owner
-   (admin email) also sees unpublished days and can hide a story. */
+   above the list. On a phone the day opens as a swipe reader (one story per
+   screen) unless the student closed it last time; the list stays one tap away.
+   Published at 6 PM IST; works without signing in. The owner (admin email) also
+   sees unpublished days and can hide a story. */
 
 type Lang = 'en' | 'te';
 
@@ -159,6 +163,15 @@ const UI = {
     source: 'Source',
     quizRow: (n: number) => `${n} questions on today’s news`,
     pickStory: 'Pick a story from the list to read it here.',
+    swipeCta: 'Swipe through the stories',
+    swipeSub: (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}, one per screen`,
+    closeSwipe: 'Close and show the list',
+    swipeHint: 'Swipe up for the next story',
+    swipeEnd: 'Swipe up to finish',
+    endTitle: (d: string) => `That’s all for ${d}`,
+    olderDay: (d: string) => `Read ${d}`,
+    seeList: 'See all as a list',
+    loadingStories: 'Loading stories…',
   },
   te: {
     title: 'కరెంట్ అఫైర్స్',
@@ -240,6 +253,15 @@ const UI = {
     source: 'మూలం',
     quizRow: (n: number) => `ఈరోజు వార్తలపై ${n} ప్రశ్నలు`,
     pickStory: 'చదవడానికి జాబితా నుంచి ఒక అంశం ఎంచుకోండి.',
+    swipeCta: 'స్వైప్ చేస్తూ చదవండి',
+    swipeSub: (n: number) => `${n} అంశాలు, ఒక్కో స్క్రీన్‌లో ఒకటి`,
+    closeSwipe: 'మూసివేసి జాబితా చూపించు',
+    swipeHint: 'తర్వాతి అంశం కోసం పైకి స్వైప్ చేయండి',
+    swipeEnd: 'ముగించడానికి పైకి స్వైప్ చేయండి',
+    endTitle: (d: string) => `${d} వార్తలు ఇంతే`,
+    olderDay: (d: string) => `${d} వార్తలు చదవండి`,
+    seeList: 'జాబితాగా చూడండి',
+    loadingStories: 'అంశాలు లోడ్ అవుతున్నాయి…',
   },
 } as const;
 
@@ -247,7 +269,50 @@ const LANG_KEY = 'pg_ca_lang';
 const DATE_KEY = 'pg_ca_date';
 const CARD_KEY = 'pg_ca_card';
 const SLUG_KEY = 'pg_ca_slug';
+const MODE_KEY = 'pg_ca_mode';
 const readKey = (date: string) => `pg_ca_read_${date}`;
+
+/** On a phone: the swipe reader ('shorts', the default) or the list. */
+type ReadMode = 'shorts' | 'list';
+
+function readMode(): ReadMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'list' ? 'list' : 'shorts';
+  } catch {
+    return 'shorts';
+  }
+}
+
+function saveMode(mode: ReadMode) {
+  try { localStorage.setItem(MODE_KEY, mode); } catch { /* storage blocked */ }
+}
+
+const PHONE_QUERY = '(max-width: 767px)';
+
+function phoneNow(): boolean {
+  try {
+    return window.matchMedia(PHONE_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
+
+/** True on a phone-sized screen (the swipe reader is for phones only). */
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(phoneNow);
+  useEffect(() => {
+    let query: MediaQueryList;
+    try {
+      query = window.matchMedia(PHONE_QUERY);
+    } catch {
+      return undefined;
+    }
+    const update = () => setPhone(query.matches);
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+  return phone;
+}
 
 function readLang(): Lang {
   try {
@@ -726,6 +791,15 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
   const root = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   const wide = useWide(root, READER_MIN_WIDTH);
+  const phone = usePhone();
+  // Phone swipe reader: open or not, where it scrolls to, and the sheets over it
+  // (the full story, the quiz).
+  const [shortsOpen, setShortsOpen] = useState(false);
+  const [shortsJump, setShortsJump] = useState<ShortsJump | null>(null);
+  const [readMoreId, setReadMoreId] = useState<number | null>(null);
+  const [readMoreOpen, setReadMoreOpen] = useState(false);
+  const [shortsQuiz, setShortsQuiz] = useState(false);
+  const shortsChecked = useRef(false);
 
   const t = UI[lang];
 
@@ -744,6 +818,9 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
       setShowScore(false);
       setReporting(null);
       setHiddenOverride({});
+      setReadMoreId(null);
+      setReadMoreOpen(false);
+      setShortsQuiz(false);
       setReadIds(data.date ? loadRead(data.date) : []);
       if (data.date) {
         phCapture('ca_viewed', { date: data.date, lang, cards: data.items.length, preview: Boolean(data.preview) });
@@ -862,8 +939,87 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
     const item = allItems.find(i => i.rank === rank);
     setSharedCard(null);
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
-    if (item) { setTag('All'); setTopic('all'); openStory(item, true); }
-  }, [loading, edition?.date, sharedCard, allItems, openStory]);
+    if (phone && readMode() === 'shorts') {
+      // On a phone the shared story opens in the swipe reader.
+      shortsChecked.current = true;
+      if (item) { setTag('All'); setTopic('all'); }
+      setShortsOpen(true);
+      setShortsJump({ index: item ? allItems.indexOf(item) : 0, key: Date.now(), smooth: false });
+      phCapture('ca_shorts_opened', { date: edition.date, auto: true, shared: Boolean(item) });
+    } else if (item) {
+      setTag('All');
+      setTopic('all');
+      openStory(item, true);
+    }
+  }, [loading, edition?.date, sharedCard, allItems, openStory, phone]);
+
+  /* ── Phone swipe reader ─────────────────────────────────────────────── */
+  /** Opens at the first story not read yet (else the first). */
+  const openShorts = (auto: boolean) => {
+    if (!auto) saveMode('shorts');
+    setShortsOpen(true);
+    setShortsJump({ index: Math.max(0, items.findIndex(i => !readSet.has(i.id))), key: Date.now(), smooth: false });
+    phCapture('ca_shorts_opened', { date: edition?.date, auto });
+  };
+
+  /** Closes the reader; `remember` keeps the list as the phone's choice next time. */
+  const closeShorts = (remember: boolean) => {
+    setShortsOpen(false);
+    setReadMoreOpen(false);
+    setShortsQuiz(false);
+    if (remember) {
+      saveMode('list');
+      phCapture('ca_shorts_closed', { date: edition?.date, read: readCount, cards: allItems.length });
+    }
+  };
+
+  // On a phone the day opens in the swipe reader, unless the student chose the list.
+  useEffect(() => {
+    if (shortsChecked.current || loading || sharedCard || !phone || !items.length) return;
+    shortsChecked.current = true;
+    if (readMode() === 'shorts') openShorts(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, sharedCard, phone, items.length]);
+
+  const seeStory = (id: number) => {
+    const item = allItems.find(i => i.id === id);
+    if (item) markRead(item);
+  };
+
+  const readMore = (id: number) => {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+    setReadMoreId(id);
+    setReadMoreOpen(true);
+    setShortsQuiz(false);
+    markRead(item);
+    phCapture('ca_story_opened', { date: edition?.date, rank: item.rank, lang, from: 'shorts' });
+  };
+
+  /** The quiz over the reader, at this story's question when it has one. */
+  const openShortsQuiz = (id: number | null) => {
+    const item = id === null ? undefined : items.find(i => i.id === id);
+    const at = item ? mcqs.findIndex(m => m.item_rank === item.rank) : -1;
+    if (at >= 0) {
+      setQIndex(at);
+      setShowScore(false);
+    }
+    setReadMoreOpen(false);
+    setShortsQuiz(true);
+    phCapture('ca_quiz_started', { date: edition?.date, from: 'shorts' });
+  };
+
+  /** From the full story: back to the reader, at the next story. */
+  const nextShort = (index: number) => {
+    setReadMoreOpen(false);
+    setShortsJump({ index, key: Date.now(), smooth: true });
+  };
+
+  // Sign-in and the plans open over the page, so the reader closes first.
+  const signIn = onSignIn ? () => { closeShorts(false); onSignIn(); } : undefined;
+  const practise = onPractiseTopic
+    ? (subject: string, topicName: string) => { closeShorts(false); onPractiseTopic(subject, topicName); }
+    : undefined;
 
   const openQuiz = () => {
     setQuizOpen(true);
@@ -979,6 +1135,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
   const newerDate = dateIndex > 0 ? edition?.dates[dateIndex - 1] : undefined;
   const goTo = (d: string) => {
     setDate(d);
+    setShortsJump(null);
     setTag('All');
     setTopic('all');
     phCapture('ca_date_changed', { date: d });
@@ -1041,8 +1198,10 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
     </div>
   ) : null;
 
-  /* ── The story itself: in the pane (laptop) or under its row (phone) ─ */
-  const renderStory = (item: CaItem, inPane: boolean) => {
+  /* ── The story itself: in the pane (laptop), under its row (phone list) or
+     in a sheet over the swipe reader (phone) ───────────────────────────── */
+  const renderStory = (item: CaItem, mode: 'pane' | 'inline' | 'sheet') => {
+    const inPane = mode !== 'inline';
     const { body, englishFallback, cardUi } = textFor(item);
     const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
     const syllabus = item.en.syllabus;
@@ -1120,14 +1279,14 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
               <small>{cardUi.syllabus}</small>
               <span>{syllabus.subject}<ChevronRight size={13} aria-hidden />{syllabus.topic}</span>
             </span>
-            {(syllabus.pyqs ?? 0) > 0 && (onPractiseTopic || onSignIn) ? (
+            {(syllabus.pyqs ?? 0) > 0 && (practise || signIn) ? (
               <button
                 type="button"
                 className="cn-btn cn-btn-small"
                 onClick={() => {
                   phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn });
-                  if (!signedIn || !onPractiseTopic) onSignIn?.();
-                  else onPractiseTopic(syllabus.subject, syllabus.topic);
+                  if (!signedIn || !practise) signIn?.();
+                  else practise(syllabus.subject, syllabus.topic);
                 }}
               >
                 {cardUi.practisePyqs(syllabus.pyqs)}
@@ -1169,17 +1328,21 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
             ) : null}
           </div>
           <div className="cn-story-nav">
-            {inPane && prev ? (
+            {mode === 'pane' && prev ? (
               <button type="button" className="cn-btn cn-btn-ghost cn-btn-small" onClick={() => openStory(prev)}>
                 <ChevronLeft size={16} aria-hidden />{t.prevStory}
               </button>
             ) : null}
             {next ? (
-              <button type="button" className="cn-btn cn-btn-small" onClick={() => openStory(next, true)}>
+              <button
+                type="button"
+                className="cn-btn cn-btn-small"
+                onClick={() => (mode === 'sheet' ? nextShort(index + 1) : openStory(next, true))}
+              >
                 {t.nextStory}<ChevronRight size={16} aria-hidden />
               </button>
             ) : mcqs.length ? (
-              <button type="button" className="cn-btn cn-btn-small" onClick={openQuiz}>
+              <button type="button" className="cn-btn cn-btn-small" onClick={mode === 'sheet' ? () => openShortsQuiz(null) : openQuiz}>
                 {t.takeQuiz}<ArrowRight size={16} aria-hidden />
               </button>
             ) : null}
@@ -1219,7 +1382,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           </span>
           {!wide ? <ChevronDown size={18} aria-hidden className="cn-row-chev" /> : null}
         </button>
-        {!wide && selected ? <div className="cn-inline">{renderStory(item, false)}</div> : null}
+        {!wide && selected ? <div className="cn-inline">{renderStory(item, 'inline')}</div> : null}
       </li>
     );
   };
@@ -1241,7 +1404,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           <p>{correct >= Math.ceil(mcqs.length * 0.8) ? t.scoreGood : t.scoreOk}</p>
           <div className="cn-score-actions">
             <button type="button" className="cn-btn cn-btn-ghost" onClick={retryQuiz}><RotateCcw size={16} />{t.retry}</button>
-            {!signedIn && onSignIn ? <button type="button" className="cn-btn" onClick={onSignIn}>{t.signIn}</button> : null}
+            {!signedIn && signIn ? <button type="button" className="cn-btn" onClick={signIn}>{t.signIn}</button> : null}
           </div>
         </div>
       ) : (() => {
@@ -1321,6 +1484,16 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           />
         ) : null}
       </div>
+      {phone && items.length ? (
+        <button type="button" className="cn-swipe" onClick={() => openShorts(false)}>
+          <span className="cn-swipe-ico" aria-hidden><GalleryVerticalEnd size={19} /></span>
+          <span className="cn-swipe-copy">
+            <strong>{t.swipeCta}</strong>
+            <small>{t.swipeSub(items.length)}</small>
+          </span>
+          <ArrowRight size={17} aria-hidden />
+        </button>
+      ) : null}
       <div className="cn-progress">
         <div
           className="cn-progress-bar"
@@ -1362,7 +1535,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
           {quizBody}
         </div>
       ) : paneItem ? (
-        renderStory(paneItem, true)
+        renderStory(paneItem, 'pane')
       ) : (
         <p className="cn-pane-empty">{t.pickStory}</p>
       )}
@@ -1395,10 +1568,115 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
     </div>
   );
 
+  /* ── Swipe reader (phone) and the sheets over it ────────────────────── */
+  const shortStories: ShortStory[] = phone
+    ? items.map(item => {
+      const { body: text, englishFallback, cardUi } = textFor(item);
+      const cat = CATEGORY[item.category] ?? FALLBACK_CATEGORY;
+      return {
+        id: item.id,
+        tone: cat.tone,
+        Icon: cat.Icon,
+        category: cat[lang],
+        headline: plain(text.headline),
+        summary: plain(text.summary),
+        facts: text.facts,
+        keyFact: text.key_fact,
+        keyFactLabel: cardUi.keyFact,
+        sourceLabel: cardUi.source,
+        tags: item.tags,
+        sources: item.source_names ?? [],
+        hasQuiz: mcqs.some(m => m.item_rank === item.rank),
+        read: readSet.has(item.id),
+        english: englishFallback,
+      };
+    })
+    : [];
+  const shortsDate = edition?.date
+    ? edition.date === today
+      ? `${t.today} · ${formatDate(edition.date, lang, 'chip')}`
+      : formatDate(edition.date, lang, 'long')
+    : '';
+  const sheetItem = readMoreId !== null ? items.find(i => i.id === readMoreId) ?? null : null;
+  const inSheet = (content: ReactNode) => (
+    <div className="cs-sheet-scroll">
+      <div className="cn cn-in-sheet" data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>{content}</div>
+    </div>
+  );
+  const shorts = phone ? (
+    <CaShorts
+      key={edition?.date ?? 'none'}
+      open={shortsOpen}
+      onClose={() => closeShorts(true)}
+      lang={lang}
+      onLang={changeLang}
+      dateLabel={shortsDate}
+      stories={shortStories}
+      loading={loading}
+      labels={{
+        title: t.title,
+        close: t.closeSwipe,
+        readFull: t.readMore,
+        quiz: t.quizTile,
+        share: t.share,
+        copied: t.copied,
+        swipeHint: t.swipeHint,
+        swipeEnd: t.swipeEnd,
+        storyOf: t.storyOf,
+        endTitle: t.endTitle(edition?.date ? formatDate(edition.date, lang, 'short') : ''),
+        progress: t.progress(readCount, allItems.length),
+        startQuiz: t.takeQuiz,
+        older: olderDate ? t.olderDay(formatDate(olderDate, lang, 'short')) : null,
+        seeList: t.seeList,
+        loading: t.loadingStories,
+      }}
+      jump={shortsJump}
+      copiedId={copied}
+      readCount={readCount}
+      total={allItems.length}
+      quizCount={mcqs.length}
+      onSeen={seeStory}
+      onReadMore={readMore}
+      onQuiz={openShortsQuiz}
+      onShare={id => {
+        const item = items.find(i => i.id === id);
+        if (item) void share(item, textFor(item).body);
+      }}
+      onOlder={olderDate ? () => goTo(olderDate) : undefined}
+    >
+      <Sheet open={shortsOpen && readMoreOpen && Boolean(sheetItem)} onOpenChange={o => { if (!o) setReadMoreOpen(false); }}>
+        <SheetContent side="bottom" className="cs-sheet z-[960]" overlayClassName="z-[960]" aria-describedby={undefined}>
+          {sheetItem ? (
+            <>
+              <SheetTitle className="sr-only">{plain(textFor(sheetItem).body.headline)}</SheetTitle>
+              {inSheet(renderStory(sheetItem, 'sheet'))}
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+      {mcqs.length ? (
+        <Sheet open={shortsOpen && shortsQuiz} onOpenChange={o => { if (!o) setShortsQuiz(false); }}>
+          <SheetContent side="bottom" className="cs-sheet z-[960]" overlayClassName="z-[960]" aria-describedby={undefined}>
+            {celebrate ? <Confetti onDone={() => setCelebrate(false)} particleCount={110} /> : null}
+            {inSheet(
+              <div className="cn-story cn-story-quiz">
+                <div className="cn-story-meta">
+                  <span className="cn-cat cn-cat-quiz"><Target size={14} aria-hidden />{t.quizTitle}</span>
+                </div>
+                <SheetTitle className="cn-story-title">{t.quizSub}</SheetTitle>
+                {quizBody}
+              </div>,
+            )}
+          </SheetContent>
+        </Sheet>
+      ) : null}
+    </CaShorts>
+  ) : null;
+
   /* ── Page ───────────────────────────────────────────────────────────── */
   return (
     <div className="cn" ref={root} data-wide={wide ? '' : undefined} data-lang={lang} lang={lang === 'te' ? 'te' : 'en'}>
-      {celebrate && <Confetti onDone={() => setCelebrate(false)} particleCount={110} />}
+      {celebrate && !shortsOpen && <Confetti onDone={() => setCelebrate(false)} particleCount={110} />}
 
       {header}
       {toolbar}
@@ -1425,6 +1703,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
       {body}
 
       {hasItems ? <p className="cn-method">{t.howWeBuild}</p> : null}
+      {shorts}
     </div>
   );
 }

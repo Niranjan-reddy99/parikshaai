@@ -1,0 +1,318 @@
+/* Current Affairs swipe reader (phones): one story per screen, swipe up for the
+   next. Full screen above the app's bars. Class prefix: cs-. Light and dark. */
+
+.cs {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  padding: var(--app-safe-top, 0px) var(--app-safe-right, 0px) var(--app-safe-bottom, 0px) var(--app-safe-left, 0px);
+  background: var(--pl-page);
+  color: var(--pl-ink);
+  font-family: var(--font-sans, 'Manrope', system-ui, sans-serif);
+  outline: none;
+}
+.cs[data-lang="te"] { font-family: 'Noto Sans Telugu', var(--font-sans, 'Manrope', system-ui, sans-serif); }
+.cs[data-state="open"] { animation: cs-in 0.26s var(--pl-ease, ease-out); }
+.cs[data-state="closed"] { animation: cs-out 0.18s ease-in forwards; }
+@keyframes cs-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes cs-out { from { opacity: 1; } to { opacity: 0; transform: translateY(16px); } }
+.cs button { font-family: inherit; }
+.cs :is(.cs-icon, .cs-lang button, .cs-btn, .cs-link):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Topic colours (the card's picture) */
+.cs [data-tone] { --tone: #334155; --tone-hi: #94a3b8; --tone-text: var(--tone); }
+.cs [data-tone="teal"] { --tone: #0b7f7e; --tone-hi: #2dd4bf; }
+.cs [data-tone="coral"] { --tone: #be123c; --tone-hi: #fb7185; }
+.cs [data-tone="sky"] { --tone: #0369a1; --tone-hi: #38bdf8; }
+.cs [data-tone="violet"] { --tone: #6d28d9; --tone-hi: #a78bfa; }
+.cs [data-tone="green"] { --tone: #15803d; --tone-hi: #4ade80; }
+.cs [data-tone="amber"] { --tone: #b45309; --tone-hi: #fbbf24; }
+html[data-theme="dark"] .cs [data-tone] { --tone-text: var(--tone-hi); }
+
+/* ── Top bar: close, title and day, language ─────────────────────────────── */
+.cs-top {
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 8px;
+}
+.cs-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 12px;
+  background: var(--pl-card);
+  color: var(--pl-ink);
+  cursor: pointer;
+}
+.cs-top-title { display: grid; min-width: 0; line-height: 1.25; }
+.cs-title { margin: 0; font-size: 15.5px; font-weight: 900; letter-spacing: -0.01em; }
+.cs-top-title span { overflow: hidden; font-size: 12.5px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; color: var(--pl-ink-3); }
+.cs-lang {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 12px;
+  background: var(--pl-card);
+}
+.cs-lang button {
+  min-width: 38px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--pl-ink-2);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cs-lang button[aria-pressed="true"] { background: var(--pl-teal); color: #fff; }
+
+.cs-progress { flex: none; display: flex; gap: 4px; padding: 0 14px 8px; }
+.cs-progress i { flex: 1; height: 4px; border-radius: 999px; background: var(--pl-line); transition: background 0.2s ease; }
+.cs-progress i[data-state="read"] { background: color-mix(in srgb, var(--pl-teal) 40%, var(--pl-line)); }
+.cs-progress i[data-state="now"] { background: var(--pl-teal); }
+html[data-theme="dark"] .cs-progress i:not([data-state]) { background: rgba(255, 255, 255, 0.14); }
+
+/* ── The stories, one per screen ────────────────────────────────────────── */
+.cs-scroller {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.cs-scroller::-webkit-scrollbar { display: none; }
+.cs-slide {
+  display: flex;
+  height: 100%;
+  padding: 2px 12px 12px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.cs-card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--pl-line);
+  border-radius: 26px;
+  background: var(--pl-card);
+  box-shadow: var(--pl-shadow);
+}
+
+/* The picture: topic colour, a large faint icon and the number to remember */
+.cs-art {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  height: clamp(150px, 31%, 250px);
+  padding: 14px 16px 16px;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.16) 1px, transparent 1.6px) 0 0 / 16px 16px,
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--tone-hi) 65%, transparent), transparent 62%),
+    linear-gradient(155deg, var(--tone), color-mix(in srgb, var(--tone) 60%, #0b1220));
+}
+.cs-art-icon {
+  position: absolute;
+  right: -20px;
+  bottom: -26px;
+  width: 156px;
+  height: 156px;
+  opacity: 0.17;
+  stroke-width: 1.4;
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+.cs-art-top { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.cs-cat svg { flex: none; }
+.cs-cat span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cs-count {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(11, 18, 32, 0.3);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.cs-fact { position: relative; display: grid; gap: 3px; max-width: 90%; }
+.cs-fact small { font-size: 11px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.88; }
+.cs[data-lang="te"] .cs-fact small { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.cs-fact strong { font-size: clamp(22px, 7.2vw, 32px); font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+
+/* The words */
+.cs-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-height: 0; padding: 14px 18px 0; }
+.cs-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; }
+.cs-tag { padding: 2px 8px; border: 1px solid var(--pl-line); border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--pl-ink-3); }
+.cs-src { min-width: 0; overflow: hidden; font-size: 12px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; color: var(--pl-ink-3); }
+.cs-headline { margin: 2px 0 0; font-size: clamp(19px, 5.6vw, 23px); font-weight: 900; line-height: 1.28; letter-spacing: -0.015em; }
+.cs-more {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+.cs-summary { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--pl-ink-2); }
+.cs-facts { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.cs-facts li { position: relative; padding-left: 18px; font-size: 14.5px; line-height: 1.55; color: var(--pl-ink-2); }
+.cs-facts li::before { content: ''; position: absolute; top: 9px; left: 2px; width: 7px; height: 7px; border-radius: 2px; background: var(--tone-text); }
+.cs-facts strong { color: var(--pl-ink); }
+
+/* The buttons */
+.cs-actions { flex: none; display: flex; gap: 8px; padding: 12px 14px; }
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1.5px solid var(--pl-line);
+  border-radius: 14px;
+  background: var(--pl-card);
+  color: var(--pl-ink);
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s var(--pl-ease, ease), box-shadow 0.12s var(--pl-ease, ease);
+}
+.cs-btn:active { transform: translateY(1px); }
+.cs-btn-main {
+  flex: 1;
+  border-color: transparent;
+  background: var(--pl-teal);
+  color: #fff;
+  box-shadow: 0 3px 0 0 var(--pl-teal-deep);
+}
+.cs-btn-main:active { transform: translateY(2px); box-shadow: 0 1px 0 0 var(--pl-teal-deep); }
+.cs-btn-icon { flex: none; width: 46px; padding: 0; }
+.cs-hint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: -4px 0 0;
+  padding: 0 0 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--pl-ink-3);
+}
+.cs-hint svg { animation: cs-nudge 1.6s ease-in-out infinite; }
+@keyframes cs-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* The last screen */
+.cs-end { align-items: center; justify-content: center; gap: 12px; padding: 28px 22px; text-align: center; }
+.cs-end-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--pl-teal-soft);
+  color: var(--pl-teal-deep);
+}
+html[data-theme="dark"] .cs-end-icon { color: #2dd4bf; }
+.cs-end h2 { margin: 4px 0 0; font-size: 22px; font-weight: 900; line-height: 1.3; letter-spacing: -0.01em; }
+.cs-end-bar { width: min(240px, 80%); height: 8px; overflow: hidden; border-radius: 999px; background: var(--pl-line); }
+html[data-theme="dark"] .cs-end-bar { background: rgba(255, 255, 255, 0.12); }
+.cs-end-bar i { display: block; height: 100%; border-radius: inherit; background: var(--pl-teal); }
+.cs-end p { margin: 0; font-size: 14px; font-weight: 700; color: var(--pl-ink-2); }
+.cs-end .cs-btn { flex: none; width: min(320px, 100%); }
+.cs-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--pl-ink-2);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Loading */
+.cs-skel { gap: 14px; padding: 0 0 18px; }
+.cs-skel > span { display: block; margin: 0 18px; border-radius: 10px; background: var(--pl-line); animation: cs-pulse 1.2s ease-in-out infinite; }
+.cs-skel .cs-skel-art { height: 31%; margin: 0; border-radius: 0; }
+.cs-skel .cs-skel-line { height: 18px; }
+.cs-skel .cs-skel-short { width: 55%; }
+@keyframes cs-pulse { 50% { opacity: 0.55; } }
+
+/* ── The full story and the quiz: a sheet over the reader ──────────────── */
+.cs-sheet {
+  max-height: 88dvh;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-radius: 24px 24px 0 0;
+  background: var(--pl-card) !important;
+  color: var(--pl-ink);
+}
+.cs-sheet::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--pl-line);
+  transform: translateX(-50%);
+}
+html[data-theme="dark"] .cs-sheet::before { background: rgba(255, 255, 255, 0.18); }
+.cs-sheet-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 18px calc(24px + var(--app-safe-bottom, 0px));
+}
+.cn.cn-in-sheet { width: 100%; padding: 0; }
+.cn-in-sheet .cn-story-meta { padding-right: 44px; }
+.cn-in-sheet .cn-story-title { font-size: 22px; }
+.cn-in-sheet .cn-story-summary { font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cs[data-state="open"], .cs[data-state="closed"], .cs-hint svg, .cs-skel > span { animation: none; }
+}

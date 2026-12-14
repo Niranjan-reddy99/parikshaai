@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Current Affairs: swipe stories on phones
+
+### Added
+- On phones, Current Affairs now opens as swipe stories: one story fills the screen and the student swipes up for the next, like short videos. Each card shows its topic colour and icon (no stock photos), the number to remember, the headline, the summary and the key facts, with buttons for the full story, the quiz question on that story, and sharing. The last screen offers the day's quiz and the previous day. It opens at the first story not read yet, works in Telugu, light and dark, and marks a story read once it has been on screen for a moment.
+- The × button (or the phone's back button) closes it and shows the usual list, and the phone remembers that choice; a "Swipe through the stories" button above the list opens it again. Laptops and tablets keep the list and reading pane as before.
+
 ## 2026-12-14 — Website: fresh light look
 
 ### Changed

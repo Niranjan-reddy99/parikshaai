@@ -673,3 +673,35 @@ html[data-theme="dark"] .cn-topic-check { color: var(--pl-teal); }
 @media (prefers-reduced-motion: reduce) {
   .cn-inline, .cn-row-chev, .cn-ring-fill, .cn-skel-row, .cn-cal, .cn-day-caret, .cn-topic-menu, .cn-topic-caret, .cn-progress-bar i { animation: none; transition: none; }
 }
+
+/* ── Phone: the way into the swipe reader, above the list ──────────────── */
+.cn-swipe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 2px 0 12px;
+  padding: 12px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--pl-teal) 35%, var(--pl-line));
+  border-radius: 16px;
+  background: var(--pl-teal-soft);
+  color: var(--pl-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cn-swipe:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-teal) 55%, transparent); outline-offset: 2px; }
+.cn-swipe > svg { flex: none; color: var(--pl-teal-deep); }
+.cn-swipe-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--pl-teal);
+  color: #fff;
+}
+.cn-swipe-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.cn-swipe-copy strong { font-size: 14.5px; font-weight: 800; }
+.cn-swipe-copy small { font-size: 12.5px; font-weight: 600; color: var(--pl-ink-2); }
+html[data-theme="dark"] .cn-swipe > svg { color: #2dd4bf; }

@@ -49,6 +49,7 @@ import { PWAInstallBanner } from "./components/PWAInstallBanner";
 import type { PracticeSessionKind } from "./views/practice/PracticeSessionSummary";
 import { fetchDailyTen, readDailyInsight } from "./lib/daily";
 import { isNativeRuntime, isMobileUI, isInstalledApp } from "./lib/platform";
+import { runBack } from "./lib/backHandlers";
 
 const PlatformNavbar = isMobileUI ? AndroidNavbar : Navbar;
 
@@ -923,6 +924,8 @@ function AppContent() {
           setShowOnboarding(false);
           return;
         }
+        // A full-screen layer of the page (e.g. the Current Affairs swipe reader).
+        if (runBack()) return;
         if (state.mobileNavOpen) {
           setMobileNavOpen(false);
           return;
