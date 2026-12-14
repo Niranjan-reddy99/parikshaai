@@ -603,3 +603,31 @@ def test_mode_setting_and_dry_run_override(monkeypatch):
     assert mod._mode() == "dry_run"
     values["telegram_mode"] = "weird"
     assert mod._mode() == "off"
+
+
+# ── test run ─────────────────────────────────────────────────────────────────
+
+def test_send_test_previews_now_and_posts_on_approve():
+    poster, store, api, _ = make()
+    seed(store)
+    store.now = ist(21, 40)
+    out = poster.send_test(ist(21, 40))
+    assert out == {"previewed": ["ca_post", "ca_quiz", "pyq_quiz"]}
+    assert api.channel() == []
+    assert "Test run" in api.admin()[0]["html"]
+    assert api.admin()[-1]["buttons"][0][0]["callback_data"] == "A:test-2026-12-14"
+    assert all(r["post_date"] == "2026-12-14" for r in store.posts.values())
+    tap(poster, store, "A:test-2026-12-14", ist(21, 45))
+    assert {r["status"] for r in store.posts.values()} == {"posted"}
+    assert len([m for m in api.channel() if m["type"] == "poll"]) >= 5
+    # Once only.
+    assert poster.send_test(ist(21, 50)) == {"skipped": "today's posts already exist: approve or skip those"}
+
+
+def test_send_test_needs_live_and_content():
+    poster, store, api, _ = make(mode="dry_run")
+    seed(store)
+    assert "must be 'live'" in poster.send_test(ist(21, 40))["error"]
+    poster, store, api, _ = make()
+    assert "nothing to post" in poster.send_test(ist(21, 40))["error"]
+    assert api.messages == []

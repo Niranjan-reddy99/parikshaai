@@ -29,6 +29,7 @@ Secrets (Cloud Run environment variables only, never in code or the database):
 
 Endpoints:
   POST /telegram/run       pg_cron every 10 minutes (X-Cron-Key), or the owner
+  POST /telegram/test      the owner's test: today's previews now, each posting on Approve
   POST /telegram/webhook   Telegram: button presses and poll results. Checked with
                            a secret header made from the bot token.
   GET  /telegram/preview   owner only: what would be posted for a day, nothing sent
@@ -454,6 +455,31 @@ class Poster:
         self._admin("That's everything for today. Approve or skip each post above, or all at once:",
                     [[{"text": "✅ Approve all", "callback_data": f"A:{day.isoformat()}"},
                       {"text": "⏭ Skip all", "callback_data": f"S:{day.isoformat()}"}]])
+        return {"previewed": [r["kind"] for r, ok in zip(saved, sent) if ok]}
+
+    def send_test(self, now: datetime) -> dict:
+        """The owner's test: today's posts previewed straight away, each one posting the
+        moment it is approved (to TELEGRAM_CHANNEL_ID, the test channel while testing).
+        It uses today's rows, so it does nothing on a day whose posts already exist."""
+        if not self.live:
+            return {"error": "telegram_mode must be 'live' and the three TELEGRAM_ settings set"}
+        self.ensure_webhook()
+        day = now.astimezone(IST).date()
+        edition, rows = self.daily_rows(day)
+        if not rows:
+            return {"error": f"nothing to post for {day.isoformat()} (edition: {(edition or {}).get('status')})"}
+        batch = f"test-{day.isoformat()}"
+        for row in rows:
+            row.update({"post_date": day.isoformat(), "scheduled_at": utc_stamp(now), "batch": batch})
+        saved = [r for r in (self.store.insert_post(row) for row in rows) if r]
+        if not saved:
+            return {"skipped": "today's posts already exist: approve or skip those"}
+        self._admin(f"🧪 <b>Test run · {tc.esc(tc.day_label(day))}</b>\n"
+                    "Each post below goes to the channel the moment you tap <b>Approve</b>.")
+        sent = [self.send_preview(r, now) for r in saved]
+        self._admin("Approve or skip each post above, or all at once:",
+                    [[{"text": "✅ Approve all", "callback_data": f"A:{batch}"},
+                      {"text": "⏭ Skip all", "callback_data": f"S:{batch}"}]])
         return {"previewed": [r["kind"] for r, ok in zip(saved, sent) if ok]}
 
     def prepare_weekly(self, now: datetime) -> dict:
@@ -900,6 +926,14 @@ def telegram_run(x_cron_key: Optional[str] = Header(None), user: dict = Depends(
     if not _is_admin(user):
         _rem._check_cron_key(x_cron_key)
     return build_poster().run(_now())
+
+
+@router.post("/telegram/test")
+def telegram_test(x_cron_key: Optional[str] = Header(None), user: dict = Depends(optional_user)):
+    """Previews today's posts to the owner now (live mode only); see Poster.send_test."""
+    if not _is_admin(user):
+        _rem._check_cron_key(x_cron_key)
+    return build_poster().send_test(_now())
 
 
 @router.post("/telegram/webhook")

@@ -272,7 +272,7 @@ def quiz_steps(ref: str, number: int, *, questions: dict[str, str], options: dic
     # 2. Too long for a poll: the full question as text, then a short poll for the answer.
     blocks = [f"❓ <b>Q{number}.</b>" + (f" <i>{esc(source_line)}</i>" if source_line else "")]
     for lang in langs:
-        lines = [rich(questions.get(lang))]
+        lines = [rich(questions.get(lang)), ""]
         lines += [f"{LETTERS[i]}) {esc(opts[lang][i])}" for i in range(4)]
         blocks.append("\n".join(lines))
     text = "\n\n".join(blocks)
@@ -448,9 +448,10 @@ def build_weekly(week_end: date, polls: list[dict], *, site: str = SITE, by_vote
     for number, poll in enumerate(polls, start=1):
         options = list(poll.get("options") or [])
         correct = int(poll.get("correct") or 0)
-        lines = [f"<b>{number}. {esc(plain(poll.get('question')))}</b>"]
+        lines = [f"<b>{number}. {esc(plain(poll.get('question')))}</b>", ""]
         lines += [f"{LETTERS[i]}) {esc(plain(o))}" for i, o in enumerate(options[:4])]
         answer = f"{LETTERS[correct]}) {plain(options[correct])}" if correct < len(options) else LETTERS[correct]
+        lines.append("")
         line = f"Answer: <tg-spoiler>{esc(answer)}</tg-spoiler>"
         total = int(poll.get("total_voters") or 0)
         if by_votes and total:
@@ -493,12 +494,12 @@ KIND_LABELS = {
 
 def step_preview(step: dict) -> str:
     if step.get("type") == "poll":
-        lines = ["🗳 <b>Quiz poll</b>", f"<b>{esc(step.get('question'))}</b>"]
+        lines = ["🗳 <b>Quiz poll</b>", f"<b>{esc(step.get('question'))}</b>", ""]
         for i, option in enumerate(step.get("options") or []):
             mark = " ✅" if i == step.get("correct") else ""
             lines.append(f"• {esc(option)}{mark}")
         if step.get("explanation"):
-            lines.append(f"💡 {esc(step['explanation'])}")
+            lines += ["", f"💡 {esc(step['explanation'])}"]
         return "\n".join(lines)
     return step.get("html") or ""
 

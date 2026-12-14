@@ -241,3 +241,17 @@ def test_option_same_in_both_languages_shows_once():
     row["en"]["options"] = {"A": "10.67%", "B": "12.44%", "C": "Option C", "D": "Option D"}
     poll = tc.build_ca_quiz(DAY, [row], lang="both")[1]
     assert poll["options"] == ["10.67%", "12.44%", "Option C / సి", "Option D / డి"]
+
+
+def test_blank_lines_between_question_options_and_explanation():
+    poll = tc.build_ca_quiz(DAY, [mcq(1)], lang="en")[1]
+    preview = tc.step_preview(poll)
+    assert "correct?</b>\n\n• Option A" in preview
+    assert "• Option D\n\n💡 Because" in preview
+    long_question = "Consider the following statements about the new law: " + " ".join(
+        f"{n}. Statement number {n} says something long and detailed about the Act." for n in range(1, 8))
+    text = tc.build_ca_quiz(DAY, [mcq(1, question=long_question, te=False)], lang="en")[1]["html"]
+    assert "about the Act.\n\nA) Option A" in text
+    weekly = tc.build_weekly(DAY, [{"question": "Q", "options": ["a", "b", "c", "d"], "correct": 0,
+                                    "total_voters": 4, "correct_votes": 1}])[-1]["html"]
+    assert "<b>1. Q</b>\n\nA) a" in weekly and "D) d\n\nAnswer:" in weekly
