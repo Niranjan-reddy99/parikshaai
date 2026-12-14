@@ -27,7 +27,7 @@
 
 /* ── Hero: a fresh light panel ─────────────────────────────
    Palette: navy headline #0b1324, slate body text, deep teal buttons (white text
-   stays readable on them), a see-through teal exam chip and one saffron underline. Soft washes
+   stays readable on them), and a see-through teal exam chip. Soft washes
    of teal, sky, lilac and amber keep the light panel lively. Dark mode keeps a
    deep navy panel with the same layout. */
 .ln-hero {
@@ -39,7 +39,6 @@
   --hero-line: rgba(15, 27, 45, 0.1);
   --hero-accent: #0f766e;
   --hero-accent-hi: #115e59;
-  --hero-mark: #f97316;
   --hero-glow: rgba(13, 148, 136, 0.08);
   --hero-grid: rgba(15, 27, 45, 0.05);
   isolation: isolate;
@@ -62,7 +61,6 @@ html[data-theme="dark"] .ln-hero {
   --hero-line: rgba(255, 255, 255, 0.1);
   --hero-accent: #2dd4bf;
   --hero-accent-hi: #5eead4;
-  --hero-mark: #fb923c;
   --hero-glow: rgba(45, 212, 191, 0.09);
   --hero-grid: rgba(255, 255, 255, 0.045);
   background:
@@ -126,14 +124,6 @@ html[data-theme="dark"] .ln-hero .ln-eyebrow { border-color: rgba(255, 255, 255,
 @keyframes ln-ping { 0% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.55); } 70%, 100% { box-shadow: 0 0 0 8px rgba(45, 212, 191, 0); } }
 .ln-hero h1 { color: var(--hero-head); font-size: clamp(40px, 5vw, 64px); line-height: 1.06; letter-spacing: -0.035em; }
 .ln-hero-line2 { color: var(--hero-head); }
-/* a hand-drawn saffron line under "real previous papers." */
-.ln-hero-mark {
-  padding-bottom: 0.08em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 14' preserveAspectRatio='none'%3E%3Cpath d='M3 9 C 60 3, 120 3, 180 7 S 270 11, 297 5' fill='none' stroke='%23f97316' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") bottom / 100% 0.22em no-repeat;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-html[data-theme="dark"] .ln-hero-mark { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 14' preserveAspectRatio='none'%3E%3Cpath d='M3 9 C 60 3, 120 3, 180 7 S 270 11, 297 5' fill='none' stroke='%23fb923c' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .ln-hero .ln-hero-text { color: var(--hero-text); font-weight: 500; }
 .ln-hero .ln-hero-caption { color: var(--hero-muted); }
 

@@ -285,7 +285,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                         <ExamBadge />
                       </span>
                     </LayoutGroup>
-                    <span className="ln-hero-line2">with <span className="ln-hero-mark">real previous papers.</span></span>
+                    <span className="ln-hero-line2">with real previous papers.</span>
                   </>
                 ) : heroConfig.title}
               </h1>
