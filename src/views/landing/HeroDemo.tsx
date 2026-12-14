@@ -94,7 +94,9 @@ export function HeroDemo() {
           <span className="ln-live-title">Practice</span>
           <span className="ln-live-count">{index + 1} / {DEMO.length}</span>
         </div>
-        <AnimatePresence mode="wait" initial={false}>
+        {/* popLayout: the next question slides in while the last one slides out, so
+            the card is never empty between questions. */}
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
             key={index}
             className="ln-live-q"
