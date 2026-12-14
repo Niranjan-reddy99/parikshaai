@@ -4,6 +4,13 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Phone check before the free Premium day
+
+### Added
+- Before the free Premium day starts, the student checks their Indian mobile number with a 6-digit SMS code that Google sends (Firebase phone sign-in). Each phone number gets one free day across all accounts, so making extra Google accounts no longer gives extra free days unless each has its own phone number. The card asks for the number only after the other rules pass (10 different answers, never had a free day, not already Premium), so no SMS is spent on students who could not start one anyway. It appears in the plans popup, on the Premium page, after Today's 10 and in the home offer card, in light and dark, and handles a wrong code, an expired code, too many tries, a number already used and a dropped connection (retried without a second SMS).
+- The database stores only a scrambled form of each number (made with a random key kept in a part of the database the website cannot reach), never the number itself, and those records can't be changed or deleted. The Firebase sign-in that sending the code creates is deleted straight after, and nothing is saved in the browser. The server accepts the check only if Google's token is genuine, from an SMS sign-in, less than 15 minutes old and for an Indian mobile number. Tested on a copy of the database: 20 accounts trying one number at the same moment got exactly one free day, and a payment landing at the same moment keeps the paid plan without using up the number.
+- Before it goes live, phone sign-in has to be turned on in the Firebase console for the project, with SMS allowed only to India. Google charges about $0.07 per SMS to India after the first 10 each day.
+
 ## 2026-12-14 — Free Premium day locked down before going live
 
 ### Changed

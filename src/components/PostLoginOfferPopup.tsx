@@ -3,7 +3,7 @@ import { Check, Gift, X } from 'lucide-react';
 import { phCapture } from '../lib/posthog';
 import { freeDayEndLabel } from '../lib/freeDay';
 import { FREE_DAY, PREMIUM_PLANS } from '../lib/pricing';
-import { freeDayStatusText, useFreeDay } from './premium/FreeDayOffer';
+import { FreeDayPhoneStep, freeDayCanStart, freeDayStatusText, useFreeDay } from './premium/FreeDayOffer';
 import { Chiluka } from './mascot/Chiluka';
 import { Spinner } from './ui/Spinner';
 import '../styles/play/bank.css';
@@ -122,7 +122,7 @@ export function PostLoginOfferPopup({ isPremium, enabled, onOpenPremium }: PostL
             </div>
             <p>
               Open every paper, mock test and explanation for {FREE_DAY.hours} hours. No payment needed.
-              You can do this once on your account.
+              Once per account and phone number.
             </p>
             <ul className="plo-list">
               {POINTS.map((text) => (
@@ -130,7 +130,8 @@ export function PostLoginOfferPopup({ isPremium, enabled, onOpenPremium }: PostL
               ))}
             </ul>
             {status && <p className="fd-status" data-tone="warn" role="status">{status}</p>}
-            {!(phase.kind === 'blocked' && (phase.result.code === 'used' || phase.result.code === 'already_premium')) && (
+            <FreeDayPhoneStep controls={freeDay} />
+            {freeDayCanStart(phase) && (
               <button
                 type="button"
                 className="qb-btn plo-cta"
@@ -138,7 +139,7 @@ export function PostLoginOfferPopup({ isPremium, enabled, onOpenPremium }: PostL
                 disabled={phase.kind === 'loading'}
                 onClick={() => void freeDay.start()}
               >
-                {phase.kind === 'loading' ? <><Spinner size={16} /> Starting…</> : <><Gift size={18} aria-hidden="true" /> Start my free day</>}
+                {phase.kind === 'loading' ? <><Spinner size={16} /> Checking…</> : <><Gift size={18} aria-hidden="true" /> Start my free day</>}
               </button>
             )}
             <div className="plo-links">

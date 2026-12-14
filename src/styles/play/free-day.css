@@ -38,6 +38,33 @@ html[data-theme="dark"] .fd-status[data-tone="warn"] { color: #fcd34d; }
 html[data-theme="dark"] .fd-done { border-color: rgba(134, 239, 172, 0.4); }
 html[data-theme="dark"] .fd-done .fd-icon { color: #86efac; }
 
+/* ── Phone check (number, then SMS code) ──────────────── */
+.fd-phone { display: grid; gap: 10px; text-align: left; }
+.fd-phone-label { font-size: 14px; font-weight: 800; line-height: 1.4; color: var(--pl-ink); }
+.fd-phone-row { display: flex; align-items: stretch; min-width: 0; border: 1.5px solid var(--pl-line); border-radius: 14px; background: var(--pl-card); overflow: hidden; }
+.fd-phone-row:focus-within { border-color: var(--pl-violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-violet) 22%, transparent); }
+.fd-cc { display: grid; place-items: center; padding: 0 12px; border-right: 1.5px solid var(--pl-line); background: var(--pl-page); color: var(--pl-ink-2); font-size: 16px; font-weight: 800; }
+.fd-input { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; border: 0; background: transparent; color: var(--pl-ink); font: inherit; font-size: 16px; font-weight: 700; letter-spacing: 0.02em; }
+.fd-input::placeholder { color: var(--pl-ink-3); font-weight: 600; letter-spacing: 0; }
+.fd-input:focus { outline: none; }
+.fd-input:disabled { opacity: 0.7; }
+.fd-code { max-width: 220px; border: 1.5px solid var(--pl-line); border-radius: 14px; background: var(--pl-card); font-size: 22px; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
+.fd-code:focus { border-color: var(--pl-violet); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-violet) 22%, transparent); }
+.fd-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--pl-ink-2); }
+.fd-note svg { flex-shrink: 0; margin-top: 2px; color: var(--pl-green); }
+html[data-theme="dark"] .fd-note svg { color: #86efac; }
+.fd-phone-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.fd-link { padding: 6px 2px; border: 0; background: none; color: var(--pl-ink-2); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.fd-link:hover:not(:disabled) { color: var(--pl-violet); }
+.fd-link:disabled { opacity: 0.6; cursor: default; }
+.fd-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--pl-violet) 50%, transparent); outline-offset: 2px; border-radius: 6px; }
+.fd-phone .fd-btn:disabled { cursor: default; }
+@media (max-width: 560px) {
+  .fd-code { max-width: none; }
+  .fd-phone .fd-btn { justify-self: stretch; }
+  .fd-phone-actions .fd-btn { flex: 1 1 100%; }
+}
+
 /* ── "Your free Premium day ends at …" ─────────────────── */
 .fdb { display: flex; align-items: flex-start; gap: 11px; padding: 14px 16px; border: 1.5px solid color-mix(in srgb, var(--pl-violet) 40%, var(--pl-line)); border-radius: 18px; background: color-mix(in srgb, var(--pl-violet) 8%, var(--pl-card)); color: var(--pl-ink); }
 .fdb b { display: block; font-size: 15px; font-weight: 900; }

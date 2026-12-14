@@ -23,6 +23,7 @@ from subscriptions import (
     _activate_premium_subscription,
     _start_free_day,
     _subscription_cache,
+    _verified_free_day_phone,
 )
 
 router = APIRouter()
@@ -198,14 +199,23 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
     }
 
 
+class _StartFreeDayBody(BaseModel):
+    # The Firebase ID token Google gives the student after they type the SMS code.
+    phone_token: str | None = Field(default=None, max_length=4096)
+
+
 @router.post("/user/trial/start")
-def start_free_premium_day(user: dict = Depends(get_current_user)):
-    """The free Premium day (24 hours, once per account, after 10 answered questions).
-    409 with detail.code 'already_premium', 'used' or 'need_answers' when it cannot start."""
+def start_free_premium_day(body: _StartFreeDayBody | None = None, user: dict = Depends(get_current_user)):
+    """The free Premium day: 24 hours, once per account and once per phone number, after
+    10 answered questions and an SMS check of an Indian mobile number.
+    Without phone_token it only checks: 409 'need_phone' means everything else is fine.
+    409 with detail.code 'already_premium', 'used', 'need_answers', 'need_phone' or
+    'phone_used' when it cannot start; 400 'phone_check_failed' for a bad SMS token."""
     # Same identity as payments and answers: the real firebase_uid when the student has one.
     _, resolved_uid = _resolve_uid_pair(user)
     key = resolved_uid or user["uid"]
-    result = _start_free_day(key)
+    phone = _verified_free_day_phone(body.phone_token) if body and body.phone_token else None
+    result = _start_free_day(key, phone)
     _subscription_cache.pop(user["uid"], None)
     return result
 
