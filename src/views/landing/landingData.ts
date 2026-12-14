@@ -142,7 +142,7 @@ export const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'Is there a free plan?',
-    a: 'Yes. The free plan gives you one paper per commission, with practice mode and exam mode for that paper, and up to 100 bookmarks. You only need to pay to unlock every paper.',
+    a: 'Yes. The free plan gives you one paper per commission, with practice mode and exam mode for that paper, and up to 100 bookmarks. After your first 10 answers you can also try Premium free for one day, once, with no payment. You pay only when you want every paper, once, for 6 or 12 months.',
   },
   {
     q: 'What are pattern tags?',

@@ -318,10 +318,7 @@ html[data-theme="dark"] .ln-note-cat { color: color-mix(in srgb, var(--tone) 55%
 .ln-plan-best { border: 2px solid var(--pl-violet); box-shadow: 0 30px 50px -30px rgba(124, 58, 237, 0.45); }
 .ln-plan-flag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px; background: var(--pl-violet); color: #fff; font-size: 12.5px; font-weight: 900; white-space: nowrap; }
 .ln-plan-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; }
-.ln-plan-name em { padding: 3px 9px; border-radius: 999px; background: var(--pl-green-soft); color: #15803d; font-size: 12px; font-style: normal; font-weight: 900; }
-html[data-theme="dark"] .ln-plan-name em { color: #86efac; }
 .ln-plan-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 14px 0 4px; }
-.ln-plan-price s { font-size: 16px; font-weight: 700; color: var(--pl-ink-3); }
 .ln-plan-price b { font-size: 44px; font-weight: 900; letter-spacing: -0.035em; line-height: 1; }
 .ln-plan-price small { flex-basis: 100%; font-size: 13.5px; font-weight: 700; color: var(--pl-ink-3); }
 .ln-plan-note { margin: 0 0 18px; font-size: 13.5px; font-weight: 700; color: var(--ln-brand); }

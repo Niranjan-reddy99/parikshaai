@@ -9,7 +9,8 @@
 - **Timed Exam Simulation**: Simulates official hall conditions with countdown timers and exact negative marking (-0.66 for UPSC, -0.33 for APPSC, etc.).
 - **Pricing & Free Access**:
   - Free Plan: 1 free verified paper per commission, up to 100 bookmarks, no card required.
-  - Launch Offer (First 100 Aspirants): 70% off Premium — ₹299 for 6 months (original ₹997) or ₹599 for 12 months (original ₹1,997).
+  - Free Premium Day: after the first 10 answers, one free day (24 hours) of Premium per account, no payment.
+  - Premium: ₹299 for 6 months or ₹599 for 12 months, paid once (no auto-renewal).
   - All-Inclusive: One subscription unlocks all commissions; all future papers added during subscription are included at zero extra cost.
 - **Study Notes**: Free downloadable visual revision handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.
 - **Language**: All question papers, practice tests, and AI explanations are strictly in English.
@@ -25,7 +26,7 @@
 
 - [About ParikshaGPT & Verification Methodology](https://parikshagpt.in/about): Editorial policy, 4-stage paper verification standard, Pattern Intelligence architecture, and platform mission.
 - [All Supported Examinations](https://parikshagpt.in/exams): Complete directory of verified commission question banks and upcoming roadmap.
-- [Subscription Pricing Plans](https://parikshagpt.in/pricing): Launch discounts, plan comparisons, and instant UPI/Card payment options.
+- [Subscription Pricing Plans](https://parikshagpt.in/pricing): Prices (paid once), the free Premium day, plan comparison, and UPI/Card payment options.
 - [Free Master Study Material](https://parikshagpt.in/study-material): Download visual NCERT revision handbooks for Biology, Physics, Chemistry, and September PIB Current Affairs.
 - [Contact & Aspirant Help Desk](https://parikshagpt.in/contact): Support email at support@parikshagpt.in and question-issue reporting.
 - [Privacy Policy & Terms](https://parikshagpt.in/legal): Aspirant data privacy safeguards, terms of service, and refund policy.

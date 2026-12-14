@@ -216,17 +216,32 @@
   color: var(--text);
 }
 
-.practice-summary-upsell-was {
-  text-decoration: line-through;
+.practice-summary-upsell .fd {
+  margin-top: 12px;
 }
 
-.practice-summary-upsell-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--green);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
+.practice-summary-freeday {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid #86efac;
+  border-radius: 14px;
+  background: var(--pl-green-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.practice-summary-freeday svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--pl-green);
+}
+
+.practice-summary-freeday p {
+  margin: 0;
+  line-height: 1.5;
 }
 
 .practice-summary-focus,

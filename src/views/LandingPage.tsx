@@ -3,7 +3,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/r
 import { ArrowRight, BookOpenCheck, CalendarDays, Check, CheckCircle2, Instagram, Landmark, Moon, Play, Shield, Sun, Twitter } from 'lucide-react';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import type { CatalogSummary, FeedSummary } from '../types';
-import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
+import { FREE_DAY, getLandingPricingFeatures, PREMIUM_PLANS } from '../lib/pricing';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../lib/seoRoutes';
 import { LandingSprint } from '../components/sprint/LandingSprint';
 import { SPRINT_URL } from '../components/sprint/SprintCard';
@@ -338,8 +338,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
 
         <div className="ln-offer">
           <div className="ln-inner ln-offer-inner">
-            <span className="ln-offer-badge">{PREMIUM_OFFER.discount}</span>
-            <p><b>{PREMIUM_OFFER.label}.</b> 6 months for {PREMIUM_PLANS.half_yearly.price}, 12 months for {PREMIUM_PLANS.yearly.price}, while early seats last.</p>
+            <span className="ln-offer-badge">Free for 1 day</span>
+            <p><b>Try Premium free for a day</b> after your first {FREE_DAY.minAnswers} answers. After that, 6 months for {PREMIUM_PLANS.half_yearly.price} or 12 months for {PREMIUM_PLANS.yearly.price}. You pay once.</p>
             <button type="button" onClick={onUpgrade}>See plans <ArrowRight size={15} /></button>
           </div>
         </div>

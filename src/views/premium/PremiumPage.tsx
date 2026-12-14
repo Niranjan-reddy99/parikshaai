@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3, BookOpenCheck, Bookmark, Brain, Check, ChevronDown, CreditCard, ExternalLink, Mail, ShieldCheck, X,
+  BarChart3, BookOpenCheck, Bookmark, Brain, Check, ChevronDown, Clock, CreditCard, ExternalLink, Mail, ShieldCheck, X,
 } from 'lucide-react';
 import { phCapture } from '../../lib/posthog';
 import { Capacitor } from '@capacitor/core';
-import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../../lib/pricing';
+import { FREE_DAY, PAYMENT_HELP_EMAIL, PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../../lib/pricing';
+import { freeDayEndLabel } from '../../lib/freeDay';
+import { useOptionalAuth } from '../../contexts/AuthContext';
+import { FreeDayOffer } from '../../components/premium/FreeDayOffer';
+import { PayTrust } from '../../components/premium/PayTrust';
 import type { CatalogSummary } from '../../types';
 import { Chiluka } from '../../components/mascot/Chiluka';
 import '../../styles/play/bank.css';
 import '../../styles/play/premium.css';
+import '../../styles/play/free-day.css';
 
 const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
-const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
 export interface PremiumPageProps {
   isPremium: boolean;
@@ -40,10 +44,10 @@ const PLAN_KEYS: PremiumPlanKey[] = ['yearly', 'half_yearly'];
 /* Answers to what stops students from paying. Keep every line true. */
 const FAQ: Array<{ q: string; a: string }> = [
   { q: 'Is this a subscription?', a: 'No. You pay once for 6 or 12 months. It does not renew, and we never charge you again on our own.' },
-  { q: 'Can I try before I pay?', a: 'Yes. One full paper per exam board is free, in both Practice Mode and Exam Mode. Try it first.' },
+  { q: 'Can I try before I pay?', a: `Yes. One full paper per exam board is always free, in Practice Mode and Exam Mode. After your first ${FREE_DAY.minAnswers} answers you can also turn on one free Premium day: every paper for ${FREE_DAY.hours} hours, with no payment.` },
   { q: 'Which exams are covered?', a: 'Official papers from UPSC, APPSC, TGPSC/TSPSC, APSLPRB and TSLPRB. New papers are added while your plan is active, at no extra cost.' },
   { q: 'How can I pay?', a: 'Through Razorpay: UPI apps, debit and credit cards, and net banking.' },
-  { q: 'I paid but Premium is not on. What now?', a: `Please do not pay again. Email ${SUPPORT_EMAIL} with your payment ID and we will switch it on.` },
+  { q: 'I paid but Premium is not on. What now?', a: `Please do not pay again. Email ${PAYMENT_HELP_EMAIL} with your payment ID and we will switch it on.` },
 ];
 
 async function openWebsiteForPayment(plan: PremiumPlanKey) {
@@ -59,16 +63,20 @@ function Cell({ value }: { value: boolean | string }) {
 
 export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPageProps) {
   const isNativeApp = Capacitor.isNativePlatform();
+  // On the free Premium day everything is open, but the plans stay here so the
+  // student can pay to keep Premium.
+  const freeDayEndsAt = useOptionalAuth()?.freeDayEndsAt ?? null;
+  const onFreeDay = isPremium && Boolean(freeDayEndsAt);
   const [selected, setSelected] = useState<PremiumPlanKey>('yearly');
   const totalQuestions = catalogSummary?.total_questions ?? 0;
   const plan = PREMIUM_PLANS[selected];
   const viewedRef = useRef(false);
 
   useEffect(() => {
-    if (isPremium || viewedRef.current) return;
+    if ((isPremium && !onFreeDay) || viewedRef.current) return;
     viewedRef.current = true;
-    phCapture('paywall_viewed', { surface: 'page', native: isNativeApp });
-  }, [isPremium, isNativeApp]);
+    phCapture('paywall_viewed', { surface: 'page', native: isNativeApp, free_day: onFreeDay });
+  }, [isPremium, onFreeDay, isNativeApp]);
 
   const pay = () => {
     phCapture('paywall_plan_chosen', { surface: 'page', plan: selected });
@@ -77,7 +85,7 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
     else onUpgrade(selected);
   };
 
-  if (isPremium) {
+  if (isPremium && !onFreeDay) {
     return (
       <main className="qb pr">
         <section className="pr-active ph-rise" style={{ ['--i' as string]: 0 }}>
@@ -90,7 +98,7 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
               {totalQuestions > 0 && <li><Check size={15} /> {totalQuestions.toLocaleString('en-IN')}+ questions from official papers</li>}
               {PREMIUM_FEATURES.map((f) => <li key={f}><Check size={15} /> {f}</li>)}
             </ul>
-            <a className="pr-help" href={`mailto:${SUPPORT_EMAIL}`}><Mail size={14} /> Payment question? {SUPPORT_EMAIL}</a>
+            <a className="pr-help" href={`mailto:${PAYMENT_HELP_EMAIL}`}><Mail size={14} /> Payment question? {PAYMENT_HELP_EMAIL}</a>
           </div>
         </section>
       </main>
@@ -101,8 +109,8 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
     <main className="qb pr">
       <section className="pr-hero ph-rise" style={{ ['--i' as string]: 0 }}>
         <div className="pr-hero-copy">
-          <span className="pr-offer"><b>{PREMIUM_OFFER.discount}</b> {PREMIUM_OFFER.label}</span>
-          <h1>Practise every paper, with no limits</h1>
+          <span className="pr-offer"><b>{PREMIUM_OFFER.label}</b> {PREMIUM_PLANS.half_yearly.price} for 6 months · {PREMIUM_PLANS.yearly.price} for 12</span>
+          <h1>{onFreeDay ? 'Keep Premium after your free day' : 'Practise every paper, with no limits'}</h1>
           <p>
             {totalQuestions > 0
               ? `Unlock all ${totalQuestions.toLocaleString('en-IN')}+ questions from official papers, with an explanation for each one.`
@@ -114,8 +122,17 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
 
       <div className="pr-layout">
         <section className="pr-buy ph-rise" style={{ ['--i' as string]: 1 }} aria-labelledby="pr-buy-title">
+          {onFreeDay && freeDayEndsAt && (
+            <div className="fdb" role="status">
+              <span className="fd-icon" aria-hidden="true"><Clock size={18} /></span>
+              <div>
+                <b>Your free Premium day ends at {freeDayEndLabel(freeDayEndsAt)}</b>
+                <p>Every paper is open until then. To keep it, pick a plan and pay once.</p>
+              </div>
+            </div>
+          )}
           <h2 id="pr-buy-title">Choose your plan</h2>
-          <p className="pr-buy-sub">You pay once. It does not renew on its own. Your free paper stays free.</p>
+          <p className="pr-buy-sub">Pick 6 or 12 months. Your free paper stays free either way.</p>
 
           <div className="pr-plans" role="radiogroup" aria-label="Plan">
             {PLAN_KEYS.map((key) => {
@@ -139,23 +156,24 @@ export function PremiumPage({ isPremium, onUpgrade, catalogSummary }: PremiumPag
                     <small>{months} months of full access · <span className="pr-nowrap">{p.perDay}</span></small>
                   </span>
                   <span className="pr-plan-price">
-                    <del>{p.originalPrice}</del>
                     <b>{p.price}</b>
+                    <small>one time</small>
                   </span>
                 </button>
               );
             })}
           </div>
 
+          <PayTrust native={isNativeApp} />
           <button type="button" className="qb-btn pr-cta" onClick={pay}>
             {isNativeApp ? <ExternalLink size={18} /> : <CreditCard size={18} />}
             {isNativeApp ? `Pay ${plan.price} on our website` : `Pay ${plan.price} for ${plan.label.toLowerCase()}`}
           </button>
           <ul className="pr-trust">
             <li><ShieldCheck size={14} /> {isNativeApp ? 'Secure payment at parikshagpt.in' : 'Secure payment by Razorpay'}</li>
-            <li><Check size={14} /> No automatic renewal</li>
           </ul>
-          <a className="pr-help" href={`mailto:${SUPPORT_EMAIL}`}><Mail size={14} /> Payment problem? Email {SUPPORT_EMAIL}</a>
+
+          <FreeDayOffer surface="page" />
 
           <div className="pr-faq" aria-label="Common questions">
             <h3>Before you pay</h3>

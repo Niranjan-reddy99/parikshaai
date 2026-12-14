@@ -220,6 +220,34 @@ def test_get_user_subscription(app, client, monkeypatch):
     assert body["email"] == "user@example.com"
 
 
+# ── POST /user/trial/start ───────────────────────────────────────────────────
+
+def test_start_free_day_uses_the_students_real_id(app, client, monkeypatch):
+    _authed(app, uid="supabase-uuid", auth_provider="supabase")
+    monkeypatch.setattr(router_mod, "_resolve_uid_pair", lambda user: ("supabase-uuid", "firebase-1"))
+    started: list[str] = []
+    monkeypatch.setattr(router_mod, "_start_free_day", lambda key: started.append(key) or {"plan": "trial", "ends_at": "x"})
+    router_mod._subscription_cache["supabase-uuid"] = (0.0, {"is_premium": False})
+    resp = client.post("/user/trial/start")
+    assert resp.status_code == 200 and resp.json()["plan"] == "trial"
+    assert started == ["firebase-1"]
+    assert "supabase-uuid" not in router_mod._subscription_cache
+
+
+def test_start_free_day_passes_the_reason_it_cannot_start(app, client, monkeypatch):
+    _authed(app)
+    def refuse(_key):
+        raise HTTPException(409, {"code": "need_answers", "answered": 3, "needed": 10, "message": "m"})
+    monkeypatch.setattr(router_mod, "_start_free_day", refuse)
+    resp = client.post("/user/trial/start")
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "need_answers"
+
+
+def test_start_free_day_requires_sign_in(client):
+    assert client.post("/user/trial/start").status_code in (401, 403)
+
+
 # ── /admin/grant-premium, /admin/revoke-premium ──────────────────────────────
 
 def test_grant_premium_requires_admin(app, client):

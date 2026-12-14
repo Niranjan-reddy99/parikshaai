@@ -6,7 +6,9 @@ import { ArrowRight, Check, Flame, Lock, RotateCcw, Home, Target } from 'lucide-
 import { type FreeTopicSample, type Question } from '../../types';
 import { phCapture } from '../../lib/posthog';
 import { completeDailyTen, saveDailyInsight, type DailyInsight, type SubjectResult } from '../../lib/daily';
-import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
+import { PREMIUM_PLANS } from '../../lib/pricing';
+import { freeDayEndLabel } from '../../lib/freeDay';
+import { FreeDayOffer } from '../../components/premium/FreeDayOffer';
 import { getPracticeSessionStats, getSubjectResults } from './practiceUtils';
 import { ReminderPrompt } from './ReminderPrompt';
 import './practice-summary.css';
@@ -88,6 +90,8 @@ export function PracticeSessionSummary({
   // count: they cover the whole day's set on every device, not just this sitting.
   const [serverStreak, setServerStreak] = useState<number | null>(null);
   const [insight, setInsight] = useState<DailyInsight | null>(null);
+  // Set when the student turns on the free Premium day from this screen.
+  const [freeDayUntil, setFreeDayUntil] = useState<string | null>(null);
   const shownStreak = serverStreak ?? streak;
 
   const subjects = insight?.subjects.length ? insight.subjects : localSubjects;
@@ -269,10 +273,9 @@ export function PracticeSessionSummary({
               <li><Check size={15} aria-hidden="true" />Your mistakes tracked across all papers</li>
             </ul>
             <p className="practice-summary-upsell-price">
-              <strong>{plan.price}</strong> for 12 months
-              <span className="practice-summary-upsell-was">{plan.originalPrice}</span>
-              <span className="practice-summary-upsell-tag">{PREMIUM_OFFER.discount}</span>
+              <strong>{plan.price}</strong> for 12 months · you pay once
             </p>
+            <FreeDayOffer surface="summary" onStarted={setFreeDayUntil} />
           </div>
         )}
 
@@ -288,10 +291,16 @@ export function PracticeSessionSummary({
               <li><Check size={15} aria-hidden="true" />Timed exam mode and your mistakes tracked</li>
             </ul>
             <p className="practice-summary-upsell-price">
-              <strong>{plan.price}</strong> for 12 months
-              <span className="practice-summary-upsell-was">{plan.originalPrice}</span>
-              <span className="practice-summary-upsell-tag">{PREMIUM_OFFER.discount}</span>
+              <strong>{plan.price}</strong> for 12 months · you pay once
             </p>
+            <FreeDayOffer surface="summary" onStarted={setFreeDayUntil} />
+          </div>
+        )}
+
+        {freeDayUntil && !showUpsell && !topicUpsell && (
+          <div className="practice-summary-freeday" role="status">
+            <Check size={18} aria-hidden="true" />
+            <p><strong>Your free Premium day has started.</strong> Every paper is open until {freeDayEndLabel(freeDayUntil)}.</p>
           </div>
         )}
 

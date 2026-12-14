@@ -501,9 +501,7 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
   const content = SEO_PAGE_CONTENT[path];
   const canonicalUrl = `${SITE_URL}${path === '/' ? '' : path}`;
   const p6 = PREMIUM_PLANS.half_yearly.price.replace(/[^\d]/g, '');
-  const p6orig = PREMIUM_PLANS.half_yearly.originalPrice.replace(/[^\d]/g, '');
   const p12 = PREMIUM_PLANS.yearly.price.replace(/[^\d]/g, '');
-  const p12orig = PREMIUM_PLANS.yearly.originalPrice.replace(/[^\d]/g, '');
 
   const orgNode = {
     '@type': 'Organization',
@@ -588,7 +586,7 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
           price: p6,
           priceCurrency: 'INR',
           availability: 'https://schema.org/InStock',
-          description: `First 100 aspirants launch offer: 70% off original Rs.${p6orig} price.`,
+          description: `Rs.${p6} for 6 months, paid once. No auto-renewal.`,
         },
         {
           '@type': 'Offer',
@@ -596,7 +594,7 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
           price: p12,
           priceCurrency: 'INR',
           availability: 'https://schema.org/InStock',
-          description: `First 100 aspirants launch offer: 70% off original Rs.${p12orig} price.`,
+          description: `Rs.${p12} for 12 months, paid once. No auto-renewal.`,
         },
       ],
       publisher: { '@id': `${SITE_URL}/#organization` },
@@ -623,7 +621,7 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
           price: p6,
           priceCurrency: 'INR',
           availability: 'https://schema.org/InStock',
-          description: `70% off launch discount: Rs.${p6} for 6 months (was Rs.${p6orig}).`,
+          description: `Rs.${p6} for 6 months, paid once. No auto-renewal.`,
         },
         {
           '@type': 'Offer',
@@ -631,7 +629,7 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
           price: p12,
           priceCurrency: 'INR',
           availability: 'https://schema.org/InStock',
-          description: `70% off launch discount: Rs.${p12} for 12 months (was Rs.${p12orig}).`,
+          description: `Rs.${p12} for 12 months, paid once. No auto-renewal.`,
         },
       ],
     });

@@ -441,9 +441,11 @@ def test_updates_run_sends_claimed_broadcasts(client, fake_db, monkeypatch):
         {"id": "s2", "firebase_uid": "u2", "commission": "TSPSC", "updates": False, "daily_reminder": False, "failure_count": 0},
     ]))
     fake_db.queue_for("app_settings", ExecuteResult(data=[{"value": "false"}]))
+    fake_db.queue_for("user_subscriptions", ExecuteResult(data=[]))   # no free day ending soon
     fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
     body = client.post("/reminders/updates/run", headers={"X-Cron-Key": "cron"}).json()
     assert sent == [("s1", "Mock test is live")]
+    assert body.pop("trial") == {"trials": 0, "sent": 0, "failed": 0, "removed": 0}
     alerts = body.pop("owner_alerts")
     assert body.pop("email") == {"enabled": False, "sent": 0, "failed": 0}
     assert body == {"broadcasts": 1, "sent": 1, "failed": 0, "removed": 0}
@@ -462,3 +464,50 @@ def test_daily_run_skips_browsers_with_notifications_off(client, fake_db, monkey
     fake_db.queue_for("reminder_runs", ExecuteResult(data=[{}]))
     body = client.post("/reminders/run", headers={"X-Cron-Key": "cron"}).json()
     assert body["push"]["sent"] == 0
+
+
+# ── Free Premium day reminder ────────────────────────────────────────────────
+
+def test_trial_end_message_names_the_end_time_in_ist():
+    message = mod.trial_end_message(datetime(2026, 12, 15, 14, 10, tzinfo=timezone.utc))  # 7:40 PM IST
+    assert message["title"] == "Your free Premium day ends at 7:40 PM"
+    assert "₹299" in message["body"] and "pay once" in message["body"]
+    assert message["url"].startswith("/premium")
+
+
+def test_trial_reminders_wait_for_daytime(fake_db):
+    night = datetime(2026, 12, 3, 18, 0, tzinfo=timezone.utc)  # 11:30 PM IST
+    assert mod.run_trial_reminders(night) == {"skipped": "outside sending hours", "sent": 0}
+
+
+def test_trial_reminder_goes_once_to_each_student_whose_free_day_ends_soon(fake_db, monkeypatch):
+    sent: list[tuple[str, str]] = []
+    outcomes = {"a": "sent", "b": "failed", "c": "sent"}
+    monkeypatch.setattr(mod, "_send_push", lambda sub, msg, ttl=0: sent.append((sub["id"], msg["title"])) or outcomes[sub["id"]])
+    ends = (NOW + timedelta(hours=2)).isoformat()
+    fake_db.queue_for("user_subscriptions",
+        ExecuteResult(data=[
+            {"firebase_uid": "u1", "plan_expires_at": ends},
+            {"firebase_uid": "u2", "plan_expires_at": ends},
+            {"firebase_uid": "u3", "plan_expires_at": ends},   # notifications off
+            {"firebase_uid": "u4", "plan_expires_at": ends},   # never turned notifications on
+        ]),
+        ExecuteResult(data=[{"firebase_uid": "u1"}, {"firebase_uid": "u2"}]),  # the claim
+        ExecuteResult(data=[{}]),                                             # u2: give the claim back
+    )
+    fake_db.queue_for("push_subscriptions",
+        ExecuteResult(data=[
+            _sub("a", "u1"), _sub("b", "u2"),
+            _sub("off", "u3", daily_reminder=False, updates=False),
+        ]),
+        ExecuteResult(data=[{}]),   # u2's failed send counted on its browser
+    )
+    counts = mod.run_trial_reminders(NOW)
+    assert sorted(sid for sid, _ in sent) == ["a", "b"]
+    assert all(title.startswith("Your free Premium day ends at") for _, title in sent)
+    assert counts == {"trials": 4, "sent": 1, "failed": 1, "removed": 0}
+
+
+def test_trial_reminders_do_nothing_without_free_days_ending(fake_db):
+    fake_db.queue_for("user_subscriptions", ExecuteResult(data=[]))
+    assert mod.run_trial_reminders(NOW) == {"trials": 0, "sent": 0, "failed": 0, "removed": 0}

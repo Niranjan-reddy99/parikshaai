@@ -21,6 +21,7 @@ from subscriptions import (
     _get_subscription_cached,
     _normalize_payment_plan,
     _activate_premium_subscription,
+    _start_free_day,
     _subscription_cache,
 )
 
@@ -195,6 +196,18 @@ def get_user_subscription(user: dict = Depends(get_current_user)):
         "firebase_uid": user.get("uid"),
         "email": user.get("email"),
     }
+
+
+@router.post("/user/trial/start")
+def start_free_premium_day(user: dict = Depends(get_current_user)):
+    """The free Premium day (24 hours, once per account, after 10 answered questions).
+    409 with detail.code 'already_premium', 'used' or 'need_answers' when it cannot start."""
+    # Same identity as payments and answers: the real firebase_uid when the student has one.
+    _, resolved_uid = _resolve_uid_pair(user)
+    key = resolved_uid or user["uid"]
+    result = _start_free_day(key)
+    _subscription_cache.pop(user["uid"], None)
+    return result
 
 
 class _GrantPremiumBody(BaseModel):

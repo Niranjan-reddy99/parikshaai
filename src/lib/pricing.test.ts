@@ -20,3 +20,19 @@ describe('PREMIUM_PLANS', () => {
     }
   });
 });
+
+describe('honest prices', () => {
+  it('shows no struck-through "original" price or "% off" anywhere', async () => {
+    const pricing = await import('./pricing');
+    const text = JSON.stringify(pricing);
+    expect(text).not.toMatch(/% off|first 100|original|997/i);
+    for (const plan of Object.values(pricing.PREMIUM_PLANS)) {
+      expect(plan).not.toHaveProperty('originalPrice');
+    }
+  });
+
+  it('sends payment questions to the help mailbox', async () => {
+    const { PAYMENT_HELP_EMAIL } = await import('./pricing');
+    expect(PAYMENT_HELP_EMAIL).toBe('parikshagpt@gmail.com');
+  });
+});

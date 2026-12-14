@@ -507,7 +507,7 @@ function AppContent() {
     showPremiumModal, setShowPremiumModal,
     showAuthModal, setShowAuthModal,
     handleLogin, handleGoogleSignIn, handleDevLogin, handleLogout,
-    getApiToken,
+    getApiToken, freeDayEndsAt,
   } = useAuth();
 
   const localPremiumOverride =
@@ -648,30 +648,32 @@ function AppContent() {
 
   // Open upgrade modal if user clicked a pricing CTA on the landing page before logging in.
   // Wait until we know the plan: a student who already has Premium must not be asked to pay.
+  // A student on the free Premium day (freeDayEndsAt) can still pay to keep Premium.
   useEffect(() => {
     if (!user || !subscriptionLoaded) return;
     if (sessionStorage.getItem('pendingUpgrade') !== '1') return;
     sessionStorage.removeItem('pendingUpgrade');
-    if (realIsPremium) {
+    if (realIsPremium && !freeDayEndsAt) {
       showToast("You already have Premium. Every paper is open.");
       return;
     }
     setShowPremiumModal(true);
     phCapture('premium_modal_shown', { trigger: 'pending_upgrade' });
-  }, [user, subscriptionLoaded, realIsPremium, setShowPremiumModal, showToast]);
+  }, [user, subscriptionLoaded, realIsPremium, freeDayEndsAt, setShowPremiumModal, showToast]);
 
-  // Never leave the plan popup open for a student who already has Premium. The popup stays
-  // open only when it was opened by a free student (so the receipt after paying still shows).
+  // Never leave the plan popup open for a student who already has a paid plan. The popup
+  // stays open when it was opened by a free student (so the receipt after paying, or the
+  // free-day confirmation, still shows) and for a student on the free Premium day.
   const premiumModalOpenedByFreeUserRef = useRef(false);
   useEffect(() => {
     if (!showPremiumModal) { premiumModalOpenedByFreeUserRef.current = false; return; }
     if (!subscriptionLoaded) return;
-    if (!realIsPremium) { premiumModalOpenedByFreeUserRef.current = true; return; }
+    if (!realIsPremium || freeDayEndsAt) { premiumModalOpenedByFreeUserRef.current = true; return; }
     if (!premiumModalOpenedByFreeUserRef.current) {
       setShowPremiumModal(false);
       showToast("You already have Premium. Every paper is open.");
     }
-  }, [showPremiumModal, subscriptionLoaded, realIsPremium, setShowPremiumModal, showToast]);
+  }, [showPremiumModal, subscriptionLoaded, realIsPremium, freeDayEndsAt, setShowPremiumModal, showToast]);
 
   // Reload stats + bookmarks when user changes; show onboarding for new users
   useEffect(() => {
@@ -2838,7 +2840,7 @@ function AppContent() {
   const showDesktopSidebar = !isMobileLayout && !examFocusMode && !desktopSidebarHidden;
   const showCollapsedSidebarRail = !isMobileLayout && !examFocusMode && desktopSidebarHidden;
   const showMobileAppChrome = isMobileLayout && !examFocusMode && !practiceFocusMode && !copilotFocusMode && !showOnboarding;
-  // Promotional overlays (install banner, launch offer) wait until the student has
+  // Promotional overlays (install banner, home offer card) wait until the student has
   // finished onboarding, is not in the middle of practice, an exam or the AI copilot,
   // has no other dialog open, and has already answered some questions.
   const promotionsAllowed = Boolean(user) && !showOnboarding && !showPremiumModal

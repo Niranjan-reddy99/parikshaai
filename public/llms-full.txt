@@ -97,7 +97,7 @@ ParikshaGPT maintains transparent, affordable pricing with zero hidden charges o
 
 | Feature | Free Trial Plan | 6 Months Premium Plan | 12 Months Premium Plan |
 | :--- | :--- | :--- | :--- |
-| **Launch Price** | **₹0 (Free Forever)** | **₹299** *(was ₹997, 70% off)* | **₹599** *(was ₹1,997, 70% off)* |
+| **Price** | **₹0 (Free Forever)** | **₹299** *(paid once)* | **₹599** *(paid once)* |
 | **Validity** | Unlimited | 6 Months | 12 Months |
 | **Verified Paper Access** | 1 Free Paper per Commission | All Live Papers across All Commissions | All Live Papers across All Commissions |
 | **Timed Exam Simulation**| Included on Free Papers | Unlimited on All Papers | Unlimited on All Papers |
@@ -145,7 +145,7 @@ A: 100% of questions are extracted from published official question papers and c
 A: Every question is tagged by its question frame (statement-based, assertion-reason), examiner trap (absolute qualifiers, negation traps), and cognitive skill needed, helping students master exam mechanics.
 
 **Q: How much does ParikshaGPT cost?**
-A: ParikshaGPT has a free trial with 1 paper per commission. For the first 100 aspirants, Premium is 70% off: ₹299 for 6 months or ₹599 for 12 months. All commissions are included under one subscription.
+A: ParikshaGPT has a free plan with 1 paper per commission, plus one free Premium day after your first 10 answers. Premium costs ₹299 for 6 months or ₹599 for 12 months, paid once with no auto-renewal. All commissions are included in one plan.
 
 **Q: Does ParikshaGPT simulate real negative marking?**
 A: Yes. Timed exam mode applies official negative marking rules (-0.66 for UPSC, -0.33 for APPSC, etc.) to give realistic score benchmarking.

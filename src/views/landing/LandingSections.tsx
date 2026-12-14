@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { Chiluka } from '../../components/mascot/Chiluka';
 import { getCommissionEmblemSrc } from '../../lib/displayMeta';
-import { PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
+import { FREE_DAY, PREMIUM_OFFER, PREMIUM_PLANS } from '../../lib/pricing';
 import { COMMISSIONS, FAQ_ITEMS, STUDY_NOTES } from './landingData';
 import { MiniBars, MiniExamChips, MiniOptions } from './LandingVisuals';
 
@@ -225,7 +225,7 @@ export function StudyNotes({ onLogin }: { onLogin: () => void }) {
 export function Pricing({ onLogin, onUpgrade, features }: { onLogin: () => void; onUpgrade: () => void; features: string[] }) {
   const half = PREMIUM_PLANS.half_yearly;
   const year = PREMIUM_PLANS.yearly;
-  const freeFeatures = ['One full paper for every commission', 'Practice mode and exam mode for those papers', 'Up to 100 bookmarks', 'Sprint, the free daily brain game'];
+  const freeFeatures = ['One full paper for every commission', 'Practice mode and exam mode for those papers', `One free Premium day after your first ${FREE_DAY.minAnswers} answers`, 'Up to 100 bookmarks', 'Sprint, the free daily brain game'];
   return (
     <section className="ln-section ln-section-alt" id="pricing" aria-labelledby="ln-pricing-title">
       <div className="ln-inner">
@@ -233,7 +233,7 @@ export function Pricing({ onLogin, onUpgrade, features }: { onLogin: () => void;
           id="ln-pricing-title"
           kicker="Pricing"
           title="Start free. Unlock everything when you’re ready."
-          text={`${PREMIUM_OFFER.label}: ${PREMIUM_OFFER.discount} while early seats last. No per-paper charges.`}
+          text={`${PREMIUM_OFFER.label}: ${half.price} for 6 months or ${year.price} for 12 months. You pay once. No per-paper charges, no auto-renewal.`}
         />
         <div className="ln-plans">
           <article className="ln-plan ln-reveal" style={rise(0)}>
@@ -244,17 +244,17 @@ export function Pricing({ onLogin, onUpgrade, features }: { onLogin: () => void;
             <ul className="ln-plan-list">{freeFeatures.map(f => <li key={f}><Check size={15} /> {f}</li>)}</ul>
           </article>
           <article className="ln-plan ln-reveal" style={rise(1)}>
-            <span className="ln-plan-name">{half.label} <em>{half.discountLabel}</em></span>
-            <div className="ln-plan-price"><s>{half.originalPrice}</s><b>{half.price}</b><small>{half.subtext}</small></div>
-            <p className="ln-plan-note">{half.savings} · all commissions included</p>
+            <span className="ln-plan-name">{half.label}</span>
+            <div className="ln-plan-price"><b>{half.price}</b><small>{half.subtext}</small></div>
+            <p className="ln-plan-note">One-time payment · all commissions included</p>
             <button type="button" className="ln-btn" onClick={onUpgrade}>{half.cta}</button>
             <p className="ln-plan-same">Everything in Premium, for 6 months.</p>
           </article>
           <article className="ln-plan ln-plan-best ln-reveal" style={rise(2)}>
             <span className="ln-plan-flag">Full exam year</span>
-            <span className="ln-plan-name">{year.label} <em>{year.discountLabel}</em></span>
-            <div className="ln-plan-price"><s>{year.originalPrice}</s><b>{year.price}</b><small>for 12 months</small></div>
-            <p className="ln-plan-note">{year.savings} · all commissions included</p>
+            <span className="ln-plan-name">{year.label}</span>
+            <div className="ln-plan-price"><b>{year.price}</b><small>for 12 months</small></div>
+            <p className="ln-plan-note">One-time payment · all commissions included</p>
             <button type="button" className="ln-btn ln-btn-violet" onClick={onUpgrade}>{year.cta} <ArrowRight size={16} /></button>
             <p className="ln-plan-same">Everything in Premium, for 12 months.</p>
           </article>

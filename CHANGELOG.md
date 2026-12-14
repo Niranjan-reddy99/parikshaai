@@ -4,6 +4,20 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-14 — Free Premium day, plain answers above Pay, honest prices
+
+### Added
+- A free Premium day: once per account, after a student has answered 10 questions, they can open every paper, mock test and explanation for 24 hours with no payment. The server checks the 10 answers and the once-per-account rule, so it cannot be repeated. It is offered in the plans popup, on the Premium page, after Today's 10 and in the home offer card. While it runs, the Premium page says when it ends and the plans stay payable. One to three hours before it ends (between 8 AM and 10 PM), students with notifications on get one reminder with the real prices. It needs a small database change (two new columns) before the server update goes live.
+- Three lines right above every Pay button, answering what students looked for before paying: it is a one-time payment that never renews; the questions are real ones from official past papers, not made up by AI; and they can pay by UPI, card or net banking, with parikshagpt@gmail.com to mail if Premium is not on after paying.
+
+### Changed
+- Prices are now shown honestly everywhere: ₹299 for 6 months and ₹599 for 12 months, paid once. The struck-through "original" prices (₹997 and ₹1,997), "70% off" and "first 100 aspirants, while early seats last" are gone from the app, the website, the pricing page, the price data Google reads and the files AI assistants read, because none of it was true. The label is now "Launch price".
+- The home offer card was a picture with "70% off" written on it. It is now a text card that offers the free Premium day while the student still has it, and otherwise the plans with their real prices.
+- Payment help in the plans popup and on the Premium page now points to parikshagpt@gmail.com.
+
+### Removed
+- The unused launch-offer popup, its picture files and their old styles.
+
 ## 2026-12-14 — Daily current affairs notification and daily email
 
 ### Added

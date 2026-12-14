@@ -1,48 +1,46 @@
 export type PremiumPlanKey = 'half_yearly' | 'yearly';
 
+/* Prices and promises shown to students. Keep every word true: no struck-through
+   "original" price nobody ever paid, no "first N students" or countdown that is not
+   real. The plans are a one-time payment through Razorpay; nothing renews. */
 export const PREMIUM_OFFER = {
-  label: 'First 100 aspirants launch offer',
-  shortLabel: 'First 100 aspirants',
-  discount: '70% off',
-  note: 'Limited launch pricing for early ParikshaGPT users.',
+  label: 'Launch price',
+  note: 'You pay once. It never renews on its own.',
 };
+
+/* Where students write about payments. Shown next to every Pay button. */
+export const PAYMENT_HELP_EMAIL = 'parikshagpt@gmail.com';
+
+/* The free Premium day (backend: subscriptions._start_free_day). It unlocks after
+   FREE_DAY.minAnswers answered questions and lasts FREE_DAY.hours, once per account. */
+export const FREE_DAY = { hours: 24, minAnswers: 10 } as const;
 
 export const PREMIUM_PLANS: Record<
   PremiumPlanKey,
   {
     label: string;
-    originalPrice: string;
     price: string;
     subtext: string;
     paise: number;
     badge?: string;
-    discountLabel: string;
-    savings: string;
     perDay: string;
     cta: string;
   }
 > = {
   half_yearly: {
     label: '6 Months',
-    originalPrice: '₹997',
     price: '₹299',
     subtext: 'for 6 months',
     paise: 29900,
-    badge: 'Launch offer',
-    discountLabel: '70% off',
-    savings: 'Save ₹698',
     perDay: 'about ₹1.6 a day',
     cta: 'Get 6-month access',
   },
   yearly: {
     label: '12 Months',
-    originalPrice: '₹1,997',
     price: '₹599',
     subtext: 'for 12 months · best value',
     paise: 59900,
     badge: 'Best value',
-    discountLabel: '70% off',
-    savings: 'Save ₹1,398',
     perDay: 'about ₹1.6 a day',
     cta: 'Get 1-year access',
   },

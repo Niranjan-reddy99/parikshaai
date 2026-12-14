@@ -5,7 +5,7 @@ import { Download, X, Share2, MoreVertical, Smartphone } from 'lucide-react';
 // student's first steps. It only appears when the parent says the moment is right
 // (`enabled`: signed in, onboarding finished, not mid-practice or mid-exam, and the
 // student has already answered some questions), and then at most once every
-// SHOW_EVERY_DAYS days. It is also skipped on any day the launch offer was shown,
+// SHOW_EVERY_DAYS days. It is also skipped on any day the home offer card was shown,
 // so a student never gets two promotional overlays on the same day.
 const LAST_SHOWN_KEY = 'pwa_install_last_shown_date';
 const OFFER_LAST_SHOWN_KEY = 'post_login_offer_last_shown_date';

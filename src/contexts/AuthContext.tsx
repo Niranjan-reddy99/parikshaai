@@ -8,6 +8,7 @@ import { readOAuthError, stripOAuthError } from '../lib/oauthReturn';
 import type { Session } from '@supabase/supabase-js';
 import { profilePhoto } from '../lib/avatars';
 import type { AppUser } from '../types';
+import { readFreeDayReply, type FreeDayResult } from '../lib/freeDay';
 
 interface AuthContextValue {
   user: AppUser | null;
@@ -25,6 +26,11 @@ interface AuthContextValue {
   getApiToken: () => Promise<string | null>;
   refreshSubscription: () => Promise<void>;
   updateDisplayName: (name: string) => void;
+  /** This account can still turn on its free Premium day (the server checks answers). */
+  freeDayAvailable: boolean;
+  /** When the running free Premium day ends (ISO time), or null. */
+  freeDayEndsAt: string | null;
+  startFreeDay: () => Promise<FreeDayResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -137,6 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [isPremium, setIsPremium] = useState(false);
   const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
+  const [freeDayAvailable, setFreeDayAvailable] = useState(false);
+  const [freeDayEndsAt, setFreeDayEndsAt] = useState<string | null>(null);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
@@ -171,6 +179,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const data = await res.json();
             const premium = data.is_premium === true;
             setIsPremium(premium);
+            setFreeDayAvailable(data.trial_available === true);
+            setFreeDayEndsAt(premium && typeof data.trial_ends_at === 'string' ? data.trial_ends_at : null);
             if (premium) _writePremiumHint(uid, data.plan_expires_at);
             else _clearPremiumHint(uid);
             return;
@@ -255,6 +265,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setUser(null);
           setIsPremium(false);
+          setFreeDayAvailable(false);
+          setFreeDayEndsAt(null);
           setSubscriptionLoaded(true);
           setAuthLoading(false);
           localStorage.removeItem('hasLoggedInUser');
@@ -328,6 +340,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     setUser(null);
     setIsPremium(false);
+    setFreeDayAvailable(false);
+    setFreeDayEndsAt(null);
     setSubscriptionLoaded(false);
     localStorage.removeItem('hasLoggedInUser');
     phCapture('user_signed_out');
@@ -336,6 +350,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshSubscription = async (): Promise<void> => {
     if (user) await fetchSubscription(user.uid);
+  };
+
+  const startFreeDay = async (): Promise<FreeDayResult> => {
+    if (!user) return { ok: false, code: 'signin' };
+    const token = await getApiToken();
+    if (!token) return { ok: false, code: 'signin' };
+    let result: FreeDayResult;
+    try {
+      const res = await fetch(`${API_BASE}/user/trial/start`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      result = readFreeDayReply(res.status, await res.json().catch(() => null));
+    } catch {
+      return { ok: false, code: 'error' };
+    }
+    if (result.ok || result.code === 'used' || result.code === 'already_premium') {
+      if (!result.ok) setFreeDayAvailable(false);
+      await fetchSubscription(user.uid);
+    }
+    return result;
   };
 
   const updateDisplayName = (name: string) => {
@@ -363,6 +398,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getApiToken,
       refreshSubscription,
       updateDisplayName,
+      freeDayAvailable,
+      freeDayEndsAt,
+      startFreeDay,
     }}>
       {children}
     </AuthContext.Provider>
@@ -373,4 +411,9 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
+}
+
+/** useAuth for components that can also render outside the provider (tests, previews). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
 }

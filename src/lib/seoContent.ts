@@ -44,9 +44,7 @@ export interface SeoPageContent {
 }
 
 const p6 = PREMIUM_PLANS.half_yearly.price;
-const p6orig = PREMIUM_PLANS.half_yearly.originalPrice;
 const p12 = PREMIUM_PLANS.yearly.price;
-const p12orig = PREMIUM_PLANS.yearly.originalPrice;
 
 export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
   '/': {
@@ -120,7 +118,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
       {
         q: 'How much does ParikshaGPT cost?',
-        a: `ParikshaGPT offers a free trial with 1 free paper per commission and up to 100 bookmarks. For the first 100 aspirants, Premium is 70% off: ${p6} for 6 months (original ${p6orig}) or ${p12} for 12 months (original ${p12orig}). There are no per-exam fees; all live and future papers are included.`,
+        a: `ParikshaGPT has a free plan with 1 free paper per commission and up to 100 bookmarks, plus one free Premium day after your first 10 answers. Premium costs ${p6} for 6 months or ${p12} for 12 months, paid once with no auto-renewal. There are no per-exam fees; all live and future papers are included.`,
       },
       {
         q: 'Can I simulate actual exam hall conditions?',
@@ -562,24 +560,24 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
 
   '/pricing': {
     path: '/pricing',
-    badge: `Launch Offer · First 100 Aspirants · 70% Off (${p6} / ${p12})`,
+    badge: `Launch Price · ${p6} for 6 Months · ${p12} for 12 Months · Pay Once`,
     h1: 'ParikshaGPT Pricing Plans — Transparent, Affordable PYQ Practice',
     directAnswer:
-      `ParikshaGPT offers a 100% free trial with no payment details required. For the first 100 serious aspirants, our Launch Offer gives 70% off Premium: get 6 months of complete access for ${p6} (was ${p6orig}) or 12 months for ${p12} (was ${p12orig}). Premium includes all live and future verified papers across UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB with unlimited AI explanations and saved attempts.`,
+      `ParikshaGPT has a free plan with no payment details required, and one free Premium day after your first 10 answers. Premium costs ${p6} for 6 months or ${p12} for 12 months, paid once with no auto-renewal. Premium includes all live and future verified papers across UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB with unlimited AI explanations and saved attempts.`,
     ctaPrimaryText: 'Start Free Trial',
     ctaPrimaryHref: '/#login',
     ctaSecondaryText: 'Explore Verified Exams',
     ctaSecondaryHref: '/exams',
     highlights: [
       { title: 'Free Trial Always Available', desc: '1 free paper per commission, 100 bookmarks, zero payment card required.' },
-      { title: '70% Off Launch Offer', desc: `${p6} for 6 months or ${p12} for 12 months for the first 100 aspirants.` },
+      { title: 'One Free Premium Day', desc: 'After your first 10 answers, open every paper for 24 hours, once per account, with no payment.' },
       { title: 'All Commissions Included', desc: 'UPSC, APPSC, TSPSC, APSLPRB, and TSLPRB under one single subscription.' },
       { title: 'Zero Hidden Fees', desc: 'Every future paper added during your subscription is included at zero extra cost.' },
     ],
     tableTitle: 'ParikshaGPT Plan Comparison',
     tableHeaders: ['Feature', 'Free Trial Plan', `6 Months Premium (${p6})`, `12 Months Premium (${p12})`],
     tableRows: [
-      ['Price', '₹0 (Free Forever)', `${p6} (70% off original ${p6orig})`, `${p12} (70% off original ${p12orig})`],
+      ['Price', '₹0 (Free Forever)', `${p6} (one-time payment)`, `${p12} (one-time payment)`],
       ['Validity Period', 'Unlimited', '6 Months', '12 Months'],
       ['Verified Paper Access', '1 Free Paper per Commission', 'All Live Papers across All Commissions', 'All Live Papers across All Commissions'],
       ['Timed Exam Mode', 'Included on free papers', 'Unlimited on all papers', 'Unlimited on all papers'],
@@ -622,8 +620,12 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
         a: 'Yes. ParikshaGPT lets you practice one free verified official paper per commission and save up to 100 bookmarks without requiring any payment information.',
       },
       {
-        q: 'How long does the 70% launch discount last?',
-        a: `The 70% launch discount (${p6} for 6 months, ${p12} for 12 months) is reserved for our first 100 subscribers.`,
+        q: 'Can I try Premium before paying?',
+        a: 'Yes. After your first 10 answers you can turn on one free Premium day: every paper, mock test and explanation for 24 hours, once per account, with no payment.',
+      },
+      {
+        q: 'Does Premium renew automatically?',
+        a: `No. You pay once: ${p6} for 6 months or ${p12} for 12 months. We never charge you again on our own.`,
       },
       {
         q: 'Will I be charged when new papers or commissions are added?',
@@ -912,7 +914,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
     ],
     relatedLinks: [
-      { title: 'Explore Subscription Plans', href: '/pricing', description: 'Review transparent pricing options and launch discounts.' },
+      { title: 'Explore Subscription Plans', href: '/pricing', description: 'Review prices, the free Premium day and what each plan includes.' },
       { title: 'Supported Exams Directory', href: '/exams', description: 'View all live commissions and question paper coverage.' },
       { title: 'Free Study Material', href: '/study-material', description: 'Download free master revision handbooks.' },
       { title: 'Privacy & Terms', href: '/legal', description: 'Review terms of service, payment policies, and data safeguards.' },
@@ -1002,7 +1004,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ],
     relatedLinks: [
       { title: 'All Supported Examinations', href: '/exams', description: 'Browse verified question papers across UPSC, APPSC, TSPSC, and Police boards.' },
-      { title: 'Subscription Pricing Plans', href: '/pricing', description: 'Review transparent plans and launch offers for complete access.' },
+      { title: 'Subscription Pricing Plans', href: '/pricing', description: 'Review prices, the free Premium day and what each plan includes.' },
       { title: 'Free Study Material', href: '/study-material', description: 'Download visual revision handbooks for Biology, Physics, Chemistry, and PIB.' },
       { title: 'Contact Support Desk', href: '/contact', description: 'Reach our team for account help, paper suggestions, or billing inquiries.' },
     ],

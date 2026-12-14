@@ -6,7 +6,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript, type RazorpayFailure, type RazorpaySuccessResponse } from '../lib/razorpay';
 import { API_BASE } from '../lib/api';
 import { phCapture } from '../lib/posthog';
-import { PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import { PAYMENT_HELP_EMAIL, PREMIUM_FEATURES, PREMIUM_OFFER, PREMIUM_PLANS, type PremiumPlanKey } from '../lib/pricing';
+import { freeDayEndLabel } from '../lib/freeDay';
+import { FreeDayOffer } from './premium/FreeDayOffer';
+import { PayTrust } from './premium/PayTrust';
 import { Chiluka } from './mascot/Chiluka';
 import { Spinner } from './ui/Spinner';
 import '../styles/play/bank.css';
@@ -19,11 +22,13 @@ import '../styles/play/premium-gate.css';
    reader-app model) the button opens parikshagpt.in/premium in the system browser,
    and "Check my subscription" refreshes the plan afterwards. Class prefix: pg-.
 
+   A student who has not used their free Premium day sees it offered below the plans
+   (FreeDayOffer); a student on their free day sees when it ends and can pay to keep it.
+
    Analytics (PostHog, no personal data): paywall_viewed, checkout_opened,
    checkout_dismissed, checkout_failed, payment_success, checkout_exit_reason. */
 
 const PREMIUM_WEBSITE_URL = 'https://parikshagpt.in/premium';
-const SUPPORT_EMAIL = 'support@parikshagpt.in';
 
 interface PremiumGateModalProps {
   freePaperLabel: string;
@@ -67,7 +72,7 @@ function formatExpiry(value: string) {
 
 export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQuestions, onClose }: PremiumGateModalProps) {
   const isNativeApp = Capacitor.isNativePlatform();
-  const { user, getApiToken, refreshSubscription, handleLogin } = useAuth();
+  const { user, getApiToken, refreshSubscription, handleLogin, freeDayEndsAt } = useAuth();
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanKey>(initialPlan ?? 'yearly');
   const [checkingPayment, setCheckingPayment] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -75,6 +80,7 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
   const [successDetails, setSuccessDetails] = useState<PaymentConfirmation | null>(null);
   const [askExit, setAskExit] = useState(false);
   const [exitReason, setExitReason] = useState<ExitReason | null>(null);
+  const [freeDayStartedUntil, setFreeDayStartedUntil] = useState<string | null>(null);
   const viewedRef = useRef(false);
   const plan = PREMIUM_PLANS[selectedPlan];
 
@@ -168,7 +174,7 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
               resolve();
             } catch {
               reject(new FriendlyError(
-                `Your payment went through, but we could not switch Premium on yet. Please do not pay again. Email ${SUPPORT_EMAIL} with payment ID ${response.razorpay_payment_id} and we will turn it on.`,
+                `Your payment went through, but we could not switch Premium on yet. Please do not pay again. Email ${PAYMENT_HELP_EMAIL} with payment ID ${response.razorpay_payment_id} and we will turn it on.`,
                 'verify',
               ));
             }
@@ -238,7 +244,14 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
           <X size={18} />
         </button>
 
-        {successDetails ? (
+        {freeDayStartedUntil && !successDetails ? (
+          <div className="pg-body pg-success">
+            <Chiluka mood="cheer" size={104} />
+            <h2 id="pg-title">Your free Premium day has started</h2>
+            <p>Every paper, mock test and explanation is open until {freeDayEndLabel(freeDayStartedUntil)}. No payment was taken.</p>
+            <button type="button" className="qb-btn pg-cta" onClick={onClose}>Start practising</button>
+          </div>
+        ) : successDetails ? (
           <div className="pg-body pg-success">
             <Chiluka mood="cheer" size={104} />
             <h2 id="pg-title">Premium is active</h2>
@@ -255,9 +268,18 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
             <div className="pg-scroll">
               <header className="pg-hero">
                 <div className="pg-hero-copy">
-                  <span className="pg-offer"><b>{PREMIUM_OFFER.discount}</b> {PREMIUM_OFFER.label}</span>
-                  <h2 id="pg-title">Unlock every paper</h2>
-                  <p>Your free plan includes {freePaperLabel}. {proof}</p>
+                  <span className="pg-offer"><b>{PREMIUM_OFFER.label}</b> One plan, every exam</span>
+                  {freeDayEndsAt ? (
+                    <>
+                      <h2 id="pg-title">Keep Premium after your free day</h2>
+                      <p>Your free Premium day ends at {freeDayEndLabel(freeDayEndsAt)}. Pay once to keep every paper open.</p>
+                    </>
+                  ) : (
+                    <>
+                      <h2 id="pg-title">Unlock every paper</h2>
+                      <p>Your free plan includes {freePaperLabel}. {proof}</p>
+                    </>
+                  )}
                 </div>
                 <Chiluka mood="wave" size={86} className="pg-mascot" />
               </header>
@@ -277,7 +299,7 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
                     ) : exitReason === 'price' ? (
                       <p>Thanks for telling us. We picked the 6-month plan for you: <b>{PREMIUM_PLANS.half_yearly.price}</b>, {PREMIUM_PLANS.half_yearly.perDay}. Your free paper stays free either way.</p>
                     ) : exitReason === 'payment' ? (
-                      <p>Razorpay takes UPI, debit and credit cards, and net banking. If money left your account but Premium did not switch on, do not pay again: email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will sort it out.</p>
+                      <p>Razorpay takes UPI, debit and credit cards, and net banking. If money left your account but Premium did not switch on, do not pay again: email <a href={`mailto:${PAYMENT_HELP_EMAIL}`}>{PAYMENT_HELP_EMAIL}</a> and we will sort it out.</p>
                     ) : exitReason === 'try_free' ? (
                       <div className="pg-exit-row">
                         <p>Good plan. Practise your free paper first; Premium will be here when you are ready.</p>
@@ -311,13 +333,15 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
                           <small>{months} months of full access · <span className="pr-nowrap">{p.perDay}</span></small>
                         </span>
                         <span className="pr-plan-price">
-                          <del>{p.originalPrice}</del>
                           <b>{p.price}</b>
+                          <small>one time</small>
                         </span>
                       </button>
                     );
                   })}
                 </div>
+
+                <FreeDayOffer surface="popup" onStarted={setFreeDayStartedUntil} />
 
                 <ul className="pg-features">
                   {PREMIUM_FEATURES.map((text) => (
@@ -330,6 +354,7 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
             </div>
 
             <footer className="pg-foot">
+              <PayTrust native={isNativeApp} compact />
               <button type="button" className="qb-btn pg-cta" disabled={loading} onClick={() => void handleUpgrade()}>
                 {loading ? <><Spinner size={16} /> Opening payment…</>
                   : isNativeApp ? <><ExternalLink size={18} /> Pay {plan.price} on parikshagpt.in</>
@@ -341,11 +366,11 @@ export function PremiumGateModal({ freePaperLabel, initialPlan, source, totalQue
                 </button>
               )}
               <div className="pg-foot-row">
-                <span className="pg-trust"><ShieldCheck size={14} /> {isNativeApp ? 'Razorpay on parikshagpt.in' : 'Secure Razorpay payment'} · pay once, no auto-renewal</span>
+                <span className="pg-trust"><ShieldCheck size={14} /> {isNativeApp ? 'Razorpay on parikshagpt.in' : 'Secure payment by Razorpay'}</span>
                 <button type="button" className="pg-free" onClick={onClose} disabled={loading}>Continue with free plan</button>
               </div>
               {error && (
-                <a className="pg-help" href={`mailto:${SUPPORT_EMAIL}`}><Mail size={13} /> Need help? {SUPPORT_EMAIL}</a>
+                <a className="pg-help" href={`mailto:${PAYMENT_HELP_EMAIL}`}><Mail size={13} /> Need help? {PAYMENT_HELP_EMAIL}</a>
               )}
             </footer>
           </>
