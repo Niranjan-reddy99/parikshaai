@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Question fixes (live in the database)
+
+### Fixed
+- 16 questions had a wrong answer key, so students picking the right answer were marked wrong (7 in UPSC Geo-Scientist 2026, 4 in AP High Court English/reasoning, 2 in UPSC CAPF 2025, and 1 each in UPSC CDS-2 2025, APPSC FBO 2025 and APSLPRB SI 2018). Each was checked in full (question, options, key, explanation) and fixed; every change is recorded in `question_repairs` (source `owner_review_2026_12_15`) with the old key and the reason. Two explanations were rewritten (APSLPRB SI 2023 Q153 argued for the wrong statement; a floating-block physics one had a confusing line). Past answers are not re-scored.
+
 ## 2026-12-15 — After go-live (not live yet)
 
 ### Changed
