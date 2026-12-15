@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: server libraries updated (not live yet)
+
+### Changed
+- Updated the backend's web framework libraries and image library to versions without known security holes: Starlette 0.52 → 1.10, FastAPI 0.128 → 0.136, python-multipart 0.0.22 → 0.0.34, Pillow 11.0 → 13.0, python-dotenv 1.0 → 1.2. FastAPI is held at 0.136 on purpose: newer versions change how routes are stored, which would quietly stop the public server from removing its admin addresses. setuptools stays below 82 because the Razorpay library still needs it; its remaining warnings are about install tools the live server doesn't run. All backend tests pass on the new versions. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Telegram: channel name without "@" now works (not live yet)
 
 ### Fixed

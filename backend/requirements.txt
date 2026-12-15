@@ -1,14 +1,14 @@
-fastapi==0.128.8
-starlette==0.52.1
+fastapi==0.136.3  # 0.137+ keeps included routers nested, which breaks the APP_ROLE=public /admin strip in main.py
+starlette==1.10.0
 uvicorn[standard]==0.32.0
-python-multipart==0.0.22
+python-multipart==0.0.34
 supabase==2.11.0
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 firebase-admin==6.6.0
 google-genai==1.35.0
 PyMuPDF==1.25.0
 pytesseract==0.3.13
-Pillow==11.0.0
+Pillow==13.0.0
 pydantic==2.10.0
 httpx==0.28.1
 langdetect==1.0.9
@@ -17,7 +17,7 @@ lxml==6.1.0
 PyJWT==2.15.0
 cryptography==51.0.1
 razorpay==1.4.2
-setuptools<82
+setuptools<82  # razorpay still imports pkg_resources (removed in 82); its open advisories are in install-time tools, not used by the running server
 pywebpush==2.0.3
 py-vapid==1.9.6
 http-ece==1.2.1

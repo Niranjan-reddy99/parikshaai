@@ -22,7 +22,7 @@ It also re-checks the unpushed security commit of 7 Oct (`ece06be`, kept on the 
 | 6 | Medium (fixed, not live) | Anyone, without signing in, can hide any current affairs card | Anyone |
 | 7 | Medium (fixed, not live) | The per-IP request limit trusts a header anyone can fake | Anyone |
 | 8 | Medium | Admin access trusts the email in a sign-in token without checking it was verified | Depends on sign-in settings (check) |
-| 9 | Medium | Out-of-date backend libraries with known security bugs | — |
+| 9 | Medium (fixed, not live) | Out-of-date backend libraries with known security bugs | — |
 | 10 | Low | `FORCE_PREMIUM` and a "from this server" shortcut skip the Premium check for AI | Only if misconfigured |
 | 11 | Low | Logged-in question lists are marked `Cache-Control: public` | Only behind a shared cache |
 | 12 | Low | No Content-Security-Policy or Permissions-Policy header | — |
