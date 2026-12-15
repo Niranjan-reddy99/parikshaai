@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — After go-live (not live yet)
+
+### Changed
+- Leaving a Sprint game mid-way now asks "Leave this game?" in the game's own popup instead of the browser's plain "parikshagpt.in says" box. "Keep playing" is the default (Escape and tapping outside also keep playing), and the round clock stops while the popup is open.
+- The "came through Cloudflare without the Worker password" log line now shows that request's host, path and browser name, so we can tell who is sending it.
+
 ## 2026-12-15 — Review follow-ups (not live yet)
 
 ### Added

@@ -1304,3 +1304,40 @@ body.sp-page {
 
 /* Inside the app the student is already signed in. */
 .sp-app.is-embedded .sp-no-signin { display: none; }
+
+/* "Leave this game?" popup (Play.tsx LeaveDialog). Sits inside .sp-app, so it
+   uses the Sprint colours in both light and dark. */
+.sp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(4px);
+  animation: sp-modal-fade 0.15s ease-out;
+}
+.sp-modal {
+  width: 100%;
+  max-width: 380px;
+  padding: 24px 22px 20px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 30px 80px -30px rgba(2, 6, 23, 0.6);
+  text-align: center;
+  animation: sp-modal-pop 0.2s cubic-bezier(.3, 1.4, .5, 1);
+}
+.sp-modal-icon { font-size: 34px; line-height: 1; display: block; margin-bottom: 10px; }
+.sp-modal h2 { margin: 0 0 6px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.sp-modal p { margin: 0 0 18px; color: var(--text-2); font-size: 15px; }
+.sp-modal .sp-btn { min-height: 46px; font-size: 15px; }
+.sp-btn-danger { background: var(--bad-soft); color: var(--bad); border: 1.5px solid transparent; }
+.sp-btn-danger:hover { border-color: var(--bad); }
+@keyframes sp-modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sp-modal-pop { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sp-modal-backdrop, .sp-modal { animation: none; }
+}
