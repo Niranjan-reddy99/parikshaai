@@ -99,13 +99,23 @@ Do these on your own computer with `gcloud` installed. Keep Render running until
    requests a day):
    ```js
    export default {
-     async fetch(request) {
+     async fetch(request, env) {
        const url = new URL(request.url);
        url.hostname = "parikshagpt-api-578516808243.asia-northeast3.run.app";
-       return fetch(new Request(url, request));
+       const forwarded = new Request(url, request);
+       // Tell the backend who the visitor really is. CF-Connecting-IP is set by
+       // Cloudflare and cannot be faked; the secret proves the header came from here.
+       forwarded.headers.set("X-Client-IP", request.headers.get("CF-Connecting-IP") || "");
+       if (env.PROXY_SECRET) forwarded.headers.set("X-Proxy-Secret", env.PROXY_SECRET);
+       return fetch(forwarded);
      },
    };
    ```
+   Give the Worker a secret named `PROXY_SECRET` (Worker → Settings → Variables and
+   Secrets, type Secret; any long random value, e.g. from `openssl rand -hex 32`), and set
+   the same value as `TRUSTED_PROXY_SECRET` on the Cloud Run service (as a Secret Manager
+   secret). Update the Worker first, then Cloud Run: once Cloud Run has the secret, it
+   stops trusting Cloudflare requests that do not carry it.
    Add a route `api.parikshagpt.in/*` for the Worker, and make sure the `api` DNS record
    is proxied (orange cloud). Confirm `https://api.parikshagpt.in/readyz` is answered by
    Cloud Run (`gcloud run services logs read parikshagpt-api --region=asia-northeast3`).

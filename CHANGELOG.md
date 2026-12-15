@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: the request limit can no longer be dodged (not live yet)
+
+### Fixed
+- The limit of 120 requests a minute per visitor used an address the visitor's own browser or script writes, so a scraper could send a different made-up address each time and never be limited. The backend now only trusts addresses added by Google's servers or by Cloudflare. Reporting a current affairs card uses the same address. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+### Added
+- An optional `TRUSTED_PROXY_SECRET` setting, plus an updated Cloudflare Worker in the Cloud Run guide, so the Worker can pass on the visitor's real address in a way nobody else can fake.
+
 ## 2026-12-15 — Security: visitors can no longer hide current affairs cards (not live yet)
 
 ### Fixed

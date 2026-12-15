@@ -336,6 +336,7 @@ app.add_middleware(_RequestSizeLimitMiddleware)
 
 # ── Rate limiting (in-memory sliding window, Priority 6) ─────────────────────
 import collections
+from client_ip import client_ip
 _rate_limit_store: dict[str, collections.deque] = {}
 _METRICS_STARTED_AT = datetime.now(timezone.utc)
 _request_metrics_lock = threading.Lock()
@@ -446,12 +447,12 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         now = time.time()
-        # In production behind Railway/Render/Nginx the real client IP arrives
-        # via X-Forwarded-For. Fall back to the direct connection host only when
-        # no forwarding header is present (local dev).
-        forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        ip = forwarded_for or (request.client.host if request.client else "unknown")
-        is_localhost = ip in {"127.0.0.1", "::1", "localhost"}
+        # The first X-Forwarded-For entry is written by the client, so it is not used:
+        # client_ip() only trusts addresses added by Google's front end or our
+        # Cloudflare Worker (see client_ip.py).
+        ip = client_ip(request)
+        direct_peer = request.client.host if request.client else ""
+        is_localhost = direct_peer in {"127.0.0.1", "::1", "localhost"} and not request.headers.get("x-forwarded-for")
         is_admin_request = request.url.path.startswith("/admin/")
         admin_key = request.headers.get("x-admin-key")
         if is_localhost and is_admin_request and admin_key and secrets.compare_digest(admin_key, os.getenv("ADMIN_API_KEY") or ""):

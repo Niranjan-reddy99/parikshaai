@@ -49,6 +49,11 @@ Values are never written in the repository. Grouped by job:
   `TELEGRAM_DRY_RUN`
 - **Web addresses:** `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `PRODUCTION_API_URL`, `CORS_ORIGINS`,
   `CORS_ORIGIN_REGEX`
+- **Visitor address:** `TRUSTED_PROXY_SECRET` (secret). The Cloudflare Worker in front of
+  `api.parikshagpt.in` sends it with the visitor's real address, so the rate limit counts each
+  visitor on their own. Set the same value as the Worker's `PROXY_SECRET`; see
+  `deploy/cloudrun/README.md`. Without it the backend still works, using Google's and
+  Cloudflare's entries in `X-Forwarded-For` (see `backend/client_ip.py`).
 - **Limits:** `MAX_REQUEST_MB`, `MAX_PDF_UPLOAD_MB`, `MAX_ANSWER_KEY_MB`,
   `LLM_GENERATION_MAX_PER_WINDOW`, `LLM_GENERATION_WINDOW_SECONDS`, `SYNC_THREAD_POOL_SIZE`
 - **Behaviour switches:** `APP_ROLE` (`public`, the default: no admin addresses; `both` on the live

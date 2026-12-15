@@ -38,6 +38,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Requ
 
 import current_affairs as ca
 import owner_alerts
+from client_ip import client_ip
 from auth import ADMIN_EMAILS, optional_user
 from config import supabase
 from routers import reminders as _rem
@@ -610,7 +611,7 @@ def _pages_body() -> dict:
 def _reporter_key(user: dict, request: Request) -> str:
     if user.get("uid"):
         return f"u:{user['uid']}"
-    ip = request.client.host if request.client else ""
+    ip = client_ip(request)
     ua = request.headers.get("user-agent", "")
     return "a:" + hashlib.sha256(f"{ip}|{ua}".encode()).hexdigest()[:32]
 
