@@ -290,6 +290,8 @@ There is no live database access from the audit machine, so this part is read fr
 - **Profile photos:** the website uploads straight to the `profile-photos` storage bucket.
   Its rules are not in the files. The live query lists them: each student should only be
   able to write inside their own folder, with images only and a size limit.
+  *Update 15 Dec: the bucket did not exist at all, so uploads always failed. Now created
+  with those rules by `20261215_profile_photos_bucket.sql` (applied live).*
 - `pattern_clusters` is readable by the public key. It holds pattern names and counts,
   not answers, so this is fine.
 

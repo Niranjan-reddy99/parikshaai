@@ -9,6 +9,9 @@ is organized — not every commit.
 ### Changed
 - Leaving a Sprint game mid-way now asks "Leave this game?" in the game's own popup instead of the browser's plain "parikshagpt.in says" box. "Keep playing" is the default (Escape and tapping outside also keep playing), and the round clock stops while the popup is open.
 - No browser pop-ups are left in the app. Ask AI's "voice typing doesn't work in this browser" message is now a small in-app notice, and the owner's "Delete Question" button asks "Delete forever?" with "Keep it" / "Yes, delete" inside the edit popup. (The "Leave site?" box on closing the tab during a mock test stays: browsers don't let any website change that one.)
+
+### Fixed
+- Uploading your own profile photo never worked: the storage folder it saves to was never created on the live database, so every try said "Could not upload the photo". The folder now exists (applied live), photos only (JPG, PNG, WebP, up to 3 MB), and each student can write only to their own folder. With the next release, an uploaded photo also stays after signing in again (Google used to overwrite it), a new upload deletes the old one, and it clears any illustrated avatar on the leaderboard too.
 - The "came through Cloudflare without the Worker password" log line now shows that request's host, path and browser name, so we can tell who is sending it.
 
 ## 2026-12-15 — Review follow-ups (not live yet)
