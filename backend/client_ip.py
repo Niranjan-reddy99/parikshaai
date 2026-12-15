@@ -18,8 +18,11 @@ count:
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 import secrets
+import threading
+import time
 from functools import lru_cache
 
 from fastapi import Request
@@ -55,6 +58,25 @@ def _is_cloudflare(ip: str) -> bool:
     return any(addr.version == net.version and addr in net for net in _cloudflare_networks())
 
 
+logger = logging.getLogger(__name__)
+
+# Log lines that tell the owner whether the Worker password works. Each kind is
+# written at most once every 10 minutes, so a busy server doesn't flood the log.
+_NOTE_EVERY_S = 600
+_last_note: dict[str, float] = {}
+_note_lock = threading.Lock()
+
+
+def _note(kind: str, message: str, *, warning: bool) -> None:
+    now = time.monotonic()
+    with _note_lock:
+        if now - _last_note.get(kind, -_NOTE_EVERY_S) < _NOTE_EVERY_S:
+            return
+        _last_note[kind] = now
+    print(f"[client-ip] {message}")
+    (logger.warning if warning else logger.info)(message)
+
+
 def client_ip(request: Request) -> str:
     """The best address we can trust for this request (never raises)."""
     secret = os.getenv("TRUSTED_PROXY_SECRET") or ""
@@ -63,7 +85,18 @@ def client_ip(request: Request) -> str:
         if sent and secrets.compare_digest(sent.encode(), secret.encode()):
             ip = _parse_ip(request.headers.get("x-client-ip", ""))
             if ip:
+                _note("ok", "Cloudflare Worker password OK: counting visitors by their real address.",
+                      warning=False)
                 return ip
+            _note("no-address", "Cloudflare Worker password OK, but X-Client-IP is missing or not an "
+                  "address: check the Worker code.", warning=True)
+        elif sent:
+            _note("mismatch", "PASSWORD MISMATCH: the Cloudflare Worker's PROXY_SECRET is not the same as "
+                  "TRUSTED_PROXY_SECRET on Cloud Run, so visitors may share one request limit. "
+                  "Set both to the same value.", warning=True)
+        elif request.headers.get("cf-ray") or request.headers.get("cf-connecting-ip"):
+            _note("missing", "A request came through Cloudflare without the Worker password: check that the "
+                  "Worker has PROXY_SECRET and the new code (deploy/cloudrun/README.md).", warning=True)
 
     hops = [h for h in (_parse_ip(p) for p in request.headers.get("x-forwarded-for", "").split(",")) if h]
     if hops:

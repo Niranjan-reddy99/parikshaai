@@ -4,6 +4,16 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Review follow-ups (not live yet)
+
+### Added
+- The server log now says whether the Cloudflare Worker password works ("password OK", "PASSWORD MISMATCH", or "without the Worker password"), so a typo in either place is caught in minutes instead of students quietly sharing one request limit.
+
+### Fixed
+- Saving a mock test that was submitted before (for example the next day) saved nothing, because the backup save named the wrong uniqueness rule. It now uses the real one (student + answer ID), keeps answers already saved and adds only the missing ones. This bug was already on the live site.
+
+On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Security: the smaller audit items (not live yet)
 
 ### Fixed

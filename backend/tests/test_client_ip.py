@@ -79,3 +79,41 @@ def test_rate_limit_cannot_be_dodged_with_fake_forwarded_for(monkeypatch):
     main._rate_limit_store.clear()
     assert codes[:3] == [200, 200, 200]
     assert codes[3:] == [429, 429]
+
+
+# ── Log lines that show whether the Worker password works ──
+
+@pytest.fixture()
+def notes(monkeypatch):
+    import client_ip as mod
+    seen = []
+    monkeypatch.setattr(mod, "_last_note", {})
+    monkeypatch.setattr("builtins.print", lambda msg, *a, **k: seen.append(str(msg)))
+    return seen
+
+
+def test_matching_password_logs_ok_once(monkeypatch, notes):
+    monkeypatch.setenv("TRUSTED_PROXY_SECRET", "s3cret")
+    for _ in range(3):
+        client_ip(_req({"X-Client-IP": "198.51.100.9", "X-Proxy-Secret": "s3cret"}))
+    assert len(notes) == 1 and "password OK" in notes[0]
+
+
+def test_wrong_password_logs_mismatch(monkeypatch, notes):
+    monkeypatch.setenv("TRUSTED_PROXY_SECRET", "s3cret")
+    client_ip(_req({"X-Client-IP": "198.51.100.9", "X-Proxy-Secret": "old-value"}))
+    assert len(notes) == 1 and "PASSWORD MISMATCH" in notes[0]
+
+
+def test_cloudflare_request_without_password_is_logged(monkeypatch, notes):
+    monkeypatch.setenv("TRUSTED_PROXY_SECRET", "s3cret")
+    client_ip(_req({"CF-Ray": "abc-BOM", "X-Forwarded-For": f"1.1.1.1, {CF}"}))
+    assert len(notes) == 1 and "without the Worker password" in notes[0]
+
+
+def test_nothing_logged_without_a_secret_or_for_direct_calls(monkeypatch, notes):
+    monkeypatch.delenv("TRUSTED_PROXY_SECRET", raising=False)
+    client_ip(_req({"X-Proxy-Secret": "x", "CF-Ray": "abc"}))
+    monkeypatch.setenv("TRUSTED_PROXY_SECRET", "s3cret")
+    client_ip(_req({"X-Forwarded-For": "203.0.113.7"}))
+    assert notes == []

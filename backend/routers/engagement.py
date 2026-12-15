@@ -867,7 +867,12 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
         if "23505" in error_msg or "duplicate key" in error_msg.lower():
             # Some already inserted (re-submit) — upsert by client_attempt_id
             try:
-                supabase.table("user_attempts").upsert(rows, on_conflict="client_attempt_id", returning="minimal").execute()
+                # The unique index is (firebase_uid, client_attempt_id). Answers saved
+                # before stay as they are; only the missing ones are added.
+                supabase.table("user_attempts").upsert(
+                    rows, on_conflict="firebase_uid,client_attempt_id",
+                    ignore_duplicates=True, returning="minimal",
+                ).execute()
                 inserted = len(rows)
             except Exception as e2:
                 print(f"WARN bulk_attempts upsert fallback failed uid={uid}: {e2}")

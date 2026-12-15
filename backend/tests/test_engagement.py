@@ -568,6 +568,40 @@ def test_record_attempts_bulk_falls_back_to_upsert_on_duplicate(app, client, mon
     assert resp.json() == {"inserted": 1, "skipped": 0}
 
 
+def test_bulk_upsert_fallback_uses_the_real_unique_key(app, client, monkeypatch, fake_db):
+    """The table's unique index is (firebase_uid, client_attempt_id); the fallback used
+    "client_attempt_id" alone, which Postgres rejects, so a resubmitted mock saved nothing."""
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(
+        ExecuteResult(data=[_q("q1", answer="A")]),
+        ExecuteResult(data=[]),
+        RuntimeError("duplicate key value violates unique constraint 23505"),
+        ExecuteResult(data=None),
+    )
+    calls = []
+    original = fake_db.table
+
+    def table(name=None):
+        chain = original(name)
+
+        class Spy:
+            def __getattr__(self, attr):
+                if attr == "upsert":
+                    return lambda rows, **kw: (calls.append(kw), chain)[1]
+                return getattr(chain, attr)
+
+        return Spy()
+
+    fake_db.table = table
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    client.post("/attempts/bulk", json={"attempts": [
+        {**ATTEMPT_BODY, "question_id": "q1", "client_attempt_id": "c1"},
+    ]})
+    assert calls == [{"on_conflict": "firebase_uid,client_attempt_id", "ignore_duplicates": True,
+                      "returning": "minimal"}]
+
+
 def test_record_attempts_bulk_never_trusts_client_for_unknown_questions(app, client, monkeypatch, fake_db):
     """Made-up question IDs with is_correct=true used to earn 10 points each."""
     _authed(app, uid="uid-1")
