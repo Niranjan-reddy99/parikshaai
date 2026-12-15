@@ -4,6 +4,87 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Review follow-ups (not live yet)
+
+### Added
+- The server log now says whether the Cloudflare Worker password works ("password OK", "PASSWORD MISMATCH", or "without the Worker password"), so a typo in either place is caught in minutes instead of students quietly sharing one request limit.
+
+### Fixed
+- Saving a mock test that was submitted before (for example the next day) saved nothing, because the backup save named the wrong uniqueness rule. It now uses the real one (student + answer ID), keeps answers already saved and adds only the missing ones. This bug was already on the live site.
+
+On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Security: the smaller audit items (not live yet)
+
+### Fixed
+- Owner-only actions (admin pages, current affairs and review approval, Telegram controls, AI explainer mode) now also need the owner's email to be verified, and accounts are only linked by a verified email. Today every account signs in with Google, which always verifies, so nothing changes for anyone; this protects against email sign-up being turned on later.
+- `FORCE_PREMIUM` and `DISABLE_EXAM_GATING`, which give everyone Premium for local testing, now do nothing on Cloud Run, and the "request from this computer" shortcut past the Premium check for AI is gone.
+- The signed-in question list is now marked private, so a shared cache could never hand one student's Premium list to another.
+- A made-up Telegram header no longer skips the request limit; only the real secret does.
+
+### Added
+- Website security headers: a content policy in report-only mode (it reports, blocks nothing), a rule that blocks camera and location use and keeps the microphone for Ask AI voice input, and "don't index" on the staging site.
+
+On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Analytics: one sign-in counts once (not live yet)
+
+### Fixed
+- PostHog recorded `user_signed_in` up to 3 times for one sign-in, because Supabase repeats the sign-in signal as a page opens, so sign-in numbers were inflated. It is now sent once per student per browser tab, and the student's subscription and profile are also loaded once instead of up to 3 times. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Security: server libraries updated (not live yet)
+
+### Changed
+- Updated the backend's web framework libraries and image library to versions without known security holes: Starlette 0.52 → 1.10, FastAPI 0.128 → 0.136, python-multipart 0.0.22 → 0.0.34, Pillow 11.0 → 13.0, python-dotenv 1.0 → 1.2. FastAPI is held at 0.136 on purpose: newer versions change how routes are stored, which would quietly stop the public server from removing its admin addresses. setuptools stays below 82 because the Razorpay library still needs it; its remaining warnings are about install tools the live server doesn't run. All backend tests pass on the new versions. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Telegram: channel name without "@" now works (not live yet)
+
+### Fixed
+- Today's 6:30 PM post and 7 PM quiz did not reach the channel because the channel setting on Cloud Run was `ParikshaGPT` without the `@`, and Telegram answered "chat not found". The backend now adds the `@` itself and also accepts a pasted `t.me/...` link. On branch `claude/quirky-wozniak-z6r9lq`, not live yet; the live fix is setting `@ParikshaGPT` on Cloud Run.
+
+## 2026-12-15 — Security: the request limit can no longer be dodged (not live yet)
+
+### Fixed
+- The limit of 120 requests a minute per visitor used an address the visitor's own browser or script writes, so a scraper could send a different made-up address each time and never be limited. The backend now only trusts addresses added by Google's servers or by Cloudflare. Reporting a current affairs card uses the same address. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+### Added
+- An optional `TRUSTED_PROXY_SECRET` setting, plus an updated Cloudflare Worker in the Cloud Run guide, so the Worker can pass on the visitor's real address in a way nobody else can fake.
+
+## 2026-12-15 — Security: visitors can no longer hide current affairs cards (not live yet)
+
+### Fixed
+- Anyone who wasn't signed in could hide a current affairs card from everyone by sending 3 reports with different browser names, and a script could hide a whole day's edition. Now only reports from 3 different signed-in students hide a card. Reports from visitors still reach the owner's email but never hide anything, and are capped at 20 per card. Checked the live data: no card has ever been reported or hidden. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Security: Ask AI only shows question-bank questions (not live yet)
+
+### Fixed
+- When the question bank had nothing on a topic, Ask AI asked Gemini to write 3 new questions and showed them like real exam questions. It now says "No questions found" instead, so Ask AI only ever shows real questions from the bank.
+- A script with a Premium account could ask for the hidden "explainer" mode, which runs a paid AI answer on every request. Students are now always answered in questions mode; only the owner's accounts can still use explainer mode.
+- Asking about a topic the question bank doesn't cover (for example "Riemann") said "No more questions — all questions have been loaded", as if some had been shown, and pointed to an Explainer Mode students can't use. It now says no questions were found on that topic and suggests syllabus topics; "no more questions" only shows when the topic really had questions.
+- Ask AI requests now have size limits: the question box takes up to 2,000 characters, and long chat history is cut to the last 10 messages. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Security: reporting a question can no longer hide it (not live yet)
+
+### Fixed
+- One account could hide any question from every student by reporting it three times, or by sending other students' IDs. Now the report is tied to the signed-in student, each student can report a question once, a question is only hidden when 3 different students report it, a student can send at most 20 reports a day, and the note is limited to 500 characters. Checked the live data: no question was ever hidden this way. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+## 2026-12-15 — Security: Premium answers and leaderboard points (not live yet)
+
+### Fixed
+- A free account could learn the answer to any Premium question: the server said "right" or "wrong" for any question, so trying A, B, C and D gave the answer away, and the whole paid question bank could be copied this way. The server now only judges a question the student may open (their plan, the free papers, the free topic questions or their own Daily 10), the same rule as when they open the question itself.
+- Leaderboard points could be made up: mock exam results with made-up question numbers were counted as right when the app said so, and answering the same question again and again earned points every time. The server now decides right or wrong itself, skips questions that don't exist, accepts at most 300 answers at once, and counts a question at most once a day per student (plus once more if the first answer was wrong and a later one is right).
+
+## 2026-12-15 — Security: one payment can no longer be replayed (not live yet)
+
+### Fixed
+- One Razorpay payment could be sent to the server again later to restart Premium, so a single ₹299 payment could keep Premium running forever. Each order now counts once: the server marks it paid before switching Premium on, and a repeat (a double tap, a retry, Razorpay sending the same notice twice, or a deliberate replay) gets "already applied" with no extra days. If switching Premium on fails, the order is freed again so a retry still works. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+### Changed
+- A student who buys again while their Premium is still running now gets the new days added to the days they have left, instead of starting from the day of payment.
+
+### Added
+- A security audit of the whole platform (code, live database, deploys) in `docs/SECURITY-AUDIT-2026-12-15.md`, with what to fix now, later, and not at all.
+
 ## 2026-12-14 — Project documentation brought up to date
 
 ### Changed

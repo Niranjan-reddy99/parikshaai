@@ -336,6 +336,7 @@ app.add_middleware(_RequestSizeLimitMiddleware)
 
 # ── Rate limiting (in-memory sliding window, Priority 6) ─────────────────────
 import collections
+from client_ip import client_ip
 _rate_limit_store: dict[str, collections.deque] = {}
 _METRICS_STARTED_AT = datetime.now(timezone.utc)
 _request_metrics_lock = threading.Lock()
@@ -432,6 +433,18 @@ _RL_MAX_AUTH   = 300   # req/min for authenticated users
 _RL_CLEANUP_COUNTER = 0
 _RL_CLEANUP_INTERVAL = 500  # clean stale IPs every N requests
 
+def _is_telegram_webhook(request: Request) -> bool:
+    """True only when the request carries the right Telegram secret, so a made-up
+    header value cannot be used to skip the rate limit."""
+    from routers.telegram import webhook_secret
+
+    sent = request.headers.get("x-telegram-bot-api-secret-token") or ""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not sent or not token:
+        return False
+    return secrets.compare_digest(sent.encode(), webhook_secret(token).encode())
+
+
 class _RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Ignore browser preflight noise and localhost admin traffic.
@@ -442,16 +455,16 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         # Telegram's webhook (button taps, quiz votes) all comes from Telegram's own
         # servers; the route itself rejects anything without the secret header.
-        if request.url.path == "/telegram/webhook" and request.headers.get("x-telegram-bot-api-secret-token"):
+        if request.url.path == "/telegram/webhook" and _is_telegram_webhook(request):
             return await call_next(request)
 
         now = time.time()
-        # In production behind Railway/Render/Nginx the real client IP arrives
-        # via X-Forwarded-For. Fall back to the direct connection host only when
-        # no forwarding header is present (local dev).
-        forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        ip = forwarded_for or (request.client.host if request.client else "unknown")
-        is_localhost = ip in {"127.0.0.1", "::1", "localhost"}
+        # The first X-Forwarded-For entry is written by the client, so it is not used:
+        # client_ip() only trusts addresses added by Google's front end or our
+        # Cloudflare Worker (see client_ip.py).
+        ip = client_ip(request)
+        direct_peer = request.client.host if request.client else ""
+        is_localhost = direct_peer in {"127.0.0.1", "::1", "localhost"} and not request.headers.get("x-forwarded-for")
         is_admin_request = request.url.path.startswith("/admin/")
         admin_key = request.headers.get("x-admin-key")
         if is_localhost and is_admin_request and admin_key and secrets.compare_digest(admin_key, os.getenv("ADMIN_API_KEY") or ""):

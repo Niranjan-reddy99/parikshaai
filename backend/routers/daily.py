@@ -478,6 +478,30 @@ def question_in_recent_daily_set(user: dict, question_id: str) -> bool:
         return False
 
 
+def recent_daily_question_ids(user: dict) -> set[str]:
+    """Every question in this student's Daily 10 for today or yesterday, read once.
+
+    The same window as question_in_recent_daily_set, for routes that check many
+    questions in one request. A failed read gives an empty set (no extra access).
+    """
+    try:
+        key = _stats_key(user)
+        since = (ist_today() - timedelta(days=1)).isoformat()
+        rows = (
+            supabase.table("daily_sets")
+            .select("question_ids")
+            .eq("firebase_uid", key)
+            .gte("set_date", since)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        print(f"WARN daily set read failed: {exc}")
+        return set()
+    return {str(qid) for row in rows for qid in (row.get("question_ids") or [])}
+
+
 def _build_set(key: str, commission: str) -> tuple[list[str], list[str], dict[str, dict]]:
     # The pool, the student's recent mistakes and recent attempts are independent
     # reads, so they run side by side.

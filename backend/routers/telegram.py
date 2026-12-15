@@ -50,7 +50,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
 import telegram_channel as tc
-from auth import ADMIN_EMAILS, optional_user
+from auth import ADMIN_EMAILS, is_admin_user, optional_user
 from config import supabase
 from routers import reminders as _rem
 
@@ -893,8 +893,7 @@ def _now() -> datetime:
 
 
 def _is_admin(user: Optional[dict]) -> bool:
-    email = str((user or {}).get("email") or "").strip().lower()
-    return bool(email) and email in ADMIN_EMAILS
+    return is_admin_user(user)
 
 
 def _mode() -> str:
@@ -906,9 +905,25 @@ def _mode() -> str:
     return mode
 
 
+def normalize_channel_id(raw: str) -> str:
+    """Telegram wants a channel as its number (-100...) or as @username. Accept the
+    forms people paste by hand too: "ParikshaGPT", "t.me/ParikshaGPT", a full link."""
+    value = (raw or "").strip()
+    for prefix in ("https://", "http://"):
+        if value.lower().startswith(prefix):
+            value = value[len(prefix):]
+    for prefix in ("t.me/", "telegram.me/"):
+        if value.lower().startswith(prefix):
+            value = value[len(prefix):]
+    value = value.strip("/")
+    if not value or value.startswith("@") or value.lstrip("-").isdigit():
+        return value
+    return f"@{value}"
+
+
 def build_poster(store: Optional[Store] = None) -> Poster:
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    channel_id = os.getenv("TELEGRAM_CHANNEL_ID", "").strip()
+    channel_id = normalize_channel_id(os.getenv("TELEGRAM_CHANNEL_ID", ""))
     admin_chat_id = os.getenv("TELEGRAM_ADMIN_CHAT_ID", "").strip()
     api = TelegramAPI(token) if token and channel_id and admin_chat_id else None
     return Poster(

@@ -102,3 +102,41 @@ def test_require_exam_access_requires_premium_for_paid_paper_when_logged_in(monk
     with pytest.raises(HTTPException) as exc_info:
         subscriptions._require_exam_access(user, "UPSC CSE", 2023)
     assert exc_info.value.status_code == 403
+
+
+# ── _activate_premium_subscription: days add up ──────────────────────────────
+
+def _activation_db(monkeypatch, fake_db, current_rows):
+    import subscriptions as subs
+    from tests.conftest import ExecuteResult
+    fake_db.queue(ExecuteResult(data=current_rows), ExecuteResult(data=[{"firebase_uid": "u1"}]))
+    monkeypatch.setattr(subs, "supabase", fake_db)
+    return subs
+
+
+def test_activation_adds_days_to_premium_that_is_still_running(monkeypatch, fake_db):
+    from datetime import datetime, timedelta, timezone
+    end = datetime.now(timezone.utc) + timedelta(days=30)
+    subs = _activation_db(monkeypatch, fake_db, [{"status": "active", "plan_expires_at": end.isoformat()}])
+    expires = datetime.fromisoformat(subs._activate_premium_subscription("u1", "yearly"))
+    assert abs((expires - (end + timedelta(days=365))).total_seconds()) < 5
+
+
+def test_activation_counts_from_today_when_premium_has_ended(monkeypatch, fake_db):
+    from datetime import datetime, timedelta, timezone
+    ended = datetime.now(timezone.utc) - timedelta(days=3)
+    subs = _activation_db(monkeypatch, fake_db, [{"status": "active", "plan_expires_at": ended.isoformat()}])
+    expires = datetime.fromisoformat(subs._activate_premium_subscription("u1", "half_yearly"))
+    expected = datetime.now(timezone.utc) + timedelta(days=182)
+    assert abs((expires - expected).total_seconds()) < 5
+
+
+def test_activation_counts_from_today_when_reading_current_premium_fails(monkeypatch, fake_db):
+    import subscriptions as subs
+    from datetime import datetime, timedelta, timezone
+    from tests.conftest import ExecuteResult
+    fake_db.queue(RuntimeError("db down"), ExecuteResult(data=[{"firebase_uid": "u1"}]))
+    monkeypatch.setattr(subs, "supabase", fake_db)
+    expires = datetime.fromisoformat(subs._activate_premium_subscription("u1", "yearly"))
+    expected = datetime.now(timezone.utc) + timedelta(days=365)
+    assert abs((expires - expected).total_seconds()) < 5

@@ -579,14 +579,14 @@ def test_run_needs_cron_key_or_owner(client, monkeypatch):
     monkeypatch.setattr(mod._rem, "_check_cron_key", check)
     assert client.post("/telegram/run").status_code == 403
     assert client.post("/telegram/run", headers={"X-Cron-Key": "good"}).status_code == 200
-    client.app_.dependency_overrides[mod.optional_user] = lambda: {"email": "admin@example.com"}
+    client.app_.dependency_overrides[mod.optional_user] = lambda: {"email": "admin@example.com", "email_verified": True}
     assert client.post("/telegram/run").status_code == 200
 
 
 def test_preview_is_owner_only_and_sends_nothing(client):
     seed(client.store)
     assert client.get("/telegram/preview?date=2026-12-14").status_code == 403
-    client.app_.dependency_overrides[mod.optional_user] = lambda: {"email": "admin@example.com"}
+    client.app_.dependency_overrides[mod.optional_user] = lambda: {"email": "admin@example.com", "email_verified": True}
     body = client.get("/telegram/preview?date=2026-12-14").json()
     assert [p["kind"] for p in body["posts"]] == ["ca_post", "ca_quiz", "pyq_quiz"]
     assert body["edition"] == "published"
@@ -631,3 +631,16 @@ def test_send_test_needs_live_and_content():
     poster, store, api, _ = make()
     assert "nothing to post" in poster.send_test(ist(21, 40))["error"]
     assert api.messages == []
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("ParikshaGPT", "@ParikshaGPT"),
+    ("@ParikshaGPT", "@ParikshaGPT"),
+    (" https://t.me/ParikshaGPT/ ", "@ParikshaGPT"),
+    ("t.me/ParikshaGPT", "@ParikshaGPT"),
+    ("-1001234567890", "-1001234567890"),
+    ("", ""),
+])
+def test_channel_id_accepts_hand_typed_forms(raw, expected):
+    from routers.telegram import normalize_channel_id
+    assert normalize_channel_id(raw) == expected

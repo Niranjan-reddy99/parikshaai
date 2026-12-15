@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { supabase } from '../supabase';
@@ -132,6 +132,18 @@ function _adaptSupabaseUser(session: Session): AppUser {
   };
 }
 
+// Supabase can report the same sign-in several times as a page opens (INITIAL_SESSION,
+// then SIGNED_IN again, also when the tab regains focus). Count it once per browser tab.
+const SIGNED_IN_SENT_KEY = 'ph_signed_in_uid';
+
+export function shouldSendSignedIn(uid: string): boolean {
+  try {
+    if (sessionStorage.getItem(SIGNED_IN_SENT_KEY) === uid) return false;
+    sessionStorage.setItem(SIGNED_IN_SENT_KEY, uid);
+  } catch { /* private mode: the in-memory check in AuthProvider still applies */ }
+  return true;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -239,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // ── Auth init ─────────────────────────────────────────────────────────────
+  const readyUidRef = useRef<string | null>(null);
   useEffect(() => {
     const { data: { subscription: sbSub } } = supabase.auth.onAuthStateChange(
       (event: string, session: Session | null) => {
@@ -248,11 +261,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAuthLoading(false);
           localStorage.setItem('hasLoggedInUser', '1');
           // Only run side effects on real sign-in, not TOKEN_REFRESHED (fires every hour).
-          if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+          // Run once per signed-in student, however many times Supabase repeats the event.
+          if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && readyUidRef.current !== adapted.uid) {
+            readyUidRef.current = adapted.uid;
             _onUserReady(adapted.uid, adapted);
-            phCapture('user_signed_in', { provider: 'supabase' });
+            if (shouldSendSignedIn(adapted.uid)) phCapture('user_signed_in', { provider: 'supabase' });
           }
         } else {
+          readyUidRef.current = null;
+          try { sessionStorage.removeItem(SIGNED_IN_SENT_KEY); } catch { /* ignore */ }
           setUser(null);
           setIsPremium(false);
           setSubscriptionLoaded(true);

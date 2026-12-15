@@ -9,7 +9,7 @@ import collections
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Depends, Request, Response
@@ -335,7 +335,9 @@ async def get_questions(
             page_data = dict(page_data)
             page_data["questions"] = _strip_answer_fields(page_data["questions"])
         if response is not None and not search:
-            response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+            # private: the list depends on who asks (sign-in and plan), so only the
+            # student's own browser may keep it, never a shared cache.
+            response.headers["Cache-Control"] = "private, max-age=300, stale-while-revalidate=600"
         return page_data
     except Exception as e:
         print(f"[ERROR] Database error: {e}")
@@ -797,19 +799,29 @@ async def get_explanations_batch(body: _BatchExplRequest, _current_user: dict = 
 
 class FlagRequest(BaseModel):
     flag_type: str = Field(..., pattern=r"^(wrong_answer|poor_quality|outdated|duplicate)$")
-    note: Optional[str] = None
+    note: Optional[str] = Field(None, max_length=500)
+    # Old app versions send their uid here. It is ignored: the flagger always
+    # comes from the sign-in token, or one account could flag as many people.
     user_id: Optional[str] = None
 
 
+# A question is hidden for review once this many DIFFERENT students flag it.
 _AUTO_HIDE_FLAG_THRESHOLD = 3
+# Flags one student may send per day. Enough for any honest student; it stops one
+# account from hiding a whole paper or flooding the owner's inbox.
+_MAX_FLAGS_PER_USER_PER_DAY = 20
 
 
 @router.post("/questions/{question_id}/flag")
 async def flag_question(question_id: str, body: FlagRequest, _current_user: dict = Depends(get_current_user)):
     """
-    Submit a quality flag for a question. Authenticated users supply their uid in
-    body.user_id. At threshold flags the question is auto-soft-hidden pending review.
+    Submit a quality flag for a question. One flag per student per question, at
+    most _MAX_FLAGS_PER_USER_PER_DAY a day. When _AUTO_HIDE_FLAG_THRESHOLD
+    different students have flagged it, the question is hidden pending review.
     """
+    flagger = str(_current_user.get("uid") or "")
+    if not flagger:
+        raise HTTPException(401, "Sign in to report a question.")
     try:
         # Verify question exists and is accessible
         # Fetch all needed columns in one query — paper_id included to avoid a second query later
@@ -818,24 +830,29 @@ async def flag_question(question_id: str, body: FlagRequest, _current_user: dict
             raise HTTPException(404, "Question not found")
         row = qr.data[0]
 
-        # Prevent duplicate flag from same user on same question
-        if body.user_id:
-            dup = supabase.table("question_flags").select("id") \
-                .eq("question_id", question_id).eq("user_id", body.user_id).limit(1).execute()
-            if dup.data:
-                return {"status": "already_flagged", "question_id": question_id}
+        dup = supabase.table("question_flags").select("id") \
+            .eq("question_id", question_id).eq("user_id", flagger).limit(1).execute()
+        if dup.data:
+            return {"status": "already_flagged", "question_id": question_id}
 
-        # Insert flag
+        since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        sent_today = supabase.table("question_flags").select("id", count="exact") \
+            .eq("user_id", flagger).gte("created_at", since).execute().count or 0
+        if sent_today >= _MAX_FLAGS_PER_USER_PER_DAY:
+            raise HTTPException(429, "You have reported many questions today. Please try again tomorrow.")
+
         supabase.table("question_flags").insert({
             "question_id": question_id,
-            "user_id": body.user_id,
+            "user_id": flagger,
             "flag_type": body.flag_type,
-            "note": body.note,
+            "note": (body.note or "").strip()[:500] or None,
         }).execute()
 
-        # Increment flag_count (best-effort; column may not exist yet in older DBs)
+        # Count different students, not flags: repeats from one account must not add up.
         try:
-            new_count = int(row.get("flag_count") or 0) + 1
+            flaggers = supabase.table("question_flags").select("user_id") \
+                .eq("question_id", question_id).execute().data or []
+            new_count = len({str(f.get("user_id")) for f in flaggers if f.get("user_id")})
             update_payload: dict = {"flag_count": new_count}
             if new_count >= _AUTO_HIDE_FLAG_THRESHOLD and row.get("is_active", True):
                 update_payload["is_active"] = False

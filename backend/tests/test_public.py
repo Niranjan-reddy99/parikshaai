@@ -249,7 +249,8 @@ def test_get_questions_strips_answer_fields_and_sets_cache_header(app, client, m
     body = resp.json()
     assert "correct_answer" not in body["questions"][0]
     assert "correct_answers" not in body["questions"][0]
-    assert resp.headers["cache-control"] == "public, max-age=300, stale-while-revalidate=600"
+    # private: the list depends on the signed-in student and their plan (audit #11).
+    assert resp.headers["cache-control"] == "private, max-age=300, stale-while-revalidate=600"
 
 
 def test_get_questions_omits_cache_header_when_searching(app, client, monkeypatch):
@@ -791,53 +792,132 @@ def test_get_explanations_batch_returns_empty_on_db_error(app, client, monkeypat
 # POST /questions/{question_id}/flag
 # ══════════════════════════════════════════════════════════
 
+class _RecordingChain:
+    """Like conftest's fake chain, but remembers .update()/.insert() payloads."""
+
+    def __init__(self, db, table):
+        self._db, self._table = db, table
+
+    def __getattr__(self, name):
+        def _call(*args, **_kwargs):
+            if name in ("update", "insert") and args:
+                self._db.writes.append((self._table, name, args[0]))
+            return self
+        return _call
+
+    def execute(self):
+        return self._db.inner._pop_result(self._table)
+
+
+class _RecordingDB:
+    def __init__(self, inner):
+        self.inner, self.writes = inner, []
+
+    def table(self, name=None):
+        return _RecordingChain(self, name)
+
+
+def _flag_db(monkeypatch, fake_db, *results):
+    fake_db.queue(*results)
+    db = _RecordingDB(fake_db)
+    monkeypatch.setattr(router_mod, "supabase", db)
+    monkeypatch.setattr(router_mod.owner_alerts, "flush", lambda *a, **k: {})
+    monkeypatch.setattr(router_mod, "refresh_paper_publish_state", lambda paper_id, sb: None)
+    return db
+
+
+_Q1 = {"id": "q1", "flag_count": 0, "is_active": True, "paper_id": "p1"}
+
+
 def test_flag_question_not_found(app, client, monkeypatch, fake_db):
     _authed(app)
-    fake_db.queue(ExecuteResult(data=[]))
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    _flag_db(monkeypatch, fake_db, ExecuteResult(data=[]))
     resp = client.post("/questions/missing/flag", json={"flag_type": "wrong_answer"})
     assert resp.status_code == 404
 
 
 def test_flag_question_rejects_duplicate_from_same_user(app, client, monkeypatch, fake_db):
     _authed(app)
-    fake_db.queue(
-        ExecuteResult(data=[{"id": "q1", "flag_count": 0, "is_active": True, "paper_id": "p1"}]),
-        ExecuteResult(data=[{"id": "existing-flag"}]),
-    )
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
-    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer", "user_id": "uid-1"})
+    _flag_db(monkeypatch, fake_db, ExecuteResult(data=[_Q1]), ExecuteResult(data=[{"id": "existing-flag"}]))
+    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer"})
     assert resp.status_code == 200
     assert resp.json() == {"status": "already_flagged", "question_id": "q1"}
 
 
 def test_flag_question_success_below_auto_hide_threshold(app, client, monkeypatch, fake_db):
-    _authed(app)
-    fake_db.queue(
-        ExecuteResult(data=[{"id": "q1", "flag_count": 0, "is_active": True, "paper_id": "p1"}]),
-        ExecuteResult(data=[]),                # no duplicate
-        ExecuteResult(data=[{"id": "flag-1"}]),  # insert flag
-        ExecuteResult(data=[{"id": "q1"}]),      # update flag_count
+    _authed(app, uid="uid-1")
+    db = _flag_db(
+        monkeypatch, fake_db,
+        ExecuteResult(data=[_Q1]),
+        ExecuteResult(data=[]),                       # no earlier flag from this student
+        ExecuteResult(data=[], count=0),              # flags sent today
+        ExecuteResult(data=[{"id": "flag-1"}]),       # insert flag
+        ExecuteResult(data=[{"user_id": "uid-1"}]),   # flaggers of this question
+        ExecuteResult(data=[{"id": "q1"}]),           # update flag_count
     )
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
-    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer", "user_id": "uid-1"})
+    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer"})
     assert resp.status_code == 200
     assert resp.json() == {"status": "flagged", "question_id": "q1"}
+    assert ("questions", "update", {"flag_count": 1}) in db.writes
 
 
-def test_flag_question_auto_hides_at_threshold(app, client, monkeypatch, fake_db):
-    _authed(app)
-    fake_db.queue(
-        ExecuteResult(data=[{"id": "q1", "flag_count": router_mod._AUTO_HIDE_FLAG_THRESHOLD - 1, "is_active": True, "paper_id": "p1"}]),
-        ExecuteResult(data=[]),
-        ExecuteResult(data=[{"id": "flag-1"}]),
+def test_flag_question_uses_token_uid_not_body_user_id(app, client, monkeypatch, fake_db):
+    _authed(app, uid="real-uid")
+    db = _flag_db(
+        monkeypatch, fake_db,
+        ExecuteResult(data=[_Q1]), ExecuteResult(data=[]), ExecuteResult(data=[], count=0),
+        ExecuteResult(data=[{"id": "flag-1"}]), ExecuteResult(data=[{"user_id": "real-uid"}]),
         ExecuteResult(data=[{"id": "q1"}]),
     )
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
-    monkeypatch.setattr(router_mod, "refresh_paper_publish_state", lambda paper_id, sb: None)
+    client.post("/questions/q1/flag", json={"flag_type": "wrong_answer", "user_id": "someone-else"})
+    inserted = [w[2] for w in db.writes if w[:2] == ("question_flags", "insert")]
+    assert inserted and inserted[0]["user_id"] == "real-uid"
+
+
+def test_flag_question_auto_hides_when_three_different_students_flag(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-3")
+    db = _flag_db(
+        monkeypatch, fake_db,
+        ExecuteResult(data=[{**_Q1, "flag_count": 2}]), ExecuteResult(data=[]), ExecuteResult(data=[], count=0),
+        ExecuteResult(data=[{"id": "flag-3"}]),
+        ExecuteResult(data=[{"user_id": "uid-1"}, {"user_id": "uid-2"}, {"user_id": "uid-3"}]),
+        ExecuteResult(data=[{"id": "q1"}]),
+    )
     resp = client.post("/questions/q1/flag", json={"flag_type": "poor_quality"})
-    assert resp.status_code == 200
     assert resp.json()["status"] == "flagged"
+    assert ("questions", "update", {"flag_count": 3, "is_active": False, "needs_review": True}) in db.writes
+
+
+def test_flag_question_repeat_flags_from_one_student_do_not_hide(app, client, monkeypatch, fake_db):
+    """Old rows (from before this fix) may hold several flags by one account."""
+    _authed(app, uid="uid-new")
+    db = _flag_db(
+        monkeypatch, fake_db,
+        ExecuteResult(data=[{**_Q1, "flag_count": 5}]), ExecuteResult(data=[]), ExecuteResult(data=[], count=0),
+        ExecuteResult(data=[{"id": "flag-x"}]),
+        ExecuteResult(data=[{"user_id": "attacker"}] * 5 + [{"user_id": "uid-new"}]),
+        ExecuteResult(data=[{"id": "q1"}]),
+    )
+    client.post("/questions/q1/flag", json={"flag_type": "wrong_answer"})
+    assert ("questions", "update", {"flag_count": 2}) in db.writes
+
+
+def test_flag_question_daily_limit(app, client, monkeypatch, fake_db):
+    _authed(app, uid="busy")
+    db = _flag_db(
+        monkeypatch, fake_db,
+        ExecuteResult(data=[_Q1]), ExecuteResult(data=[]),
+        ExecuteResult(data=[], count=router_mod._MAX_FLAGS_PER_USER_PER_DAY),
+    )
+    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer"})
+    assert resp.status_code == 429
+    assert db.writes == []
+
+
+def test_flag_question_rejects_long_note(app, client):
+    _authed(app)
+    resp = client.post("/questions/q1/flag", json={"flag_type": "wrong_answer", "note": "x" * 501})
+    assert resp.status_code == 422
 
 
 # ══════════════════════════════════════════════════════════

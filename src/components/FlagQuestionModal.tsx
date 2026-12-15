@@ -121,7 +121,7 @@ export function FlagQuestionModal({ question, userId, onClose }: FlagQuestionMod
               <div style={{ fontSize: 10, fontWeight: 700, color: C.textTert, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
                 Additional note <span style={{ fontWeight: 400, color: C.textTert }}>(optional)</span>
               </div>
-              <textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Describe the issue in more detail..."
+              <textarea value={note} maxLength={500} onChange={e => setNote(e.target.value)} placeholder="Describe the issue in more detail..."
                 rows={2}
                 style={{ width: '100%', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, color: C.text, fontSize: 12, padding: '9px 12px',
                   outline: 'none', resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box', lineHeight: 1.5 }} />

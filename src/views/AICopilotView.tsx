@@ -664,6 +664,7 @@ export function AICopilotView({
           <textarea
             id="tour-input-console"
             ref={inputRef}
+            maxLength={2000}
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={(e) => {

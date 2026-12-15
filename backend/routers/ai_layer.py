@@ -7,12 +7,12 @@ import os
 import re
 import time
 import logging
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
+from typing import Annotated, Optional, List, Dict, Any
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from fastapi import APIRouter, HTTPException, Request, Depends
 from ai_models import configure_google_adc_from_env
 from auth import optional_user, verify_admin
-from subscriptions import _get_subscription
+from subscriptions import _get_subscription, dev_override
 
 logger = logging.getLogger("ai_layer")
 
@@ -48,10 +48,41 @@ def _get_project_id() -> Optional[str]:
 
 # ── Request / Response Schemas ──────────────────────────────────────────────
 
+# Size limits for Ask AI requests. The app sends a short topic and the last few chat turns;
+# anything bigger is a script, so it is refused (text) or cut down (chat history).
+_MAX_PROMPT_CHARS = 2000
+_MAX_CONTEXT_CHARS = 2000
+_MAX_SHORT_FIELD_CHARS = 100
+_MAX_EXCLUDE_IDS = 2000
+_MAX_HISTORY_TURNS = 10
+_MAX_HISTORY_TURN_CHARS = 4000
+
+# Modes a student may use. Everything else (explainer, notes, summary, ...) calls paid AI
+# and is kept for the owner's accounts only.
+_QUESTION_MODES = ("questions", "question", "practice", "mcq", "mcqs")
+
+
+def _trim_history(value: Any) -> Optional[List[Dict[str, Any]]]:
+    """Keep the last few chat turns, each with only role and a capped content string."""
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError("conversation_history must be a list")
+    trimmed: List[Dict[str, Any]] = []
+    for turn in value[-_MAX_HISTORY_TURNS:]:
+        if not isinstance(turn, dict):
+            continue
+        role = str(turn.get("role") or "")[:20]
+        content = turn.get("content")
+        content = content[:_MAX_HISTORY_TURN_CHARS] if isinstance(content, str) else ""
+        trimmed.append({"role": role, "content": content})
+    return trimmed
+
+
 class AITutorRequest(BaseModel):
-    prompt: str = Field(..., description="Aspirant query or question explanation request")
-    context: Optional[str] = Field(None, description="Optional PYQ question text or syllabus context")
-    question_id: Optional[str] = Field(None, description="Optional question identifier for context")
+    prompt: str = Field(..., max_length=_MAX_PROMPT_CHARS, description="Aspirant query or question explanation request")
+    context: Optional[str] = Field(None, max_length=_MAX_CONTEXT_CHARS, description="Optional PYQ question text or syllabus context")
+    question_id: Optional[str] = Field(None, max_length=_MAX_SHORT_FIELD_CHARS, description="Optional question identifier for context")
 
 
 class KnowledgeSearchRequest(BaseModel):
@@ -61,14 +92,21 @@ class KnowledgeSearchRequest(BaseModel):
 
 
 class GroundedTutorRequest(BaseModel):
-    prompt: str = Field(..., description="Question or concept to explain")
-    exam_context: Optional[str] = Field(None, description="E.g., UPSC Prelims, APPSC Group I")
+    prompt: str = Field(..., max_length=_MAX_PROMPT_CHARS, description="Question or concept to explain")
+    exam_context: Optional[str] = Field(None, max_length=_MAX_CONTEXT_CHARS, description="E.g., UPSC Prelims, APPSC Group I")
     max_sources: int = Field(3, ge=1, le=5, description="Number of library sources to ground with")
     question_limit: Optional[int] = Field(5, ge=1, le=50, description="Max questions to retrieve")
-    exclude_ids: Optional[List[str]] = Field(None, description="Question IDs to exclude for pagination")
-    mode: Optional[str] = Field("questions", description="'questions' for only questions, 'explainer' for detailed summary/notes, 'auto' for dynamic")
-    commission: Optional[str] = Field(None, description="Target commission: 'UPSC', 'TSPSC', 'APPSC'")
+    exclude_ids: Optional[List[Annotated[str, StringConstraints(max_length=_MAX_SHORT_FIELD_CHARS)]]] = Field(
+        None, max_length=_MAX_EXCLUDE_IDS, description="Question IDs to exclude for pagination"
+    )
+    mode: Optional[str] = Field("questions", max_length=_MAX_SHORT_FIELD_CHARS, description="'questions' for students; 'explainer' (paid AI) is owner-only")
+    commission: Optional[str] = Field(None, max_length=_MAX_SHORT_FIELD_CHARS, description="Target commission: 'UPSC', 'TSPSC', 'APPSC'")
     conversation_history: Optional[List[Dict[str, Any]]] = Field(None, description="Recent conversation turns")
+
+    @field_validator("conversation_history", mode="before")
+    @classmethod
+    def _trim_conversation_history(cls, value: Any) -> Optional[List[Dict[str, Any]]]:
+        return _trim_history(value)
 
 
 
@@ -803,19 +841,24 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
     return "\n".join(lines).strip()
 
 
+def _is_owner(user: Optional[dict]) -> bool:
+    if not user:
+        return False
+    # Same rule as auth.is_admin_user, but reads ADMIN_EMAILS now (tests change it).
+    admin_emails = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    email = (user.get("email") or "").strip().lower()
+    return bool(email) and email in admin_emails and user.get("email_verified") is True
+
+
 def _verify_premium_access(request: Optional[Request], user: dict) -> None:
-    if os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes"):
-        return
-    client_host = getattr(getattr(request, "client", None), "host", "") if request else ""
-    if client_host in ("127.0.0.1", "localhost") and not user:
+    if dev_override("FORCE_PREMIUM"):
         return
     if not user or not user.get("uid"):
         raise HTTPException(
             status_code=401,
             detail="Please sign in to access Pariksha AI Question Copilot.",
         )
-    admin_emails = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
-    if (user.get("email") or "").strip().lower() in admin_emails:
+    if _is_owner(user):
         return
     sub = _get_subscription(user["uid"])
     if not sub.get("is_premium"):
@@ -835,7 +878,7 @@ def grounded_ai_tutor(
     Modular Retrieval-Augmented Tutor:
     1. Question Mode: Hard guarantee that Supabase question bank is queried first.
        If suitable questions exist, returns them directly with ZERO Gemini calls.
-    2. Explainer Mode:
+    2. Explainer Mode (owner accounts only; student requests always use Question Mode):
        - ContextResolver resolves pronouns ('it', 'this', 'that') using conversation_history.
        - Context-safe caching checks for previously generated answers.
        - DiscoveryEngineRetrievalService retrieves extractive evidence.
@@ -849,6 +892,10 @@ def grounded_ai_tutor(
     raw_prompt = req.prompt.strip()
     history = req.conversation_history or []
     mode = (getattr(req, "mode", None) or "questions").lower().strip()
+    if mode not in _QUESTION_MODES and not _is_owner(user):
+        # Ask AI only shows question-bank questions to students. Other modes call paid AI,
+        # and the app never sends them, so a student request is answered in questions mode.
+        mode = "questions"
 
     telemetry = RequestTelemetry(mode=mode, original_question=raw_prompt)
 
@@ -856,7 +903,7 @@ def grounded_ai_tutor(
     ctx_res = ContextResolver.resolve_context(raw_prompt, history)
     telemetry.resolved_question = ctx_res.resolved_question
 
-    is_questions_mode = mode in ["questions", "question", "practice", "mcq", "mcqs"]
+    is_questions_mode = mode in _QUESTION_MODES
     is_explainer_mode = mode in ["explainer", "notes", "summary", "context", "explain"]
     is_practice_req = ctx_res.intent == "practice_question" or _is_practice_question_request(raw_prompt)[0]
 
@@ -930,12 +977,27 @@ def grounded_ai_tutor(
             telemetry.finalize()
             # If exclude_ids was provided or this was a continuation request,
             # clearly report that all questions for this topic have been exhausted:
-            if exclude_ids or is_continuation_query:
+            # "No more" is only true if the topic had questions to begin with. The app sends
+            # the IDs of every question already shown in the chat, so a new topic with no
+            # questions at all would otherwise get "all questions have been loaded".
+            topic_has_questions = False
+            if (exclude_ids or is_continuation_query) and extract_search_terms(query_topic):
+                try:
+                    topic_has_questions = bool(DatabaseQuestionRetriever.search_questions(
+                        query_topic,
+                        limit=1,
+                        exclude_ids=[],
+                        commission=getattr(req, "commission", None),
+                    ))
+                except Exception as e:
+                    logger.warning(f"Topic check failed: {e}")
+                    topic_has_questions = True
+            if topic_has_questions:
                 return {
                     "response": (
                         f"### ✓ No more questions on this topic\n\n"
                         f"All available official civil services questions on **{clean_topic_title}** have been loaded from the question bank.\n\n"
-                        f"*Try practicing another topic or switch to Explainer Mode for conceptual notes.*"
+                        f"*Try practicing another topic.*"
                     ),
                     "sources": [],
                     "grounded": True,
@@ -965,45 +1027,14 @@ def grounded_ai_tutor(
                     "topic": "Civil Services Practice",
                 }
             else:
-                # Fallback: Synthesize 3 high-yield Prelims MCQs with Gemini only if DB has zero questions
-                gemini_client = _get_gemini_client()
-                if gemini_client:
-                    synth_prompt = (
-                        f"Generate exactly 3 exam-grade Prelims MCQs based strictly on the syllabus topic: '{clean_topic_title}'. "
-                        f"Target exam commission: {getattr(req, 'commission', None) or req.exam_context or 'Civil Services'}.\n"
-                        "Format with Question, Options (A, B, C, D), Correct Answer, and a concise 2-sentence explanation with examiner traps."
-                    )
-                    try:
-                        synth_resp = _generate_content_safe(gemini_client, synth_prompt)
-                        if synth_resp and synth_resp.text:
-                            in_tok = getattr(getattr(synth_resp, "usage_metadata", None), "prompt_token_count", 0) or 0
-                            out_tok = getattr(getattr(synth_resp, "usage_metadata", None), "candidates_token_count", 0) or 0
-                            telemetry.record_generation(
-                                model=_get_gemini_model_name(),
-                                duration_ms=0,
-                                in_tokens=in_tok,
-                                out_tokens=out_tok,
-                            )
-                            telemetry.finalize()
-                            return {
-                                "response": sanitize_student_facing_output(synth_resp.text),
-                                "sources": [],
-                                "grounded": False,
-                                "questions_count": 3,
-                                "questions": [],
-                                "usage": {
-                                    "prompt_tokens": in_tok,
-                                    "completion_tokens": out_tok,
-                                    "total_tokens": in_tok + out_tok,
-                                    "cost_inr": telemetry.cost_inr,
-                                    "cost_paise": round(telemetry.cost_inr * 100, 2),
-                                },
-                            }
-                    except Exception as e:
-                        logger.warning(f"Synthesis fallback failed: {e}")
-
+                # No AI fallback: Ask AI only ever shows real questions from the question bank.
                 return {
-                    "response": f"No questions found in the question bank for **{clean_topic_title}**.",
+                    "response": (
+                        f"### No questions found on **{clean_topic_title}**\n\n"
+                        f"Ask AI shows real previous-year exam questions from our question bank, "
+                        f"and we don't have any on this topic yet.\n\n"
+                        f"*Try a syllabus topic such as \"Fundamental Rights\", \"Monsoons\" or \"Inflation\".*"
+                    ),
                     "sources": [],
                     "grounded": False,
                     "questions_count": 0,
@@ -1116,15 +1147,24 @@ def grounded_ai_tutor(
 
 
 class AIAskRequest(BaseModel):
-    query: Optional[str] = None
-    prompt: Optional[str] = None
+    # Same limits as GroundedTutorRequest, so a bad request gets a 422 here instead of
+    # failing later when the inner request is built.
+    query: Optional[str] = Field(None, max_length=_MAX_PROMPT_CHARS)
+    prompt: Optional[str] = Field(None, max_length=_MAX_PROMPT_CHARS)
     conversation_history: Optional[List[Dict[str, Any]]] = None
-    exam_context: Optional[str] = "Civil Services Examination"
-    max_sources: Optional[int] = 3
-    question_limit: Optional[int] = 5
-    exclude_ids: Optional[List[str]] = None
-    mode: Optional[str] = "questions"
-    commission: Optional[str] = None
+    exam_context: Optional[str] = Field("Civil Services Examination", max_length=_MAX_CONTEXT_CHARS)
+    max_sources: Optional[int] = Field(3, ge=1, le=5)
+    question_limit: Optional[int] = Field(5, ge=1, le=50)
+    exclude_ids: Optional[List[Annotated[str, StringConstraints(max_length=_MAX_SHORT_FIELD_CHARS)]]] = Field(
+        None, max_length=_MAX_EXCLUDE_IDS
+    )
+    mode: Optional[str] = Field("questions", max_length=_MAX_SHORT_FIELD_CHARS)
+    commission: Optional[str] = Field(None, max_length=_MAX_SHORT_FIELD_CHARS)
+
+    @field_validator("conversation_history", mode="before")
+    @classmethod
+    def _trim_conversation_history(cls, value: Any) -> Optional[List[Dict[str, Any]]]:
+        return _trim_history(value)
 
 
 @router.post("/ask")

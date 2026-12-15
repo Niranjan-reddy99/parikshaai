@@ -89,7 +89,9 @@
             { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
             { "key": "X-Content-Type-Options", "value": "nosniff" },
             { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+            { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), microphone=(self)" },
+            { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://checkout.razorpay.com https://*.posthog.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.parikshagpt.in https://*.run.app https://*.supabase.co wss://*.supabase.co https://*.posthog.com https://*.razorpay.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://firebasestorage.googleapis.com; frame-src 'self' https://*.razorpay.com https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://*.razorpay.com; frame-ancestors 'self'" }
           ]
         },
         {
@@ -194,7 +196,10 @@
             { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
             { "key": "X-Content-Type-Options", "value": "nosniff" },
             { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
-            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+            { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), microphone=(self)" },
+            { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+            { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://checkout.razorpay.com https://*.posthog.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.parikshagpt.in https://*.run.app https://*.supabase.co wss://*.supabase.co https://*.posthog.com https://*.razorpay.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://firebasestorage.googleapis.com; frame-src 'self' https://*.razorpay.com https://www.youtube.com https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://*.razorpay.com; frame-ancestors 'self'" }
           ]
         },
         {

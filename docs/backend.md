@@ -134,7 +134,7 @@ gets their own data; **student** = signed in; **premium** = signed in with Premi
 | GET | `/ca/status` | anyone | is it live, latest date, card count |
 | GET | `/ca/edition?date=` | anyone (admin sees unpublished days with `preview=1`) | one day's cards and MCQs |
 | GET | `/ca/pages` | anyone | every published day, for the static story pages |
-| POST | `/ca/items/{id}/report` | anyone+ | "Report an error" (3 reports hide a card) |
+| POST | `/ca/items/{id}/report` | anyone+ | "Report an error" (3 signed-in students hide a card; reports without sign-in only alert the owner, max 20 per card) |
 | POST | `/ca/items/{id}/hidden` | admin | hide or show a card |
 | POST | `/ca/run` | cron or admin | runs the next build steps; publishes after 6 PM |
 | POST | `/ca/publish` | cron or admin | publishes today's edition |

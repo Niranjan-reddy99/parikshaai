@@ -49,6 +49,14 @@ Values are never written in the repository. Grouped by job:
   `TELEGRAM_DRY_RUN`
 - **Web addresses:** `APP_PUBLIC_URL`, `API_PUBLIC_URL`, `PRODUCTION_API_URL`, `CORS_ORIGINS`,
   `CORS_ORIGIN_REGEX`
+- **Visitor address:** `TRUSTED_PROXY_SECRET` (secret). The Cloudflare Worker in front of
+  `api.parikshagpt.in` sends it with the visitor's real address, so the rate limit counts each
+  visitor on their own. Set the same value as the Worker's `PROXY_SECRET`; see
+  `deploy/cloudrun/README.md`. Without it the backend still works, using Google's and
+  Cloudflare's entries in `X-Forwarded-For` (see `backend/client_ip.py`).
+  To check it works, search the Cloud Run log for `[client-ip]`: "password OK" means it works;
+  "PASSWORD MISMATCH" or "without the Worker password" means the two values or the Worker code
+  need fixing. Each line appears at most once every 10 minutes.
 - **Limits:** `MAX_REQUEST_MB`, `MAX_PDF_UPLOAD_MB`, `MAX_ANSWER_KEY_MB`,
   `LLM_GENERATION_MAX_PER_WINDOW`, `LLM_GENERATION_WINDOW_SECONDS`, `SYNC_THREAD_POOL_SIZE`
 - **Behaviour switches:** `APP_ROLE` (`public`, the default: no admin addresses; `both` on the live
@@ -58,7 +66,15 @@ Values are never written in the repository. Grouped by job:
   `PUBLIC_META_EAGER_REFRESH`, `PUBLIC_USE_PRACTICE_READY`, `CA_USD_INR`, `LOG_LEVEL`, `PORT`
 
 `DISABLE_EXAM_GATING` and `FORCE_PREMIUM` open Premium content to everyone. They are for local
-testing only and must never be set on the live server.
+testing only: on Cloud Run (live and staging) they are ignored, because Cloud Run always sets
+`K_SERVICE`.
+
+### Website security headers
+`firebase.json` sends a `Content-Security-Policy-Report-Only` header: the browser only reports what
+it would block, in the developer console, and blocks nothing. After a few days with no reports
+for real pages (sign-in, payment, Ask AI, current affairs), rename it to
+`Content-Security-Policy` to enforce it. A new outside service (a new analytics or payment
+script) must be added to it first. Staging also sends `X-Robots-Tag: noindex, nofollow`.
 
 ### Website setting names
 
@@ -98,7 +114,9 @@ built by 6 PM, the backend log shows why (`gcloud run services logs read pariksh
 ### Telegram
 Previews come to the owner's chat; nothing reaches the channel without Approve. To pause, set
 `telegram_mode` to `off` (or `dry_run`). To move from the test channel to the real one: make the
-bot an admin of the real channel, then change `TELEGRAM_CHANNEL_ID` on Cloud Run.
+bot an admin of the real channel, then change `TELEGRAM_CHANNEL_ID` on Cloud Run to `@username`
+(public channel) or the `-100...` number (private channel). Without the `@`, Telegram answers
+"chat not found" (the backend adds it from 2026-12-15).
 
 ### Add a new exam paper
 1. On your laptop, run the backend with `APP_ROLE=admin` and the admin app

@@ -53,7 +53,7 @@ def client(app):
 
 
 STUDENT = {"uid": "u-1", "email": "ravi@example.com", "name": "Ravi Kumar"}
-ADMIN = {"uid": "u-9", "email": "admin@example.com"}
+ADMIN = {"uid": "u-9", "email": "admin@example.com", "email_verified": True}
 
 
 def _student(app, user=STUDENT):

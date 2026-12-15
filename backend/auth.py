@@ -130,11 +130,17 @@ def _verify_supabase_token_cached(token: str) -> dict | None:
             or user_meta.get("name")
             or ""
         ).strip()
+        app_meta = payload.get("app_metadata") or {}
+        providers = {str(p).lower() for p in (app_meta.get("providers") or [])}
+        providers.add(str(app_meta.get("provider") or "").lower())
         result = {
             "uid": uid,
             "email": payload.get("email", ""),
             "name": name,
             "auth_provider": "supabase",
+            # Google checks the address itself; other sign-in methods count only once the
+            # address was confirmed. Admin checks and account linking need this to be True.
+            "email_verified": "google" in providers or user_meta.get("email_verified") is True,
         }
         with _sb_token_cache_lock:
             _sb_token_cache[token] = (now, result)
@@ -236,6 +242,16 @@ def _resolve_uid_pair(user: dict) -> tuple[str, str | None]:
     return uid, None
 
 
+def is_admin_user(user: dict | None) -> bool:
+    """The owner check: an ADMIN_EMAILS address whose owner proved they hold it.
+    Without the email_verified check, an account made with the owner's address
+    (if email sign-up were ever turned on without confirmation) would be an admin."""
+    if not user:
+        return False
+    email = str(user.get("email") or "").strip().lower()
+    return bool(email) and email in ADMIN_EMAILS and user.get("email_verified") is True
+
+
 def get_current_user(authorization: str = Header(None)) -> dict:
     """Verify token — tries Supabase JWT first, falls back to Firebase.
     On first Supabase login, auto-fills supabase_uid in user_id_mapping."""
@@ -248,8 +264,9 @@ def get_current_user(authorization: str = Header(None)) -> dict:
     if sb_user:
         if uid := sb_user.get("uid"):
             _check_uid_rate_limit(uid)
-        # Backfill mapping table on first Supabase login (no-op if already done)
-        if email := sb_user.get("email"):
+        # Backfill mapping table on first Supabase login (no-op if already done).
+        # It links accounts by email, so only a verified email may do it.
+        if (email := sb_user.get("email")) and sb_user.get("email_verified") is True:
             _backfill_executor.submit(_backfill_uid_mapping, sb_user["uid"], email, sb_user.get("name", ""))
         return sb_user
 
@@ -310,13 +327,12 @@ async def verify_admin(
             except ValueError as e:
                 raise HTTPException(401, str(e))
 
-        email = str(claims.get("email") or "").strip().lower()
         if not ADMIN_EMAILS:
             raise HTTPException(
                 403,
                 "ADMIN_EMAILS is not configured on the backend.",
             )
-        if not email or email not in ADMIN_EMAILS:
+        if not is_admin_user(claims):
             raise HTTPException(403, "Signed-in user is not allowed to access admin routes.")
         return claims
 
