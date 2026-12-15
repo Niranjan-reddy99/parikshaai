@@ -4,6 +4,13 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: Ask AI only shows question-bank questions (not live yet)
+
+### Fixed
+- When the question bank had nothing on a topic, Ask AI asked Gemini to write 3 new questions and showed them like real exam questions. It now says "No questions found" instead, so Ask AI only ever shows real questions from the bank.
+- A script with a Premium account could ask for the hidden "explainer" mode, which runs a paid AI answer on every request. Students are now always answered in questions mode; only the owner's accounts can still use explainer mode.
+- Ask AI requests now have size limits: the question box takes up to 2,000 characters, and long chat history is cut to the last 10 messages. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Security: reporting a question can no longer hide it (not live yet)
 
 ### Fixed
