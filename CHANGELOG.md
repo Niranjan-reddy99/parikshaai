@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Analytics: one sign-in counts once (not live yet)
+
+### Fixed
+- PostHog recorded `user_signed_in` up to 3 times for one sign-in, because Supabase repeats the sign-in signal as a page opens, so sign-in numbers were inflated. It is now sent once per student per browser tab, and the student's subscription and profile are also loaded once instead of up to 3 times. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Security: server libraries updated (not live yet)
 
 ### Changed
