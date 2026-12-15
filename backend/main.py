@@ -433,6 +433,18 @@ _RL_MAX_AUTH   = 300   # req/min for authenticated users
 _RL_CLEANUP_COUNTER = 0
 _RL_CLEANUP_INTERVAL = 500  # clean stale IPs every N requests
 
+def _is_telegram_webhook(request: Request) -> bool:
+    """True only when the request carries the right Telegram secret, so a made-up
+    header value cannot be used to skip the rate limit."""
+    from routers.telegram import webhook_secret
+
+    sent = request.headers.get("x-telegram-bot-api-secret-token") or ""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not sent or not token:
+        return False
+    return secrets.compare_digest(sent.encode(), webhook_secret(token).encode())
+
+
 class _RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Ignore browser preflight noise and localhost admin traffic.
@@ -443,7 +455,7 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         # Telegram's webhook (button taps, quiz votes) all comes from Telegram's own
         # servers; the route itself rejects anything without the secret header.
-        if request.url.path == "/telegram/webhook" and request.headers.get("x-telegram-bot-api-secret-token"):
+        if request.url.path == "/telegram/webhook" and _is_telegram_webhook(request):
             return await call_next(request)
 
         now = time.time()

@@ -21,13 +21,13 @@ It also re-checks the unpushed security commit of 7 Oct (`ece06be`, kept on the 
 | 5 | Medium (fixed, not live) | Ask AI is meant to return only question-bank questions, but the server still has two Gemini paths a script can reach | Any Premium student |
 | 6 | Medium (fixed, not live) | Anyone, without signing in, can hide any current affairs card | Anyone |
 | 7 | Medium (fixed, not live) | The per-IP request limit trusts a header anyone can fake | Anyone |
-| 8 | Medium | Admin access trusts the email in a sign-in token without checking it was verified | Depends on sign-in settings (check) |
+| 8 | Medium (fixed, not live) | Admin access trusts the email in a sign-in token without checking it was verified | Depends on sign-in settings (check) |
 | 9 | Medium (fixed, not live) | Out-of-date backend libraries with known security bugs | — |
-| 10 | Low | `FORCE_PREMIUM` and a "from this server" shortcut skip the Premium check for AI | Only if misconfigured |
-| 11 | Low | Logged-in question lists are marked `Cache-Control: public` | Only behind a shared cache |
-| 12 | Low | No Content-Security-Policy or Permissions-Policy header | — |
-| 13 | Low | The staging website can be indexed by Google | — |
-| 14 | Low | Telegram rate-limit exemption is granted to any request that sends the header | Anyone |
+| 10 | Low (fixed, not live) | `FORCE_PREMIUM` and a "from this server" shortcut skip the Premium check for AI | Only if misconfigured |
+| 11 | Low (fixed, not live) | Logged-in question lists are marked `Cache-Control: public` | Only behind a shared cache |
+| 12 | Low (fixed, not live) | No Content-Security-Policy or Permissions-Policy header | — |
+| 13 | Low (fixed, not live) | The staging website can be indexed by Google | — |
+| 14 | Low (fixed, not live) | Telegram rate-limit exemption is granted to any request that sends the header | Anyone |
 
 No secrets were found in the code. `firebase-applet-config.json` holds a Firebase web key,
 which is public by design, and the keys in CI files are fake test values.

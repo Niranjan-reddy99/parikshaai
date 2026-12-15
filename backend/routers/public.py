@@ -335,7 +335,9 @@ async def get_questions(
             page_data = dict(page_data)
             page_data["questions"] = _strip_answer_fields(page_data["questions"])
         if response is not None and not search:
-            response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+            # private: the list depends on who asks (sign-in and plan), so only the
+            # student's own browser may keep it, never a shared cache.
+            response.headers["Cache-Control"] = "private, max-age=300, stale-while-revalidate=600"
         return page_data
     except Exception as e:
         print(f"[ERROR] Database error: {e}")

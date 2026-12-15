@@ -4,6 +4,19 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: the smaller audit items (not live yet)
+
+### Fixed
+- Owner-only actions (admin pages, current affairs and review approval, Telegram controls, AI explainer mode) now also need the owner's email to be verified, and accounts are only linked by a verified email. Today every account signs in with Google, which always verifies, so nothing changes for anyone; this protects against email sign-up being turned on later.
+- `FORCE_PREMIUM` and `DISABLE_EXAM_GATING`, which give everyone Premium for local testing, now do nothing on Cloud Run, and the "request from this computer" shortcut past the Premium check for AI is gone.
+- The signed-in question list is now marked private, so a shared cache could never hand one student's Premium list to another.
+- A made-up Telegram header no longer skips the request limit; only the real secret does.
+
+### Added
+- Website security headers: a content policy in report-only mode (it reports, blocks nothing), a rule that blocks camera and location use and keeps the microphone for Ask AI voice input, and "don't index" on the staging site.
+
+On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Analytics: one sign-in counts once (not live yet)
 
 ### Fixed

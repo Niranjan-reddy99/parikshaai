@@ -475,7 +475,7 @@ def test_edition_preview_needs_admin(client, app, fake_db, monkeypatch):
     monkeypatch.setattr(mod._rem, "_setting", lambda name, default: "hidden")
     _as(app, {"uid": "x", "email": "someone@example.com"})
     assert client.get("/ca/edition?preview=1").status_code == 404
-    _as(app, {"uid": "a", "email": "admin@example.com"})
+    _as(app, {"uid": "a", "email": "admin@example.com", "email_verified": True})
     fake_db.queue(
         ExecuteResult(data=[{"edition_date": "2026-12-07", "status": "ready"}]),
         ExecuteResult(data=[{"edition_date": "2026-12-07", "status": "ready", "stats": {"cards": 1}}]),
@@ -693,7 +693,7 @@ def test_students_share_one_cached_edition_until_a_card_is_hidden(client, app, f
     first = client.get("/ca/edition").json()
     # nothing more is queued: a second read must come from the cache, not Supabase
     assert client.get("/ca/edition").json() == first
-    _as(app, {"uid": "a", "email": "admin@example.com"})
+    _as(app, {"uid": "a", "email": "admin@example.com", "email_verified": True})
     fake_db.queue(ExecuteResult(data=[dict(ITEM, hidden=True)]))
     assert client.post("/ca/items/5/hidden", json={"hidden": True}).status_code == 200
     _as(app, {})

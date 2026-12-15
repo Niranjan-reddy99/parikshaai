@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from fastapi import APIRouter, HTTPException, Request, Depends
 from ai_models import configure_google_adc_from_env
 from auth import optional_user, verify_admin
-from subscriptions import _get_subscription
+from subscriptions import _get_subscription, dev_override
 
 logger = logging.getLogger("ai_layer")
 
@@ -844,15 +844,14 @@ def _format_db_questions_markdown(questions: List[Dict[str, Any]]) -> str:
 def _is_owner(user: Optional[dict]) -> bool:
     if not user:
         return False
+    # Same rule as auth.is_admin_user, but reads ADMIN_EMAILS now (tests change it).
     admin_emails = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
-    return (user.get("email") or "").strip().lower() in admin_emails
+    email = (user.get("email") or "").strip().lower()
+    return bool(email) and email in admin_emails and user.get("email_verified") is True
 
 
 def _verify_premium_access(request: Optional[Request], user: dict) -> None:
-    if os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes"):
-        return
-    client_host = getattr(getattr(request, "client", None), "host", "") if request else ""
-    if client_host in ("127.0.0.1", "localhost") and not user:
+    if dev_override("FORCE_PREMIUM"):
         return
     if not user or not user.get("uid"):
         raise HTTPException(

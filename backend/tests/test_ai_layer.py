@@ -13,7 +13,7 @@ from routers import ai_layer
 from routers.ai_layer import GroundedTutorRequest, AIAskRequest, grounded_ai_tutor
 
 STUDENT = {"uid": "student-1", "email": "student@example.com"}
-OWNER = {"uid": "owner-1", "email": "owner@example.com"}
+OWNER = {"uid": "owner-1", "email": "owner@example.com", "email_verified": True}
 
 
 class _Boom:

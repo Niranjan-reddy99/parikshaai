@@ -249,7 +249,8 @@ def test_get_questions_strips_answer_fields_and_sets_cache_header(app, client, m
     body = resp.json()
     assert "correct_answer" not in body["questions"][0]
     assert "correct_answers" not in body["questions"][0]
-    assert resp.headers["cache-control"] == "public, max-age=300, stale-while-revalidate=600"
+    # private: the list depends on the signed-in student and their plan (audit #11).
+    assert resp.headers["cache-control"] == "private, max-age=300, stale-while-revalidate=600"
 
 
 def test_get_questions_omits_cache_header_when_searching(app, client, monkeypatch):

@@ -39,7 +39,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Requ
 import current_affairs as ca
 import owner_alerts
 from client_ip import client_ip
-from auth import ADMIN_EMAILS, optional_user
+from auth import ADMIN_EMAILS, is_admin_user, optional_user
 from config import supabase
 from routers import reminders as _rem
 
@@ -147,8 +147,7 @@ def _now() -> datetime:
 
 
 def _is_admin(user: dict) -> bool:
-    email = str((user or {}).get("email") or "").strip().lower()
-    return bool(email) and email in ADMIN_EMAILS
+    return is_admin_user(user)
 
 
 def _live() -> bool:

@@ -50,7 +50,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 
 import telegram_channel as tc
-from auth import ADMIN_EMAILS, optional_user
+from auth import ADMIN_EMAILS, is_admin_user, optional_user
 from config import supabase
 from routers import reminders as _rem
 
@@ -893,8 +893,7 @@ def _now() -> datetime:
 
 
 def _is_admin(user: Optional[dict]) -> bool:
-    email = str((user or {}).get("email") or "").strip().lower()
-    return bool(email) and email in ADMIN_EMAILS
+    return is_admin_user(user)
 
 
 def _mode() -> str:

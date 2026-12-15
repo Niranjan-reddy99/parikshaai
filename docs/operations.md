@@ -63,7 +63,15 @@ Values are never written in the repository. Grouped by job:
   `PUBLIC_META_EAGER_REFRESH`, `PUBLIC_USE_PRACTICE_READY`, `CA_USD_INR`, `LOG_LEVEL`, `PORT`
 
 `DISABLE_EXAM_GATING` and `FORCE_PREMIUM` open Premium content to everyone. They are for local
-testing only and must never be set on the live server.
+testing only: on Cloud Run (live and staging) they are ignored, because Cloud Run always sets
+`K_SERVICE`.
+
+### Website security headers
+`firebase.json` sends a `Content-Security-Policy-Report-Only` header: the browser only reports what
+it would block, in the developer console, and blocks nothing. After a few days with no reports
+for real pages (sign-in, payment, Ask AI, current affairs), rename it to
+`Content-Security-Policy` to enforce it. A new outside service (a new analytics or payment
+script) must be added to it first. Staging also sends `X-Robots-Tag: noindex, nofollow`.
 
 ### Website setting names
 

@@ -45,6 +45,17 @@ _LEGACY_PREMIUM_PLANS = {"pro", "basic", "elite"}
 _PLAN_DAYS: dict[str, int] = {"half_yearly": 182, "yearly": 365}
 
 
+
+def dev_override(name: str) -> bool:
+    """A local-testing switch such as FORCE_PREMIUM or DISABLE_EXAM_GATING.
+
+    These open Premium to everyone, so they only work off Cloud Run: Cloud Run always sets
+    K_SERVICE, so a switch left on the live or staging server by mistake does nothing."""
+    if os.getenv("K_SERVICE"):
+        return False
+    return os.getenv(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def _normalize_payment_plan(plan: str | None) -> str:
     value = str(plan or "").strip().lower()
     if value in {"6_months", "six_months", "halfyearly", "half-yearly"}:
@@ -77,7 +88,7 @@ def _get_subscription(firebase_uid: str) -> dict:
             pass
     try:
         r = supabase.table("user_subscriptions").select("*").eq("firebase_uid", resolved_uid).limit(1).execute()
-        is_forced = os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
+        is_forced = dev_override("FORCE_PREMIUM")
         if not r.data:
             plan = "free" if not is_forced else "pro"
             return {
@@ -116,7 +127,7 @@ def _get_subscription(firebase_uid: str) -> dict:
         }
     except Exception as e:
         print(f"WARN _get_subscription({firebase_uid}): {e}")
-        is_forced = os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes")
+        is_forced = dev_override("FORCE_PREMIUM")
         plan = "free" if not is_forced else "pro"
         return {
             "plan": plan,
@@ -206,7 +217,7 @@ def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | Non
     if not exam_name or not exam_year:
         return
     # Dev bypass: localhost with no real auth infrastructure can skip gating
-    if os.getenv("DISABLE_EXAM_GATING", "").lower() in ("1", "true", "yes") or os.getenv("FORCE_PREMIUM", "").lower() in ("1", "true", "yes"):
+    if dev_override("DISABLE_EXAM_GATING") or dev_override("FORCE_PREMIUM"):
         return
     uid = user.get("uid") if isinstance(user, dict) else None
     if uid:

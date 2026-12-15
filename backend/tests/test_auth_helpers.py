@@ -125,13 +125,13 @@ def test_verify_admin_rejects_correct_key_from_non_localhost():
 
 def test_verify_admin_accepts_bearer_token_for_allowlisted_email(monkeypatch):
     monkeypatch.setattr(auth, "ADMIN_EMAILS", {"admin@example.com"})
-    monkeypatch.setattr(auth, "_verify_supabase_token_cached", lambda token: {"email": "admin@example.com"})
+    monkeypatch.setattr(auth, "_verify_supabase_token_cached", lambda token: {"email": "admin@example.com", "email_verified": True})
     result = asyncio.run(auth.verify_admin(
         request=_fake_request("203.0.113.5"),
         x_admin_key=None,
         authorization="Bearer sometoken",
     ))
-    assert result == {"email": "admin@example.com"}
+    assert result == {"email": "admin@example.com", "email_verified": True}
 
 
 def test_verify_admin_rejects_bearer_token_for_non_admin_email(monkeypatch):
@@ -154,3 +154,53 @@ def test_verify_admin_rejects_no_credentials():
             authorization=None,
         ))
     assert exc_info.value.status_code == 403
+
+
+def test_verify_admin_rejects_owner_email_that_is_not_verified(monkeypatch):
+    # An account made with the owner's address but never confirmed must not be an admin.
+    monkeypatch.setattr(auth, "ADMIN_EMAILS", {"admin@example.com"})
+    for claims in ({"email": "admin@example.com"}, {"email": "admin@example.com", "email_verified": False}):
+        monkeypatch.setattr(auth, "_verify_supabase_token_cached", lambda token, c=claims: c)
+        with pytest.raises(HTTPException) as exc_info:
+            asyncio.run(auth.verify_admin(
+                request=_fake_request("203.0.113.5"),
+                x_admin_key=None,
+                authorization="Bearer sometoken",
+            ))
+        assert exc_info.value.status_code == 403
+
+
+def test_is_admin_user_needs_allowlisted_and_verified(monkeypatch):
+    monkeypatch.setattr(auth, "ADMIN_EMAILS", {"admin@example.com"})
+    assert auth.is_admin_user({"email": "Admin@Example.com ", "email_verified": True})
+    assert not auth.is_admin_user({"email": "admin@example.com", "email_verified": "true"})
+    assert not auth.is_admin_user({"email": "admin@example.com"})
+    assert not auth.is_admin_user({"email": "other@example.com", "email_verified": True})
+    assert not auth.is_admin_user({})
+    assert not auth.is_admin_user(None)
+
+
+@pytest.mark.parametrize("app_metadata,user_metadata,verified", [
+    ({"provider": "google", "providers": ["google"]}, {}, True),
+    ({"provider": "email", "providers": ["email", "google"]}, {}, True),
+    ({"provider": "email", "providers": ["email"]}, {"email_verified": True}, True),
+    ({"provider": "email", "providers": ["email"]}, {"email_verified": False}, False),
+    ({"provider": "email", "providers": ["email"]}, {}, False),
+    ({}, {}, False),
+])
+def test_supabase_token_marks_email_verified(monkeypatch, app_metadata, user_metadata, verified):
+    class _Key:
+        key = "k"
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            return _Key()
+
+    monkeypatch.setattr(auth, "_get_sb_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(auth.jwt, "decode", lambda *a, **k: {
+        "sub": "uid-1", "email": "a@b.com", "app_metadata": app_metadata, "user_metadata": user_metadata,
+    })
+    auth._sb_token_cache.clear()
+    result = auth._verify_supabase_token_cached(f"token-{verified}-{len(app_metadata)}-{len(user_metadata)}")
+    auth._sb_token_cache.clear()
+    assert result["email_verified"] is verified

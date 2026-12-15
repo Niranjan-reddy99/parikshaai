@@ -22,7 +22,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 
-from auth import ADMIN_EMAILS, get_current_user, optional_user
+from auth import ADMIN_EMAILS, get_current_user, is_admin_user, optional_user
 from config import supabase
 
 logger = logging.getLogger(__name__)
@@ -46,8 +46,7 @@ _EMAILISH_RE = re.compile(r"\S+@\S+")
 
 
 def _is_admin(user: dict) -> bool:
-    email = str((user or {}).get("email") or "").strip().lower()
-    return bool(email) and email in ADMIN_EMAILS
+    return is_admin_user(user)
 
 
 def _now_iso() -> str:
