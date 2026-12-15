@@ -268,18 +268,140 @@ cost is small. Fix: compare the secret before skipping.
 - **Website:** the only raw HTML is KaTeX output with its safe defaults.
 - **Secrets:** none in the code or the git history files checked.
 
+## Database (from the migration files)
+
+There is no live database access from the audit machine, so this part is read from
+`backend/migrations/`. The query in "Live check" below confirms the live state.
+
+- **Main tables are locked.** `questions`, `explanations`, `user_attempts`,
+  `user_subscriptions`, `payments`, `bookmarks`, `srs_schedule`, the current affairs tables,
+  `student_reviews` and `telegram_posts` are closed to the public website key, and only
+  the backend (service-role key) can read or write them.
+- **History to know about:** the first schema (`20260406`) and `20260516` let the public key
+  read and write `user_attempts`, `user_subscriptions` (so anyone could give themselves
+  Premium) and more. `20260618_harden_user_data_rls.sql` closed this. The live query
+  confirms it is applied.
+- **Two tables have no lock in the files:** `question_flags` (`20260514`) and
+  `leaderboard_stats` (`20260705`) are created without row security and never closed to the
+  public key. The 8 Dec audit found row security on for every live table, so they were
+  probably locked in the dashboard. The live query confirms it.
+- **The leaderboard write hole:** `20261207_security_hardening.sql` stops the public key
+  calling `upsert_leaderboard_stat`. The changelog says it still "needs to be applied".
+- **Profile photos:** the website uploads straight to the `profile-photos` storage bucket.
+  Its rules are not in the files. The live query lists them: each student should only be
+  able to write inside their own folder, with images only and a size limit.
+- `pattern_clusters` is readable by the public key. It holds pattern names and counts,
+  not answers, so this is fine.
+
+### Live check (run once in the Supabase SQL editor)
+
+Read-only: it changes nothing. Paste the result back for review.
+
+```sql
+select 'rls_off' as kind, c.relname::text as item, '' as detail
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
+union all
+select 'table_grant', table_name::text,
+       string_agg(distinct grantee || ':' || privilege_type, ', ')
+from information_schema.role_table_grants
+where table_schema = 'public' and grantee in ('anon', 'authenticated')
+group by table_name
+union all
+select 'policy', tablename || ' / ' || policyname,
+       cmd || ' roles=' || array_to_string(roles, ',') || ' using=' || coalesce(qual, '')
+from pg_policies
+where schemaname = 'public' and roles && array['anon', 'authenticated', 'public']::name[]
+union all
+select 'open_definer_function', p.proname::text, pg_get_function_identity_arguments(p.oid)
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosecdef
+  and (has_function_privilege('anon', p.oid, 'execute')
+       or has_function_privilege('authenticated', p.oid, 'execute'))
+union all
+select 'storage_policy', policyname::text,
+       cmd || ' roles=' || array_to_string(roles, ',') || ' using=' || coalesce(qual, '')
+       || ' check=' || coalesce(with_check, '')
+from pg_policies where schemaname = 'storage'
+union all
+select 'bucket', id, 'public=' || public::text || ' size_limit='
+       || coalesce(file_size_limit::text, 'none') || ' types='
+       || coalesce(array_to_string(allowed_mime_types, ','), 'any')
+from storage.buckets
+union all
+select 'extension_schema', e.extname::text, n.nspname::text
+from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+where e.extname in ('pg_net', 'pg_cron')
+union all
+select 'backup_table', tablename::text, '' from pg_tables
+where schemaname = 'public' and tablename like '%backup%'
+union all
+select 'sign_in_provider', provider, count(*)::text from auth.identities group by provider;
+```
+
+What a good result looks like: no `rls_off` rows; no `table_grant` rows, or only for
+tables meant to be public; no `open_definer_function` rows; `profile-photos` writes limited
+to the student's own folder; and `sign_in_provider` showing only `google` (any `email` row
+makes finding #8 urgent).
+
+## Infrastructure
+
+- **Cloud Run:** open to the internet (it is the public API); production runs
+  `APP_ROLE=both`, so every `/admin` route is live and protected only by the admin sign-in
+  check (finding #8). Settings, keys included, are plain environment variables, so anyone
+  with viewer access to the Google Cloud project can read them. Fine for a single-owner
+  project; move to Secret Manager if anyone else gets access.
+- **Deploys:** GitHub signs in to Google Cloud without stored keys (Workload Identity),
+  limited to this repository, and the deploy account has only deploy roles. The condition
+  does not name a branch, so a workflow file on any branch could deploy. Only people with
+  write access can push branches, so this is low risk; add `assertion.ref` to the
+  condition to tighten it.
+- **Container:** builds from `python:3.13-slim`, leaves secrets out (`.dockerignore`), and
+  runs as root. Low risk; add a non-root user when convenient.
+- **Firebase Hosting:** good basic headers (`X-Frame-Options`, `nosniff`, `Referrer-Policy`);
+  no CSP (#12), and staging can be indexed (#13).
+- **Firestore:** rules allow only each user's own documents; it is no longer used, so set
+  every rule to `false` when convenient.
+
 ## Not checked here
 
-- The live Supabase settings: whether `20261207_security_hardening.sql` (the leaderboard
-  write hole) was run on production, the sign-up settings in #8, `pg_net` schema, and
-  leaked-password protection.
+- The live Supabase settings, except through the query above.
 - The admin app in `frontend/`, which only runs on the owner's laptop.
 - The PDF extraction pipeline, which only the owner can reach.
 
-## Suggested order
+## Priority
 
-1. #1 payment replay and #2 answer leak: the two that cost money. #5 is a quick fix (close the two AI paths).
-2. #3 leaderboard and #4 flags.
-3. #8: check the sign-up settings today (5 minutes in the dashboards).
-4. #5, #6, #7, #9.
-5. The Low items.
+### Fix now (this week): money and content at risk
+
+| Order | Finding | Why now | Size |
+|---|---|---|---|
+| 1 | #1 Payment replay | Lost revenue; works today with no skill | Small |
+| 2 | #2 Answers through `/attempt` | The whole paid question bank can be copied | Small |
+| 3 | #4 Flags hide questions | One free account can take papers offline | Small |
+| 4 | #8 Admin email check | Check the dashboards and run the live query today; code fix is small | 5 min + small |
+| 5 | #3 Fake leaderboard points | Same file as #2, so fix it in the same change | Small |
+
+### Fix soon (next 2 weeks)
+
+- #5 Close the two Gemini paths in Ask AI (cost, and made-up questions shown as real ones).
+- #6 Current affairs cards hidden without sign-in.
+- #7 The faked-IP rate limit.
+- #9 Update starlette and python-multipart.
+- Anything the live database query shows open.
+
+### Fix later (low risk)
+
+#10, #11, #12, #13, #14, the container user, the branch condition for deploys, Secret
+Manager, and setting Firestore rules to `false`.
+
+### Don't fix (not real problems)
+
+- The Firebase web key in `firebase-applet-config.json`: it is meant to be public.
+- The keys in the CI files: fake test values.
+- The 4 "high" website library issues: they are in Firebase server libraries that never
+  reach students' browsers.
+- Pillow: only the admin's PDF upload uses it. Update it with the others, but it is not
+  urgent.
+- `max-instances = 1` on Cloud Run: a deliberate choice, not a security problem.
+- `HS256` in the accepted token types (`auth.py:121`): the key comes from Supabase's public
+  key list, so it can't be abused.
