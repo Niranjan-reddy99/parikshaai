@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timezone, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Depends
 from pydantic import BaseModel, Field
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field
 from config import supabase
 from auth import get_current_user, _resolve_uid_pair
 from avatars import AVATAR_IDS, clean_avatar_id
-from subscriptions import _get_subscription_cached
+from subscriptions import _get_subscription_cached, _require_exam_access
 
 router = APIRouter()
 
@@ -589,9 +590,116 @@ async def get_my_profile(user: dict = Depends(get_current_user)):
     }
 
 
+# ── Recording answers ──────────────────────────────────────────────────────
+#
+# These two routes say whether an answer was right, and every recorded attempt
+# adds leaderboard points (database trigger on_user_attempt_insert: 10 for right,
+# 2 for wrong). So they must:
+#   1. only judge questions the student may see the answer of (otherwise a free
+#      account learns every Premium answer by trying A, B, C and D);
+#   2. never trust the app's own "is_correct";
+#   3. count a question at most twice a day per student: one attempt, and one
+#      more only if the first was wrong and this one is right. Repeats beyond
+#      that are not recorded, so points can't be farmed by answering again.
+
+_MAX_BULK_ATTEMPTS = 300  # longest real paper is 200 questions
+_IST = ZoneInfo("Asia/Kolkata")
+_QUESTION_FIELDS = "id,correct_answer,correct_answers,exam_name,exam_year"
+
+
+def is_free_topic_question(question_id: str) -> bool:
+    # Imported here: free_topic_sample and routers.daily import meta_cache, which
+    # imports this module, so a top-level import would be circular.
+    from free_topic_sample import is_free_topic_question as _is_free
+    return _is_free(question_id)
+
+
+def recent_daily_question_ids(user: dict) -> set[str]:
+    from routers.daily import recent_daily_question_ids as _daily_ids
+    return _daily_ids(user)
+
+
+class _AnswerAccess:
+    """Whether this student may get the answer to a question: the same rule as
+    GET /questions/{id} — their plan, the free papers, the free topic questions,
+    and their own Daily 10. Daily 10 is read at most once per request."""
+
+    def __init__(self, user: dict):
+        self._user = user
+        self._daily: set[str] | None = None
+
+    def allows(self, row: dict) -> bool:
+        try:
+            _require_exam_access(self._user, row.get("exam_name"), row.get("exam_year"))
+            return True
+        except HTTPException as exc:
+            if exc.status_code not in (401, 403):
+                raise
+        qid = str(row.get("id") or "")
+        if is_free_topic_question(qid):
+            return True
+        if self._daily is None:
+            self._daily = recent_daily_question_ids(self._user)
+        return qid in self._daily
+
+
+def _is_right(row: dict, selected: str) -> bool:
+    sel = str(selected or "").strip().upper()
+    multi = row.get("correct_answers") or []
+    if multi:
+        return sel in {str(x).strip().upper() for x in multi}
+    return sel == str(row.get("correct_answer") or "").strip().upper()
+
+
+def _ist_day_start_utc() -> str:
+    start = datetime.now(_IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return start.astimezone(timezone.utc).isoformat()
+
+
+def _answered_today(attempt_uid: str, question_ids: list[str]) -> dict[str, bool]:
+    """question_id -> whether today's attempts (IST day) include a right answer.
+    A question with no attempt today is absent. A failed read returns {} so the
+    attempt is still recorded: losing a student's history is worse than a rare
+    extra point while the database is struggling."""
+    found: dict[str, bool] = {}
+    try:
+        since = _ist_day_start_utc()
+        for i in range(0, len(question_ids), 100):
+            rows = (
+                supabase.table("user_attempts")
+                .select("question_id,is_correct")
+                .eq("firebase_uid", attempt_uid)
+                .in_("question_id", question_ids[i:i + 100])
+                .gte("attempted_at", since)
+                .execute()
+                .data
+                or []
+            )
+            for r in rows:
+                qid = str(r.get("question_id") or "")
+                found[qid] = found.get(qid, False) or bool(r.get("is_correct"))
+    except Exception as exc:
+        print(f"WARN could not read today's attempts uid={attempt_uid}: {exc}")
+        return {}
+    return found
+
+
+def _counts_today(today: dict[str, bool], question_id: str, is_correct: bool) -> bool:
+    """Record this attempt? Yes for the first attempt today, and once more only
+    when every earlier attempt today was wrong and this one is right. Updates
+    ``today`` so repeats inside one request follow the same rule."""
+    if question_id not in today:
+        today[question_id] = is_correct
+        return True
+    if is_correct and not today[question_id]:
+        today[question_id] = True
+        return True
+    return False
+
+
 @router.post("/attempt")
 def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user)):
-    """Store user attempt in Supabase, with Firestore as best-effort secondary."""
+    """Store one practice answer and say whether it was right."""
     import traceback as _tb
     persisted = False
     warning: str | None = None
@@ -599,39 +707,40 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
     attempted_at = datetime.now(timezone.utc).isoformat()
     uid = user.get("uid", "unknown")
 
-    # Secure correctness evaluation on server-side
-    server_is_correct = False
     try:
-        q_res = supabase.table("questions").select("correct_answer", "correct_answers").eq("id", attempt.question_id).execute()
-        if q_res.data:
-            q_row = q_res.data[0]
-            correct_answer = str(q_row.get("correct_answer") or "").strip().upper()
-            correct_answers = q_row.get("correct_answers") or []
-            sel = str(attempt.selected_answer).strip().upper()
-            if correct_answers:
-                norm_answers = {str(ans).strip().upper() for ans in correct_answers}
-                server_is_correct = sel in norm_answers
-            else:
-                server_is_correct = (sel == correct_answer)
-        else:
-            # Question not found in DB (deleted or bad ID) — fail closed, no XP credit.
-            server_is_correct = False
+        q_rows = (
+            supabase.table("questions").select(_QUESTION_FIELDS).eq("id", attempt.question_id).limit(1).execute().data
+            or []
+        )
     except Exception as e:
-        print(f"WARN record_attempt correctness check failed: {e}")
-        # DB error — still record the attempt but don't trust client's claim.
-        server_is_correct = False
+        print(f"WARN record_attempt question lookup failed: {e}")
+        raise HTTPException(503, "Could not check this answer right now.")
+    if not q_rows:
+        raise HTTPException(404, "Question not found")
+    q_row = q_rows[0]
+    if not _AnswerAccess(user).allows(q_row):
+        raise HTTPException(403, "This question is part of Premium.")
+
+    server_is_correct = _is_right(q_row, attempt.selected_answer)
 
     is_supabase = user.get("auth_provider") == "supabase"
     _, firebase_uid_resolved = _resolve_uid_pair(user)
+    attempt_uid = firebase_uid_resolved if firebase_uid_resolved else uid
+
+    today = _answered_today(attempt_uid, [attempt.question_id])
+    if not _counts_today(today, attempt.question_id, server_is_correct):
+        return {"status": "already_counted", "attemptId": None, "isCorrect": server_is_correct}
 
     try:
         insert_payload = {
-            "firebase_uid": firebase_uid_resolved if firebase_uid_resolved else uid,
+            "firebase_uid": attempt_uid,
             "question_id": attempt.question_id,
             "selected_answer": attempt.selected_answer,
             "is_correct": server_is_correct,
             "time_taken_s": int(attempt.time_taken_seconds or 0),
-            "exam_name": attempt.exam_name,
+            # The leaderboard groups by exam board from this name, so take it
+            # from the question, not from the app.
+            "exam_name": q_row.get("exam_name") or attempt.exam_name,
             "subject": attempt.subject,
             "topic": attempt.topic,
             "subtopic": attempt.subtopic,
@@ -656,7 +765,7 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
             try:
                 exist_res = supabase.table("user_attempts")\
                     .select("id")\
-                    .eq("firebase_uid", uid)\
+                    .eq("firebase_uid", attempt_uid)\
                     .eq("client_attempt_id", attempt.client_attempt_id)\
                     .execute()
                 if exist_res.data:
@@ -664,7 +773,7 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
                     persisted = True
             except Exception as exist_err:
                 print(f"[IDEMPOTENCY] Failed to retrieve existing duplicate attempt: {exist_err}")
-            
+
             if not persisted:
                 warning = "Duplicate attempt request detected."
         else:
@@ -683,12 +792,15 @@ def record_attempt(attempt: AttemptCreate, user: dict = Depends(get_current_user
 
 
 class BulkAttemptCreate(BaseModel):
-    attempts: list[AttemptCreate]
+    attempts: list[AttemptCreate] = Field(default_factory=list, max_length=_MAX_BULK_ATTEMPTS)
 
 
 @router.post("/attempts/bulk")
 def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_current_user)):
-    """Bulk insert mock exam attempts — single DB round trip instead of N parallel requests."""
+    """Bulk insert mock exam attempts — single DB round trip instead of N parallel requests.
+
+    Answers to questions that don't exist, or that the student may not see, are
+    skipped, as are repeats beyond what _counts_today allows."""
     if not payload.attempts:
         return {"inserted": 0}
 
@@ -698,31 +810,29 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
     effective_uid = firebase_uid_resolved if firebase_uid_resolved else uid
     attempted_at = datetime.now(timezone.utc).isoformat()
 
-    # Batch-fetch correct answers for all questions in one query
-    question_ids = list({a.question_id for a in payload.attempts})
-    correct_answer_map: dict[str, str] = {}
-    correct_answers_map: dict[str, list] = {}
+    question_ids = list(dict.fromkeys(a.question_id for a in payload.attempts))
+    question_rows: dict[str, dict] = {}
     try:
         for i in range(0, len(question_ids), 100):
             chunk = question_ids[i:i + 100]
-            res = supabase.table("questions").select("id,correct_answer,correct_answers").in_("id", chunk).execute()
+            res = supabase.table("questions").select(_QUESTION_FIELDS).in_("id", chunk).execute()
             for row in (res.data or []):
-                qid = str(row["id"])
-                correct_answer_map[qid] = str(row.get("correct_answer") or "").strip().upper()
-                correct_answers_map[qid] = row.get("correct_answers") or []
+                question_rows[str(row["id"])] = row
     except Exception as e:
-        print(f"WARN bulk_attempts correctness fetch failed: {e}")
+        print(f"WARN bulk_attempts question fetch failed uid={uid}: {e}")
+        raise HTTPException(503, "Could not check these answers right now.")
+
+    access = _AnswerAccess(user)
+    today = _answered_today(effective_uid, [qid for qid in question_ids if qid in question_rows])
 
     rows = []
     for a in payload.attempts:
-        sel = str(a.selected_answer).strip().upper()
-        multi = correct_answers_map.get(a.question_id, [])
-        if multi:
-            is_correct = sel in {str(x).strip().upper() for x in multi}
-        elif a.question_id in correct_answer_map:
-            is_correct = sel == correct_answer_map[a.question_id]
-        else:
-            is_correct = a.is_correct
+        q_row = question_rows.get(a.question_id)
+        if not q_row or not access.allows(q_row):
+            continue
+        is_correct = _is_right(q_row, a.selected_answer)
+        if not _counts_today(today, a.question_id, is_correct):
+            continue
 
         row = {
             "firebase_uid": effective_uid,
@@ -730,7 +840,7 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
             "selected_answer": a.selected_answer,
             "is_correct": is_correct,
             "time_taken_s": int(a.time_taken_seconds or 0),
-            "exam_name": a.exam_name,
+            "exam_name": q_row.get("exam_name") or a.exam_name,
             "subject": a.subject,
             "topic": a.topic,
             "subtopic": a.subtopic,
@@ -743,6 +853,10 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
         if a.client_attempt_id:
             row["client_attempt_id"] = a.client_attempt_id
         rows.append(row)
+
+    skipped = len(payload.attempts) - len(rows)
+    if not rows:
+        return {"inserted": 0, "skipped": skipped}
 
     inserted = 0
     try:
@@ -760,8 +874,8 @@ def record_attempts_bulk(payload: BulkAttemptCreate, user: dict = Depends(get_cu
         else:
             print(f"WARN bulk_attempts insert failed uid={uid}: {e}")
 
-    print(f"[attempts/bulk] user={uid} inserted={inserted} total={len(rows)}")
-    return {"inserted": inserted}
+    print(f"[attempts/bulk] user={uid} inserted={inserted} skipped={skipped} total={len(payload.attempts)}")
+    return {"inserted": inserted, "skipped": skipped}
 
 
 # DEAD ENDPOINT — /progress/me is not called from the frontend.

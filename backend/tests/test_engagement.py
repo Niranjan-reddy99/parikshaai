@@ -347,6 +347,27 @@ ATTEMPT_BODY = {
 }
 
 
+def _allow_all(monkeypatch):
+    """The student may open every question (e.g. Premium)."""
+    monkeypatch.setattr(router_mod, "_require_exam_access", lambda user, name, year: None)
+
+
+def _premium_paper_for_free_user(monkeypatch, daily=(), free_topic=()):
+    from fastapi import HTTPException as _HTTPException
+
+    def _deny(user, name, year):
+        raise _HTTPException(403, "This paper requires a premium subscription.")
+
+    monkeypatch.setattr(router_mod, "_require_exam_access", _deny)
+    monkeypatch.setattr(router_mod, "is_free_topic_question", lambda qid: qid in set(free_topic))
+    monkeypatch.setattr(router_mod, "recent_daily_question_ids", lambda user: set(daily))
+
+
+def _q(qid="q1", answer="B", answers=None):
+    return {"id": qid, "correct_answer": answer, "correct_answers": answers,
+            "exam_name": "UPSC CSE", "exam_year": 2023}
+
+
 def test_record_attempt_requires_auth(app, client):
     _no_token(app)
     resp = client.post("/attempt", json=ATTEMPT_BODY)
@@ -355,9 +376,11 @@ def test_record_attempt_requires_auth(app, client):
 
 def test_record_attempt_recomputes_correctness_server_side_single_answer(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[{"correct_answer": "B", "correct_answers": None}]),  # questions lookup
-        ExecuteResult(data=[{"id": "attempt-1"}]),                               # insert
+        ExecuteResult(data=[_q(answer="B")]),     # questions lookup
+        ExecuteResult(data=[]),                   # today's attempts
+        ExecuteResult(data=[{"id": "attempt-1"}]),  # insert
     )
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     resp = client.post("/attempt", json={**ATTEMPT_BODY, "selected_answer": "A", "is_correct": True})
@@ -370,8 +393,10 @@ def test_record_attempt_recomputes_correctness_server_side_single_answer(app, cl
 
 def test_record_attempt_multi_answer_question(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[{"correct_answer": "A", "correct_answers": ["A", "C"]}]),
+        ExecuteResult(data=[_q(answer="A", answers=["A", "C"])]),
+        ExecuteResult(data=[]),
         ExecuteResult(data=[{"id": "attempt-2"}]),
     )
     monkeypatch.setattr(router_mod, "supabase", fake_db)
@@ -380,22 +405,97 @@ def test_record_attempt_multi_answer_question(app, client, monkeypatch, fake_db)
     assert resp.json()["isCorrect"] is True
 
 
-def test_record_attempt_question_not_found_fails_closed(app, client, monkeypatch, fake_db):
+def test_record_attempt_question_not_found_is_404_and_not_recorded(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
-    fake_db.queue(
-        ExecuteResult(data=[]),  # question missing
-        ExecuteResult(data=[{"id": "attempt-3"}]),
-    )
+    fake_db.queue(ExecuteResult(data=[]))  # question missing; nothing else may run
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json=ATTEMPT_BODY)
+    assert resp.status_code == 404
+
+
+def test_record_attempt_question_lookup_failure_is_503(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json=ATTEMPT_BODY)
+    assert resp.status_code == 503
+
+
+def test_record_attempt_refuses_premium_question_for_free_student(app, client, monkeypatch, fake_db):
+    """A free account must not learn a Premium answer by trying A, B, C and D."""
+    _authed(app, uid="uid-1")
+    _premium_paper_for_free_user(monkeypatch)
+    fake_db.queue(ExecuteResult(data=[_q()]))  # only the lookup: nothing is judged or saved
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json=ATTEMPT_BODY)
+    assert resp.status_code == 403
+    assert "isCorrect" not in resp.json()
+
+
+def test_record_attempt_allows_premium_question_in_students_daily_10(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _premium_paper_for_free_user(monkeypatch, daily={"q1"})
+    fake_db.queue(ExecuteResult(data=[_q()]), ExecuteResult(data=[]), ExecuteResult(data=[{"id": "a"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json={**ATTEMPT_BODY, "selected_answer": "B"})
+    assert resp.status_code == 200
+    assert resp.json()["isCorrect"] is True
+
+
+def test_record_attempt_allows_free_topic_question(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _premium_paper_for_free_user(monkeypatch, free_topic={"q1"})
+    fake_db.queue(ExecuteResult(data=[_q()]), ExecuteResult(data=[]), ExecuteResult(data=[{"id": "a"}]))
     monkeypatch.setattr(router_mod, "supabase", fake_db)
     resp = client.post("/attempt", json=ATTEMPT_BODY)
     assert resp.status_code == 200
-    assert resp.json()["isCorrect"] is False
+
+
+def test_record_attempt_repeat_after_right_answer_today_is_not_counted(app, client, monkeypatch, fake_db):
+    """Answering the same question again can't farm leaderboard points."""
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(
+        ExecuteResult(data=[_q(answer="B")]),
+        ExecuteResult(data=[{"question_id": "q1", "is_correct": True}]),  # already right today
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json={**ATTEMPT_BODY, "selected_answer": "B"})
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "already_counted", "attemptId": None, "isCorrect": True}
+
+
+def test_record_attempt_second_wrong_answer_today_is_not_counted(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(
+        ExecuteResult(data=[_q(answer="B")]),
+        ExecuteResult(data=[{"question_id": "q1", "is_correct": False}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json={**ATTEMPT_BODY, "selected_answer": "C"})
+    assert resp.json()["status"] == "already_counted"
+
+
+def test_record_attempt_right_after_wrong_today_is_counted(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(
+        ExecuteResult(data=[_q(answer="B")]),
+        ExecuteResult(data=[{"question_id": "q1", "is_correct": False}]),
+        ExecuteResult(data=[{"id": "attempt-9"}]),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempt", json={**ATTEMPT_BODY, "selected_answer": "B"})
+    assert resp.json()["status"] == "recorded"
 
 
 def test_record_attempt_duplicate_client_attempt_id_returns_existing(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[{"correct_answer": "A", "correct_answers": None}]),
+        ExecuteResult(data=[_q(answer="A")]),
+        ExecuteResult(data=[]),
         RuntimeError("duplicate key value violates unique constraint (23505)"),
         ExecuteResult(data=[{"id": "existing-attempt-id"}]),
     )
@@ -409,8 +509,10 @@ def test_record_attempt_duplicate_client_attempt_id_returns_existing(app, client
 
 def test_record_attempt_generic_db_failure_defers_without_error(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[{"correct_answer": "A", "correct_answers": None}]),
+        ExecuteResult(data=[_q(answer="A")]),
+        ExecuteResult(data=[]),
         RuntimeError("connection timeout"),
     )
     monkeypatch.setattr(router_mod, "supabase", fake_db)
@@ -435,8 +537,10 @@ def test_record_attempts_bulk_empty_list_short_circuits(app, client):
 
 def test_record_attempts_bulk_success(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[{"id": "q1", "correct_answer": "A", "correct_answers": None}]),  # batch fetch
+        ExecuteResult(data=[_q("q1", answer="A")]),  # batch fetch
+        ExecuteResult(data=[]),                      # today's attempts
         ExecuteResult(data=None),  # insert (returning="minimal" -> no rows expected)
     )
     monkeypatch.setattr(router_mod, "supabase", fake_db)
@@ -444,13 +548,15 @@ def test_record_attempts_bulk_success(app, client, monkeypatch, fake_db):
         {**ATTEMPT_BODY, "question_id": "q1", "selected_answer": "A"},
     ]})
     assert resp.status_code == 200
-    assert resp.json() == {"inserted": 1}
+    assert resp.json() == {"inserted": 1, "skipped": 0}
 
 
 def test_record_attempts_bulk_falls_back_to_upsert_on_duplicate(app, client, monkeypatch, fake_db):
     _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
     fake_db.queue(
-        ExecuteResult(data=[]),  # batch fetch — no matches, trust client is_correct
+        ExecuteResult(data=[_q("q1", answer="A")]),
+        ExecuteResult(data=[]),
         RuntimeError("duplicate key value violates unique constraint 23505"),
         ExecuteResult(data=None),  # upsert fallback succeeds
     )
@@ -459,7 +565,63 @@ def test_record_attempts_bulk_falls_back_to_upsert_on_duplicate(app, client, mon
         {**ATTEMPT_BODY, "question_id": "q1", "client_attempt_id": "c1"},
     ]})
     assert resp.status_code == 200
-    assert resp.json() == {"inserted": 1}
+    assert resp.json() == {"inserted": 1, "skipped": 0}
+
+
+def test_record_attempts_bulk_never_trusts_client_for_unknown_questions(app, client, monkeypatch, fake_db):
+    """Made-up question IDs with is_correct=true used to earn 10 points each."""
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(ExecuteResult(data=[]))  # none of the IDs exist; nothing is saved
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempts/bulk", json={"attempts": [
+        {**ATTEMPT_BODY, "question_id": f"fake-{i}", "is_correct": True} for i in range(5)
+    ]})
+    assert resp.status_code == 200
+    assert resp.json() == {"inserted": 0, "skipped": 5}
+
+
+def test_record_attempts_bulk_skips_premium_questions_for_free_student(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _premium_paper_for_free_user(monkeypatch, daily={"q2"})
+    fake_db.queue(
+        ExecuteResult(data=[_q("q1", answer="A"), _q("q2", answer="A")]),
+        ExecuteResult(data=[]),
+        ExecuteResult(data=None),
+    )
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempts/bulk", json={"attempts": [
+        {**ATTEMPT_BODY, "question_id": "q1", "selected_answer": "A"},
+        {**ATTEMPT_BODY, "question_id": "q2", "selected_answer": "A"},
+    ]})
+    assert resp.json() == {"inserted": 1, "skipped": 1}  # only the Daily 10 question
+
+
+def test_record_attempts_bulk_counts_repeats_in_one_request_once(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    _allow_all(monkeypatch)
+    fake_db.queue(ExecuteResult(data=[_q("q1", answer="A")]), ExecuteResult(data=[]), ExecuteResult(data=None))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempts/bulk", json={"attempts": [
+        {**ATTEMPT_BODY, "question_id": "q1", "selected_answer": "A"} for _ in range(50)
+    ]})
+    assert resp.json() == {"inserted": 1, "skipped": 49}
+
+
+def test_record_attempts_bulk_rejects_more_than_300(app, client):
+    _authed(app, uid="uid-1")
+    resp = client.post("/attempts/bulk", json={"attempts": [
+        {**ATTEMPT_BODY, "question_id": f"q{i}"} for i in range(301)
+    ]})
+    assert resp.status_code == 422
+
+
+def test_record_attempts_bulk_question_fetch_failure_is_503(app, client, monkeypatch, fake_db):
+    _authed(app, uid="uid-1")
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    resp = client.post("/attempts/bulk", json={"attempts": [ATTEMPT_BODY]})
+    assert resp.status_code == 503
 
 
 # ══════════════════════════════════════════════════════════

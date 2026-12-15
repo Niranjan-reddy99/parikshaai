@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: Premium answers and leaderboard points (not live yet)
+
+### Fixed
+- A free account could learn the answer to any Premium question: the server said "right" or "wrong" for any question, so trying A, B, C and D gave the answer away, and the whole paid question bank could be copied this way. The server now only judges a question the student may open (their plan, the free papers, the free topic questions or their own Daily 10), the same rule as when they open the question itself.
+- Leaderboard points could be made up: mock exam results with made-up question numbers were counted as right when the app said so, and answering the same question again and again earned points every time. The server now decides right or wrong itself, skips questions that don't exist, accepts at most 300 answers at once, and counts a question at most once a day per student (plus once more if the first answer was wrong and a later one is right).
+
 ## 2026-12-15 — Security: one payment can no longer be replayed (not live yet)
 
 ### Fixed

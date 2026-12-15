@@ -389,3 +389,18 @@ def test_unclean_questions_are_rejected(overrides):
 ])
 def test_clean_questions_pass(overrides):
     assert router_mod.is_clean_daily_question(_q("q", **overrides)) is True
+
+
+def test_recent_daily_question_ids_collects_both_days(monkeypatch, fake_db):
+    from routers import daily as daily_mod
+    from tests.conftest import ExecuteResult
+    fake_db.queue(ExecuteResult(data=[{"question_ids": ["a", "b"]}, {"question_ids": ["c"]}]))
+    monkeypatch.setattr(daily_mod, "supabase", fake_db)
+    assert daily_mod.recent_daily_question_ids({"uid": "u1"}) == {"a", "b", "c"}
+
+
+def test_recent_daily_question_ids_is_empty_when_read_fails(monkeypatch, fake_db):
+    from routers import daily as daily_mod
+    fake_db.queue(RuntimeError("db down"))
+    monkeypatch.setattr(daily_mod, "supabase", fake_db)
+    assert daily_mod.recent_daily_question_ids({"uid": "u1"}) == set()
