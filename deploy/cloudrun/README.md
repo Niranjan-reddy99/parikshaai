@@ -1,21 +1,20 @@
 # Backend on Google Cloud Run
 
-This folder runs the FastAPI backend (production and staging) on Google Cloud Run.
-The move from Render is finished; the comparison and the migration steps below are
-kept as a record of how it was done. For day-to-day work see
-[docs/operations.md](../../docs/operations.md).
+This folder moves the FastAPI backend (production and staging) from Render to
+Google Cloud Run. The frontend stays on Firebase Hosting. Supabase, Firebase
+Auth and Vertex AI do not change.
 
 | File | What it does |
 |---|---|
 | `config.sh` | Project, regions, service names and sizing. The one place to change settings. |
 | `setup.sh` | One-time GCP setup: APIs, image repository, service accounts, keyless GitHub login. |
-| `configure.sh` | Creates or reconfigures a service from a complete env file (replaces every variable). |
+| `configure.sh` | Creates or reconfigures a service from an env file copied out of Render. |
 | `../../.github/workflows/deploy-backend-cloudrun.yml` | On push to `main` or `staging`: test, build, deploy, health-check, roll back on failure. |
 | Cloudflare Worker `parikshagpt-warm` (not in this repo) | Pings the production Cloud Run `/readyz` every 10 minutes. See "Warm ping" below. |
 
-## Render vs Cloud Run (why we moved)
+## Render vs Cloud Run
 
-| | Render Starter (before the move) | Cloud Run (now) |
+| | Render Starter (production today) | Cloud Run (this setup) |
 |---|---|---|
 | Monthly cost | about ₹700 fixed | about ₹0 at current traffic (free tier), then pay per use |
 | CPU / memory | 0.5 CPU / 512 MB | 1 vCPU / 1 GiB while serving, plus extra CPU during startup |
@@ -52,7 +51,7 @@ finish when the next request arrives, and the warm ping guarantees one every 10
 minutes. PDF ingestion keeps running from your laptop with the local admin, as
 it does today. Never upload papers against the Cloud Run URL.
 
-## Migration steps (done; kept for reference)
+## Migration steps
 
 Do these on your own computer with `gcloud` installed. Keep Render running until step 8.
 
