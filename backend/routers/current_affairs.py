@@ -48,7 +48,8 @@ logger = logging.getLogger(__name__)
 RUN_BUDGET_S = 120.0
 LOCK_S = 285
 MAX_ATTEMPTS = 3
-REPORTS_TO_HIDE = 3
+REPORTS_TO_HIDE = 3  # different signed-in students; reports without sign-in never hide a card
+ANON_REPORTS_PER_CARD = 20
 ARCHIVE_DAYS = 30
 PAGES_DAYS = 400        # days of stories the website's public pages cover
 _PAGE_ROWS = 1000       # Supabase returns at most this many rows per request
@@ -625,15 +626,31 @@ def ca_report(
     if not rows:
         raise HTTPException(404, "Card not found.")
     reason = ca.clean_text((payload or {}).get("reason"), 300)
+    reporter_key = _reporter_key(user, request)
+    signed_in = reporter_key.startswith("u:")
+    if not signed_in:
+        # A visitor who is not signed in can be anyone (a new User-Agent is a new "person"),
+        # so their reports only reach the owner and never hide a card. Cap them per card so
+        # a script cannot fill the table.
+        anon = (
+            supabase.table("ca_reports").select("id", count="exact")
+            .eq("item_id", item_id).like("reporter_key", "a:%").execute().count or 0
+        )
+        if anon >= ANON_REPORTS_PER_CARD:
+            return {"ok": True}
     supabase.table("ca_reports").upsert(
-        {"item_id": item_id, "reporter_key": _reporter_key(user, request), "reason": reason},
+        {"item_id": item_id, "reporter_key": reporter_key, "reason": reason},
         on_conflict="item_id,reporter_key", ignore_duplicates=True,
     ).execute()
     count = (
         supabase.table("ca_reports").select("id", count="exact").eq("item_id", item_id).execute().count or 0
     )
+    signed_in_count = (
+        supabase.table("ca_reports").select("id", count="exact")
+        .eq("item_id", item_id).like("reporter_key", "u:%").execute().count or 0
+    )
     fields: dict[str, Any] = {"report_count": count}
-    if count >= REPORTS_TO_HIDE:
+    if signed_in_count >= REPORTS_TO_HIDE:
         fields["hidden"] = True
     supabase.table("ca_items").update(fields).eq("id", item_id).execute()
     if fields.get("hidden") and not rows[0].get("hidden"):

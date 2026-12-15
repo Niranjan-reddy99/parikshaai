@@ -491,30 +491,81 @@ def test_bad_date_is_400(client, fake_db):
     assert client.get("/ca/edition?date=yesterday").status_code == 400
 
 
-def test_report_hides_after_three_people(client, fake_db):
-    fake_db.queue(
-        ExecuteResult(data=[{"id": 5, "hidden": False}]),
-        ExecuteResult(data=[]),
-        ExecuteResult(data=[], count=3),
-        ExecuteResult(data=[{"id": 5}]),
-    )
-    updates = []
+def _spy_card_updates(fake_db):
+    """Record every ca_items.update(...) payload and every ca_reports upsert."""
+    updates, upserts = [], []
     original = fake_db.table
 
     def table(name=None):
         chain = original(name)
-        if name == "ca_items":
-            class Spy:
-                def __getattr__(self, attr):
-                    if attr == "update":
-                        return lambda fields: (updates.append(fields), chain)[1]
-                    return getattr(chain, attr)
-            return Spy()
-        return chain
+
+        class Spy:
+            def __getattr__(self, attr):
+                if name == "ca_items" and attr == "update":
+                    return lambda fields: (updates.append(fields), chain)[1]
+                if name == "ca_reports" and attr == "upsert":
+                    return lambda row, **kw: (upserts.append(row), chain)[1]
+                return getattr(chain, attr)
+
+        return Spy()
 
     fake_db.table = table
+    return updates, upserts
+
+
+def test_report_hides_after_three_signed_in_people(client, app, fake_db):
+    _as(app, {"uid": "student-3", "email": "s3@example.com"})
+    fake_db.queue(
+        ExecuteResult(data=[{"id": 5, "hidden": False}]),  # card
+        ExecuteResult(data=[]),                            # upsert
+        ExecuteResult(data=[], count=4),                   # all reports
+        ExecuteResult(data=[], count=3),                   # signed-in reports
+        ExecuteResult(data=[{"id": 5}]),                   # update
+    )
+    updates, upserts = _spy_card_updates(fake_db)
     assert client.post("/ca/items/5/report", json={"reason": "wrong date"}).json() == {"ok": True}
-    assert updates == [{"report_count": 3, "hidden": True}]
+    assert upserts[0]["reporter_key"] == "u:student-3"
+    assert updates == [{"report_count": 4, "hidden": True}]
+
+
+def test_reports_without_sign_in_never_hide_a_card(client, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": 5, "hidden": False}]),  # card
+        ExecuteResult(data=[], count=2),                   # earlier reports without sign-in
+        ExecuteResult(data=[]),                            # upsert
+        ExecuteResult(data=[], count=10),                  # all reports
+        ExecuteResult(data=[], count=0),                   # signed-in reports
+        ExecuteResult(data=[{"id": 5}]),                   # update
+    )
+    updates, upserts = _spy_card_updates(fake_db)
+    response = client.post("/ca/items/5/report", json={"reason": "spam"}, headers={"User-Agent": "bot-1"})
+    assert response.json() == {"ok": True}
+    assert upserts[0]["reporter_key"].startswith("a:")
+    assert updates == [{"report_count": 10}]
+
+
+def test_reports_without_sign_in_are_capped_per_card(client, fake_db):
+    fake_db.queue(
+        ExecuteResult(data=[{"id": 5, "hidden": False}]),
+        ExecuteResult(data=[], count=mod.ANON_REPORTS_PER_CARD),
+    )
+    updates, upserts = _spy_card_updates(fake_db)
+    assert client.post("/ca/items/5/report", json={}).json() == {"ok": True}
+    assert upserts == [] and updates == []
+
+
+def test_two_signed_in_reports_do_not_hide(client, app, fake_db):
+    _as(app, {"uid": "student-2", "email": "s2@example.com"})
+    fake_db.queue(
+        ExecuteResult(data=[{"id": 5, "hidden": False}]),
+        ExecuteResult(data=[]),
+        ExecuteResult(data=[], count=6),
+        ExecuteResult(data=[], count=2),
+        ExecuteResult(data=[{"id": 5}]),
+    )
+    updates, _ = _spy_card_updates(fake_db)
+    client.post("/ca/items/5/report", json={})
+    assert updates == [{"report_count": 6}]
 
 
 def test_report_unknown_card_is_404(client, fake_db):

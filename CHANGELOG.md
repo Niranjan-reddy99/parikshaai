@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: visitors can no longer hide current affairs cards (not live yet)
+
+### Fixed
+- Anyone who wasn't signed in could hide a current affairs card from everyone by sending 3 reports with different browser names, and a script could hide a whole day's edition. Now only reports from 3 different signed-in students hide a card. Reports from visitors still reach the owner's email but never hide anything, and are capped at 20 per card. Checked the live data: no card has ever been reported or hidden. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Security: Ask AI only shows question-bank questions (not live yet)
 
 ### Fixed
