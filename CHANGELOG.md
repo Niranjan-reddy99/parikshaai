@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: reporting a question can no longer hide it (not live yet)
+
+### Fixed
+- One account could hide any question from every student by reporting it three times, or by sending other students' IDs. Now the report is tied to the signed-in student, each student can report a question once, a question is only hidden when 3 different students report it, a student can send at most 20 reports a day, and the note is limited to 500 characters. Checked the live data: no question was ever hidden this way. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
 ## 2026-12-15 — Security: Premium answers and leaderboard points (not live yet)
 
 ### Fixed

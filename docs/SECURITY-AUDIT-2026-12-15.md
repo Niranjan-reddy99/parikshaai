@@ -17,7 +17,7 @@ It also re-checks the unpushed security commit of 7 Oct (`ece06be`, kept on the 
 | 1 | **High** (fixed, not live) | One Razorpay payment can be replayed to renew Premium forever | Anyone who paid once |
 | 2 | **High** (fixed, not live) | Free accounts can learn every Premium answer through `/attempt` | Any signed-in student |
 | 3 | **High** (fixed, not live) | Leaderboard points can be made up without limit | Any signed-in student |
-| 4 | **High** | Any 3 flags hide a question from everyone; one account can do it alone | Any signed-in student |
+| 4 | **High** (fixed, not live) | Any 3 flags hide a question from everyone; one account can do it alone | Any signed-in student |
 | 5 | Medium | Ask AI is meant to return only question-bank questions, but the server still has two Gemini paths a script can reach | Any Premium student |
 | 6 | Medium | Anyone, without signing in, can hide any current affairs card | Anyone |
 | 7 | Medium | The per-IP request limit trusts a header anyone can fake | Anyone |
