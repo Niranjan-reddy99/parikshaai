@@ -14,7 +14,12 @@ Last checked: **14 Dec 2026** (commit `f1798ee`). 151 API addresses in 14 files.
 6. The 13 routers in `backend/routers/`
 
 `APP_ROLE` decides whether `/admin/*` exists: `public` (the default in code) removes every
-`/admin/*` address; `admin` or `both` keep them. Production's value is set in Cloud Run.
+`/admin/*` address; `admin` or `both` keep them. **Production runs `both`** (set in Cloud Run).
+The reason is one address: after the owner publishes or edits a paper with the laptop admin app,
+the laptop backend calls the live server's `POST /admin/invalidate-cache` (`meta_cache.py`,
+needs `PRODUCTION_API_URL` and the same `ADMIN_API_KEY` on the laptop) so the live paper list
+refreshes at once. With `public` that call fails and new papers do not show until the next
+backend restart or deploy. Nothing in the live website uses the other `/admin/*` addresses.
 
 Health checks: `GET /livez` (process is up), `GET /readyz` (database reachable; the deploy and the
 warm ping use this), `GET /health`.

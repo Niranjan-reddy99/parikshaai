@@ -110,7 +110,8 @@ Details: [docs/operations.md](docs/operations.md).
 - Keys live in Cloud Run settings, GitHub Actions secrets and local `.env` files, never in git.
 - The website reads and writes data only through the backend; database tables do not accept the
   website's public key.
-- Owner tools are off unless `APP_ROLE` is set to `admin` or `both`; the live server should use
-  `public` (the default).
+- Owner addresses (`/admin/*`) need an owner account or the admin key. `APP_ROLE=public` (the
+  default) removes them completely; the live server runs `both` so the laptop admin app can
+  refresh its paper list (see [docs/backend.md](docs/backend.md)).
 - Found a security problem? Please contact us privately through parikshagpt.in/contact instead of
   opening a public issue.

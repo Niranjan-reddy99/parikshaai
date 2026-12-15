@@ -51,8 +51,9 @@ Values are never written in the repository. Grouped by job:
   `CORS_ORIGIN_REGEX`
 - **Limits:** `MAX_REQUEST_MB`, `MAX_PDF_UPLOAD_MB`, `MAX_ANSWER_KEY_MB`,
   `LLM_GENERATION_MAX_PER_WINDOW`, `LLM_GENERATION_WINDOW_SECONDS`, `SYNC_THREAD_POOL_SIZE`
-- **Behaviour switches:** `APP_ROLE` (`public`, the default: no admin addresses, which is what the
-  live server should use; `admin` or `both` on your laptop), `DISABLE_EXAM_GATING`, `FORCE_PREMIUM`,
+- **Behaviour switches:** `APP_ROLE` (`public`, the default: no admin addresses; `both` on the live
+  server so the laptop can refresh its paper list, see [backend.md](backend.md); `admin` or `both`
+  on your laptop), `DISABLE_EXAM_GATING`, `FORCE_PREMIUM`,
   `ADMIN_DISABLE_PAPER_LOCKS`, `ALLOW_LAZY_EXPLANATION_GENERATION`, `PUBLIC_INCLUDE_ALL_QUESTIONS`,
   `PUBLIC_META_EAGER_REFRESH`, `PUBLIC_USE_PRACTICE_READY`, `CA_USD_INR`, `LOG_LEVEL`, `PORT`
 
@@ -101,9 +102,12 @@ bot an admin of the real channel, then change `TELEGRAM_CHANNEL_ID` on Cloud Run
 
 ### Add a new exam paper
 1. On your laptop, run the backend with `APP_ROLE=admin` and the admin app
-   (`npm run dev:admin`, port 4001).
+   (`npm run dev:admin`, port 4001). For the live site to show the paper straight away,
+   `backend/.env` also needs `PRODUCTION_API_URL` (the live backend address) and the same
+   `ADMIN_API_KEY` as the live server.
 2. Upload the PDF (and the answer key), watch the job, fix flagged questions.
-3. Publish the paper. The catalog refreshes, and a database trigger queues one notification
+3. Publish the paper. The laptop tells the live server to refresh its paper list, and a
+   database trigger queues one notification
    for students of that exam board (sent at the next hourly run between 9 AM and 9 PM). The
    paper's public page appears after the next website build.
 

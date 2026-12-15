@@ -55,7 +55,7 @@ Pages that work without signing in: Home (landing), Current Affairs, Study Mater
 | sprint | `/sprint/play` | `src/sprint/` | Daily Sprint inside the app |
 | legal | `/legal` | `LegalView.tsx` | terms and privacy |
 
-`PatternBookIngestionView.tsx` and `PatternDebugView.tsx` are admin-only tools.
+`PatternBookIngestionView.tsx` and `PatternDebugView.tsx` are old owner tools; no page opens them.
 
 ## Shared state (`src/contexts/`)
 
@@ -119,6 +119,12 @@ Testing notes: [android-testing.md](android-testing.md).
   "Analyse" and chat buttons call `/api/generate-report` and `/api/chat`. Those addresses exist
   only in `server.ts`, the old Express server, which is not deployed. Either move the two calls
   to the backend or remove the page.
+- **Owner screens in `src/` are not reachable.** `EditQuestionModal` is mounted in `App.tsx` but
+  nothing opens it; `AdminFlagsModal`, `UploadPaperModal`, `AdminAuditPanel` (through
+  `views/exam-detail/ExamDetailAuditSection.tsx`), `CostModal`, `DeleteExamModal`, `RenameModal`,
+  `PatternBookIngestionView` and `PatternDebugView` are not used by any page. Owner work happens
+  in the admin app (`frontend/`). These files can be removed or wired up; nothing live depends
+  on them.
 - **`server.ts`** (`npm run server`) is kept for local experiments only. Production does not run it.
 
 ## Running and testing

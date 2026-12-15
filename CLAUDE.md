@@ -146,7 +146,7 @@ SUPABASE_ANON_KEY=
 FIREBASE_PROJECT_ID=    # verifies old Firebase sign-ins
 ADMIN_API_KEY=          # required at startup; X-Admin-Key for local admin calls
 ADMIN_EMAILS=           # owner accounts (comma-separated)
-APP_ROLE=               # public (default, no /admin/*) | admin | both
+APP_ROLE=               # public (default, no /admin/*) | admin | both  — live server runs both (see docs/backend.md)
 CORS_ORIGINS=           # allowed website addresses
 
 # Vertex AI — required by ALL Gemini calls in Python backend
