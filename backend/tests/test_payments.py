@@ -383,23 +383,98 @@ def test_verify_payment_success(app, client, monkeypatch, fake_db):
     assert "uid-1" not in router_mod._subscription_cache
 
 
-def test_verify_payment_succeeds_even_if_payments_update_fails(app, client, monkeypatch, fake_db):
+def _verify_setup(app, monkeypatch, fake_db, activate=None):
     _authed(app, uid="uid-1")
     monkeypatch.setattr(router_mod, "_RAZORPAY_KEY_SECRET", "test-secret")
-    sig = _razorpay_signature("test-secret", "o1", "p1")
     monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda order_id: {
         "firebase_uid": "uid-1", "plan": "yearly", "amount_paise": 59900, "status": "created",
     })
-    monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda uid, plan: "2024-06-01T00:00:00+00:00")
-    monkeypatch.setattr(router_mod, "_send_premium_activation_email", lambda **kw: False)
-    fake_db.queue(RuntimeError("update failed"))
-    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    calls = []
 
-    resp = client.post("/payment/verify", json={
-        "order_id": "o1", "payment_id": "p1", "signature": sig, "plan": "yearly",
+    def _activate(uid, plan):
+        calls.append((uid, plan))
+        if activate:
+            return activate(uid, plan)
+        return "2024-06-01T00:00:00+00:00"
+
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", _activate)
+    monkeypatch.setattr(router_mod, "_send_premium_activation_email", lambda **kw: True)
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+    return calls
+
+
+def _verify_body():
+    return {
+        "order_id": "o1", "payment_id": "p1",
+        "signature": _razorpay_signature("test-secret", "o1", "p1"), "plan": "yearly",
+    }
+
+
+def test_verify_payment_replay_gives_no_more_premium(app, client, monkeypatch, fake_db):
+    calls = _verify_setup(app, monkeypatch, fake_db)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {
+        "plan": "yearly", "plan_expires_at": "2024-06-01T00:00:00+00:00",
     })
+    # The order is already paid: the claim updates nothing, and the row says paid.
+    fake_db.queue(ExecuteResult(data=[]), ExecuteResult(data=[{"status": "paid"}]))
+
+    resp = client.post("/payment/verify", json=_verify_body())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["already_applied"] is True
+    assert body["expires_at"] == "2024-06-01T00:00:00+00:00"
+    assert body["email_sent"] is False
+    assert calls == []
+
+
+def test_verify_payment_saves_missing_order_row_and_activates(app, client, monkeypatch, fake_db):
+    calls = _verify_setup(app, monkeypatch, fake_db)
+    # No row was saved at order time: the claim updates nothing, the lookup finds
+    # nothing, and the insert of a paid row succeeds.
+    fake_db.queue(ExecuteResult(data=[]), ExecuteResult(data=[]), ExecuteResult(data=[{"id": "new"}]))
+
+    resp = client.post("/payment/verify", json=_verify_body())
     assert resp.status_code == 200
     assert resp.json()["status"] == "success"
+    assert calls == [("uid-1", "yearly")]
+
+
+def test_verify_payment_concurrent_insert_loses_and_gives_nothing(app, client, monkeypatch, fake_db):
+    calls = _verify_setup(app, monkeypatch, fake_db)
+    monkeypatch.setattr(router_mod, "_get_subscription_cached", lambda uid: {"plan_expires_at": None})
+    fake_db.queue(
+        ExecuteResult(data=[]), ExecuteResult(data=[]),
+        RuntimeError('duplicate key value violates unique constraint (23505)'),
+    )
+
+    resp = client.post("/payment/verify", json=_verify_body())
+    assert resp.status_code == 200
+    assert resp.json()["already_applied"] is True
+    assert calls == []
+
+
+def test_verify_payment_returns_503_and_gives_nothing_when_claim_fails(app, client, monkeypatch, fake_db):
+    calls = _verify_setup(app, monkeypatch, fake_db)
+    fake_db.queue(RuntimeError("db down"))
+
+    resp = client.post("/payment/verify", json=_verify_body())
+    assert resp.status_code == 503
+    assert "don't pay again" in resp.json()["detail"]
+    assert calls == []
+
+
+def test_verify_payment_releases_order_when_activation_fails(app, client, monkeypatch, fake_db):
+    def _fail(uid, plan):
+        raise HTTPException(500, "Subscription update failed")
+
+    calls = _verify_setup(app, monkeypatch, fake_db, activate=_fail)
+    released = ExecuteResult(data=[{"id": "payment-1"}])
+    fake_db.queue(ExecuteResult(data=[{"id": "payment-1"}]), released)
+
+    resp = client.post("/payment/verify", json=_verify_body())
+    assert resp.status_code == 500
+    assert calls == [("uid-1", "yearly")]
+    assert fake_db._queue == []  # the release update ran
 
 
 # ── POST /payment/webhook ─────────────────────────────────────────────────────
@@ -500,3 +575,44 @@ def test_webhook_unknown_event_is_a_noop(app, client, monkeypatch):
     resp = client.post("/payment/webhook", content=raw, headers={"x-razorpay-signature": sig})
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
+
+def _captured_webhook(monkeypatch, order_id="order_captured_1"):
+    monkeypatch.setattr(router_mod, "_RAZORPAY_WEBHOOK_SECRET", "whsec")
+    payload = {
+        "event": "payment.captured",
+        "payload": {"payment": {"entity": {"id": "pay_1", "order_id": order_id, "amount": 59900}}},
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    monkeypatch.setattr(router_mod, "_get_payment_order_context", lambda oid: {
+        "firebase_uid": "uid-webhook", "plan": "yearly", "amount_paise": 59900, "status": "created",
+    })
+    return raw, _webhook_signature("whsec", raw)
+
+
+def test_webhook_payment_captured_skips_order_already_applied(app, client, monkeypatch, fake_db):
+    raw, sig = _captured_webhook(monkeypatch)
+    activated = []
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", lambda uid, plan: activated.append(uid))
+    fake_db.queue(ExecuteResult(data=[]), ExecuteResult(data=[{"status": "paid"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+
+    resp = client.post("/payment/webhook", content=raw, headers={"x-razorpay-signature": sig})
+    assert resp.status_code == 200
+    assert activated == []
+
+
+def test_webhook_payment_captured_releases_order_when_activation_fails(app, client, monkeypatch, fake_db):
+    raw, sig = _captured_webhook(monkeypatch)
+
+    def _fail(uid, plan):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(router_mod, "_activate_premium_subscription", _fail)
+    fake_db.queue(ExecuteResult(data=[{"id": "payment-1"}]), ExecuteResult(data=[{"id": "payment-1"}]))
+    monkeypatch.setattr(router_mod, "supabase", fake_db)
+
+    resp = client.post("/payment/webhook", content=raw, headers={"x-razorpay-signature": sig})
+    assert resp.status_code == 500  # Razorpay retries, and the order can be claimed again
+    assert fake_db._queue == []
+

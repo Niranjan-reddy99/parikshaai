@@ -4,6 +4,17 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Security: one payment can no longer be replayed (not live yet)
+
+### Fixed
+- One Razorpay payment could be sent to the server again later to restart Premium, so a single ₹299 payment could keep Premium running forever. Each order now counts once: the server marks it paid before switching Premium on, and a repeat (a double tap, a retry, Razorpay sending the same notice twice, or a deliberate replay) gets "already applied" with no extra days. If switching Premium on fails, the order is freed again so a retry still works. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
+
+### Changed
+- A student who buys again while their Premium is still running now gets the new days added to the days they have left, instead of starting from the day of payment.
+
+### Added
+- A security audit of the whole platform (code, live database, deploys) in `docs/SECURITY-AUDIT-2026-12-15.md`, with what to fix now, later, and not at all.
+
 ## 2026-12-14 — Project documentation brought up to date
 
 ### Changed

@@ -220,13 +220,46 @@ def _require_exam_access(user: dict, exam_name: str | None, exam_year: int | Non
     raise HTTPException(403, "This paper requires a premium subscription.")
 
 
+def _current_premium_end(firebase_uid: str) -> datetime | None:
+    """When the student's active Premium ends, if it is still running; else None.
+    A failed read returns None: the payment then counts from today, never lost."""
+    try:
+        rows = (
+            supabase.table("user_subscriptions")
+            .select("status, plan_expires_at")
+            .eq("firebase_uid", firebase_uid)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        print(f"WARN could not read current Premium for {firebase_uid}: {exc}")
+        return None
+    if not rows or str(rows[0].get("status") or "").lower() != "active":
+        return None
+    raw = rows[0].get("plan_expires_at")
+    if not raw:
+        return None
+    try:
+        end = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    return end if end > datetime.now(timezone.utc) else None
+
+
 def _activate_premium_subscription(firebase_uid: str, plan: str) -> str:
     uid = str(firebase_uid or "").strip()
     if not uid:
         raise HTTPException(400, "Missing firebase_uid for premium activation.")
     normalized_plan = _normalize_payment_plan(plan)
     from datetime import timedelta
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=_PLAN_DAYS[normalized_plan])).isoformat()
+    # A student who buys again while Premium is still running gets the new days
+    # on top of the days they have left, not from today.
+    start = _current_premium_end(uid) or datetime.now(timezone.utc)
+    expires_at = (start + timedelta(days=_PLAN_DAYS[normalized_plan])).isoformat()
     try:
         supabase.table("user_subscriptions").upsert({
             "firebase_uid": uid,

@@ -91,6 +91,85 @@ def _get_payment_order_context(order_id: str) -> dict:
         raise HTTPException(502, f"Could not verify payment order: {exc}")
 
 
+def _is_duplicate_key_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "23505" in text or "duplicate key" in text
+
+
+def _claim_paid_order(
+    order_id: str,
+    *,
+    payment_id: str,
+    signature: str | None,
+    firebase_uid: str,
+    plan: str,
+    amount_paise: int,
+) -> bool:
+    """Mark a Razorpay order as paid, exactly once.
+
+    Returns True only for the call that moved the order to 'paid'. /payment/verify,
+    a replay of it with the same signature, and the webhook can all arrive for one
+    order; only the first may give Premium. The conditional update is the lock:
+    Postgres applies it to the row once, so two calls at the same moment cannot
+    both see an unpaid order.
+    """
+    now_iso = datetime.now(timezone.utc).isoformat()
+    fields: dict = {"razorpay_payment_id": payment_id, "status": "paid", "verified_at": now_iso}
+    if signature:
+        fields["razorpay_signature"] = signature
+    claimed = (
+        supabase.table("payments")
+        .update(fields)
+        .eq("razorpay_order_id", order_id)
+        .neq("status", "paid")
+        .execute()
+        .data
+        or []
+    )
+    if claimed:
+        return True
+
+    existing = (
+        supabase.table("payments")
+        .select("status")
+        .eq("razorpay_order_id", order_id)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    if existing:
+        return False  # already paid: this is a repeat or a replay
+
+    # The row was never saved when the order was created (that insert is
+    # best-effort). Save it now as paid; razorpay_order_id is unique, so if a
+    # second call gets here at the same time its insert fails and it gives nothing.
+    try:
+        supabase.table("payments").insert({
+            "firebase_uid": firebase_uid,
+            "razorpay_order_id": order_id,
+            **fields,
+            "amount_paise": amount_paise,
+            "plan": plan,
+        }).execute()
+        return True
+    except Exception as exc:
+        if _is_duplicate_key_error(exc):
+            return False
+        raise
+
+
+def _release_order(order_id: str) -> None:
+    """Undo _claim_paid_order when Premium could not be switched on, so a retry
+    (by the student or by Razorpay's webhook) can claim the order again."""
+    try:
+        supabase.table("payments").update(
+            {"status": "created", "verified_at": None}
+        ).eq("razorpay_order_id", order_id).execute()
+    except Exception as exc:
+        print(f"ERROR could not release payment order {order_id} after a failed activation: {exc}")
+
+
 def _format_date_for_email(value: str) -> str:
     try:
         dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -321,17 +400,42 @@ def verify_payment(body: _VerifyPaymentBody, user: dict = Depends(get_current_us
     order_amount = int(order_context.get("amount_paise") or 0)
     if order_amount and order_amount != expected_amount:
         raise HTTPException(400, "Payment amount does not match the selected plan.")
-    expires_at = _activate_premium_subscription(effective_uid, plan)
+
+    # A valid signature stays valid forever, so the order itself must be used
+    # only once — otherwise one payment could be replayed to renew Premium.
+    try:
+        claimed = _claim_paid_order(
+            body.order_id,
+            payment_id=body.payment_id,
+            signature=body.signature,
+            firebase_uid=effective_uid,
+            plan=plan,
+            amount_paise=expected_amount,
+        )
+    except Exception as exc:
+        print(f"ERROR payment claim failed order={body.order_id}: {exc}")
+        raise HTTPException(
+            503,
+            "We could not confirm your payment just now. Please don't pay again — "
+            "try again in a minute, or write to support with your payment ID.",
+        )
+
+    if not claimed:
+        # Already applied (a double tap, a retry, or a replay): give no more time.
+        current = _get_subscription_cached(uid)
+        return {
+            "status": "success",
+            "plan": plan,
+            "expires_at": current.get("plan_expires_at"),
+            "email_sent": False,
+            "already_applied": True,
+        }
 
     try:
-        supabase.table("payments").update({
-            "razorpay_payment_id": body.payment_id,
-            "razorpay_signature": body.signature,
-            "status": "paid",
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("razorpay_order_id", body.order_id).execute()
-    except Exception as exc:
-        print(f"WARN payments update: {exc}")
+        expires_at = _activate_premium_subscription(effective_uid, plan)
+    except Exception:
+        _release_order(body.order_id)
+        raise
 
     _subscription_cache.pop(uid, None)
     email_sent = _send_premium_activation_email(
@@ -384,17 +488,27 @@ async def razorpay_webhook(request: Request):
             payment_amount = int(payment.get("amount") or 0)
             if (order_amount and order_amount != expected_amount) or payment_amount != expected_amount:
                 raise ValueError("payment.captured amount does not match plan")
-            _activate_premium_subscription(uid, normalized_plan)
+            if not uid:
+                raise ValueError("payment.captured order has no owner")
 
-            try:
-                update_payload = {
-                    "razorpay_payment_id": payment_id,
-                    "status": "paid",
-                    "verified_at": datetime.now(timezone.utc).isoformat(),
-                }
-                supabase.table("payments").update(update_payload).eq("razorpay_order_id", order_id).execute()
-            except Exception as exc:
-                print(f"WARN webhook payments update: {exc}")
+            # Razorpay retries webhooks, and /payment/verify may already have
+            # applied this order: only the first of them gives Premium.
+            claimed = _claim_paid_order(
+                order_id,
+                payment_id=str(payment_id or ""),
+                signature=None,
+                firebase_uid=uid,
+                plan=normalized_plan,
+                amount_paise=expected_amount,
+            )
+            if claimed:
+                try:
+                    _activate_premium_subscription(uid, normalized_plan)
+                except Exception:
+                    _release_order(order_id)
+                    raise
+            else:
+                print(f"[payments] webhook: order {order_id} was already applied")
         except HTTPException:
             raise
         except Exception as exc:
