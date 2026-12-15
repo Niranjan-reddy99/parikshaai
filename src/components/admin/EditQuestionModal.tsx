@@ -137,6 +137,8 @@ export function EditQuestionModal({ question, onClose, onSaved, onDeleted }: Edi
 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Deleting asks again inside this popup ("Delete forever?"), not with the browser's box.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDeleteImage = () => {
@@ -216,7 +218,7 @@ export function EditQuestionModal({ question, onClose, onSaved, onDeleted }: Edi
 
   const handleDelete = async () => {
     if (!question.id) return;
-    if (!confirm('Are you sure you want to delete this question forever?')) return;
+    setConfirmingDelete(false);
     setDeleting(true);
     setError(null);
     try {
@@ -454,10 +456,24 @@ export function EditQuestionModal({ question, onClose, onSaved, onDeleted }: Edi
 
         {/* Footer */}
         <div style={{ padding: '14px 20px', background: C.bg, borderTop: `1px solid ${C.border}`, display: 'flex', gap: 10, justifyContent: 'space-between', flexShrink: 0 }}>
-          <button onClick={handleDelete} disabled={deleting || saving}
-            style={{ padding: '9px 16px', background: 'transparent', border: `1px solid ${C.danger}50`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.danger, cursor: (deleting || saving) ? 'not-allowed' : 'pointer' }}>
-            {deleting ? 'Deleting...' : 'Delete Question'}
-          </button>
+          {confirmingDelete ? (
+            <div role="alertdialog" aria-label="Delete this question forever?" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: C.danger }}>Delete forever?</span>
+              <button onClick={() => setConfirmingDelete(false)} autoFocus
+                style={{ padding: '9px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.textSec, cursor: 'pointer' }}>
+                Keep it
+              </button>
+              <button onClick={handleDelete}
+                style={{ padding: '9px 14px', background: C.danger, border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>
+                Yes, delete
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmingDelete(true)} disabled={deleting || saving}
+              style={{ padding: '9px 16px', background: 'transparent', border: `1px solid ${C.danger}50`, borderRadius: 10, fontSize: 13, fontWeight: 600, color: C.danger, cursor: (deleting || saving) ? 'not-allowed' : 'pointer' }}>
+              {deleting ? 'Deleting...' : 'Delete Question'}
+            </button>
+          )}
           
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={onClose}
