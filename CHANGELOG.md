@@ -9,6 +9,7 @@ is organized — not every commit.
 ### Fixed
 - When the question bank had nothing on a topic, Ask AI asked Gemini to write 3 new questions and showed them like real exam questions. It now says "No questions found" instead, so Ask AI only ever shows real questions from the bank.
 - A script with a Premium account could ask for the hidden "explainer" mode, which runs a paid AI answer on every request. Students are now always answered in questions mode; only the owner's accounts can still use explainer mode.
+- Asking about a topic the question bank doesn't cover (for example "Riemann") said "No more questions — all questions have been loaded", as if some had been shown, and pointed to an Explainer Mode students can't use. It now says no questions were found on that topic and suggests syllabus topics; "no more questions" only shows when the topic really had questions.
 - Ask AI requests now have size limits: the question box takes up to 2,000 characters, and long chat history is cut to the last 10 messages. On branch `claude/quirky-wozniak-z6r9lq`, not live yet.
 
 ## 2026-12-15 — Security: reporting a question can no longer hide it (not live yet)

@@ -150,3 +150,30 @@ def client(monkeypatch):
 def test_oversized_requests_are_refused(client, path, body):
     response = client.post(path, json=body)
     assert response.status_code == 422, response.text
+
+
+def test_new_topic_with_no_questions_says_none_found_not_no_more(ai_env):
+    # The app sends the IDs of every question already shown in the chat.
+    result = grounded_ai_tutor(
+        GroundedTutorRequest(prompt="Riemann", mode="questions", exclude_ids=["q1", "q2"]),
+        request=None,
+        user=STUDENT,
+    )
+    assert "No questions found" in result["response"]
+    assert "No more questions" not in result["response"]
+    assert "Explainer" not in result["response"]
+
+
+def test_topic_with_all_questions_shown_says_no_more(ai_env, monkeypatch):
+    def fake_search(topic, limit=5, exclude_ids=None, commission=None):
+        # Every question on the topic has been shown already.
+        return [] if exclude_ids else [_row(1)]
+
+    monkeypatch.setattr(ai_layer.DatabaseQuestionRetriever, "search_questions", staticmethod(fake_search))
+    result = grounded_ai_tutor(
+        GroundedTutorRequest(prompt="Fundamental Rights", mode="questions", exclude_ids=["q1"]),
+        request=None,
+        user=STUDENT,
+    )
+    assert "No more questions" in result["response"]
+    assert "Explainer" not in result["response"]

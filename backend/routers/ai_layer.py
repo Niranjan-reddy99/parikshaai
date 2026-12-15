@@ -978,7 +978,22 @@ def grounded_ai_tutor(
             telemetry.finalize()
             # If exclude_ids was provided or this was a continuation request,
             # clearly report that all questions for this topic have been exhausted:
-            if exclude_ids or is_continuation_query:
+            # "No more" is only true if the topic had questions to begin with. The app sends
+            # the IDs of every question already shown in the chat, so a new topic with no
+            # questions at all would otherwise get "all questions have been loaded".
+            topic_has_questions = False
+            if (exclude_ids or is_continuation_query) and extract_search_terms(query_topic):
+                try:
+                    topic_has_questions = bool(DatabaseQuestionRetriever.search_questions(
+                        query_topic,
+                        limit=1,
+                        exclude_ids=[],
+                        commission=getattr(req, "commission", None),
+                    ))
+                except Exception as e:
+                    logger.warning(f"Topic check failed: {e}")
+                    topic_has_questions = True
+            if topic_has_questions:
                 return {
                     "response": (
                         f"### ✓ No more questions on this topic\n\n"
@@ -1015,7 +1030,12 @@ def grounded_ai_tutor(
             else:
                 # No AI fallback: Ask AI only ever shows real questions from the question bank.
                 return {
-                    "response": f"No questions found in the question bank for **{clean_topic_title}**.",
+                    "response": (
+                        f"### No questions found on **{clean_topic_title}**\n\n"
+                        f"Ask AI shows real previous-year exam questions from our question bank, "
+                        f"and we don't have any on this topic yet.\n\n"
+                        f"*Try a syllabus topic such as \"Fundamental Rights\", \"Monsoons\" or \"Inflation\".*"
+                    ),
                     "sources": [],
                     "grounded": False,
                     "questions_count": 0,
