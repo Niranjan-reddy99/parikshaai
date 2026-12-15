@@ -206,7 +206,7 @@ shortcut.
 
 ### 11. Logged-in question lists are marked cacheable by shared caches
 
-`backend/routers/public.py:332`. `GET /questions` needs sign-in and depends on the
+`backend/routers/public.py:338`. `GET /questions` needs sign-in and depends on the
 student's plan, but sets `Cache-Control: public, max-age=300`. `public` lets a shared cache
 keep a response to a signed-in request. No shared cache sits in front of the API today; if
 one is added, free students could get Premium pages. Fix: `private, max-age=300`.
