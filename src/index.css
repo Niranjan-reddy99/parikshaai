@@ -2184,7 +2184,7 @@ body {
 .app-shell {
   height: 100vh;
   min-height: 100vh;
-  background: #ffffff;
+  background: var(--bg-canvas);
 }
 
 .app-topbar {
@@ -2224,7 +2224,7 @@ body {
   overflow-y: auto;
   will-change: scroll-position;
   min-width: 0;
-  background: #ffffff;
+  background: var(--bg-canvas);
 }
 
 .app-content-inner {
@@ -2236,6 +2236,40 @@ body {
 .nav-sidebar {
   display: block;
   min-height: 0;
+}
+
+/* Sidebar navigation is a route control, not a decorative row. The active
+   marker makes location obvious while hover/focus gives every action a clear,
+   calm response. */
+.sidebar-nav-item {
+  position: relative;
+  width: 100%;
+  border: 0;
+  font-family: inherit;
+  text-align: left;
+}
+
+.sidebar-nav-item[data-active="true"]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: currentColor;
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.45);
+  animation: sidebar-route-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sidebar-nav-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+@keyframes sidebar-route-enter {
+  from { transform: scaleY(0.35); opacity: 0; }
+  to { transform: scaleY(1); opacity: 1; }
 }
 
 @keyframes slideUp {
@@ -2518,6 +2552,77 @@ body {
 
 .home-profile-card p {
   font-size: 13px !important;
+}
+
+/* Home: quiet, purposeful motion. These run only when the Home view mounts,
+   so the dashboard feels considered without turning study into a distraction. */
+@keyframes home-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes home-goal-breathe {
+  0%, 100% {
+    box-shadow: var(--shadow-card);
+  }
+  50% {
+    box-shadow: 0 12px 28px -18px rgba(37, 99, 235, 0.52);
+  }
+}
+
+.home-main-column > *,
+.home-sidebar > * {
+  animation: home-content-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.home-main-column > :nth-child(1) { animation-delay: 20ms; }
+.home-main-column > :nth-child(2) { animation-delay: 70ms; }
+.home-main-column > :nth-child(3) { animation-delay: 120ms; }
+.home-main-column > :nth-child(4) { animation-delay: 160ms; }
+.home-sidebar > :nth-child(1) { animation-delay: 100ms; }
+.home-sidebar > :nth-child(2) { animation-delay: 150ms; }
+.home-sidebar > :nth-child(3) { animation-delay: 190ms; }
+
+.home-readiness-chip {
+  animation: home-goal-breathe 3.6s ease-in-out infinite;
+}
+
+.home-readiness-chip:hover {
+  transform: translateY(-1px);
+  border-color: rgba(37, 99, 235, 0.38);
+}
+
+.home-text-button:focus-visible,
+.home-link-button:focus-visible,
+.home-focus-primary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.home-focus-primary:active,
+.home-readiness-chip:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-main-column > *,
+  .home-sidebar > *,
+  .home-readiness-chip {
+    animation: none;
+  }
+
+  .home-focus-primary,
+  .home-readiness-chip,
+  .home-subject-card,
+  .home-commission-card {
+    transition: none !important;
+  }
 }
 
 .landing-shell {
@@ -15793,5 +15898,3 @@ html[data-theme="dark"] .pat-sk-comm-badge-btn:hover {
     font-size: 12px;
   }
 }
-
-

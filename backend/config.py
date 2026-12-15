@@ -14,19 +14,15 @@ import urllib.request
 import json
 import logging
 
-from dotenv import load_dotenv
 from supabase import create_client, Client
 import firebase_admin
 from firebase_admin import credentials, auth as firebase_auth
 import jwt
 from cryptography.x509 import load_pem_x509_certificate
 
-load_dotenv()
-if not os.getenv("SUPABASE_URL"):
-    from pathlib import Path
-    _backend_env = Path(__file__).resolve().parent / ".env"
-    if _backend_env.exists():
-        load_dotenv(dotenv_path=_backend_env)
+from env_loader import load_runtime_env
+
+load_runtime_env()
 
 logger = logging.getLogger(__name__)
 

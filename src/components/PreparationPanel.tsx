@@ -1,5 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, CircleHelp, Newspaper, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Sparkles } from 'lucide-react';
 import type { UserStats } from '../lib/stats';
 import type { View } from '../types';
 import { preparationSummary } from '../lib/preparation';
@@ -15,59 +14,63 @@ interface Props {
   openSubject?: (subject: string) => void;
 }
 
-export function PreparationPanel({ stats, dailyGoal, commission, startPractice, setView, openSubject }: Props) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const plan = preparationSummary(stats, dailyGoal, now);
+/** A visual cue for the next study action — deliberately not another progress widget. */
+export function PreparationPanel({ stats, dailyGoal, commission, setView, openSubject }: Props) {
+  const plan = preparationSummary(stats, dailyGoal);
   const done = plan.remaining === 0;
-  function navigate(view: View) {
-    phCapture('preparation_action', { action: view, commission });
-    setView(view);
-  }
+  const stage = done ? 3 : plan.answered > 0 ? 2 : 1;
+  const routeOffset = 252 - Math.round((252 * Math.max(8, plan.percent)) / 100);
+  const headline = done
+    ? 'Today’s trail is complete'
+    : stage === 2
+      ? 'Turn practice into recall'
+      : 'Take the first small step';
+  const description = done
+    ? 'A short review now will make today’s effort stick.'
+    : stage === 2
+      ? 'You have started. Review the misses before your next session.'
+      : `Begin with a short ${commission} PYQ sprint. Momentum follows action.`;
+
+  const openNext = () => {
+    if (stage === 2 && plan.focus && openSubject) {
+      phCapture('preparation_action', { action: 'trail_revise_subject', commission });
+      openSubject(plan.focus.subject);
+      return;
+    }
+    phCapture('preparation_action', { action: 'trail_dashboard', commission });
+    setView('dashboard');
+  };
+
   return (
-    <section className="prep-panel" aria-label="Today's preparation">
-      <div className="prep-eyebrow"><Sparkles size={14} aria-hidden="true" /> YOUR DAILY PRACTICE</div>
-      <div className="prep-heading">
-        <div><h2>{done ? 'A good day of preparation.' : plan.answered ? 'Pick up where you left off.' : 'Small sessions. Lasting progress.'}</h2>
-          <p>{done ? 'Your question goal is complete. Review a concept, then take a break.' : `Start with ${plan.sessionSize} ${commission} PYQs. Review what you missed, then build from there.`}</p></div>
-        <div className="prep-ring" style={{ '--progress': `${plan.percent}%` } as CSSProperties}>
-          <span>{done ? <CheckCircle2 size={25} aria-label="Daily goal complete" /> : `${plan.percent}%`}</span>
+    <section className="prep-panel" aria-label="Study trail">
+      <div className="prep-eyebrow"><Sparkles size={13} aria-hidden="true" /> YOUR STUDY TRAIL</div>
+      <div className="prep-trail-art" aria-hidden="true">
+        <svg viewBox="0 0 300 132" role="presentation">
+          <path className="prep-trail-route" d="M25 96 C70 115 90 34 142 68 S218 122 276 34" pathLength="252" />
+          <path className="prep-trail-route-fill" d="M25 96 C70 115 90 34 142 68 S218 122 276 34" pathLength="252" style={{ strokeDashoffset: routeOffset }} />
+          <circle className="prep-trail-node" cx="25" cy="96" r="8" data-active={stage >= 1} />
+          <circle className="prep-trail-node" cx="142" cy="68" r="8" data-active={stage >= 2} />
+          <circle className="prep-trail-node" cx="276" cy="34" r="8" data-active={stage >= 3} />
+          <path className="prep-trail-flag" d="M276 27v-18m0 0 14 5-14 6" />
+          <path className="prep-trail-book" d="M13 90c5-4 10-4 15 0v13c-5-4-10-4-15 0zm15 0c5-4 10-4 15 0v13c-5-4-10-4-15 0z" />
+          <g className="prep-trail-sparkles"><path d="M102 24v12m-6-6h12M215 20v10m-5-5h10" /></g>
+        </svg>
+        <span className="prep-trail-label prep-trail-label-one">Practice</span>
+        <span className="prep-trail-label prep-trail-label-two">Review</span>
+        <span className="prep-trail-label prep-trail-label-three">Retain</span>
+      </div>
+      <div className="prep-trail-copy">
+        <div>
+          <h2>{headline}</h2>
+          <p>{description}</p>
         </div>
+        <span className="prep-stage" aria-label={`Stage ${stage} of 3`}>{done ? <CheckCircle2 size={18} /> : `0${stage}`}<small>/03</small></span>
       </div>
-      <div className="prep-progress-label"><span>{plan.answered} / {plan.target} questions today</span><span>Across all exams</span></div>
-      <div role="progressbar" aria-label="Daily question goal" aria-valuemin={0} aria-valuemax={plan.target} aria-valuenow={Math.min(plan.answered, plan.target)} className="prep-progress"><span style={{ width: `${plan.percent}%` }} /></div>
-      <button type="button" className="prep-primary" disabled={!done && !startPractice} onClick={() => {
-        if (done) { navigate('dashboard'); return; }
-        phCapture('preparation_action', { action: 'practice', commission, count: plan.sessionSize });
-        startPractice?.(commission, plan.sessionSize);
-      }}>{done ? 'Review my progress' : `Practice ${plan.sessionSize} questions`}<ArrowRight size={17} /></button>
-      <div className="prep-week-heading"><strong>Your last 7 days</strong><span>{plan.activeDays} active {plan.activeDays === 1 ? 'day' : 'days'}</span></div>
-      <div className="prep-week" aria-label="Practice activity over the last seven days">
-        {plan.week.map(day => <div key={day.key} className="prep-day" data-active={day.count > 0} aria-current={day.key === plan.today ? 'date' : undefined} title={`${day.key}: ${day.count} questions`}>
-          <span>{day.label}</span><strong>{day.count || '—'}</strong><small>{day.key === plan.today ? 'Today' : day.key.slice(8)}</small>
-        </div>)}
-      </div>
-      <p className="prep-caption">Consistency grows with practice. A missed day is a chance to start again.</p>
-      <div className="prep-revision">
-        <div className="prep-eyebrow"><BookOpen size={14} /> YOUR NEXT REVISION</div>
-        <h3>{plan.focus ? plan.focus.topic : plan.recentMistakes.length ? 'Revisit a recent mistake' : 'Find your starting point'}</h3>
-        <p>{plan.focus ? `${plan.focus.correct} of ${plan.focus.total} attempts correct in ${plan.focus.subject}. A useful place to practise again; this is a sample, not a mastery score.` : plan.recentMistakes.length ? 'Try recalling the method before opening your performance review.' : 'Answer a few PYQs. Your topic results will help suggest what to revise next.'}</p>
-        {plan.recentMistakes[0] && <blockquote>{plan.recentMistakes[0].q}<small>Recent question excerpt · {plan.recentMistakes[0].subject}</small></blockquote>}
-        <button type="button" className="prep-link" onClick={() => {
-          if (plan.focus && openSubject) {
-            phCapture('preparation_action', { action: 'revise_subject', commission });
-            openSubject(plan.focus.subject);
-          } else navigate('dashboard');
-        }}>{plan.focus && openSubject ? `Explore ${plan.focus.subject} PYQs` : 'Open performance review'}<ArrowRight size={15} /></button>
-      </div>
-      <div className="prep-actions">
-        <button type="button" onClick={() => navigate('current-affairs')}><Newspaper size={18} /><span><strong>Current affairs</strong><small>Connect news to your syllabus</small></span><ArrowRight size={14} /></button>
-        <button type="button" onClick={() => navigate('ai-copilot')}><CircleHelp size={18} /><span><strong>Resolve a doubt</strong><small>Ask about a difficult concept</small></span><ArrowRight size={14} /></button>
-      </div>
-      <p className="prep-caption">Next visit: continue your daily target and revisit the topics you found difficult.</p>
+      <button type="button" className="prep-insight" onClick={openNext}>
+        <BookOpen size={16} />
+        <span>{stage === 2 && plan.focus && openSubject ? `Revise ${plan.focus.topic}` : done ? 'Review today’s performance' : 'See your study plan'}</span>
+        <ArrowRight size={15} />
+      </button>
     </section>
   );
 }

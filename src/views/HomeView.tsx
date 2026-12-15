@@ -668,20 +668,6 @@ export function HomeView({
                 Your daily progress, targeted PYQ feeds, and exam strategy — all in one place.
               </p>
             </div>
-
-            {/* Today's Goal Chip */}
-            <div
-              className="home-readiness-chip"
-              onClick={() => setShowGoals(true)}
-              style={{
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-              }}
-              title="Click to edit daily target"
-            >
-              <span>{todayCount}/{dailyGoal}</span>
-              <strong>TODAY'S GOAL</strong>
-            </div>
           </div>
 
           {/* ── Next Step / Today's Focus Card (High Performance Strategy Cockpit) ── */}
@@ -1161,31 +1147,7 @@ export function HomeView({
       <PreparationPanel stats={stats} dailyGoal={dailyGoal} commission={targetCommission}
         startPractice={startCommissionPractice} setView={setView} openSubject={openFeedWithSubject} />
 
-          {/* Widget 2: Daily Progress Calendar (Exact SuperKalam Finesse) */}
-          <div
-            className="surface-card home-signals-card"
-            style={{
-              borderRadius: 20,
-              padding: '18px 20px',
-              background: 'var(--bg, #ffffff)',
-              border: '1px solid var(--border, #e2e8f0)',
-              boxShadow: '0 4px 16px -4px rgba(15,23,42,0.05)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <div style={{ fontSize: 14, fontWeight: 850, color: 'var(--text, #0f172a)' }}>
-                Daily Progress
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 750, color: '#f59e0b' }}>
-                <Flame size={13} color="#f59e0b" fill="#f59e0b" />
-                <span>{stats.streak || 0}d streak</span>
-              </div>
-            </div>
-
-            <MonthCalendarWidget dailyActivity={stats.dailyActivity || {}} />
-          </div>
-
-          {/* Widget 3: Prep Plan Settings & Target Stats */}
+          {/* Prep Plan Settings & Target Stats */}
           <div
             className="surface-card home-profile-card"
             style={{

@@ -43,8 +43,8 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-from dotenv import load_dotenv
-load_dotenv()
+from env_loader import load_runtime_env
+load_runtime_env()
 
 import httpx
 

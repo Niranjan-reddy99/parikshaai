@@ -355,7 +355,11 @@ export function Navbar({
     const hovered = hoveredItem === item.id && !item.locked;
 
     return (
-      <div
+      <button
+        type="button"
+        className="sidebar-nav-item"
+        data-active={active}
+        aria-current={active ? 'page' : undefined}
         key={item.id}
         onClick={() => {
           if (item.locked) {
@@ -376,6 +380,7 @@ export function Navbar({
           padding: '0 12px',
           borderRadius: 10,
           cursor: item.locked ? 'not-allowed' : 'pointer',
+          border: 'none',
           fontSize: 13.5,
           fontWeight: active ? 600 : 500,
           color: active
@@ -427,7 +432,7 @@ export function Navbar({
             {item.badge.text}
           </span>
         )}
-      </div>
+      </button>
     );
   };
 
