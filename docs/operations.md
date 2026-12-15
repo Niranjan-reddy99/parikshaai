@@ -103,7 +103,9 @@ built by 6 PM, the backend log shows why (`gcloud run services logs read pariksh
 ### Telegram
 Previews come to the owner's chat; nothing reaches the channel without Approve. To pause, set
 `telegram_mode` to `off` (or `dry_run`). To move from the test channel to the real one: make the
-bot an admin of the real channel, then change `TELEGRAM_CHANNEL_ID` on Cloud Run.
+bot an admin of the real channel, then change `TELEGRAM_CHANNEL_ID` on Cloud Run to `@username`
+(public channel) or the `-100...` number (private channel). Without the `@`, Telegram answers
+"chat not found" (the backend adds it from 2026-12-15).
 
 ### Add a new exam paper
 1. On your laptop, run the backend with `APP_ROLE=admin` and the admin app

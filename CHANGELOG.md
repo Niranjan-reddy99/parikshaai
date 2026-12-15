@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-15 — Telegram: channel name without "@" now works (not live yet)
+
+### Fixed
+- Today's 6:30 PM post and 7 PM quiz did not reach the channel because the channel setting on Cloud Run was `ParikshaGPT` without the `@`, and Telegram answered "chat not found". The backend now adds the `@` itself and also accepts a pasted `t.me/...` link. On branch `claude/quirky-wozniak-z6r9lq`, not live yet; the live fix is setting `@ParikshaGPT` on Cloud Run.
+
 ## 2026-12-15 — Security: the request limit can no longer be dodged (not live yet)
 
 ### Fixed

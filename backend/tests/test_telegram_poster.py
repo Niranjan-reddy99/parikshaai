@@ -631,3 +631,16 @@ def test_send_test_needs_live_and_content():
     poster, store, api, _ = make()
     assert "nothing to post" in poster.send_test(ist(21, 40))["error"]
     assert api.messages == []
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("ParikshaGPT", "@ParikshaGPT"),
+    ("@ParikshaGPT", "@ParikshaGPT"),
+    (" https://t.me/ParikshaGPT/ ", "@ParikshaGPT"),
+    ("t.me/ParikshaGPT", "@ParikshaGPT"),
+    ("-1001234567890", "-1001234567890"),
+    ("", ""),
+])
+def test_channel_id_accepts_hand_typed_forms(raw, expected):
+    from routers.telegram import normalize_channel_id
+    assert normalize_channel_id(raw) == expected
