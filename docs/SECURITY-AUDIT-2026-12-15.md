@@ -18,7 +18,7 @@ It also re-checks the unpushed security commit of 7 Oct (`ece06be`, kept on the 
 | 2 | **High** | Free accounts can learn every Premium answer through `/attempt` | Any signed-in student |
 | 3 | **High** | Leaderboard points can be made up without limit | Any signed-in student |
 | 4 | **High** | Any 3 flags hide a question from everyone; one account can do it alone | Any signed-in student |
-| 5 | Medium | No per-student limit on AI calls; no size limit on AI questions | Any Premium student |
+| 5 | Medium | Ask AI is meant to return only question-bank questions, but the server still has two Gemini paths a script can reach | Any Premium student |
 | 6 | Medium | Anyone, without signing in, can hide any current affairs card | Anyone |
 | 7 | Medium | The per-IP request limit trusts a header anyone can fake | Anyone |
 | 8 | Medium | Admin access trusts the email in a sign-in token without checking it was verified | Depends on sign-in settings (check) |
@@ -115,18 +115,33 @@ while, or should only mark the question for review.
 
 ## Medium
 
-### 5. No per-student AI limit and no size limit on AI questions
+### 5. Ask AI should only return question-bank questions, but the server can still call Gemini
 
-`backend/routers/ai_layer.py:272, 828, 1130` and the request models above them
+`backend/routers/ai_layer.py:851-860` (mode handling), `:968-1000` (made-up questions),
+`:1015` onwards (explainer mode)
 
-The AI routes check Premium, but there is no AI-specific limit (only the general
-1,200-requests-per-10-minutes limit), and `prompt`, `query` and `conversation_history`
-have no maximum length. Each call is a paid Gemini or Discovery Engine call.
+The app only ever sends `mode: "questions"` (`src/views/AICopilotView.tsx:136`,
+`src/components/AITutorChatDrawer.tsx:206`), and in that mode the answer comes from the
+question bank, not from AI. The server still has two paths that do call paid AI:
 
-**How:** a single ₹299 account, scripted, can make thousands of long AI calls a day.
+- **Made-up questions:** in questions mode, when the question bank has nothing for a
+  topic, the server asks Gemini to write 3 new MCQs and shows them to the student as if
+  they were exam questions. This also breaks the promise that Ask AI only shows real
+  previous-year questions.
+- **Explainer mode:** the server still accepts `mode: "explainer"` (and `notes`, `summary`,
+  `context`, `explain`), which runs a Discovery Engine search and a Gemini answer. The app
+  never sends it, but anyone with a Premium token can.
 
-**Fix:** what the 7 Oct commit did: a per-student limit (20 a minute, 200 a day), and
-`max_length` on the text fields (4,000 characters, 8 history turns).
+Neither path has an AI-specific limit, and `prompt`, `query` and `conversation_history`
+have no maximum length.
+
+**How:** a single ₹299 account, scripted, sends thousands of long requests a day in
+explainer mode, or asks for topics the bank doesn't have, and each one is a paid AI call.
+
+**Fix:** remove the made-up-questions fallback and say "no questions found" instead
+(as the 7 Oct commit did); refuse every mode except questions mode for students (keep
+explainer for admins only, or delete it); add `max_length` to the text fields. With both
+AI paths closed, no per-student AI limit is needed.
 
 ### 6. Anyone can hide any current affairs card without signing in
 
@@ -263,7 +278,7 @@ cost is small. Fix: compare the secret before skipping.
 
 ## Suggested order
 
-1. #1 payment replay and #2 answer leak: the two that cost money.
+1. #1 payment replay and #2 answer leak: the two that cost money. #5 is a quick fix (close the two AI paths).
 2. #3 leaderboard and #4 flags.
 3. #8: check the sign-up settings today (5 minutes in the dashboards).
 4. #5, #6, #7, #9.
