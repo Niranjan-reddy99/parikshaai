@@ -11,6 +11,17 @@ is organized — not every commit.
 - TSLPRB SI 2018 prelims: 12 questions that couldn't be answered without the original paper are now complete, using the owner's copy of the question paper. Q80, Q82, Q83, Q90, Q93 and Q94 now show their figures, and Q95–Q96 show the heat-index table. The pictures are cut from the paper with the pen marks removed and stored in `question-images/TSLPRB_SI_PRELIMS/2018/`. Q89 now carries the coding rule, and Q98–Q100 carry the survey details. Each key was worked out again from the figures and all were already right. Eight new step-by-step explanations were written. Q81 (number crosses) is hidden for review, because no rule fits all its figures for certain.
 - 39 questions marked "explanation contradicts the answer" were read in full (question, options, key, explanation) and put back for students. Their keys were right. Most were false alarms: the checker read "Statement A is correct" as "the answer is A". One explanation really was wrong (TSPSC Group 2 2024 Paper 4 Q73, Telugu identity) and was rewritten. About a dozen other explanations got small fixes: "Option B" where they meant "Statement B", one made-up figure and two made-up dates removed, the GCI 2016-17 topper added, and TSPSC CDPO Q41's broken option labels cleaned. Still hidden: APPSC ATWO 2025 Q137 (its graph is missing) and TSPSC CDPO 2023 Q31 (two of its options are both right for September 2022).
 - 6 questions the commission had deleted were still treated as normal questions, with an answer, an explanation and a place in mock scores, even though their own text said "deleted by the commission": UPSC Prelims GS 2026 Q64, APPSC Group 2 Prelims 2023 Q127, Q130 and Q144, APPSC FSO 2025 Q36 and APPSC EO Grade 3 2025 Q111. They are now marked deleted, so students see the "deleted by the commission" note and they don't count in the score.
+- The last 12 doubtful questions were read in full and settled:
+  - 4 keys corrected:
+    - TSLPRB SI Mains GS 2018 Q28 → B (Article 324(2) covers the appointment).
+    - TSLPRB SI Mains GS 2018 Q132 → A (the Reason is plainly false).
+    - TSPSC AEE Civil 2023 Q48 → D (all three statements are wrong).
+    - TSPSC AO 2023 Q138 → C (both sentences are correct).
+  - TSPSC CDPO 2023 Q31 now accepts both Chhattisgarh and Himachal Pradesh, which were both in the September 2022 decision.
+  - TSLPRB 2018 Q141's garbled question was rebuilt as "who may direct that an Act of Parliament shall not apply to a Scheduled Area" (Governor).
+  - Q191's cut-off option now reads "P. Laxma Goud".
+  - All of these have new explanations and are logged in `question_repairs`.
+  - 5 are hidden until the original paper is checked, because what we stored doesn't match any key: TSLPRB 2018 Q147 (no option is right as stored), TSLPRB 2016 Q40 (statements mixed up with another reserve), TSPSC Group 4 2023 Q104 (says the Supreme Court impeaches the President), and APPSC ATWO 2025 Q136–137 (data and graph missing).
 
 ### Fixed (code, not live yet)
 - The answer-vs-explanation checker no longer counts "Statement A is correct", "Conclusion B is correct", "Assertion …" or "Reason …" as naming an option, so statement-type questions stop being hidden by mistake. A real "Option C is correct" in the same text is still caught.
