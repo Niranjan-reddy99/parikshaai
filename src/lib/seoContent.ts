@@ -61,7 +61,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ctaSecondaryText: 'Explore Pricing Plans',
     ctaSecondaryHref: '/pricing',
     highlights: [
-      { title: '100% Official Papers', desc: 'Directly sourced from published commission booklets with final official answer keys. Zero filler MCQs.' },
+      { title: '100% Official Papers', desc: 'Questions come from the published commission booklets. Answers follow the final official key where one is published. Zero filler MCQs.' },
       { title: 'Timed Exam Simulation', desc: 'Real exam countdown, official negative marking, and instant scoring to simulate test hall conditions.' },
       { title: 'Pattern Intelligence', desc: 'Every question is tagged by structural frame, examiner trap, and cognitive skill needed to solve it.' },
       { title: 'Cross-Commission Access', desc: 'Prepare for UPSC and State PSC exams seamlessly under a single, unified practice platform.' },
@@ -345,7 +345,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
       {
         q: 'Are answer keys matched to final APPSC revised keys?',
-        a: 'Yes. All answers are verified against official final keys published by APPSC following objection scrutiny.',
+        a: 'Where APPSC has published a final answer key, our answers follow it. Where it has not, we work out the answer and mark it as unofficial in the app.',
       },
       {
         q: 'Is there a free APPSC test available?',
@@ -435,7 +435,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
       {
         q: 'Are question keys verified with TSPSC final keys?',
-        a: 'Yes. Every question is verified against final master answer keys published by TSPSC after resolving candidate objections.',
+        a: 'Where TSPSC has published a final answer key, our answers follow it. Where it has not, we work out the answer and mark it as unofficial in the app.',
       },
       {
         q: 'How does timed mode help for TSPSC Group 1?',
@@ -674,7 +674,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ],
     featuresTitle: 'Our Approach to Question Bank Quality',
     features: [
-      { title: 'Uncompromising Verification Standard', desc: 'Papers are only added after every question and option is meticulously verified against the published master key.' },
+      { title: 'Uncompromising Verification Standard', desc: 'Every question and option is checked against the published question paper. Answers follow the final key where one is published, and are marked unofficial where not.' },
       { title: 'Multi-Exam Practice from One Account', desc: 'Many aspirants appear for both UPSC and their home State PSC. ParikshaGPT makes cross-exam practice seamless.' },
       { title: 'Subject & Topic Filtering', desc: 'Isolate specific subjects like Indian Polity across multiple exam papers to test your deep subject mastery.' },
     ],
@@ -898,7 +898,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ctaSecondaryHref: '/exams',
     highlights: [
       { title: '100% Official Question Papers', desc: 'Zero synthetic or hallucinated MCQs. Every single question has appeared in an official examination.' },
-      { title: 'Final Revised Key Matching', desc: 'Every answer is verified against final master keys published after commission objection windows.' },
+      { title: 'Final Revised Key Matching', desc: 'Answers follow the final key published after the objection window. Where no final key exists, the answer is marked unofficial.' },
       { title: 'Pattern Intelligence Taxonomy', desc: 'Questions classified across three pedagogical layers: frame, distractor trap, and cognitive skill.' },
       { title: 'Strictly in English', desc: 'Complete focus on high-fidelity English papers across all covered commissions.' },
     ],

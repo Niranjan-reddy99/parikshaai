@@ -28,6 +28,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COMMISSION_FULL_NAMES, parseExamName } from '../src/lib/examUtils';
 import { SITE_URL, esc, shell } from './static-page';
+import { POLICE_SI_HUB, POLICE_SI_MATCH, familyOf, groupFamilies, type PaperFamily } from './paper-families';
+import { PREMIUM_PLANS } from '../src/lib/pricing';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const DEFAULT_API_URL = 'https://api.parikshagpt.in';
@@ -221,6 +223,25 @@ function appLink(p: Paper): string {
   return `/exam-detail/${enc(p.commission)}/${enc(p.examName)}/${p.year}/${enc(p.examType)}`;
 }
 
+function renderSample(s: Sample, i: number, source?: string): string {
+  const opts = LETTERS.map(letter => `<li><b>${letter}</b><span>${esc(s.options[letter].trim())}</span></li>`).join('');
+  const answerText = s.options[s.answer].trim();
+  return `<article class="q" id="q${i + 1}">
+<div class="q-head"><span class="no">Q${s.question_number ?? i + 1}</span><span>${esc(s.subject || 'General')}</span>${s.topic ? `<span>${esc(s.topic)}</span>` : ''}</div>
+${source ? `<p class="q-src">${source}</p>` : ''}
+<p class="q-text">${esc(s.question_text.trim())}</p>
+<ul class="opts">${opts}</ul>
+<details>
+  <summary>Show answer and explanation</summary>
+  <div class="ans">
+    <p class="key">Answer: ${s.answer}. ${esc(answerText)}</p>
+    ${s.unofficial ? '<span class="note">This answer comes from an unofficial answer key.</span>' : ''}
+    ${renderExplanation(s.explanation)}
+  </div>
+</details>
+</article>`;
+}
+
 function renderPaperPage(p: Paper, all: Paper[]): string {
   const total = p.total;
   const top = p.subjects[0];
@@ -251,23 +272,7 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
     `<tr><td><b>${i + 1}. ${esc(t.name)}</b><small>${esc(t.subject)}</small></td><td class="n">${t.count} questions</td></tr>`,
   ).join('');
 
-  const sampleHtml = p.samples.map((s, i) => {
-    const opts = LETTERS.map(letter => `<li><b>${letter}</b><span>${esc(s.options[letter].trim())}</span></li>`).join('');
-    const answerText = s.options[s.answer].trim();
-    return `<article class="q" id="q${i + 1}">
-  <div class="q-head"><span class="no">Q${s.question_number ?? i + 1}</span><span>${esc(s.subject || 'General')}</span>${s.topic ? `<span>${esc(s.topic)}</span>` : ''}</div>
-  <p class="q-text">${esc(s.question_text.trim())}</p>
-  <ul class="opts">${opts}</ul>
-  <details>
-    <summary>Show answer and explanation</summary>
-    <div class="ans">
-      <p class="key">Answer: ${s.answer}. ${esc(answerText)}</p>
-      ${s.unofficial ? '<span class="note">This answer comes from an unofficial answer key.</span>' : ''}
-      ${renderExplanation(s.explanation)}
-    </div>
-  </details>
-</article>`;
-  }).join('\n');
+  const sampleHtml = p.samples.map((s, i) => renderSample(s, i)).join('\n');
 
   const sameCommission = all.filter(o => o.commission === p.commission && o.slug !== p.slug);
   const sameExam = sameCommission.filter(o => o.examName.toUpperCase() === p.examName.toUpperCase());
@@ -283,13 +288,17 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
     [`Which subject had the most questions in ${p.title}?`,
       `${top.name}, with ${top.count} of the ${total} questions (${pct(top.count, total)}%).`],
     [`Where can I practise the full ${p.title} paper?`,
-      `Sign in to ParikshaGPT for free to practise all ${total} questions, as a timed test with negative marking or topic by topic, with an explanation for each answer.`],
+      `Sign in to ParikshaGPT to practise all ${total} questions, as a timed test or topic by topic, with an explanation for each answer. One full paper from each exam board is free; Premium opens every paper for ${PREMIUM_PLANS.half_yearly.price} for 6 months.`],
   ];
 
+  const hub = hubFor(p.examName);
   const body = `
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/papers">Solved papers</a> › <a href="/papers#${slugify(p.commission)}">${esc(p.commissionLabel)}</a> › ${esc(p.title)}</nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/papers">Solved papers</a> › ${hub
+    ? `<a href="${hub.href}">${esc(hub.name)}</a>`
+    : `<a href="/papers#${slugify(p.commission)}">${esc(p.commissionLabel)}</a>`} › ${esc(p.title)}</nav>
 <h1>${esc(p.title)}: question paper analysis and solved questions</h1>
 <p class="lead">${esc(summary)}</p>
+${hub ? `<p class="hub-link"><a href="${hub.href}">All ${esc(hub.name)} previous year papers →</a></p>` : ''}
 <div class="tiles">
   <div class="tile"><b>${total}</b><small>Questions</small></div>
   <div class="tile"><b>${p.subjects.length}</b><small>Subjects</small></div>
@@ -322,7 +331,8 @@ ${relatedHtml}
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
         { '@type': 'ListItem', position: 2, name: 'Solved papers', item: `${SITE_URL}/papers` },
-        { '@type': 'ListItem', position: 3, name: p.title, item: `${SITE_URL}${path}` },
+        ...(hub ? [{ '@type': 'ListItem', position: 3, name: hub.name, item: `${SITE_URL}${hub.href}` }] : []),
+        { '@type': 'ListItem', position: hub ? 4 : 3, name: p.title, item: `${SITE_URL}${path}` },
       ],
     },
     {
@@ -332,10 +342,177 @@ ${relatedHtml}
     },
   ];
 
-  return shell({ path, title: `${p.title} Question Paper with Answers & Analysis | ParikshaGPT`, description, body, jsonLd });
+  return shell({ path, title: `${p.title} Previous Year Question Paper with Answers | ParikshaGPT`, description, body, jsonLd, css: HUB_CSS, kind: 'paper' });
 }
 
-function renderIndexPage(papers: Paper[]): string {
+// ── Exam hub pages ───────────────────────────────────────────
+
+interface HubLink { href: string; name: string }
+
+/** Hubs written in this build, keyed by family slug; set in main(). */
+let activeHubs = new Set<string>();
+
+function hubFor(examName: string): HubLink | undefined {
+  if (POLICE_SI_MATCH.test(examName)) return { href: POLICE_SI_HUB, name: 'TS SI & AP SI' };
+  const family = familyOf(examName);
+  return family && activeHubs.has(family.slug) ? { href: `/papers/${family.slug}`, name: family.name } : undefined;
+}
+
+const HUB_CSS = `
+.hub-link{margin:-8px 0 20px;font-weight:700}
+.hub-link a{text-decoration:none}
+.paper-table td a{font-weight:700;text-decoration:none}
+.paper-table td.n{font-weight:600}
+.q-src{margin:0 0 8px;font-size:13px;color:var(--ink-3)}
+`;
+
+function yearsText(years: number[]): string {
+  const ys = [...new Set(years)].sort((a, b) => a - b);
+  if (ys.length === 1) return `${ys[0]}`;
+  if (ys.length === 2) return `${ys[0]} and ${ys[1]}`;
+  return `${ys.slice(0, -1).join(', ')} and ${ys[ys.length - 1]}`;
+}
+
+function mergeCounts(items: { name: string; count: number; subject?: string }[]): { name: string; count: number; subject?: string }[] {
+  const map = new Map<string, { name: string; count: number; subject?: string }>();
+  for (const it of items) {
+    const key = `${it.subject ?? ''}|${it.name}`.toLowerCase();
+    const cur = map.get(key);
+    if (cur) cur.count += it.count;
+    else map.set(key, { ...it });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Up to `max` samples, taken in turn from each paper so every paper is shown. */
+function pickHubSamples(papers: Paper[], max: number): { sample: Sample; paper: Paper }[] {
+  const out: { sample: Sample; paper: Paper }[] = [];
+  for (let round = 0; out.length < max; round++) {
+    let added = false;
+    for (const paper of papers) {
+      const sample = paper.samples[round];
+      if (sample && out.length < max) { out.push({ sample, paper }); added = true; }
+    }
+    if (!added) break;
+  }
+  return out;
+}
+
+function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: PaperFamily; papers: Paper[] }[]): string {
+  const list = [...papers].sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, 'en', { numeric: true }));
+  const path = `/papers/${family.slug}`;
+  const totalQ = list.reduce((n, p) => n + p.total, 0);
+  const years = yearsText(list.map(p => p.year));
+  const subjects = mergeCounts(list.flatMap(p => p.subjects));
+  const topics = mergeCounts(list.flatMap(p => p.topics)).filter(t => t.count > 1).slice(0, 12);
+  const top = subjects[0];
+  const samples = pickHubSamples(list, 6);
+  const heading = `${family.name} Previous Year Question Papers with Answers`;
+
+  const lead =
+    `ParikshaGPT has ${list.length} ${family.name} papers from ${years}, with ${totalQ.toLocaleString('en-IN')} questions in all. ` +
+    `${family.about} Open a paper for its subject-wise analysis and solved questions, or practise the full paper in the app.`;
+
+  const paperRows = list.map(p =>
+    `<tr><td><a href="/papers/${p.slug}">${esc(p.title)}</a></td><td class="n">${p.year}</td><td class="n">${p.total}</td><td class="n"><a href="/papers/${p.slug}">Open</a></td></tr>`,
+  ).join('');
+
+  const subjectRows = subjects.slice(0, 12).map(s =>
+    `<li><span>${esc(s.name)}</span><em>${s.count} · ${pct(s.count, totalQ)}%</em><i><u style="width:${pct(s.count, top.count)}%"></u></i></li>`,
+  ).join('');
+
+  const topicRows = topics.map((t, i) =>
+    `<tr><td><b>${i + 1}. ${esc(t.name)}</b>${t.subject ? `<small>${esc(t.subject)}</small>` : ''}</td><td class="n">${t.count} questions</td></tr>`,
+  ).join('');
+
+  const sampleHtml = samples.map(({ sample, paper }, i) =>
+    renderSample(sample, i, `From <a href="/papers/${paper.slug}">${esc(paper.title)}</a>`)).join('\n');
+
+  const otherHubs = allHubs.filter(h => h.family.slug !== family.slug);
+  const sameBoard = otherHubs.filter(h => h.family.commission === family.commission);
+  const relatedHubs = [...sameBoard, ...otherHubs.filter(h => !sameBoard.includes(h))].slice(0, 9);
+  const relatedHtml = relatedHubs.length
+    ? `<section class="card"><h2>Previous papers for other exams</h2><p class="sub">Every paper with analysis and solved questions.</p><ul class="links">${relatedHubs
+      .map(h => `<li><a href="/papers/${h.family.slug}">${esc(h.family.name)}<small>${h.papers.length} papers</small></a></li>`).join('')}</ul></section>`
+    : '';
+
+  const faqs: [string, string][] = [
+    [`How many ${family.name} previous year papers are on ParikshaGPT?`,
+      `${list.length} papers: ${list.map(p => p.title).join('; ')}. Together they have ${totalQ.toLocaleString('en-IN')} questions.`],
+    [`Which subject has the most questions in ${family.name} papers?`,
+      `${top.name}, with ${top.count} of the ${totalQ.toLocaleString('en-IN')} questions (${pct(top.count, totalQ)}%)` +
+      (subjects[1] ? `, followed by ${subjects[1].name} (${subjects[1].count})` : '') + '.'],
+    [`Do the ${family.name} papers come with answers?`,
+      'Yes. Every question has an answer and an explanation. Answers that come from an unofficial key are marked as unofficial.'],
+    [`Can I download the ${family.name} previous papers as a PDF?`,
+      'No. The papers are for practice online: answer each question, check it and read the explanation. You can take a full paper as a timed test or practise topic by topic.'],
+    [`Are the ${family.name} previous papers free?`,
+      `Each paper has a free page with solved sample questions. One full paper from each exam board is free to practise after you sign in, and Premium opens every paper for ${PREMIUM_PLANS.half_yearly.price} for 6 months.`],
+  ];
+
+  const body = `
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/papers">Solved papers</a> › ${esc(family.name)}</nav>
+<h1>${esc(heading)}</h1>
+<p class="lead">${esc(lead)}</p>
+<div class="tiles">
+  <div class="tile"><b>${list.length}</b><small>Papers</small></div>
+  <div class="tile"><b>${totalQ.toLocaleString('en-IN')}</b><small>Questions</small></div>
+  <div class="tile"><b>${esc(years)}</b><small>Years</small></div>
+  <div class="tile"><b>${esc(top.name)}</b><small>Most questions (${pct(top.count, totalQ)}%)</small></div>
+</div>
+<section class="card">
+  <h2>All ${esc(family.name)} papers</h2>
+  <p class="sub">Open a paper for its analysis and solved questions.</p>
+  <table class="paper-table"><thead><tr><th>Paper</th><th style="text-align:right">Year</th><th style="text-align:right">Questions</th><th><span hidden>Open</span></th></tr></thead><tbody>${paperRows}</tbody></table>
+</section>
+<section class="card">
+  <h2>Subject-wise questions across all papers</h2>
+  <p class="sub">How the ${totalQ.toLocaleString('en-IN')} questions are spread across subjects.</p>
+  <ul class="bars">${subjectRows}</ul>
+</section>
+${topicRows ? `<section class="card"><h2>Most-asked ${esc(family.name)} topics</h2><p class="sub">Topics that came most often across these papers.</p><table><tbody>${topicRows}</tbody></table></section>` : ''}
+${sampleHtml ? `<section><h2 style="margin:26px 0 4px">Solved ${esc(family.name)} questions</h2><p class="lead" style="font-size:15px">Try each one, then open the answer.</p>${sampleHtml}</section>` : ''}
+<section class="cta">
+  <h2>Practise every ${esc(family.name)} paper</h2>
+  <p>Take a full paper as a timed test, or practise one topic across all years. Every answer comes with an explanation. Free to start.</p>
+  <div class="cta-row"><a class="btn" href="/">Start free</a><a class="btn btn-ghost" href="/papers">All solved papers</a></div>
+</section>
+${relatedHtml}
+<section class="card faq"><h2>Questions about ${esc(family.name)} previous papers</h2>${faqs.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>
+`;
+
+  const description =
+    `${list.length} ${family.name} previous year question papers (${years}) with answers: ${totalQ.toLocaleString('en-IN')} questions, ` +
+    `subject-wise analysis, most-asked topics and solved questions with explanations.`;
+
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+        { '@type': 'ListItem', position: 2, name: 'Solved papers', item: `${SITE_URL}/papers` },
+        { '@type': 'ListItem', position: 3, name: family.name, item: `${SITE_URL}${path}` },
+      ],
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: heading,
+      numberOfItems: list.length,
+      itemListElement: list.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.title, url: `${SITE_URL}/papers/${p.slug}` })),
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
+    },
+  ];
+
+  return shell({ path, title: `${heading} | ParikshaGPT`, description, body, jsonLd, css: HUB_CSS, kind: 'exam-hub' });
+}
+
+function renderIndexPage(papers: Paper[], hubs: { family: PaperFamily; papers: Paper[] }[]): string {
   const byCommission = new Map<string, Paper[]>();
   for (const p of papers) {
     if (!byCommission.has(p.commission)) byCommission.set(p.commission, []);
@@ -361,6 +538,11 @@ function renderIndexPage(papers: Paper[]): string {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › Solved papers</nav>
 <h1>Solved previous year papers for TSPSC, APPSC, Police and UPSC exams</h1>
 <p class="lead">Paper-by-paper analysis of ${papers.length} previous year papers (${totalQuestions.toLocaleString('en-IN')} questions): which subjects came most, the most-asked topics, how questions were framed, and solved sample questions with explanations. Practise every full paper free on ParikshaGPT.</p>
+${hubs.length ? `<section class="card" id="by-exam">
+  <h2>Previous papers by exam</h2>
+  <p class="sub">Every paper of one exam on one page.</p>
+  <ul class="links"><li><a href="${POLICE_SI_HUB}">TS SI &amp; AP SI<small>Police Sub-Inspector papers</small></a></li>${hubs.map(h => `<li><a href="/papers/${h.family.slug}">${esc(h.family.name)}<small>${h.papers.length} papers</small></a></li>`).join('')}</ul>
+</section>` : ''}
 ${sections}
 <section class="cta">
   <h2>Practise full papers, timed like the real exam</h2>
@@ -369,6 +551,7 @@ ${sections}
 </section>
 `;
   return shell({
+    kind: 'papers-index',
     path: '/papers',
     title: 'Solved Previous Year Papers: TSPSC, APPSC, Police SI, UPSC | ParikshaGPT',
     description: `Analysis and solved questions for ${papers.length} previous year papers from TSPSC (TGPSC), APPSC, TSLPRB, APSLPRB and UPSC exams.`,
@@ -384,7 +567,7 @@ ${sections}
   });
 }
 
-function addToSitemap(papers: Paper[]): void {
+function addToSitemap(papers: Paper[], hubs: { family: PaperFamily }[]): void {
   const file = join(DIST_DIR, 'sitemap.xml');
   if (!existsSync(file)) {
     console.warn('  paper-pages: dist/sitemap.xml not found; pages not added to the sitemap.');
@@ -393,11 +576,27 @@ function addToSitemap(papers: Paper[]): void {
   const today = new Date().toISOString().slice(0, 10);
   const entries = [
     `  <url>\n    <loc>${SITE_URL}/papers</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`,
+    ...hubs.map(h => `  <url>\n    <loc>${SITE_URL}/papers/${h.family.slug}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`),
     ...papers.map(p => `  <url>\n    <loc>${SITE_URL}/papers/${p.slug}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>`),
   ].join('\n');
   const xml = readFileSync(file, 'utf-8');
   if (xml.includes(`${SITE_URL}/papers</loc>`)) return;
   writeFileSync(file, xml.replace('</urlset>', `${entries}\n</urlset>`), 'utf-8');
+}
+
+/** Lists the hubs and papers in dist/llms.txt, so AI answer engines can find them. */
+function addToLlmsTxt(papers: Paper[], hubs: { family: PaperFamily; papers: Paper[] }[]): void {
+  const file = join(DIST_DIR, 'llms.txt');
+  if (!existsSync(file)) return;
+  const txt = readFileSync(file, 'utf-8');
+  if (txt.includes('## Previous year papers by exam')) return;
+  const hubLines = [
+    `- [TS SI & AP SI previous year question papers](${SITE_URL}${POLICE_SI_HUB}): Police Sub-Inspector papers from TSLPRB and APSLPRB with answers.`,
+    ...hubs.map(h => `- [${h.family.name} previous year question papers](${SITE_URL}/papers/${h.family.slug}): ${h.papers.length} papers (${yearsText(h.papers.map(p => p.year))}), ${h.papers.reduce((n, p) => n + p.total, 0)} questions, with answers and explanations.`),
+  ];
+  const paperLines = papers.map(p => `- [${p.title} question paper](${SITE_URL}/papers/${p.slug}): ${p.total} questions with subject-wise analysis and solved sample questions.`);
+  const extra = `\n## Previous year papers by exam\n\n${hubLines.join('\n')}\n\n## Every solved paper\n\n${paperLines.join('\n')}\n`;
+  writeFileSync(file, txt.replace(/\s*$/, '\n') + extra, 'utf-8');
 }
 
 // ── Main ─────────────────────────────────────────────────────
@@ -423,12 +622,24 @@ async function main(): Promise<void> {
     return;
   }
 
+  const hubs = groupFamilies(papers);
+  activeHubs = new Set(hubs.map(h => h.family.slug));
+  const slugs = new Set(papers.map(p => p.slug));
+  for (const h of hubs) {
+    if (slugs.has(h.family.slug)) throw new Error(`hub slug ${h.family.slug} clashes with a paper page`);
+  }
+
   mkdirSync(join(DIST_DIR, 'papers'), { recursive: true });
   for (const p of papers) {
     writeFileSync(join(DIST_DIR, 'papers', `${p.slug}.html`), renderPaperPage(p, papers), 'utf-8');
   }
-  writeFileSync(join(DIST_DIR, 'papers.html'), renderIndexPage(papers), 'utf-8');
-  addToSitemap(papers);
+  for (const h of hubs) {
+    writeFileSync(join(DIST_DIR, 'papers', `${h.family.slug}.html`), renderHubPage(h.family, h.papers, hubs), 'utf-8');
+  }
+  writeFileSync(join(DIST_DIR, 'papers.html'), renderIndexPage(papers, hubs), 'utf-8');
+  addToSitemap(papers, hubs);
+  addToLlmsTxt(papers, hubs);
+  console.log(`generate-paper-pages: wrote ${hubs.length} exam hub pages: ${hubs.map(h => h.family.slug).join(', ')}`);
 
   const questions = papers.reduce((n, p) => n + p.total, 0);
   const thin = papers.filter(p => p.samples.length < SAMPLE_COUNT);

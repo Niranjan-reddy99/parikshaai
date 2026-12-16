@@ -4,6 +4,19 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-16 — More Google and AI-search traffic (not live yet)
+
+### Added
+- One page per exam that lists every paper of that exam, for example "TSPSC Group 2 Previous Year Question Papers with Answers". Students search for the exam, not for one paper, and we had no page for those searches (Search Console showed us at positions 28–53 for them). Each page has the paper list, the subject split and most-asked topics across all papers, solved sample questions and FAQs. 14 pages are made automatically from the papers we have (TSPSC Group 1/2/3 and AEE, APPSC Group 1/2, DEO, ATWO, EO Grade 3, NTR University Junior Assistant, AP High Court, TS Constable, UPSC Prelims and CAPF). New papers join their exam's page automatically.
+- PostHog now records visits to the static paper and current-affairs pages, so we can see which Google pages bring sign-ups and payments. Before this, those visits were invisible.
+- `llms.txt` (the summary file AI answer engines read) now lists every exam page and paper page.
+
+### Changed
+- Paper page titles now say "Previous Year Question Paper with Answers", the words people search with, and each paper page links to its exam's page.
+
+### Fixed
+- Several pages claimed every answer is checked against the commission's final key, and paper pages said every full paper is free to practise. Neither is true: many keys are our own (marked unofficial in the app), and one paper per exam board is free. The wording now says exactly that.
+
 ## 2026-12-16 — Police SI page rebuilt for Google (not live yet)
 
 ### Changed

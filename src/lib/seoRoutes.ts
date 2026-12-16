@@ -169,7 +169,7 @@ export const PUBLIC_PAGE_CONFIG: Record<PublicLandingPath, PublicPageConfig> = {
     secondaryHref: '/exams',
     secondaryLabel: 'Explore exams',
     panelTitle: 'Our verification promise',
-    panelCopy: 'Every single question is sourced directly from published official booklets and verified against final revised commission keys.',
+    panelCopy: 'Every question comes from a published official booklet. Answers follow the final commission key where one is published, and are marked unofficial where not.',
     points: ['100% official past papers', 'Dual-stage key verification', 'AI for explanations only, never fake MCQs'],
   },
   '/legal': {

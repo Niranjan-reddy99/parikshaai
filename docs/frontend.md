@@ -95,8 +95,16 @@ and AI search can read the content:
 | Script | Writes |
 |---|---|
 | `scripts/generate-seo-pages.ts` | landing pages: `/pricing`, `/exams`, `/upsc-pyq`, `/appsc-pyq`, `/tspsc-pyq`, `/police-si-pyq`, `/contact`, ... and `sitemap.xml` |
-| `scripts/generate-paper-pages.ts` | `/papers` and one page per paper (`/papers/<slug>`, 10 sample questions), from `GET /meta/paper-pages` |
+| `scripts/generate-paper-pages.ts` | `/papers`, one page per paper (`/papers/<slug>`, 10 sample questions) and one hub per exam (`/papers/<exam>-previous-year-question-papers`, every paper of that exam), from `GET /meta/paper-pages`. Also adds them to `sitemap.xml` and `llms.txt` |
 | `scripts/generate-ca-pages.ts` | one page per current-affairs story (`/current-affairs/<date>/<story>`), month archives, `/current-affairs/archive`, `ca-latest.json` |
+
+Exam hubs are defined in `scripts/paper-families.ts` (a name pattern per exam). A hub is written
+only when its exam has two or more papers. Police SI papers use `/police-si-pyq` as their hub; that
+page's paper list is kept by hand in `src/lib/policeSiPapers.ts`.
+
+These static pages send PostHog page views (property `static_page`: `paper`, `exam-hub`,
+`papers-index`, `ca-story`, ...) when the build has `VITE_POSTHOG_KEY`, so Google visits to them can
+be followed into sign-up and payment.
 
 Because current affairs publish at 6 PM IST, the website workflow also rebuilds once a day at
 6:50 PM IST so the new story pages appear.

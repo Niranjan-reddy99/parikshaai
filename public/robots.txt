@@ -21,30 +21,11 @@ Disallow: /report/
 Disallow: /admin/
 Disallow: /api/
 
-# Explicitly allow AI Answer Engines & Generative Search Crawlers
-User-agent: GPTBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: anthropic-ai
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: Applebot-Extended
-Allow: /
-
-User-agent: cohere-ai
-Allow: /
+# AI answer engines and search crawlers (OAI-SearchBot, ChatGPT-User, GPTBot,
+# Claude-SearchBot, ClaudeBot, PerplexityBot, Google-Extended, Applebot and others)
+# follow the rules above: everything public is open, the signed-in app is not.
+# No named groups on purpose: a named group would replace the rules above for
+# that crawler.
 
 # XML Sitemap
 Sitemap: https://parikshagpt.in/sitemap.xml

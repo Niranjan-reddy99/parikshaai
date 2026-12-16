@@ -302,6 +302,7 @@ ${earlier.length ? `<section class="card"><h2>Earlier editions</h2><ul class="li
     crumbsLd([['Home', '/'], ['Current affairs', '/current-affairs'], [month, caMonthPath(day.date)], [clip(headline, 80), s.path]]),
   ];
   return shell({
+    kind: 'ca-story',
     path: s.path,
     title: `${clip(headline, 70)} | Current Affairs ${fmt(day.date, { day: 'numeric', month: 'short', year: 'numeric' })}`,
     description,
@@ -357,6 +358,7 @@ ${pager}
 </section>
 `;
   return shell({
+    kind: 'ca-month',
     path,
     title: `Current Affairs ${name}: Daily for APPSC, TGPSC & UPSC | ParikshaGPT`,
     description: clip(`Current affairs ${name} for APPSC, TGPSC and UPSC: ${stories} stories in ${days.length} daily editions with key facts, exam angle, background and practice questions.`, 158),
@@ -396,6 +398,7 @@ export function renderArchivePage(byMonth: Map<string, Day[]>): string {
 </section>
 `;
   return shell({
+    kind: 'ca-archive',
     path: '/current-affairs/archive',
     title: 'Current Affairs Archive for APPSC, TGPSC & UPSC | ParikshaGPT',
     description: clip(`Month-by-month archive of daily current affairs for APPSC, TGPSC and UPSC: ${total} stories with key facts, exam angle and practice questions.`, 158),
