@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-16 — Student-reported questions (live in the database)
+
+### Fixed
+- 4 questions that students reported as "wrong answer" really had a wrong key: TSLPRB SI 2018 Arithmetic & Reasoning Q52 (SUW), Q53 (YRVQJ) and Q100 (6), and TSLPRB SI GS 2022 Q29 (75 minutes). Keys corrected, and their explanations cleaned up: the old "Note: the recorded key shows…" lines are gone, and Q100's explanation now includes the survey details it depends on. The Madras Native Association explanation now says 1852 (it said 1849). All logged in `question_repairs` (source `owner_review_2026_12_16`).
+
 ## 2026-12-15 — Question fixes (live in the database)
 
 ### Fixed
