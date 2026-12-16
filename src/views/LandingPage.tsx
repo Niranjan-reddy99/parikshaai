@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, BookOpenCheck, CalendarDays, Check, CheckCircle2, Instagram, Landmark, Moon, Play, Shield, Sun, Twitter } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, CalendarDays, Check, CheckCircle2, Instagram, Landmark, Moon, Play, Plus, Shield, Sun, Twitter } from 'lucide-react';
 import { getCommissionEmblemSrc } from '../lib/displayMeta';
 import type { CatalogSummary, FeedSummary } from '../types';
 import { getLandingPricingFeatures, PREMIUM_OFFER, PREMIUM_PLANS } from '../lib/pricing';
@@ -176,6 +176,37 @@ function useReveal(rootRef: React.RefObject<HTMLDivElement | null>) {
     items.forEach(el => io.observe(el));
     return () => io.disconnect();
   });
+}
+
+const PHONE_FOOTER = '(max-width: 640px)';
+
+/** True on phone-width screens, where the footer sections fold up. */
+function usePhoneFooter(): boolean {
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_FOOTER).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(PHONE_FOOTER);
+    if (!mq) return;
+    const sync = () => setPhone(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return phone;
+}
+
+/** A footer section: always open on wide screens; on phones a row you tap to open.
+ *  Its links stay in the page either way, so search engines still read them. */
+function FooterCol({ title, twoUp, children }: { title: string; twoUp?: boolean; children: ReactNode }) {
+  const phone = usePhoneFooter();
+  return (
+    <details key={phone ? 'phone' : 'wide'} className="ln-fcol" open={phone ? undefined : true}>
+      <summary onClick={(e) => { if (!phone) e.preventDefault(); }} tabIndex={phone ? undefined : -1}>
+        <h3>{title}</h3>
+        <Plus size={18} aria-hidden="true" className="ln-fcol-icon" />
+      </summary>
+      <div className={twoUp ? 'ln-fcol-links ln-fcol-two' : 'ln-fcol-links'}>{children}</div>
+    </details>
+  );
 }
 
 export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleTheme }: LandingPageProps) {
@@ -377,38 +408,33 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
               </div>
             </div>
             <div className="ln-footer-cols">
-              <div>
-                <h3>Product</h3>
+              <FooterCol title="Product">
                 <a href="/#features">Features</a>
                 <a href="/#how">How it works</a>
                 <a href="/#pricing">Pricing</a>
                 <a href={SPRINT_URL}>Sprint</a>
                 <button type="button" onClick={onLogin}>Sign in</button>
-              </div>
-              <div>
-                <h3>Exams</h3>
+              </FooterCol>
+              <FooterCol title="Exams">
                 <a href="/upsc-pyq">UPSC</a>
                 <a href="/appsc-pyq">APPSC</a>
                 <a href="/tspsc-pyq">TSPSC</a>
                 <a href="/police-si-pyq">Police SI</a>
                 <a href="/papers">Solved papers</a>
-              </div>
-              <div className="ln-footer-papers">
-                <h3>Previous papers</h3>
-                <div>{FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}</div>
-              </div>
-              <div>
-                <h3>Help</h3>
+              </FooterCol>
+              <FooterCol title="Previous papers" twoUp>
+                {FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}
+              </FooterCol>
+              <FooterCol title="Help">
                 <a href="/#study-notes" onClick={(e) => scrollTo(e, '/#study-notes')}>Free study notes</a>
                 <a href="/current-affairs">Daily current affairs</a>
                 <a href="/#faq">FAQ</a>
                 <a href="/contact">Contact</a>
-              </div>
-              <div>
-                <h3>Legal</h3>
+              </FooterCol>
+              <FooterCol title="Legal">
                 <a href="/legal">Privacy policy</a>
                 <a href="/legal">Terms</a>
-              </div>
+              </FooterCol>
             </div>
           </div>
           <div className="ln-footer-bottom">
