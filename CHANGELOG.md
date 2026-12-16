@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-16 — Faster discovery of new pages by search engines (not live yet)
+
+### Added
+- After every deploy the site now tells Bing (and the other search engines that use IndexNow) which pages are new or changed, instead of waiting for them to come and look. ChatGPT search and Copilot use Bing. On the evening current-affairs run it sends only that day's new pages. Google does not take part in IndexNow; it still reads the sitemap.
+- The footer of the main pages now links the exam pages (TS SI & AP SI, TSPSC Group 1/2/3, APPSC Group 1/2, AP High Court, TS Constable), so Google finds them from the pages it visits most. On phones the footer sections now fold up: each is one row you tap to open, so the footer stays short. The links stay in the page, so search engines still see them.
+
 ## 2026-12-16 — More Google and AI-search traffic (not live yet)
 
 ### Added

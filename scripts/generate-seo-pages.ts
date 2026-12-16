@@ -34,6 +34,7 @@ import {
   POLICE_CONSTABLE_PAPERS, POLICE_SI_PAPER_COUNT, POLICE_SI_PAPER_GROUPS, POLICE_SI_TELUGU_LINE, POLICE_SI_TOPICS,
   paperHref, type PolicePaper,
 } from '../src/lib/policeSiPapers';
+import { FOOTER_HUBS } from '../src/lib/footerHubs';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
@@ -521,6 +522,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
       <footer class="prerender-footer">
         <div>&copy; 2026 ParikshaGPT. All rights reserved. Sourced from official commission exam papers.</div>
         <div class="prerender-footer-links">
+          ${FOOTER_HUBS.map(h => `<a href="${escape(h.href)}">${escape(h.label)} previous papers</a>`).join('\n          ')}
           <a href="/exams">Exams</a>
           <a href="/papers">Solved papers</a>
           <a href="/pricing">Pricing</a>
