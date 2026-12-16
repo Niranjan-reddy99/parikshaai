@@ -8,6 +8,7 @@ is organized — not every commit.
 
 ### Fixed
 - 4 questions that students reported as "wrong answer" really had a wrong key: TSLPRB SI 2018 Arithmetic & Reasoning Q52 (SUW), Q53 (YRVQJ) and Q100 (6), and TSLPRB SI GS 2022 Q29 (75 minutes). Keys corrected, and their explanations cleaned up: the old "Note: the recorded key shows…" lines are gone, and Q100's explanation now includes the survey details it depends on. The Madras Native Association explanation now says 1852 (it said 1849). All logged in `question_repairs` (source `owner_review_2026_12_16`).
+- TSLPRB SI 2018 prelims: 12 questions that couldn't be answered without the original paper are now complete, using the owner's copy of the question paper. Q80, Q82, Q83, Q90, Q93 and Q94 now show their figures, and Q95–Q96 show the heat-index table. The pictures are cut from the paper with the pen marks removed and stored in `question-images/TSLPRB_SI_PRELIMS/2018/`. Q89 now carries the coding rule, and Q98–Q100 carry the survey details. Each key was worked out again from the figures and all were already right. Eight new step-by-step explanations were written. Q81 (number crosses) is hidden for review, because no rule fits all its figures for certain.
 
 ## 2026-12-15 — Question fixes (live in the database)
 
