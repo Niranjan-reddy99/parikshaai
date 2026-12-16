@@ -393,9 +393,9 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                 <a href="/police-si-pyq">Police SI</a>
                 <a href="/papers">Solved papers</a>
               </div>
-              <div>
+              <div className="ln-footer-papers">
                 <h3>Previous papers</h3>
-                {FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}
+                <div>{FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}</div>
               </div>
               <div>
                 <h3>Help</h3>

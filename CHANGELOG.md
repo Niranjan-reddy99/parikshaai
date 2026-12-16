@@ -8,7 +8,7 @@ is organized — not every commit.
 
 ### Added
 - After every deploy the site now tells Bing (and the other search engines that use IndexNow) which pages are new or changed, instead of waiting for them to come and look. ChatGPT search and Copilot use Bing. On the evening current-affairs run it sends only that day's new pages. Google does not take part in IndexNow; it still reads the sitemap.
-- The footer of the main pages now links the exam pages (TS SI & AP SI, TSPSC Group 1/2/3, APPSC Group 1/2, AP High Court, TS Constable), so Google finds them from the pages it visits most.
+- The footer of the main pages now links the exam pages (TS SI & AP SI, TSPSC Group 1/2/3, APPSC Group 1/2, AP High Court, TS Constable), so Google finds them from the pages it visits most. On phones they sit in their own box, two to a row, so the footer stays short.
 
 ## 2026-12-16 — More Google and AI-search traffic (not live yet)
 

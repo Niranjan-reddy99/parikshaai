@@ -473,7 +473,9 @@ html[data-theme="dark"] .ln-plan-note { color: #5eead4; }
   .ln-cta-mascot { width: 80px !important; height: 80px !important; }
   .ln-cta-mascot svg { width: 80px; height: 80px; }
   .ln-cta .ln-btn { width: 100%; }
-  .ln-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ln-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; }
+  .ln-footer-papers { grid-column: 1 / -1; padding: 16px 16px 8px; border: 1px solid var(--pl-line); border-radius: 18px; background: var(--pl-card); }
+  .ln-footer-papers > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
