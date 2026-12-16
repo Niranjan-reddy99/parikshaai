@@ -482,3 +482,40 @@ html[data-theme="dark"] .ln-plan-note { color: #5eead4; }
   .ln-opts li[data-correct] { border-color: #22c55e; background: var(--pl-green-soft); }
   .ln-opts li[data-correct] b { background: #22c55e; color: #fff; }
 }
+
+/* ── Police SI paper list (/police-si-pyq) ─────────────────── */
+.ln-papers { padding-top: 24px; }
+.ln-papers-te { margin: 12px 0 0; font-family: "Noto Sans Telugu", Manrope, sans-serif; font-size: 16px; line-height: 1.6; color: var(--pl-ink-2); }
+.ln-papers-group { max-width: 900px; margin: 0 auto 36px; }
+.ln-papers-group h3 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.ln-papers-group > p { margin: 6px 0 14px; font-size: 15px; line-height: 1.5; color: var(--pl-ink-2); }
+.ln-papers-table-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--pl-line); background: var(--pl-card); }
+.ln-papers-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ln-papers-table th, .ln-papers-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--pl-line); white-space: nowrap; }
+.ln-papers-table thead th { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--pl-ink-2); }
+.ln-papers-table tbody tr:last-child th, .ln-papers-table tbody tr:last-child td { border-bottom: 0; }
+.ln-papers-table tbody th { font-weight: 700; }
+.ln-papers-table tbody th a { color: inherit; text-decoration: none; }
+.ln-papers-table tbody th a:hover { color: var(--ln-brand); text-decoration: underline; }
+.ln-papers-table td { color: var(--pl-ink-2); }
+.ln-papers-open { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--ln-brand); text-decoration: none; }
+html[data-theme="dark"] .ln-papers-open, html[data-theme="dark"] .ln-papers-table tbody th a:hover { color: #5eead4; }
+.ln-papers-topics { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ln-papers-q { display: none; }
+.ln-papers-topics li { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr 48px; align-items: center; gap: 12px; font-size: 15px; }
+.ln-papers-topics b { text-align: right; }
+.ln-papers-bar { height: 8px; border-radius: 99px; background: var(--pl-line); overflow: hidden; }
+.ln-papers-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ln-brand); }
+@media (max-width: 640px) {
+  .ln-papers-table thead { display: none; }
+  .ln-papers-table, .ln-papers-table tbody { display: block; }
+  .ln-papers-table tr { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--pl-line); }
+  .ln-papers-table tbody tr:last-child { border-bottom: 0; }
+  .ln-papers-table th, .ln-papers-table td { padding: 0; border: 0; white-space: normal; font-size: 14px; }
+  .ln-papers-table tbody th { grid-column: 1; font-size: 15px; }
+  .ln-papers-table td { grid-column: 1; font-size: 13.5px; }
+  .ln-papers-table td:last-child { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .ln-papers-q { display: inline; }
+  .ln-papers-topics li { grid-template-columns: 1fr 48px; }
+  .ln-papers-bar { grid-column: 1 / -1; grid-row: 2; }
+}

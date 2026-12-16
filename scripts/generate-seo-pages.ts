@@ -30,6 +30,10 @@ import { execSync } from 'node:child_process';
 import { PUBLIC_PAGE_CONFIG, type PublicLandingPath } from '../src/lib/seoRoutes';
 import { SEO_PAGE_CONTENT, type SeoPageContent } from '../src/lib/seoContent';
 import { PREMIUM_PLANS } from '../src/lib/pricing';
+import {
+  POLICE_CONSTABLE_PAPERS, POLICE_SI_PAPER_COUNT, POLICE_SI_PAPER_GROUPS, POLICE_SI_TELUGU_LINE, POLICE_SI_TOPICS,
+  paperHref, type PolicePaper,
+} from '../src/lib/policeSiPapers';
 
 const DIST_DIR = join(import.meta.dirname, '..', 'dist');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
@@ -326,6 +330,38 @@ function replaceTag(html: string, pattern: RegExp, replacement: string): string 
   return html.replace(pattern, replacement);
 }
 
+function renderPoliceSiPapers(escape: (s: string) => string): string {
+  const row = (p: PolicePaper) => `
+            <tr>
+              <td><a href="${escape(paperHref(p))}">${escape(p.label)}</a></td>
+              <td>${p.questions}</td>
+              <td>${p.officialKey ? 'Official final key' : 'Our key (unofficial)'}</td>
+            </tr>`;
+  const table = (papers: PolicePaper[]) => `
+          <div class="prerender-table-wrap">
+            <table class="prerender-table">
+              <thead><tr><th>Paper</th><th>Questions</th><th>Answers</th></tr></thead>
+              <tbody>${papers.map(row).join('')}</tbody>
+            </table>
+          </div>`;
+  const groups = POLICE_SI_PAPER_GROUPS.map(g => `
+          <h3>${escape(g.title)}</h3>
+          <p>${escape(g.note)}</p>${table(g.papers)}`).join('');
+  const topics = POLICE_SI_TOPICS.map(t => `<li>${escape(t.subject)}: ${t.questions} questions</li>`).join('');
+  return `
+        <section class="prerender-section" id="si-papers">
+          <h2>TS SI &amp; AP SI Previous Papers: Full List</h2>
+          <p lang="te">${escape(POLICE_SI_TELUGU_LINE)}</p>${groups}
+          <h3>TS Constable papers</h3>${table(POLICE_CONSTABLE_PAPERS)}
+        </section>
+
+        <section class="prerender-section">
+          <h2>Most-Asked Subjects in Police SI Papers</h2>
+          <p>Questions per subject across the ${POLICE_SI_PAPER_COUNT} SI papers above.</p>
+          <ul>${topics}</ul>
+        </section>`;
+}
+
 function renderPrerenderBody(path: PublicLandingPath): string {
   const content = SEO_PAGE_CONTENT[path];
   if (!content) return '';
@@ -436,6 +472,8 @@ function renderPrerenderBody(path: PublicLandingPath): string {
             ${highlightHtml}
           </div>
         </section>
+
+        ${path === '/police-si-pyq' ? renderPoliceSiPapers(escape) : ''}
 
         <section class="prerender-section prerender-table-section">
           <h2>${escape(content.tableTitle)}</h2>
@@ -724,6 +762,20 @@ function buildJsonLdForRoute(path: PublicLandingPath): string {
         },
       ],
     });
+    if (path === '/police-si-pyq') {
+      const papers = POLICE_SI_PAPER_GROUPS.flatMap(g => g.papers);
+      graph.push({
+        '@type': 'ItemList',
+        name: 'TS SI and AP SI previous year question papers',
+        numberOfItems: papers.length,
+        itemListElement: papers.map((p, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: p.label,
+          url: `${SITE_URL}${paperHref(p)}`,
+        })),
+      });
+    }
     graph.push(faqNode);
   } else {
     graph.push({

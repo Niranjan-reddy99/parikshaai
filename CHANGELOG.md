@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-16 — Police SI page rebuilt for Google (not live yet)
+
+### Changed
+- The /police-si-pyq page now targets what students search for ("TS SI previous year question papers with answers"). It lists all 11 TS SI and AP SI papers (2016–2023) plus the 4 TS Constable papers, each linking to its solved-paper page, shows question counts and whether the answers follow the board's final key or our own (unofficial) key, and the most-asked subjects across those papers. It also has a Telugu line, a new title and description, and its own FAQs. Two wrong claims were removed: that every key is checked against the official key (only 5 of the 11 SI papers are), and that nothing is in Telugu. No PDF download, by choice. The list is kept by hand in one file, so it must be updated when a police paper is added or renamed.
+
 ## 2026-12-16 — Student-reported questions (live in the database)
 
 ### Fixed

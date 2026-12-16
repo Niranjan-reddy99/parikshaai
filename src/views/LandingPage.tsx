@@ -15,6 +15,8 @@ import { HabitSection } from './landing/HabitSection';
 import { StudentReviews } from './landing/StudentReviews';
 import { CurrentAffairsSection } from './landing/CurrentAffairsSection';
 import { useCountUp } from './landing/landingHooks';
+import { PoliceSiPapers } from './landing/PoliceSiPapers';
+import { POLICE_SI_FAQS } from '../lib/policeSiPapers';
 import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
 import '../styles/play/landing.css';
 import '../styles/play/landing-motion.css';
@@ -190,6 +192,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
   const isSectionPath = publicPath === '/pricing' || publicPath === '/exams';
   const isHome = publicPath === '/' || isSectionPath;
   const heroConfig = isSectionPath ? PUBLIC_PAGE_CONFIG['/'] : pageConfig;
+  const isPoliceSi = publicPath === '/police-si-pyq';
 
   useReveal(rootRef);
   useScrollChrome(headerRef, barRef);
@@ -334,6 +337,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
           </section>
         )}
 
+        {isPoliceSi && <PoliceSiPapers />}
+
         <ExamMarquee />
 
         <div className="ln-offer">
@@ -355,7 +360,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
         <StudyNotes onLogin={onLogin} />
         <StudentReviews />
         <Pricing onLogin={onLogin} onUpgrade={onUpgrade} features={pricingFeatures} />
-        <Faq />
+        {isPoliceSi ? <Faq items={POLICE_SI_FAQS} title="Police SI papers: questions students ask" /> : <Faq />}
         <FinalCta onLogin={onLogin} />
       </main>
 

@@ -270,13 +270,13 @@ export function Pricing({ onLogin, onUpgrade, features }: { onLogin: () => void;
 
 /* ── FAQ ──────────────────────────────────────────────────── */
 
-export function Faq() {
+export function Faq({ items = FAQ_ITEMS, title = 'Questions students ask' }: { items?: { q: string; a: string }[]; title?: string } = {}) {
   return (
     <section className="ln-section" id="faq" aria-labelledby="ln-faq-title">
       <div className="ln-inner ln-faq-wrap">
-        <SectionHead id="ln-faq-title" kicker="FAQ" title="Questions students ask" />
+        <SectionHead id="ln-faq-title" kicker="FAQ" title={title} />
         <div className="ln-faq">
-          {FAQ_ITEMS.map(item => (
+          {items.map(item => (
             <details key={item.q} className="ln-faq-item">
               <summary>{item.q}<span aria-hidden="true"><Plus size={16} /></span></summary>
               <p>{item.a}</p>
