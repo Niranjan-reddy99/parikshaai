@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PAPER_FAMILIES, POLICE_SI_MATCH, familyOf, groupFamilies } from './paper-families';
+import { PAPER_FAMILIES, POLICE_SI_HUB, POLICE_SI_MATCH, familyOf, groupFamilies } from './paper-families';
+import { FOOTER_HUBS } from '../src/lib/footerHubs';
 
 const fam = (name: string) => familyOf(name)?.name;
 
@@ -37,5 +38,10 @@ describe('exam families', () => {
     const slugs = PAPER_FAMILIES.map(f => f.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const s of slugs) expect(s).toMatch(/^[a-z0-9-]+-previous-year-question-papers$/);
+  });
+
+  it('links the footer only to known exam pages', () => {
+    const known = new Set([POLICE_SI_HUB, ...PAPER_FAMILIES.map(f => `/papers/${f.slug}`)]);
+    for (const h of FOOTER_HUBS) expect(known.has(h.href)).toBe(true);
   });
 });

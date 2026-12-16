@@ -59,3 +59,10 @@ jobs:
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: npx --yes firebase-tools@14.22.0 deploy --only hosting:prod --project gen-lang-client-0575996387 --non-interactive
+
+      # Tell Bing and the other IndexNow engines about new and changed pages
+      # (scripts/indexnow.ts). Never blocks the deploy.
+      - name: Notify search engines (IndexNow)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: npx tsx scripts/indexnow.ts

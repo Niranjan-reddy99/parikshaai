@@ -102,6 +102,11 @@ Exam hubs are defined in `scripts/paper-families.ts` (a name pattern per exam). 
 only when its exam has two or more papers. Police SI papers use `/police-si-pyq` as their hub; that
 page's paper list is kept by hand in `src/lib/policeSiPapers.ts`.
 
+After each deploy, `scripts/indexnow.ts` sends the sitemap's URLs to IndexNow (Bing, Yandex and
+others; Google does not use it). On the evening run it sends only the newest current-affairs pages.
+The key file is `public/<key>.txt` (key in `scripts/indexnow-key.ts`; not a secret). The landing
+page footer links the main exam hubs (`src/lib/footerHubs.ts`).
+
 These static pages send PostHog page views (property `static_page`: `paper`, `exam-hub`,
 `papers-index`, `ca-story`, ...) when the build has `VITE_POSTHOG_KEY`, so Google visits to them can
 be followed into sign-up and payment.

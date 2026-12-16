@@ -17,6 +17,7 @@ import { CurrentAffairsSection } from './landing/CurrentAffairsSection';
 import { useCountUp } from './landing/landingHooks';
 import { PoliceSiPapers } from './landing/PoliceSiPapers';
 import { POLICE_SI_FAQS } from '../lib/policeSiPapers';
+import { FOOTER_HUBS } from '../lib/footerHubs';
 import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
 import '../styles/play/landing.css';
 import '../styles/play/landing-motion.css';
@@ -391,6 +392,10 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                 <a href="/tspsc-pyq">TSPSC</a>
                 <a href="/police-si-pyq">Police SI</a>
                 <a href="/papers">Solved papers</a>
+              </div>
+              <div>
+                <h3>Previous papers</h3>
+                {FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}
               </div>
               <div>
                 <h3>Help</h3>
