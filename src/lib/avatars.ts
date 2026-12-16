@@ -42,12 +42,23 @@ export function avatarIdFromUrl(url: unknown): string | null {
   return m && BY_ID.has(m[1]) ? m[1] : null;
 }
 
-/** The picture to show for a signed-in student: their chosen avatar, else their Google photo. */
+/**
+ * The student's own photo: the one they uploaded, else their Google photo. The
+ * upload lives in `pariksha_photo_url` because Google rewrites `avatar_url` and
+ * `picture` at every sign-in.
+ */
+export function ownPhoto(metadata: Record<string, unknown>): string | null {
+  for (const photo of [metadata.pariksha_photo_url, metadata.avatar_url, metadata.picture]) {
+    if (typeof photo === 'string' && photo) return photo;
+  }
+  return null;
+}
+
+/** The picture to show for a signed-in student: their chosen avatar, else their own photo. */
 export function profilePhoto(metadata: Record<string, unknown>): string | null {
   const chosen = avatarById(metadata.pariksha_avatar_id);
   if (chosen) return avatarSrc(chosen.id);
-  const photo = metadata.avatar_url ?? metadata.picture;
-  return typeof photo === 'string' && photo ? photo : null;
+  return ownPhoto(metadata);
 }
 
 /** Up to two initials for the letter placeholder. */

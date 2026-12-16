@@ -55,8 +55,10 @@ Values are never written in the repository. Grouped by job:
   `deploy/cloudrun/README.md`. Without it the backend still works, using Google's and
   Cloudflare's entries in `X-Forwarded-For` (see `backend/client_ip.py`).
   To check it works, search the Cloud Run log for `[client-ip]`: "password OK" means it works;
-  "PASSWORD MISMATCH" or "without the Worker password" means the two values or the Worker code
-  need fixing. Each line appears at most once every 10 minutes.
+  "PASSWORD MISMATCH" means the two values differ. "without the Worker password" on its own means
+  the Worker code or secret needs fixing; next to "password OK" it means some other caller comes
+  through Cloudflare (the line shows its host, path and agent). Students are counted correctly
+  either way. Each line appears at most once every 10 minutes.
 - **Limits:** `MAX_REQUEST_MB`, `MAX_PDF_UPLOAD_MB`, `MAX_ANSWER_KEY_MB`,
   `LLM_GENERATION_MAX_PER_WINDOW`, `LLM_GENERATION_WINDOW_SECONDS`, `SYNC_THREAD_POOL_SIZE`
 - **Behaviour switches:** `APP_ROLE` (`public`, the default: no admin addresses; `both` on the live

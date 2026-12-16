@@ -1,5 +1,6 @@
 import { PREMIUM_PLANS } from './pricing';
 import type { PublicLandingPath } from './seoRoutes';
+import { POLICE_SI_FAQS, POLICE_SI_PAPER_COUNT, POLICE_SI_QUESTION_COUNT } from './policeSiPapers';
 
 export interface SeoSyllabusSection {
   title: string;
@@ -60,7 +61,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ctaSecondaryText: 'Explore Pricing Plans',
     ctaSecondaryHref: '/pricing',
     highlights: [
-      { title: '100% Official Papers', desc: 'Directly sourced from published commission booklets with final official answer keys. Zero filler MCQs.' },
+      { title: '100% Official Papers', desc: 'Questions come from the published commission booklets. Answers follow the final official key where one is published. Zero filler MCQs.' },
       { title: 'Timed Exam Simulation', desc: 'Real exam countdown, official negative marking, and instant scoring to simulate test hall conditions.' },
       { title: 'Pattern Intelligence', desc: 'Every question is tagged by structural frame, examiner trap, and cognitive skill needed to solve it.' },
       { title: 'Cross-Commission Access', desc: 'Prepare for UPSC and State PSC exams seamlessly under a single, unified practice platform.' },
@@ -344,7 +345,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
       {
         q: 'Are answer keys matched to final APPSC revised keys?',
-        a: 'Yes. All answers are verified against official final keys published by APPSC following objection scrutiny.',
+        a: 'Where APPSC has published a final answer key, our answers follow it. Where it has not, we work out the answer and mark it as unofficial in the app.',
       },
       {
         q: 'Is there a free APPSC test available?',
@@ -434,7 +435,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
       },
       {
         q: 'Are question keys verified with TSPSC final keys?',
-        a: 'Yes. Every question is verified against final master answer keys published by TSPSC after resolving candidate objections.',
+        a: 'Where TSPSC has published a final answer key, our answers follow it. Where it has not, we work out the answer and mark it as unofficial in the app.',
       },
       {
         q: 'How does timed mode help for TSPSC Group 1?',
@@ -467,96 +468,62 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
 
   '/police-si-pyq': {
     path: '/police-si-pyq',
-    badge: 'APSLPRB · TSLPRB · Police SI Prelims & Mains · Official PYQ Practice',
-    h1: 'Telangana & AP Police SI Previous Year Question Papers (TSLPRB & APSLPRB)',
+    badge: `TSLPRB · APSLPRB · ${POLICE_SI_PAPER_COUNT} SI papers · 2016 to 2023`,
+    h1: 'TS SI & AP SI Previous Year Question Papers with Answers (2016–2023)',
     directAnswer:
-      'Ace the Andhra Pradesh (APSLPRB) and Telangana (TSLPRB) Police Sub-Inspector (SCT SI Civil / AR / APSP / TSSP) recruitment exams. ParikshaGPT provides authentic previous year question papers for both Preliminary and Final Written Examinations (Mains), covering Arithmetic, Reasoning, and General Studies with timed test simulation and step-by-step AI solutions.',
-    ctaPrimaryText: 'Practice Free Police SI Paper',
+      `Practise ${POLICE_SI_PAPER_COUNT} real Police Sub-Inspector papers from TSLPRB and APSLPRB, about ${Math.floor(POLICE_SI_QUESTION_COUNT / 100) * 100} questions in all: TS SI Prelims 2016, 2018 and 2022, TS SI Mains Arithmetic & Reasoning and General Studies (2016, 2018, 2023), AP SI Prelims 2018 and AP SI Mains 2023. Every question has an answer and an explanation. Practise topic by topic or take a full paper in timed exam mode.`,
+    ctaPrimaryText: 'Practise a free SI paper',
     ctaPrimaryHref: '/#login',
-    ctaSecondaryText: 'View SI Plans',
-    ctaSecondaryHref: '/pricing',
+    ctaSecondaryText: 'See all SI papers',
+    ctaSecondaryHref: '#si-papers',
     highlights: [
-      { title: 'APSLPRB & TSLPRB Coverage', desc: 'Verified papers for both Andhra Pradesh and Telangana Police recruitment boards.' },
-      { title: 'Prelims & Mains Papers', desc: 'Covers Arithmetic, Reasoning, and General Studies papers for both exam stages.' },
-      { title: 'Step-by-Step Aptitude Solutions', desc: 'Step-by-step mathematical derivations and shortcuts for speed in calculations.' },
-      { title: '3-Hour Timed Exam Simulation', desc: 'Replicates authentic 180-minute hall conditions with negative marking penalties.' },
+      { title: 'TS SI Prelims and Mains', desc: 'Prelims 2016, 2018, 2022 and both Mains papers from 2016, 2018 and 2023.' },
+      { title: 'AP SI papers', desc: 'AP SI Prelims General Studies 2018 and AP SI Mains 2023, with the board’s final key.' },
+      { title: 'Answers with explanations', desc: 'Every question shows the answer and why it is right, including the working for arithmetic.' },
+      { title: 'Timed exam mode', desc: 'Take a full paper against the clock and see your score and mistakes by subject.' },
     ],
-    tableTitle: 'AP & TS Police Sub-Inspector (SI) Exam Pattern Overview',
-    tableHeaders: ['Recruitment Board', 'Exam Stage', 'Paper Details', 'Questions', 'Marks', 'Duration'],
+    tableTitle: 'TS SI & AP SI Exam Pattern',
+    tableHeaders: ['Board', 'Stage', 'Paper', 'Questions', 'Time'],
     tableRows: [
-      ['APSLPRB (AP Police)', 'Preliminary Written Test', 'Paper I: Arithmetic & Reasoning', '100 MCQs', '100 Marks', '3 Hours (180 mins)'],
-      ['APSLPRB (AP Police)', 'Preliminary Written Test', 'Paper II: General Studies', '100 MCQs', '100 Marks', '3 Hours (180 mins)'],
-      ['TSLPRB (TS Police)', 'Preliminary Written Test', 'Arithmetic, Reasoning & General Studies', '200 MCQs', '200 Marks', '3 Hours (180 mins)'],
-      ['APSLPRB / TSLPRB', 'Final Written Exam (Mains)', 'Objective GS and Arithmetic/Mental Ability', '100-200 MCQs', '100-200 Marks', '3 Hours per paper'],
+      ['TSLPRB (Telangana)', 'Preliminary written test', 'Arithmetic & Reasoning + General Studies', '200', '3 hours'],
+      ['TSLPRB (Telangana)', 'Final written exam (Mains)', 'Arithmetic & Test of Reasoning / Mental Ability', '200', '3 hours'],
+      ['TSLPRB (Telangana)', 'Final written exam (Mains)', 'General Studies', '200', '3 hours'],
+      ['APSLPRB (Andhra Pradesh)', 'Preliminary written test', 'Paper I Arithmetic & Reasoning, Paper II General Studies', '100 each', '3 hours each'],
     ],
-    syllabusTitle: 'Police Sub-Inspector Syllabus & Subject Structure',
+    syllabusTitle: 'What Police SI Papers Ask',
     syllabusSections: [
       {
-        title: 'Arithmetic & Test of Reasoning',
+        title: 'Arithmetic & Reasoning',
         items: [
-          'Number Systems, HCF & LCM, Ratio & Proportion, Averages, Percentages',
-          'Profit & Loss, Simple & Compound Interest, Work & Time, Distance & Speed',
-          'Data Interpretation, Tables, Graphs, and Sequence Analysis',
-          'Verbal & Non-Verbal Reasoning, Coding-Decoding, Blood Relations, Syllogisms, Clocks & Calendars',
+          'Number system, ratio and proportion, averages, percentages',
+          'Profit and loss, simple and compound interest, time and work, time and distance',
+          'Data interpretation from tables and graphs',
+          'Coding-decoding, blood relations, series, syllogisms, clocks and calendars, figure reasoning',
         ],
       },
       {
-        title: 'General Studies & Policing Awareness',
+        title: 'General Studies',
         items: [
-          'General Science: Physics, Chemistry, Biology in daily life and technological advances',
-          'Current Affairs: National & International events with state significance',
-          'History of India: Modern Indian History, Freedom Struggle, and State Heritage',
-          'Geography of India: Physical, Economic, and Regional Geography',
-          'Indian Polity & Constitution, Police Administration, Human Rights basics',
-          'Telangana / Andhra Pradesh State History, Culture, and Economy',
+          'History of India and of Telangana / Andhra Pradesh',
+          'Geography of India and the state',
+          'General science and technology',
+          'Indian polity and economy',
+          'Current affairs, national and state',
         ],
       },
     ],
-    featuresTitle: 'Why Police SI Aspirants Prepare on ParikshaGPT',
+    featuresTitle: 'How Students Use These Papers',
     features: [
-      { title: 'Step-by-Step Numerical Shortcuts', desc: 'Learn conceptual formulas and calculation tricks to solve quantitative questions within 45 seconds.' },
-      { title: '180-Minute Exam Hall Conditioning', desc: 'Build mental stamina for long 3-hour shifts with authentic countdown clocks and negative marking.' },
-      { title: 'Dual Board Advantage', desc: 'Practice overlapping topics across APSLPRB and TSLPRB to ensure zero surprises in your exam.' },
+      { title: 'Start with one full paper', desc: 'Take the latest paper in timed mode to see where you stand.' },
+      { title: 'Fix weak topics', desc: 'Practise only the arithmetic or GS topics where you lost marks, across all years.' },
+      { title: 'Read every explanation', desc: 'Check the working on questions you got wrong or guessed.' },
     ],
-    faqs: [
-      {
-        q: 'Which police recruitment boards are covered on ParikshaGPT?',
-        a: 'We cover both APSLPRB (Andhra Pradesh State Level Police Recruitment Board) and TSLPRB (Telangana State Level Police Recruitment Board).',
-      },
-      {
-        q: 'Are both Prelims and Mains SI question papers included?',
-        a: 'Yes. The question bank includes verified papers from both the Preliminary Written Test and Final Written Examination (Mains).',
-      },
-      {
-        q: 'Does ParikshaGPT provide step-by-step arithmetic solutions?',
-        a: 'Yes. Every quantitative aptitude question features step-by-step derivations, formulas, and shortcut methods.',
-      },
-      {
-        q: 'Are Police SI questions and explanations available in Telugu?',
-        a: 'No. All Police SI question papers, test simulations, and AI explanations on ParikshaGPT are strictly in English.',
-      },
-      {
-        q: 'How does timed mode help for the SI exam?',
-        a: 'The SI exam demands solving 100 to 200 questions within 180 minutes. Timed mode trains you to maintain speed while avoiding negative-marking traps.',
-      },
-      {
-        q: 'Are answer keys verified from official police board sources?',
-        a: 'Yes. All keys are verified against the final master answer keys published by APSLPRB and TSLPRB.',
-      },
-      {
-        q: 'Can I practice on a smartphone?',
-        a: 'Yes. The platform is responsive and mobile-optimized, allowing seamless practice on phones anytime, anywhere.',
-      },
-      {
-        q: 'Is there a free SI practice paper available?',
-        a: 'Yes. You can attempt a free official Police SI paper immediately without entering payment details.',
-      },
-    ],
+    faqs: POLICE_SI_FAQS,
     relatedLinks: [
-      { title: 'APPSC Group 1 & 2 PYQ Practice', href: '/appsc-pyq', description: 'Practice APPSC General Studies screening papers for broader GS preparation.' },
-      { title: 'TSPSC Group 1 & 2 PYQ Practice', href: '/tspsc-pyq', description: 'Practice TSPSC General Studies & Mental Ability papers.' },
-      { title: 'UPSC CSE Prelims PYQ Practice', href: '/upsc-pyq', description: 'Solve UPSC Prelims questions to master high-difficulty GS concepts.' },
-      { title: 'Free Science Study Notes', href: '/study-material', description: 'Download free Biology, Physics, and Chemistry revision notes for SI exams.' },
+      { title: 'TSPSC Previous Papers', href: '/tspsc-pyq', description: 'TSPSC papers for Telangana General Studies practice.' },
+      { title: 'APPSC Previous Papers', href: '/appsc-pyq', description: 'Andhra Pradesh PSC papers for General Studies practice.' },
+      { title: 'All Solved Papers', href: '/papers', description: 'Every paper on ParikshaGPT with sample solved questions.' },
+      { title: 'Daily Current Affairs', href: '/current-affairs', description: 'Free daily current affairs for the GS paper.' },
     ],
   },
 
@@ -707,7 +674,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ],
     featuresTitle: 'Our Approach to Question Bank Quality',
     features: [
-      { title: 'Uncompromising Verification Standard', desc: 'Papers are only added after every question and option is meticulously verified against the published master key.' },
+      { title: 'Uncompromising Verification Standard', desc: 'Every question and option is checked against the published question paper. Answers follow the final key where one is published, and are marked unofficial where not.' },
       { title: 'Multi-Exam Practice from One Account', desc: 'Many aspirants appear for both UPSC and their home State PSC. ParikshaGPT makes cross-exam practice seamless.' },
       { title: 'Subject & Topic Filtering', desc: 'Isolate specific subjects like Indian Polity across multiple exam papers to test your deep subject mastery.' },
     ],
@@ -931,7 +898,7 @@ export const SEO_PAGE_CONTENT: Record<PublicLandingPath, SeoPageContent> = {
     ctaSecondaryHref: '/exams',
     highlights: [
       { title: '100% Official Question Papers', desc: 'Zero synthetic or hallucinated MCQs. Every single question has appeared in an official examination.' },
-      { title: 'Final Revised Key Matching', desc: 'Every answer is verified against final master keys published after commission objection windows.' },
+      { title: 'Final Revised Key Matching', desc: 'Answers follow the final key published after the objection window. Where no final key exists, the answer is marked unofficial.' },
       { title: 'Pattern Intelligence Taxonomy', desc: 'Questions classified across three pedagogical layers: frame, distractor trap, and cognitive skill.' },
       { title: 'Strictly in English', desc: 'Complete focus on high-fidelity English papers across all covered commissions.' },
     ],

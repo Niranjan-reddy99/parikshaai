@@ -95,8 +95,13 @@ def client_ip(request: Request) -> str:
                   "TRUSTED_PROXY_SECRET on Cloud Run, so visitors may share one request limit. "
                   "Set both to the same value.", warning=True)
         elif request.headers.get("cf-ray") or request.headers.get("cf-connecting-ip"):
+            # Host, path and agent say who sent it: our Worker on another route, or
+            # someone else's Cloudflare service calling the run.app address directly.
+            seen = (f"host={request.headers.get('host', '?')[:80]} path={request.url.path[:120]} "
+                    f"agent={(request.headers.get('user-agent') or '-')[:120]}")
             _note("missing", "A request came through Cloudflare without the Worker password: check that the "
-                  "Worker has PROXY_SECRET and the new code (deploy/cloudrun/README.md).", warning=True)
+                  "Worker has PROXY_SECRET and the new code (deploy/cloudrun/README.md). "
+                  f"Example request: {seen}", warning=True)
 
     hops = [h for h in (_parse_ip(p) for p in request.headers.get("x-forwarded-for", "").split(",")) if h]
     if hops:

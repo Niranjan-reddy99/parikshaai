@@ -111,6 +111,13 @@ def test_cloudflare_request_without_password_is_logged(monkeypatch, notes):
     assert len(notes) == 1 and "without the Worker password" in notes[0]
 
 
+def test_cloudflare_request_without_password_says_who_sent_it(monkeypatch, notes):
+    monkeypatch.setenv("TRUSTED_PROXY_SECRET", "s3cret")
+    client_ip(_req({"CF-Ray": "abc-BOM", "Host": "parikshagpt-api.run.app", "User-Agent": "SomeBot/1.0"}))
+    assert "host=parikshagpt-api.run.app" in notes[0]
+    assert "path=/" in notes[0] and "agent=SomeBot/1.0" in notes[0]
+
+
 def test_nothing_logged_without_a_secret_or_for_direct_calls(monkeypatch, notes):
     monkeypatch.delenv("TRUSTED_PROXY_SECRET", raising=False)
     client_ip(_req({"X-Proxy-Secret": "x", "CF-Ray": "abc"}))

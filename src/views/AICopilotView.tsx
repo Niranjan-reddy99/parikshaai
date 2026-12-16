@@ -23,6 +23,7 @@ import { API_BASE, apiFetch } from "../lib/api";
 import { FeatureTourPopover, TourStep } from "../components/FeatureTourPopover";
 import { formatMatchQuestionMarkdown } from "../lib/matchTableHelper";
 import { MathText } from "../lib/MathText";
+import { useToast } from "../components/Toast";
 import { Chiluka } from "../components/mascot/Chiluka";
 import "../styles/play/copilot.css";
 
@@ -127,6 +128,7 @@ export function AICopilotView({
   isPremium = false,
   onOpenPremium,
 }: AICopilotViewProps = {}) {
+  const { showToast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -243,7 +245,7 @@ export function AICopilotView({
 
   const toggleListening = () => {
     if (!recognitionRef.current) {
-      alert("Voice speech recognition is not supported in this browser. Please use Chrome or Safari.");
+      showToast("Voice typing doesn't work in this browser. Please use Chrome or Safari.", "info");
       return;
     }
 

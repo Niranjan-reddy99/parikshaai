@@ -3184,6 +3184,10 @@ def _explanation_contradicts_answer(explanation: str, correct_answer: str) -> bo
     """
     Return True if the explanation text asserts a DIFFERENT option than correct_answer.
     Catches patterns like "Option B is correct" when correct_answer is "A".
+
+    Statement questions label their statements A-D too, so "Statement A is
+    correct" or "Conclusion B is correct" talks about a statement, not an
+    option, and must not count.
     """
     if not explanation or not correct_answer:
         return False
@@ -3191,7 +3195,8 @@ def _explanation_contradicts_answer(explanation: str, correct_answer: str) -> bo
     wrong = [opt for opt in ("A", "B", "C", "D") if opt != stored]
     for w in wrong:
         if re.search(
-            rf'\b(?:option\s+)?{w}\s+is\s+(?:the\s+)?(?:correct|right|answer)\b'
+            rf'\b(?<!statement )(?<!statements )(?<!conclusion )(?<!assertion )(?<!reason )'
+            rf'(?:option\s+)?{w}\s+is\s+(?:the\s+)?(?:correct|right|answer)\b'
             rf'|\bcorrect\s+answer\s+is\s+{w}\b'
             rf'|\banswer\s+is\s+{w}\b',
             explanation,

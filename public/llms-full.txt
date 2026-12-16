@@ -124,7 +124,7 @@ ParikshaGPT provides free visual revision handbooks for registered aspirants:
 ParikshaGPT enforces a rigorous 4-stage pipeline for every paper uploaded to the platform:
 
 1. **Stage 1 — Official Booklet Extraction**: Questions and option keys are digitized directly from original commission question booklets (Series A/B/C/D) published by UPSC, APPSC, TSPSC, APSLPRB, or TSLPRB.
-2. **Stage 2 — Master Key Calibration**: Answer keys are verified against the final revised answer keys issued by the respective commission after objection windows close. Canceled or deleted questions are flagged.
+2. **Stage 2 — Answer Keys**: Where the commission has published a final answer key, answers follow it. Where no final key is available, ParikshaGPT works out the answer itself and marks it as unofficial. Questions the commission deleted are marked as deleted and not scored.
 3. **Stage 3 — Pattern Intelligence & AI Explanation Review**: Every question is classified by Question Frame (e.g., statement-based), Examiner Trap (e.g., absolute qualifier, negation), and Cognitive Skill, and paired with multi-layer AI explanations.
 4. **Stage 4 — Aspirant Feedback Loop & 48-Hour SLA**: Aspirants can flag disputed questions directly in the practice interface. All flagged items are re-verified by human subject reviewers within 48 hours.
 

@@ -7,6 +7,7 @@ import { type AppUser, type CommissionMap, type View } from '../../types';
 import { type UserStats, xpToLevel } from '../../lib/stats';
 import { API_BASE } from '../../lib/api';
 import { supabase } from '../../supabase';
+import { photoProblem, uploadProfilePhoto } from '../../lib/profilePhoto';
 import { useAuth } from '../../contexts/AuthContext';
 import { Avatar } from '../../components/avatar/Avatar';
 import { AvatarPicker } from '../../components/avatar/AvatarPicker';
@@ -145,24 +146,29 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
   };
 
   const uploadPhoto = async (file: File) => {
-    if (!file.type.startsWith('image/')) { notify('Choose an image file', false); return; }
-    if (file.size > 3 * 1024 * 1024) { notify('Photo must be under 3 MB', false); return; }
+    const problem = photoProblem(file);
+    if (problem) { notify(problem, false); return; }
     setPhotoUploading(true);
     try {
-      const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-      const path = `${user.uid}/avatar-${Date.now()}.${extension}`;
-      const { data, error } = await supabase.storage
-        .from('profile-photos')
-        .upload(path, file, { contentType: file.type, upsert: true });
-      if (error) throw error;
-      const { data: { publicUrl } } = supabase.storage.from('profile-photos').getPublicUrl(data.path);
+      const publicUrl = await uploadProfilePhoto(user.uid, file);
       // An uploaded photo replaces any illustrated avatar they had chosen.
-      await supabase.auth.updateUser({ data: { avatar_url: publicUrl, pariksha_avatar_id: null } });
+      // Saved under our own key: Google rewrites avatar_url at every sign-in.
+      const { error: saveError } = await supabase.auth.updateUser({ data: { pariksha_photo_url: publicUrl, pariksha_avatar_id: null } });
+      if (saveError) throw saveError;
       setAvatarUrl(publicUrl);
       await syncProfile({ photoURL: publicUrl });
+      // The leaderboard reads the avatar choice from the profile table: clear it too.
+      try {
+        const token = await user.getIdToken();
+        await fetch(`${API_BASE}/me/avatar`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ avatar_id: null }),
+        });
+      } catch { /* picked up the next time they save an avatar */ }
       notify('Photo updated');
     } catch {
-      notify('Could not upload the photo', false);
+      notify('Could not upload the photo. Try again.', false);
     } finally {
       setPhotoUploading(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -204,7 +210,7 @@ export function ProfilePage({ user, stats, commissionMap, handleLogout, isPremiu
       <input
         ref={photoInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];

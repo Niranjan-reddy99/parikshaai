@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../supabase';
 import { API_BASE } from '../../lib/api';
-import { AVATARS, avatarById, avatarIdFromUrl } from '../../lib/avatars';
+import { AVATARS, avatarById, avatarIdFromUrl, ownPhoto } from '../../lib/avatars';
 import { phCapture } from '../../lib/posthog';
 import type { AppUser } from '../../types';
 import { Avatar } from './Avatar';
@@ -44,8 +44,7 @@ export function AvatarPicker({ user, open, onClose, onSaved, onUploadPhoto }: Av
       phCapture('avatar_picker_opened', { current: current === 'photo' ? 'photo' : current });
       void supabase.auth.getSession().then(({ data }) => {
         const meta = (data.session?.user.user_metadata ?? {}) as Record<string, unknown>;
-        const photo = meta.avatar_url ?? meta.picture;
-        setGooglePhoto(typeof photo === 'string' && photo ? photo : null);
+        setGooglePhoto(ownPhoto(meta));
       }).catch(() => setGooglePhoto(null));
     } else if (!open && d.open) {
       d.close();

@@ -83,6 +83,33 @@ footer{border-top:1px solid var(--line);margin-top:30px;padding:22px 0 40px;colo
 footer a{color:var(--ink-3);margin-right:14px}
 `;
 
+/**
+ * PostHog page-view tracking for the static pages, so visits from Google to
+ * these pages (and the sign-ups and payments that follow) show up next to the
+ * app's own events. Same project key and host as the app (VITE_POSTHOG_KEY,
+ * VITE_POSTHOG_HOST, set in the deploy build). Same site, so the visitor keeps
+ * one PostHog id when they move on into the app. Empty when no key is set, as in
+ * local builds. The loader is PostHog's standard snippet; it downloads the
+ * library after the page has loaded.
+ */
+export function analyticsSnippet(kind: string): string {
+  const key = (process.env.VITE_POSTHOG_KEY || '').trim();
+  if (!key) return '';
+  const host = (process.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com').trim().replace(/\/+$/, '');
+  const config = JSON.stringify({
+    api_host: host,
+    autocapture: true,
+    capture_pageview: true,
+    capture_pageleave: true,
+    person_profiles: 'identified_only',
+  }).replace(/</g, '\\u003c');
+  return `<script>
+!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+posthog.init(${JSON.stringify(key)},${config});
+posthog.register({static_page:${JSON.stringify(kind)}});
+</script>`;
+}
+
 export function shell(opts: {
   path: string; title: string; description: string; body: string; jsonLd: object[];
   /** Extra styles for this kind of page. */
@@ -91,6 +118,8 @@ export function shell(opts: {
   ogType?: string;
   /** Extra <head> tags (already escaped). */
   head?: string;
+  /** What kind of static page this is, sent with PostHog events ("paper", "exam-hub", ...). */
+  kind?: string;
 }): string {
   const url = `${SITE_URL}${opts.path}`;
   return `<!doctype html>
@@ -138,6 +167,7 @@ ${opts.body}
   <p><a href="/">Home</a><a href="/papers">Solved papers</a><a href="/current-affairs">Current affairs</a><a href="/exams">Exams</a><a href="/pricing">Pricing</a><a href="/contact">Contact</a><a href="/legal">Privacy &amp; Terms</a></p>
   <p>&copy; ${new Date().getFullYear()} ParikshaGPT</p>
 </div></footer>
+${analyticsSnippet(opts.kind ?? 'static')}
 </body>
 </html>
 `;

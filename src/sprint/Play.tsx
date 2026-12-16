@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { COMBO_AFTER, pointsFor } from './engine';
 import { prefersReducedMotion } from './fx';
 import { checkTyped } from './maths';
@@ -56,6 +56,9 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
   const [callout, setCallout] = useState<{ id: number; text: string } | null>(null);
   const [clockStart, setClockStart] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  // The "Leave this game?" popup is open. The round clock stops while it is.
+  const [leaving, setLeaving] = useState(false);
+  const pausedAt = useRef<number | null>(null);
 
   const outcomes = useRef<Outcome[]>([]);
   const shownAt = useRef(Date.now());
@@ -130,10 +133,10 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
   // ── Timed round clock ───────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!timed || !clockStart || phase === 'intro') return undefined;
+    if (!timed || !clockStart || phase === 'intro' || leaving) return undefined;
     const t = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(t);
-  }, [timed, clockStart, phase]);
+  }, [timed, clockStart, phase, leaving]);
 
   useEffect(() => {
     if (!timed || !clockStart || remainingMs > 0 || phase === 'intro') return;
@@ -209,8 +212,25 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
     setPhase('play');
   }, []);
 
+  // Leaving before any answer needs no question. After that, ask in our own
+  // popup (not the browser's) and stop the clock until the player decides.
   const exit = () => {
-    if (outcomes.current.length === 0 || window.confirm('Leave this game? Your score so far will not be saved.')) onExit();
+    if (outcomes.current.length === 0) { onExit(); return; }
+    if (leaving) return;
+    pausedAt.current = Date.now();
+    setLeaving(true);
+  };
+
+  const keepPlaying = () => {
+    const t = Date.now();
+    const paused = pausedAt.current === null ? 0 : t - pausedAt.current;
+    pausedAt.current = null;
+    // Give back the time the popup was open, to the round clock and to the
+    // question's speed bonus.
+    setClockStart((c) => (c === null ? c : c + paused));
+    shownAt.current = Math.min(shownAt.current + paused, t);
+    setNow(t);
+    setLeaving(false);
   };
 
   // ── Keyboard ────────────────────────────────────────────────────────────
@@ -218,6 +238,10 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (leaving) {
+        if (e.key === 'Escape') { e.preventDefault(); keepPlaying(); }
+        return;
+      }
       if (e.key === 'Escape') { exit(); return; }
       if (phase === 'intro' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); startRound(); return; }
       if (!item) return;
@@ -303,6 +327,44 @@ export function Play({ session, onFinish, onExit }: PlayProps) {
         </span>
       )}
       {callout && <div key={`callout-${callout.id}`} className="sp-callout" role="status">{callout.text}</div>}
+      {leaving && <LeaveDialog onStay={keepPlaying} onLeave={onExit} />}
+    </div>
+  );
+}
+
+/**
+ * "Leave this game?" in the game's own look. "Keep playing" has the focus, so
+ * Enter, Escape (handled with the game's keys) and a tap outside all stay in
+ * the game; Tab moves only between the two buttons.
+ */
+export function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  const stayRef = useRef<HTMLButtonElement>(null);
+  const leaveRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { stayRef.current?.focus(); }, []);
+  const trapTab = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    e.stopPropagation();
+    (document.activeElement === stayRef.current ? leaveRef : stayRef).current?.focus();
+  };
+  return (
+    <div className="sp-modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onStay(); }}>
+      <div
+        className="sp-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="sp-leave-title"
+        aria-describedby="sp-leave-text"
+        onKeyDown={trapTab}
+      >
+        <span className="sp-modal-icon" aria-hidden="true">🚪</span>
+        <h2 id="sp-leave-title">Leave this game?</h2>
+        <p id="sp-leave-text">Your score so far will not be saved.</p>
+        <div className="sp-btn-row">
+          <button ref={leaveRef} type="button" className="sp-btn sp-btn-danger" onClick={onLeave}>Leave</button>
+          <button ref={stayRef} type="button" className="sp-btn sp-btn-brand" onClick={onStay}>Keep playing</button>
+        </div>
+      </div>
     </div>
   );
 }

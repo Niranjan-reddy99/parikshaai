@@ -4,6 +4,61 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-16 — More Google and AI-search traffic (not live yet)
+
+### Added
+- One page per exam that lists every paper of that exam, for example "TSPSC Group 2 Previous Year Question Papers with Answers". Students search for the exam, not for one paper, and we had no page for those searches (Search Console showed us at positions 28–53 for them). Each page has the paper list, the subject split and most-asked topics across all papers, solved sample questions and FAQs. 14 pages are made automatically from the papers we have (TSPSC Group 1/2/3 and AEE, APPSC Group 1/2, DEO, ATWO, EO Grade 3, NTR University Junior Assistant, AP High Court, TS Constable, UPSC Prelims and CAPF). New papers join their exam's page automatically.
+- PostHog now records visits to the static paper and current-affairs pages, so we can see which Google pages bring sign-ups and payments. Before this, those visits were invisible.
+- `llms.txt` (the summary file AI answer engines read) now lists every exam page and paper page.
+
+### Changed
+- Paper page titles now say "Previous Year Question Paper with Answers", the words people search with, and each paper page links to its exam's page.
+
+### Fixed
+- Several pages claimed every answer is checked against the commission's final key, and paper pages said every full paper is free to practise. Neither is true: many keys are our own (marked unofficial in the app), and one paper per exam board is free. The wording now says exactly that.
+
+## 2026-12-16 — Police SI page rebuilt for Google (not live yet)
+
+### Changed
+- The /police-si-pyq page now targets what students search for ("TS SI previous year question papers with answers"). It lists all 11 TS SI and AP SI papers (2016–2023) plus the 4 TS Constable papers, each linking to its solved-paper page, shows question counts and whether the answers follow the board's final key or our own (unofficial) key, and the most-asked subjects across those papers. It also has a Telugu line, a new title and description, and its own FAQs. Two wrong claims were removed: that every key is checked against the official key (only 5 of the 11 SI papers are), and that nothing is in Telugu. No PDF download, by choice. The list is kept by hand in one file, so it must be updated when a police paper is added or renamed.
+
+## 2026-12-16 — Student-reported questions (live in the database)
+
+### Fixed
+- 4 questions that students reported as "wrong answer" really had a wrong key: TSLPRB SI 2018 Arithmetic & Reasoning Q52 (SUW), Q53 (YRVQJ) and Q100 (6), and TSLPRB SI GS 2022 Q29 (75 minutes). Keys corrected, and their explanations cleaned up: the old "Note: the recorded key shows…" lines are gone, and Q100's explanation now includes the survey details it depends on. The Madras Native Association explanation now says 1852 (it said 1849). All logged in `question_repairs` (source `owner_review_2026_12_16`).
+- TSLPRB SI 2018 prelims: 12 questions that couldn't be answered without the original paper are now complete, using the owner's copy of the question paper. Q80, Q82, Q83, Q90, Q93 and Q94 now show their figures, and Q95–Q96 show the heat-index table. The pictures are cut from the paper with the pen marks removed and stored in `question-images/TSLPRB_SI_PRELIMS/2018/`. Q89 now carries the coding rule, and Q98–Q100 carry the survey details. Each key was worked out again from the figures and all were already right. Eight new step-by-step explanations were written. Q81 (number crosses) is hidden for review, because no rule fits all its figures for certain.
+- 39 questions marked "explanation contradicts the answer" were read in full (question, options, key, explanation) and put back for students. Their keys were right. Most were false alarms: the checker read "Statement A is correct" as "the answer is A". One explanation really was wrong (TSPSC Group 2 2024 Paper 4 Q73, Telugu identity) and was rewritten. About a dozen other explanations got small fixes: "Option B" where they meant "Statement B", one made-up figure and two made-up dates removed, the GCI 2016-17 topper added, and TSPSC CDPO Q41's broken option labels cleaned. Still hidden: APPSC ATWO 2025 Q137 (its graph is missing) and TSPSC CDPO 2023 Q31 (two of its options are both right for September 2022).
+- 6 questions the commission had deleted were still treated as normal questions, with an answer, an explanation and a place in mock scores, even though their own text said "deleted by the commission": UPSC Prelims GS 2026 Q64, APPSC Group 2 Prelims 2023 Q127, Q130 and Q144, APPSC FSO 2025 Q36 and APPSC EO Grade 3 2025 Q111. They are now marked deleted, so students see the "deleted by the commission" note and they don't count in the score.
+- The last 12 doubtful questions were read in full and settled:
+  - 4 keys corrected:
+    - TSLPRB SI Mains GS 2018 Q28 → B (Article 324(2) covers the appointment).
+    - TSLPRB SI Mains GS 2018 Q132 → A (the Reason is plainly false).
+    - TSPSC AEE Civil 2023 Q48 → D (all three statements are wrong).
+    - TSPSC AO 2023 Q138 → C (both sentences are correct).
+  - TSPSC CDPO 2023 Q31 now accepts both Chhattisgarh and Himachal Pradesh, which were both in the September 2022 decision.
+  - TSLPRB 2018 Q141's garbled question was rebuilt as "who may direct that an Act of Parliament shall not apply to a Scheduled Area" (Governor).
+  - Q191's cut-off option now reads "P. Laxma Goud".
+  - All of these have new explanations and are logged in `question_repairs`.
+  - 5 are hidden until the original paper is checked, because what we stored doesn't match any key: TSLPRB 2018 Q147 (no option is right as stored), TSLPRB 2016 Q40 (statements mixed up with another reserve), TSPSC Group 4 2023 Q104 (says the Supreme Court impeaches the President), and APPSC ATWO 2025 Q136–137 (data and graph missing).
+
+### Fixed (code, not live yet)
+- The answer-vs-explanation checker no longer counts "Statement A is correct", "Conclusion B is correct", "Assertion …" or "Reason …" as naming an option, so statement-type questions stop being hidden by mistake. A real "Option C is correct" in the same text is still caught.
+
+## 2026-12-15 — Question fixes (live in the database)
+
+### Fixed
+- 16 questions had a wrong answer key, so students picking the right answer were marked wrong (7 in UPSC Geo-Scientist 2026, 4 in AP High Court English/reasoning, 2 in UPSC CAPF 2025, and 1 each in UPSC CDS-2 2025, APPSC FBO 2025 and APSLPRB SI 2018). Each was checked in full (question, options, key, explanation) and fixed; every change is recorded in `question_repairs` (source `owner_review_2026_12_15`) with the old key and the reason. Two explanations were rewritten (APSLPRB SI 2023 Q153 argued for the wrong statement; a floating-block physics one had a confusing line). Past answers are not re-scored.
+
+## 2026-12-15 — After go-live (not live yet)
+
+### Changed
+- Leaving a Sprint game mid-way now asks "Leave this game?" in the game's own popup instead of the browser's plain "parikshagpt.in says" box. "Keep playing" is the default (Escape and tapping outside also keep playing), and the round clock stops while the popup is open.
+- No browser pop-ups are left in the app. Ask AI's "voice typing doesn't work in this browser" message is now a small in-app notice, and the owner's "Delete Question" button asks "Delete forever?" with "Keep it" / "Yes, delete" inside the edit popup. (The "Leave site?" box on closing the tab during a mock test stays: browsers don't let any website change that one.)
+
+### Fixed
+- Uploading your own profile photo never worked: the storage folder it saves to was never created on the live database, so every try said "Could not upload the photo". The folder now exists (applied live), photos only (JPG, PNG, WebP, up to 3 MB), and each student can write only to their own folder. With the next release, an uploaded photo also stays after signing in again (Google used to overwrite it), a new upload deletes the old one, and it clears any illustrated avatar on the leaderboard too.
+- The "came through Cloudflare without the Worker password" log line now shows that request's host, path and browser name, so we can tell who is sending it.
+
 ## 2026-12-15 — Review follow-ups (not live yet)
 
 ### Added

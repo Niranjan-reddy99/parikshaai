@@ -12,14 +12,16 @@
   - Launch Offer (First 100 Aspirants): 70% off Premium — ₹299 for 6 months (original ₹997) or ₹599 for 12 months (original ₹1,997).
   - All-Inclusive: One subscription unlocks all commissions; all future papers added during subscription are included at zero extra cost.
 - **Study Notes**: Free downloadable visual revision handbooks for Biology, Physics, Chemistry, and PIB Current Affairs.
-- **Language**: All question papers, practice tests, and AI explanations are strictly in English.
+- **Language**: Question papers, practice tests and explanations are in English.
 
 ## Practice Modules
 
 - [UPSC CSE Prelims PYQ Practice](https://parikshagpt.in/upsc-pyq): Official UPSC Prelims GS Paper 1, CDS, CAPF, and NDA past papers with AI explanations and statement-trap detection.
 - [APPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/appsc-pyq): Official APPSC Group 1 Screening Test, Group 2 General Studies, and AEE papers with AP Reorganisation Act 2014 and state GK coverage (English medium).
 - [TSPSC Group 1 & 2 PYQ Practice](https://parikshagpt.in/tspsc-pyq): Official TSPSC Group 1 Prelims, Group 2 GS, DAO, and AEE papers with dedicated Telangana Movement (1948-2014) and state policies analysis (English medium).
-- [Police Sub-Inspector SI PYQ Papers](https://parikshagpt.in/police-si-pyq): APSLPRB and TSLPRB Sub-Inspector Preliminary and Mains past papers with step-by-step arithmetic and reasoning shortcuts (English medium).
+- [TS SI & AP SI Previous Year Question Papers](https://parikshagpt.in/police-si-pyq): Every TSLPRB and APSLPRB Sub-Inspector paper on ParikshaGPT (TS SI Prelims 2016, 2018, 2022; TS SI Mains 2016, 2018, 2023; AP SI Prelims 2018 and Mains 2023) with answers and explanations.
+- [Solved previous year papers](https://parikshagpt.in/papers): Every paper with subject-wise analysis, most-asked topics and solved sample questions, grouped by exam.
+- [Daily current affairs](https://parikshagpt.in/current-affairs): Free daily current affairs for APPSC, TGPSC and UPSC with key facts and practice questions.
 
 ## Platform Resources & Information
 
