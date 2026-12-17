@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-17 — Current Affairs link stays in the menu (not live yet)
+
+### Fixed
+- The Current Affairs link in the side menu sometimes went missing. It only appeared after the server confirmed there was an edition, so it was hidden while the server was slow to answer, and one failed check hid it until a later check worked. Now the link shows straight away, a failed check keeps the last good answer, and only the server itself saying there is no edition hides it.
+
 ## 2026-12-17 — Paper pages lead to practice (not live yet)
 
 ### Changed
