@@ -191,6 +191,7 @@ import { Avatar } from "./components/avatar/Avatar";
 import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
 import { CaNotify } from "./views/currentAffairs/CaNotify";
 import { PublicPageBar } from "./components/PublicPageBar";
+import { clearPaperIntent, paperTitle, parseExamDetailPath, peekPaperIntent, rememberPaperIntent, takePaperIntent, type PaperIntent } from "./lib/paperIntent";
 import { prefetchCaEdition, readCachedCaStatus, writeCachedCaStatus } from "./lib/caCache";
 import {
   type ExamOutline,
@@ -692,7 +693,13 @@ function AppContent() {
     let firstRunDone = false;
     try { firstRunDone = Boolean(localStorage.getItem(FIRST_RUN_KEY(user.uid))); } catch { /* storage blocked */ }
     // Students who already practise never see it; new students see it until they
-    // either start the quick test or choose to explore on their own.
+    // either start the quick test or choose to explore on their own. A student who
+    // signed in to practise one paper (from a public paper page) already chose: they
+    // go straight to that paper (the effect after the history router opens it).
+    if (peekPaperIntent()) {
+      try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "paper"); } catch { /* storage blocked */ }
+      return;
+    }
     if (!firstRunDone && (localStats.totalAnswered || 0) === 0) {
       setShowOnboarding(true);
     }
@@ -717,6 +724,18 @@ function AppContent() {
   };
 
   const [view, setRawView] = useState<View>("home");
+  /** The paper a signed-out visitor asked to practise, while sign-in is open for it. */
+  const [paperSignIn, setPaperSignIn] = useState<PaperIntent | null>(null);
+  /** Closing sign-in that was opened for one paper takes the visitor back to the page they came from. */
+  const closeAuthModal = () => {
+    setShowAuthModal(false);
+    const asked = paperSignIn;
+    if (!asked) return;
+    setPaperSignIn(null);
+    clearPaperIntent();
+    phCapture("paper_signin_closed", { exam_name: asked.examName, exam_year: asked.year, from: asked.from });
+    if (asked.from) window.location.assign(asked.from);
+  };
   const setView = (v: View | ((prev: View) => View)) => {
     const target = typeof v === 'function' ? v(view) : v;
     if (
@@ -974,6 +993,17 @@ function AppContent() {
     if (!user && authLoading) return;
     if (!user && view !== "home" && !GUEST_VIEWS.has(view)) {
       // Signed out on a page that needs an account: show the landing page at "/".
+      // A paper's page (usually from "Practise" on a public paper page) is kept, and
+      // the visitor is asked to sign in for that paper instead of being left on Home.
+      const wanted = view === "exam-detail"
+        ? parseExamDetailPath(window.location.pathname, window.location.search)
+        : null;
+      if (wanted) {
+        rememberPaperIntent(wanted);
+        setPaperSignIn({ ...wanted, at: Date.now() });
+        setShowAuthModal(true);
+        phCapture("paper_signin_prompted", { exam_name: wanted.examName, exam_year: wanted.year, from: wanted.from });
+      }
       setRawView("home");
       return;
     }
@@ -1124,6 +1154,22 @@ function AppContent() {
     // practice/mock/results/report: not restorable — stay on default 'home'
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Signed in after asking for one paper (see src/lib/paperIntent.ts): open it.
+  useEffect(() => {
+    if (!user) return;
+    const intent = takePaperIntent();
+    setPaperSignIn(null);
+    if (!intent) return;
+    setShowOnboarding(false);
+    setSelectedCommission(intent.commission);
+    setSelectedExamName(intent.examName);
+    setSelectedYear(intent.year);
+    if (intent.examType) setSelectedExamType(intent.examType);
+    setView("exam-detail");
+    phCapture("paper_intent_opened", { exam_name: intent.examName, exam_year: intent.year, from: intent.from });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
 
   // ── Navbar Dropdown ─────────────────────────────────────────────────────────
   const [examDropdownOpen, setExamDropdownOpen] = useState(false);
@@ -2658,8 +2704,9 @@ function AppContent() {
         <AnimatePresence>
           {showAuthModal && (
             <AuthModal
-              onClose={() => setShowAuthModal(false)}
+              onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
             />
           )}
         </AnimatePresence>
@@ -2719,8 +2766,9 @@ function AppContent() {
         <AnimatePresence>
           {showAuthModal && (
             <AuthModal
-              onClose={() => setShowAuthModal(false)}
+              onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
             />
           )}
         </AnimatePresence>
@@ -2747,8 +2795,9 @@ function AppContent() {
         <AnimatePresence>
           {showAuthModal && (
             <AuthModal
-              onClose={() => setShowAuthModal(false)}
+              onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
             />
           )}
         </AnimatePresence>
@@ -2784,8 +2833,9 @@ function AppContent() {
         <AnimatePresence>
           {showAuthModal && (
             <AuthModal
-              onClose={() => setShowAuthModal(false)}
+              onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
             />
           )}
         </AnimatePresence>

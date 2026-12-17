@@ -4,6 +4,13 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-17 — Paper pages lead to practice (not live yet)
+
+### Changed
+- On the public paper pages and exam pages, the sample questions can now be answered: tap an option to see if it is right, with the explanation. After three answers a short box offers the full paper. PostHog showed visitors came to study but every practise button sent them to the home page, so none started.
+- "Practise" buttons now sit at the top of each paper page, in the header, and next to "Open" in each exam page's paper list. They say plainly whether the paper is the free one for that board or part of Premium (₹299 for 6 months), and link to the free paper when it is not.
+- Tapping Practise without being signed in now opens the Google sign-in box named for that paper, and after sign-in the student lands straight on that paper instead of the home page and welcome screens. Closing the box takes them back to the paper page.
+
 ## 2026-12-16 — Faster discovery of new pages by search engines (not live yet)
 
 ### Added

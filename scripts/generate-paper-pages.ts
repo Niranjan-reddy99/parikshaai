@@ -64,6 +64,8 @@ interface ApiPaper {
   topics: { name: string; subject: string; count: number }[];
   formats: Record<Format, number>;
   samples: Sample[];
+  /** Free users may practise the whole paper (true), it needs Premium (false), or unknown (null / absent). */
+  free?: boolean | null;
 }
 
 interface Paper {
@@ -79,6 +81,7 @@ interface Paper {
   topics: { name: string; subject: string; count: number }[];
   formats: Record<Format, number>;
   samples: Sample[];
+  free: boolean | null;
 }
 
 // ── Backend ───────────────────────────────────────────────────
@@ -195,6 +198,7 @@ function toPapers(api: ApiPaper[]): Paper[] {
       topics: Array.isArray(a.topics) ? a.topics : [],
       formats: Object.fromEntries(FORMATS.map(f => [f, Number(a.formats?.[f]) || 0])) as Record<Format, number>,
       samples: cleanSamples(a.samples),
+      free: typeof a.free === 'boolean' ? a.free : null,
     });
   }
   return papers.sort((a, b) => a.commission.localeCompare(b.commission) || b.year - a.year || a.title.localeCompare(b.title));
@@ -223,14 +227,105 @@ function appLink(p: Paper): string {
   return `/exam-detail/${enc(p.commission)}/${enc(p.examName)}/${p.year}/${enc(p.examType)}`;
 }
 
+/**
+ * The paper inside the app. A signed-out visitor is asked to sign in for this
+ * paper and lands on it afterwards; `from` brings them back here if they close
+ * sign-in (src/lib/paperIntent.ts).
+ */
+function practiceHref(p: Paper): string {
+  return `${appLink(p)}?from=${encodeURIComponent(`/papers/${p.slug}`)}`;
+}
+
+const PREMIUM_LINE = `Premium opens every paper for ${PREMIUM_PLANS.half_yearly.price} for 6 months`;
+
+/**
+ * What practising `p` costs, said plainly: only one paper per exam board is free
+ * (backend/subscriptions.py), and `p.free` says whether this is it. `boardFree` is
+ * that board's free paper, when known, so a Premium paper can point to it.
+ */
+function practiseOffer(p: Paper, boardFree: Paper | undefined): { label: string; line: string } {
+  if (p.free === true) {
+    return {
+      label: 'Practise free',
+      line: 'This paper is free to practise in full: a timed test or topic by topic, with an explanation for every answer. Sign in with Google in one tap.',
+    };
+  }
+  if (p.free === false) {
+    return {
+      label: 'Practise this paper',
+      line: `Sign in free with Google. This full paper is part of Premium (${PREMIUM_PLANS.half_yearly.price} for 6 months).` +
+        (boardFree ? ` <a href="/papers/${boardFree.slug}">${esc(boardFree.title)}</a> is free to practise.` : ''),
+    };
+  }
+  return {
+    label: 'Practise this paper',
+    line: `Sign in free with Google in one tap. One full paper from each exam board is free; ${PREMIUM_LINE}.`,
+  };
+}
+
+function boardFreePaper(p: Paper, all: Paper[]): Paper | undefined {
+  return all.find(o => o.free === true && o.commission === p.commission && o.slug !== p.slug);
+}
+
+/** The box that asks the reader to practise; also the template shown after a few sample questions. */
+function practiseBox(heading: string, line: string, href: string, label: string, where: string): string {
+  return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="${href}" data-practise="${where}">${esc(label)}</a></div>`;
+}
+
+/**
+ * Sample questions work like a quiz: tap an option to see right or wrong and the
+ * explanation. After the third question the reader is asked to practise the full
+ * paper (the #practise-nudge template). Without JavaScript the options are plain
+ * text and "Show answer" still works.
+ */
+const SAMPLE_JS = `<script>
+(function(){
+  var done=0,nudged=false;
+  function track(n,p){try{if(window.posthog&&posthog.capture)posthog.capture(n,p||{})}catch(e){}}
+  function nudge(q){
+    if(nudged)return;var t=document.getElementById('practise-nudge');if(!t||!t.content)return;
+    nudged=true;q.parentNode.insertBefore(t.content.cloneNode(true),q.nextSibling);
+    track('paper_nudge_shown',{after:done});
+  }
+  function count(q){if(q.getAttribute('data-done'))return;q.setAttribute('data-done','1');done++;if(done>=3)nudge(q);}
+  var qs=document.querySelectorAll('.q[data-answer]');
+  for(var i=0;i<qs.length;i++)(function(q){
+    var ans=q.getAttribute('data-answer'),d=q.querySelector('details'),v=q.querySelector('.verdict');
+    var opts=q.querySelectorAll('.opt');
+    for(var j=0;j<opts.length;j++)(function(b){
+      b.disabled=false;
+      b.addEventListener('click',function(){
+        if(q.getAttribute('data-picked'))return;
+        var ok=b.getAttribute('data-l')===ans;q.setAttribute('data-picked',b.getAttribute('data-l'));
+        b.className+=ok?' right':' wrong';b.setAttribute('aria-pressed','true');
+        if(!ok){var r=q.querySelector('.opt[data-l="'+ans+'"]');if(r)r.className+=' right';}
+        for(var k=0;k<opts.length;k++)opts[k].disabled=true;
+        if(v){v.textContent=ok?'Correct!':'Not quite. The answer is '+ans+'.';v.className='verdict '+(ok?'ok':'no');}
+        if(d)d.open=true;
+        track('paper_sample_answered',{correct:ok});
+        count(q);
+      });
+    })(opts[j]);
+    if(d)d.addEventListener('toggle',function(){if(d.open)count(q);});
+  })(qs[i]);
+  document.addEventListener('click',function(e){
+    var a=e.target&&e.target.closest?e.target.closest('[data-practise]'):null;
+    if(a)track('paper_practise_clicked',{where:a.getAttribute('data-practise')});
+  });
+})();
+</script>`;
+
 function renderSample(s: Sample, i: number, source?: string): string {
-  const opts = LETTERS.map(letter => `<li><b>${letter}</b><span>${esc(s.options[letter].trim())}</span></li>`).join('');
+  // Buttons start disabled and are switched on by SAMPLE_JS, so they never look tappable without it.
+  const opts = LETTERS.map(letter =>
+    `<li><button type="button" class="opt" data-l="${letter}" disabled><b>${letter}</b><span>${esc(s.options[letter].trim())}</span></button></li>`).join('');
   const answerText = s.options[s.answer].trim();
-  return `<article class="q" id="q${i + 1}">
+  return `<article class="q" id="q${i + 1}" data-answer="${s.answer}">
 <div class="q-head"><span class="no">Q${s.question_number ?? i + 1}</span><span>${esc(s.subject || 'General')}</span>${s.topic ? `<span>${esc(s.topic)}</span>` : ''}</div>
 ${source ? `<p class="q-src">${source}</p>` : ''}
 <p class="q-text">${esc(s.question_text.trim())}</p>
 <ul class="opts">${opts}</ul>
+<p class="verdict" aria-live="polite"></p>
 <details>
   <summary>Show answer and explanation</summary>
   <div class="ans">
@@ -273,6 +368,7 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
   ).join('');
 
   const sampleHtml = p.samples.map((s, i) => renderSample(s, i)).join('\n');
+  const offer = practiseOffer(p, boardFreePaper(p, all));
 
   const sameCommission = all.filter(o => o.commission === p.commission && o.slug !== p.slug);
   const sameExam = sameCommission.filter(o => o.examName.toUpperCase() === p.examName.toUpperCase());
@@ -299,6 +395,7 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
 <h1>${esc(p.title)}: question paper analysis and solved questions</h1>
 <p class="lead">${esc(summary)}</p>
 ${hub ? `<p class="hub-link"><a href="${hub.href}">All ${esc(hub.name)} previous year papers →</a></p>` : ''}
+${practiseBox(`Practise all ${total} questions`, offer.line, practiceHref(p), offer.label, 'top')}
 <div class="tiles">
   <div class="tile"><b>${total}</b><small>Questions</small></div>
   <div class="tile"><b>${p.subjects.length}</b><small>Subjects</small></div>
@@ -312,11 +409,13 @@ ${hub ? `<p class="hub-link"><a href="${hub.href}">All ${esc(hub.name)} previous
 </section>
 ${topicRows ? `<section class="card"><h2>Most-asked topics</h2><p class="sub">Topics with more than one question in this paper.</p><table><tbody>${topicRows}</tbody></table></section>` : ''}
 ${formatRows ? `<section class="card"><h2>How the questions were framed</h2><p class="sub">Each question sorted by its wording.</p><table><thead><tr><th>Format</th><th style="text-align:right">Questions</th></tr></thead><tbody>${formatRows}</tbody></table></section>` : ''}
-${p.samples.length ? `<section><h2 style="margin:26px 0 4px">${p.samples.length} solved questions from ${esc(p.title)}</h2><p class="lead" style="font-size:15px">Try each one, then open the answer. The other ${Math.max(0, total - p.samples.length)} questions are in the app.</p>${sampleHtml}</section>` : ''}
+${p.samples.length ? `<section><h2 style="margin:26px 0 4px">${p.samples.length} solved questions from ${esc(p.title)}</h2><p class="lead" style="font-size:15px">Tap an option to check your answer. The other ${Math.max(0, total - p.samples.length)} questions are in the app.</p>${sampleHtml}</section>
+<template id="practise-nudge">${practiseBox(`Practise all ${total} questions of ${p.title}`, offer.line, practiceHref(p), offer.label, 'nudge')}</template>` : ''}
 <section class="cta">
   <h2>Practise all ${total} questions</h2>
-  <p>Take the full ${esc(p.title)} paper as a timed test, or practise it topic by topic. Every answer comes with an explanation. Free to start.</p>
-  <div class="cta-row"><a class="btn" href="${appLink(p)}">Practise the full paper</a><a class="btn btn-ghost" href="/">See how ParikshaGPT works</a></div>
+  <p>Take the full ${esc(p.title)} paper as a timed test, or practise it topic by topic. Every answer comes with an explanation.</p>
+  <p class="cta-note">${offer.line}</p>
+  <div class="cta-row"><a class="btn" href="${practiceHref(p)}" data-practise="bottom">${esc(offer.label)}</a><a class="btn btn-ghost" href="/">See how ParikshaGPT works</a></div>
 </section>
 ${relatedHtml}
 <section class="card faq"><h2>Questions about this paper</h2>${faqs.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>
@@ -342,7 +441,10 @@ ${relatedHtml}
     },
   ];
 
-  return shell({ path, title: `${p.title} Previous Year Question Paper with Answers | ParikshaGPT`, description, body, jsonLd, css: HUB_CSS, kind: 'paper' });
+  return shell({
+    path, title: `${p.title} Previous Year Question Paper with Answers | ParikshaGPT`, description, body, jsonLd,
+    css: HUB_CSS, kind: 'paper', start: { href: practiceHref(p), label: 'Practise' }, script: SAMPLE_JS,
+  });
 }
 
 // ── Exam hub pages ───────────────────────────────────────────
@@ -360,6 +462,32 @@ function hubFor(examName: string): HubLink | undefined {
 
 const HUB_CSS = `
 .hub-link{margin:-8px 0 20px;font-weight:700}
+.practise-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;background:var(--teal-soft);border:1.5px solid color-mix(in srgb,var(--teal) 40%,transparent);border-radius:18px;padding:16px 18px;margin:0 0 22px}
+.practise-box > div{flex:1 1 260px;min-width:0}
+.practise-box b{display:block;font-size:17px}
+.practise-box p{margin:4px 0 0;font-size:14px;color:var(--ink-2)}
+.practise-box .btn{flex:none}
+@media (max-width:640px){.practise-box .btn{width:100%}}
+.q + .practise-box{margin:0 0 14px}
+.cta .cta-note{font-size:14px;margin:-6px 0 16px}
+.cta .cta-note a{color:#fff}
+.opts li{display:block;padding:0;border:0}
+.opt{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:12px;color:var(--ink);font:inherit}
+.opt:not(:disabled){cursor:pointer}
+.opt:not(:disabled):hover,.opt:focus-visible{border-color:var(--teal)}
+.opt b{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--page);font-size:12px}
+.opt.right{border-color:#16a34a;background:color-mix(in srgb,#16a34a 12%,transparent)}
+.opt.right b{background:#16a34a;color:#fff}
+.opt.wrong{border-color:#dc2626;background:color-mix(in srgb,#dc2626 10%,transparent)}
+.opt.wrong b{background:#dc2626;color:#fff}
+.verdict{margin:-4px 0 10px;font-weight:800;min-height:0}
+.verdict:empty{display:none}
+.verdict.ok{color:#15803d}
+.verdict.no{color:#b91c1c}
+.free-tag{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:var(--teal-soft);color:var(--teal-deep);font-size:12px;font-weight:800}
+.paper-table td.acts{text-align:right;white-space:nowrap}
+.paper-table td.acts a{display:inline-block;margin-left:12px}
+@media (max-width:640px){.paper-table td.acts a{display:block;margin:0 0 4px}}
 .hub-link a{text-decoration:none}
 .paper-table td a{font-weight:700;text-decoration:none}
 .paper-table td.n{font-weight:600}
@@ -398,7 +526,34 @@ function pickHubSamples(papers: Paper[], max: number): { sample: Sample; paper: 
   return out;
 }
 
-function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: PaperFamily; papers: Paper[] }[]): string {
+/**
+ * Where "Practise" on an exam page leads, and what it costs: the family's free
+ * paper when it has one, otherwise its newest paper. When the free paper of the
+ * board sits in another exam, the line names it.
+ */
+function hubOffer(family: PaperFamily, list: Paper[], all: Paper[]): { href: string; label: string; line: string } {
+  const freeHere = list.find(p => p.free === true);
+  if (freeHere) {
+    return {
+      href: practiceHref(freeHere),
+      label: `Practise ${freeHere.title} free`,
+      line: `${esc(freeHere.title)} is free to practise in full. Sign in with Google in one tap. The other ${esc(family.name)} papers are in Premium (${PREMIUM_PLANS.half_yearly.price} for 6 months).`,
+    };
+  }
+  const newest = list[0];
+  const boardFree = all.find(p => p.free === true && p.commission === newest.commission);
+  const known = list.some(p => p.free === false);
+  return {
+    href: practiceHref(newest),
+    label: `Practise ${newest.title}`,
+    line: known
+      ? `Sign in free with Google. ${esc(family.name)} papers are in Premium (${PREMIUM_PLANS.half_yearly.price} for 6 months).` +
+        (boardFree ? ` <a href="/papers/${boardFree.slug}">${esc(boardFree.title)}</a> is free to practise.` : '')
+      : `Sign in free with Google in one tap. One full paper from each exam board is free; ${PREMIUM_LINE}.`,
+  };
+}
+
+function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: PaperFamily; papers: Paper[] }[], all: Paper[]): string {
   const list = [...papers].sort((a, b) => b.year - a.year || a.title.localeCompare(b.title, 'en', { numeric: true }));
   const path = `/papers/${family.slug}`;
   const totalQ = list.reduce((n, p) => n + p.total, 0);
@@ -413,8 +568,10 @@ function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: 
     `ParikshaGPT has ${list.length} ${family.name} papers from ${years}, with ${totalQ.toLocaleString('en-IN')} questions in all. ` +
     `${family.about} Open a paper for its subject-wise analysis and solved questions, or practise the full paper in the app.`;
 
+  const offer = hubOffer(family, list, all);
   const paperRows = list.map(p =>
-    `<tr><td><a href="/papers/${p.slug}">${esc(p.title)}</a></td><td class="n">${p.year}</td><td class="n">${p.total}</td><td class="n"><a href="/papers/${p.slug}">Open</a></td></tr>`,
+    `<tr><td><a href="/papers/${p.slug}">${esc(p.title)}</a>${p.free === true ? ' <span class="free-tag">Free</span>' : ''}</td><td class="n">${p.year}</td><td class="n">${p.total}</td>` +
+    `<td class="acts"><a href="/papers/${p.slug}">Open</a><a href="${practiceHref(p)}" data-practise="row">Practise</a></td></tr>`,
   ).join('');
 
   const subjectRows = subjects.slice(0, 12).map(s =>
@@ -454,6 +611,7 @@ function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: 
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/papers">Solved papers</a> › ${esc(family.name)}</nav>
 <h1>${esc(heading)}</h1>
 <p class="lead">${esc(lead)}</p>
+${practiseBox(`Practise ${family.name} papers`, offer.line, offer.href, offer.label, 'top')}
 <div class="tiles">
   <div class="tile"><b>${list.length}</b><small>Papers</small></div>
   <div class="tile"><b>${totalQ.toLocaleString('en-IN')}</b><small>Questions</small></div>
@@ -462,8 +620,8 @@ function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: 
 </div>
 <section class="card">
   <h2>All ${esc(family.name)} papers</h2>
-  <p class="sub">Open a paper for its analysis and solved questions.</p>
-  <table class="paper-table"><thead><tr><th>Paper</th><th style="text-align:right">Year</th><th style="text-align:right">Questions</th><th><span hidden>Open</span></th></tr></thead><tbody>${paperRows}</tbody></table>
+  <p class="sub">Open a paper for its analysis and solved questions, or practise it in the app.</p>
+  <table class="paper-table"><thead><tr><th>Paper</th><th style="text-align:right">Year</th><th style="text-align:right">Questions</th><th><span hidden>Open or practise</span></th></tr></thead><tbody>${paperRows}</tbody></table>
 </section>
 <section class="card">
   <h2>Subject-wise questions across all papers</h2>
@@ -471,11 +629,13 @@ function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: 
   <ul class="bars">${subjectRows}</ul>
 </section>
 ${topicRows ? `<section class="card"><h2>Most-asked ${esc(family.name)} topics</h2><p class="sub">Topics that came most often across these papers.</p><table><tbody>${topicRows}</tbody></table></section>` : ''}
-${sampleHtml ? `<section><h2 style="margin:26px 0 4px">Solved ${esc(family.name)} questions</h2><p class="lead" style="font-size:15px">Try each one, then open the answer.</p>${sampleHtml}</section>` : ''}
+${sampleHtml ? `<section><h2 style="margin:26px 0 4px">Solved ${esc(family.name)} questions</h2><p class="lead" style="font-size:15px">Tap an option to check your answer.</p>${sampleHtml}</section>
+<template id="practise-nudge">${practiseBox(`Practise full ${family.name} papers`, offer.line, offer.href, offer.label, 'nudge')}</template>` : ''}
 <section class="cta">
   <h2>Practise every ${esc(family.name)} paper</h2>
-  <p>Take a full paper as a timed test, or practise one topic across all years. Every answer comes with an explanation. Free to start.</p>
-  <div class="cta-row"><a class="btn" href="/">Start free</a><a class="btn btn-ghost" href="/papers">All solved papers</a></div>
+  <p>Take a full paper as a timed test, or practise one topic across all years. Every answer comes with an explanation.</p>
+  <p class="cta-note">${offer.line}</p>
+  <div class="cta-row"><a class="btn" href="${offer.href}" data-practise="bottom">${esc(offer.label)}</a><a class="btn btn-ghost" href="/papers">All solved papers</a></div>
 </section>
 ${relatedHtml}
 <section class="card faq"><h2>Questions about ${esc(family.name)} previous papers</h2>${faqs.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>
@@ -509,7 +669,10 @@ ${relatedHtml}
     },
   ];
 
-  return shell({ path, title: `${heading} | ParikshaGPT`, description, body, jsonLd, css: HUB_CSS, kind: 'exam-hub' });
+  return shell({
+    path, title: `${heading} | ParikshaGPT`, description, body, jsonLd,
+    css: HUB_CSS, kind: 'exam-hub', start: { href: offer.href, label: 'Practise' }, script: SAMPLE_JS,
+  });
 }
 
 function renderIndexPage(papers: Paper[], hubs: { family: PaperFamily; papers: Paper[] }[]): string {
@@ -634,7 +797,7 @@ async function main(): Promise<void> {
     writeFileSync(join(DIST_DIR, 'papers', `${p.slug}.html`), renderPaperPage(p, papers), 'utf-8');
   }
   for (const h of hubs) {
-    writeFileSync(join(DIST_DIR, 'papers', `${h.family.slug}.html`), renderHubPage(h.family, h.papers, hubs), 'utf-8');
+    writeFileSync(join(DIST_DIR, 'papers', `${h.family.slug}.html`), renderHubPage(h.family, h.papers, hubs, papers), 'utf-8');
   }
   writeFileSync(join(DIST_DIR, 'papers.html'), renderIndexPage(papers, hubs), 'utf-8');
   addToSitemap(papers, hubs);

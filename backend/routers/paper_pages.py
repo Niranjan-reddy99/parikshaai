@@ -287,6 +287,32 @@ def get_paper_pages() -> dict:
         return data
 
 
+def _free_paper_keys() -> frozenset | None:
+    """The (exam_name_lower, year) pairs free users may practise in full, or None
+    when they cannot be read (the pages then make no claim either way)."""
+    try:
+        from subscriptions import _get_free_papers_set
+        from papers import normalize_exam_name
+        keys = _get_free_papers_set()
+        return frozenset((normalize_exam_name(name).lower(), year) for name, year in keys) if keys else None
+    except Exception as error:
+        print(f"[paper-pages] free papers unavailable: {error}")
+        return None
+
+
+def with_free_flags(data: dict, free_keys: frozenset | None) -> dict:
+    """A copy of `data` whose papers each carry `free`: True when free users may
+    practise the whole paper, False when it needs Premium, None when unknown. The
+    cached copy is left as it is, because the free list changes on its own clock."""
+    def flag(paper: dict) -> bool | None:
+        if free_keys is None:
+            return None
+        name = re.sub(r"\s+", " ", str(paper.get("exam_name") or "").strip()).lower()
+        return (name, paper.get("exam_year")) in free_keys
+
+    return {**data, "papers": [{**p, "free": flag(p)} for p in data.get("papers", [])]}
+
+
 @router.get("/meta/paper-pages")
 async def paper_pages(response: Response):
     try:
@@ -294,4 +320,4 @@ async def paper_pages(response: Response):
     except Exception:
         raise HTTPException(503, "Paper pages are not available right now")
     response.headers["Cache-Control"] = "public, max-age=600"
-    return data
+    return with_free_flags(data, _free_paper_keys())

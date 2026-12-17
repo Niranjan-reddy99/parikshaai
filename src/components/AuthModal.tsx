@@ -8,9 +8,11 @@ import '../styles/play/auth.css';
 interface AuthModalProps {
   onClose: () => void;
   onGoogleSignIn: () => Promise<void>;
+  /** Set when the visitor asked to practise one paper: the box then names it. */
+  paperTitle?: string;
 }
 
-export function AuthModal({ onClose, onGoogleSignIn }: AuthModalProps) {
+export function AuthModal({ onClose, onGoogleSignIn, paperTitle }: AuthModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -43,8 +45,17 @@ export function AuthModal({ onClose, onGoogleSignIn }: AuthModalProps) {
         <div className="au-mascot">
           <Chiluka mood="wave" size={84} />
         </div>
-        <h2 id="au-title">Sign in to save your progress</h2>
-        <p className="au-lead">One tap with your Google account. Your practice is kept safe on every device.</p>
+        {paperTitle ? (
+          <>
+            <h2 id="au-title">Sign in to practise {paperTitle}</h2>
+            <p className="au-lead">One tap with your Google account. The paper opens as soon as you are in.</p>
+          </>
+        ) : (
+          <>
+            <h2 id="au-title">Sign in to save your progress</h2>
+            <p className="au-lead">One tap with your Google account. Your practice is kept safe on every device.</p>
+          </>
+        )}
 
         <ul className="au-perks">
           <li data-tone="amber"><span><Flame size={16} /></span>Your streak and points</li>

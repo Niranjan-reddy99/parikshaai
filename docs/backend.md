@@ -94,7 +94,7 @@ gets their own data; **student** = signed in; **premium** = signed in with Premi
 | GET | `/study-material/{id}/download` | student | study-material PDF |
 | POST | `/feedback` | anyone | send feedback (emails the owner) |
 | GET | `/meta/warm` | anyone | refreshes caches (for the warm ping) |
-| GET | `/meta/paper-pages` (`paper_pages.py`) | anyone | data for the public `/papers/...` pages built at deploy |
+| GET | `/meta/paper-pages` (`paper_pages.py`) | anyone | data for the public `/papers/...` pages built at deploy; each paper carries `free` (true/false, or null if the free list could not be read) |
 
 ### Student progress (`routers/engagement.py`, `exam_sessions.py`, `daily.py`)
 
