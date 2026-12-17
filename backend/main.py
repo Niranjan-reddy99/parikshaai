@@ -193,6 +193,7 @@ from routers import paper_pages as _paper_pages_router
 from routers import current_affairs as _current_affairs_router
 from routers import reviews as _reviews_router
 from routers import telegram as _telegram_router
+from routers import test_series as _test_series_router
 app.include_router(_payments_router.router)
 app.include_router(_engagement_router.router)
 app.include_router(_public_router.router)
@@ -206,6 +207,7 @@ app.include_router(_paper_pages_router.router)
 app.include_router(_current_affairs_router.router)
 app.include_router(_reviews_router.router)
 app.include_router(_telegram_router.router)
+app.include_router(_test_series_router.router)
 
 
 @app.on_event("startup")
@@ -308,7 +310,7 @@ class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        if request.url.path.startswith(("/admin", "/user", "/payment", "/exam-sessions")):
+        if request.url.path.startswith(("/admin", "/user", "/payment", "/exam-sessions", "/test-series")):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 

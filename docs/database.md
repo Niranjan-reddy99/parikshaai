@@ -59,6 +59,16 @@ Row counts are rough, from 14 Dec 2026.
 | `student_reviews` | | reviews students write about the app |
 | `feedback` | | feedback messages |
 
+### Test Series
+
+| Table | Holds |
+|---|---|
+| `test_series_events` | one row per open mock: window, duration, results time, marking, status (`draft` → `locked` → `scored` → `published`) |
+| `test_series_questions` | the paper, frozen as a copy, with correct answers and explanations (never sent to phones before results) |
+| `test_series_registrations` | who registered, district, medium, leaderboard name choice |
+| `test_series_attempts` | one attempt per student per test: autosaved answers, server deadline, question order seed |
+| `test_series_results` | score, rank, percentile and subject marks, written by the scoring job |
+
 ### Money
 
 | Table | Rows | Holds |
@@ -135,6 +145,7 @@ cron key.
 | `daily-reminders` | 7:00 PM | `POST /reminders/run` | fallback reminder on days without current affairs, for students who have not finished Today's 10 (nobody gets two daily notifications) |
 | `push-updates` | every hour at :35 | `POST /reminders/updates/run` | sends queued new-paper and announcement notifications (9 AM–9 PM IST), and retries the daily email if it is on |
 | `telegram-run` | every 10 min, 7:30–8:20 AM and 3:30–9:20 PM | `POST /telegram/run` | Telegram previews and approved posts |
+| `test-series-run` | every 5 min, 11:30 AM–9:55 PM | `POST /test-series/run` | scores open mocks after the last student's time is up; publishes results at their set time |
 | `cleanup-user-attempts` | 7:30 AM | (inside the database) | keeps the last 30 practice answers per student |
 
 To see them: `select jobname, schedule, active from cron.job;` in the Supabase SQL editor.

@@ -1,0 +1,305 @@
+"""Tests for the Test Series router (routers/test_series.py)."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from tests.conftest import ExecuteResult
+from routers import test_series as mod
+
+NOW = datetime(2026, 12, 20, 4, 0, tzinfo=timezone.utc)      # Sunday 9:30 AM IST
+STUDENT = {"uid": "fb-1", "name": "Ravi Kumar Reddy", "auth_provider": "firebase"}
+
+
+def _event(**changes):
+    base = {
+        "id": "ev-1", "slug": "appsc-g1-mock-1", "title": "APPSC Group 1 Open Mock 1",
+        "exam_name": "APPSC Group 1 Prelims", "description": "",
+        "start_opens_at": (NOW - timedelta(minutes=30)).isoformat(),
+        "start_closes_at": (NOW + timedelta(minutes=30)).isoformat(),
+        "duration_minutes": 120,
+        "results_at": (NOW + timedelta(hours=11, minutes=30)).isoformat(),
+        "marking": {"correct": 2, "wrong": 0.66}, "status": "locked", "question_count": 3,
+        "pdf_url": "https://example.com/key.pdf", "pdf_url_te": None, "published_at": None,
+    }
+    return {**base, **changes}
+
+
+def _q(qid, position, correct, subject="Polity"):
+    return {
+        "id": qid, "position": position, "question_text": f"Question number {position} text?",
+        "passage": None, "options": {"A": "one", "B": "two", "C": "three", "D": "four"},
+        "correct_answer": correct, "subject": subject, "topic": "t", "explanation": f"Because {correct}.",
+        "explanation_te": "", "image_url": None, "source_question_id": None,
+    }
+
+
+PAPER = [_q("q1", 1, "A"), _q("q2", 2, "B", "History"), _q("q3", 3, "C", "History")]
+
+
+@pytest.fixture
+def app():
+    fastapi_app = FastAPI()
+    fastapi_app.include_router(mod.router)
+    return fastapi_app
+
+
+@pytest.fixture
+def client(app):
+    return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _isolate(monkeypatch, fake_db):
+    mod._event_cache.clear()
+    mod._paper_cache.clear()
+    mod._board_cache.clear()
+    monkeypatch.setattr(mod, "supabase", fake_db)
+    monkeypatch.setattr(mod, "_now", lambda: NOW)
+
+
+def _as(app, user=None):
+    app.dependency_overrides[mod.optional_user] = lambda: (user or {})
+    if user:
+        app.dependency_overrides[mod.get_current_user] = lambda: user
+
+
+# ── Pure helpers ────────────────────────────────────────────────────────────
+
+def test_phase_follows_the_clock():
+    ev = _event()
+    assert mod.phase(ev, NOW - timedelta(hours=1)) == "upcoming"
+    assert mod.phase(ev, NOW) == "live"
+    assert mod.phase(ev, NOW + timedelta(minutes=31)) == "closed"
+    assert mod.phase(_event(status="draft"), NOW) == "draft"
+    assert mod.phase(_event(status="published"), NOW) == "results"
+
+
+def test_last_deadline_is_window_close_plus_duration():
+    assert mod.last_deadline(_event()) == NOW + timedelta(minutes=150)
+
+
+def test_question_order_is_stable_per_seed_and_complete():
+    ids = [f"q{i}" for i in range(50)]
+    first = mod.question_order(ids, 42)
+    assert first == mod.question_order(ids, 42)
+    assert sorted(first) == sorted(ids)
+    assert first != mod.question_order(ids, 43)
+
+
+def test_clean_answers_drops_unknown_questions_and_letters():
+    raw = {"q1": "a", "q2": "E", "zz": "A", "q3": ""}
+    assert mod.clean_answers(raw, PAPER) == {"q1": "A"}
+
+
+def test_clean_marked_keeps_known_ids_once():
+    assert mod.clean_marked(["q2", "q2", "nope", "q1"], PAPER) == ["q2", "q1"]
+
+
+def test_score_attempt_with_negative_marking():
+    marks = mod.score_attempt({"q1": "A", "q2": "C"}, PAPER, (2, 0.66))
+    assert marks["score"] == 1.34
+    assert (marks["correct"], marks["wrong"], marks["unattempted"]) == (1, 1, 1)
+    assert marks["subject_scores"]["Polity"] == {"total": 1, "correct": 1, "wrong": 0, "score": 2.0}
+    assert marks["subject_scores"]["History"] == {"total": 2, "correct": 0, "wrong": 1, "score": -0.66}
+
+
+def test_rank_results_tie_breaks_and_percentile():
+    rows = [
+        {"firebase_uid": "a", "score": 10, "wrong": 2, "time_taken_s": 100},
+        {"firebase_uid": "b", "score": 10, "wrong": 1, "time_taken_s": 500},
+        {"firebase_uid": "c", "score": 10, "wrong": 1, "time_taken_s": 500},
+        {"firebase_uid": "d", "score": 4, "wrong": 0, "time_taken_s": 50},
+    ]
+    ranked = {r["firebase_uid"]: r for r in mod.rank_results(rows)}
+    assert ranked["b"]["rank"] == 1 and ranked["c"]["rank"] == 1     # identical on every key
+    assert ranked["a"]["rank"] == 3                                    # more wrong answers
+    assert ranked["d"]["rank"] == 4
+    assert ranked["b"]["percentile"] == pytest.approx(33.33)          # 1 of 3 others scored lower
+    assert ranked["d"]["percentile"] == 0
+
+
+def test_rank_results_single_student():
+    only = mod.rank_results([{"firebase_uid": "a", "score": 1, "wrong": 0, "time_taken_s": 1}])
+    assert only[0]["rank"] == 1 and only[0]["percentile"] == 100.0
+
+
+def test_time_taken_caps_at_deadline():
+    start = NOW
+    attempt = {"started_at": start.isoformat(), "deadline_at": (start + timedelta(minutes=120)).isoformat(),
+               "submitted_at": (start + timedelta(minutes=125)).isoformat()}
+    assert mod.time_taken_s(attempt) == 7200
+    assert mod.time_taken_s({**attempt, "submitted_at": None}) == 7200
+    assert mod.time_taken_s({**attempt, "submitted_at": (start + timedelta(minutes=30)).isoformat()}) == 1800
+
+
+def test_public_question_hides_answer_and_explanation():
+    shown = mod.public_question(PAPER[0], 1)
+    assert "correct_answer" not in shown and "explanation" not in shown
+    assert shown["options"] == {"A": "one", "B": "two", "C": "three", "D": "four"}
+
+
+def test_paper_problems():
+    bad = {**_q("x", 4, "E"), "options": {"A": "1", "B": "2", "C": "", "D": "4"}, "question_text": "short"}
+    problems = mod.paper_problems(PAPER + [bad])
+    assert any("Q4: question text" in p for p in problems)
+    assert any("Q4: fewer than 4" in p for p in problems)
+    assert any("Q4: correct answer" in p for p in problems)
+    assert mod.paper_problems(PAPER) == []
+    assert mod.paper_problems([]) == ["The paper has no questions."]
+
+
+def test_board_name_respects_privacy():
+    assert mod.board_name({"display_name": "Ravi R.", "district": "Guntur"}, 3) == "Ravi R., Guntur"
+    assert mod.board_name({"display_name": "Ravi R.", "show_on_leaderboard": False}, 3) == "Aspirant #3"
+    assert mod.board_name(None, 9) == "Aspirant #9"
+
+
+def test_event_public_hides_pdf_until_published():
+    assert mod.event_public(_event(), NOW)["pdf_url"] is None
+    assert mod.event_public(_event(status="published"), NOW)["pdf_url"] == "https://example.com/key.pdf"
+
+
+def test_event_problems():
+    good = mod.EventIn(
+        slug="appsc-g1-mock-1", title="Mock 1", exam_name="APPSC G1", start_opens_at=NOW,
+        start_closes_at=NOW + timedelta(hours=1), duration_minutes=120, results_at=NOW + timedelta(hours=12),
+    )
+    assert mod.event_problems(good) == []
+    early = good.model_copy(update={"results_at": NOW + timedelta(hours=2)})
+    assert any("Results time" in p for p in mod.event_problems(early))
+    assert any("Slug" in p for p in mod.event_problems(good.model_copy(update={"slug": "mine"})))
+
+
+# ── Routes ──────────────────────────────────────────────────────────────────
+
+def test_start_creates_attempt_and_never_sends_answers(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]), ExecuteResult(data=[{"id": "at-1"}]))
+    fake_db.queue_for(mod.REGISTRATIONS, ExecuteResult(data=[]), ExecuteResult(data=[{"id": 1}]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    res = client.post("/test-series/appsc-g1-mock-1/start")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["questions"]) == 3
+    assert all("correct_answer" not in q and "explanation" not in q for q in body["questions"])
+    assert body["attempt"]["deadline_at"] == (NOW + timedelta(minutes=120)).isoformat()
+    assert body["answers"] == {}
+
+
+def test_resume_returns_saved_answers(app, client, fake_db):
+    _as(app, STUDENT)
+    attempt = {"id": "at-1", "status": "in_progress", "started_at": NOW.isoformat(),
+               "deadline_at": (NOW + timedelta(hours=2)).isoformat(), "order_seed": 7,
+               "answers": {"q1": "B"}, "marked": ["q2"]}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    body = client.post("/test-series/appsc-g1-mock-1/start").json()
+    assert body["answers"] == {"q1": "B"} and body["marked"] == ["q2"]
+    assert [q["id"] for q in body["questions"]] == mod.question_order(["q1", "q2", "q3"], 7)
+
+
+def test_start_before_window_is_refused(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(start_opens_at=(NOW + timedelta(hours=1)).isoformat(),
+                                                             start_closes_at=(NOW + timedelta(hours=2)).isoformat())]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]))
+    res = client.post("/test-series/appsc-g1-mock-1/start")
+    assert res.status_code == 409 and "not opened" in res.json()["detail"]
+
+
+def test_start_after_submit_is_refused(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[{"status": "submitted", "deadline_at": NOW.isoformat()}]))
+    assert client.post("/test-series/appsc-g1-mock-1/start").status_code == 409
+
+
+def test_draft_test_is_not_found(app, client, fake_db):
+    _as(app)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="draft")]))
+    assert client.get("/test-series/appsc-g1-mock-1").status_code == 404
+
+
+def test_save_after_deadline_is_not_written(app, client, fake_db):
+    _as(app, STUDENT)
+    late = {"id": "at-1", "status": "in_progress", "started_at": (NOW - timedelta(hours=3)).isoformat(),
+            "deadline_at": (NOW - timedelta(hours=1)).isoformat(), "order_seed": 1}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[late]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    body = client.post("/test-series/appsc-g1-mock-1/save", json={"answers": {"q1": "A"}}).json()
+    assert body["saved"] is False and body["reason"] == "closed"
+    assert not fake_db._table_queues[mod.ATTEMPTS]          # no update was attempted
+
+
+def test_submit_is_idempotent(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[{"id": "at-1", "status": "submitted"}]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    body = client.post("/test-series/appsc-g1-mock-1/submit", json={"answers": {}}).json()
+    assert body == {"submitted": True, "already": True, "results_at": _event()["results_at"]}
+
+
+def test_result_is_hidden_until_published(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="scored")]))
+    assert client.get("/test-series/appsc-g1-mock-1/result").status_code == 409
+
+
+def test_result_review_after_publish(app, client, fake_db):
+    _as(app, STUDENT)
+    attempt = {"id": "at-1", "status": "submitted", "ranked": True, "answers": {"q1": "A", "q2": "D"},
+               "marked": ["q3"]}
+    mine = {"score": 1.34, "correct": 1, "wrong": 1, "unattempted": 1, "time_taken_s": 600,
+            "subject_scores": {}, "rank": 2, "percentile": 50}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="published")]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
+    fake_db.queue_for(mod.RESULTS, ExecuteResult(data=[mine]), ExecuteResult(data=[{"score": 4}, {"score": 1.34}]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    body = client.get("/test-series/appsc-g1-mock-1/result").json()
+    assert [r["status"] for r in body["review"]] == ["correct", "wrong", "unattempted"]
+    assert body["review"][1]["correct_answer"] == "B" and body["review"][1]["your_answer"] == "D"
+    assert body["review"][2]["marked"] is True
+    assert body["stats"] == {"students": 2, "topper_score": 4.0, "average_score": 2.67}
+    assert body["result"]["rank"] == 2
+
+
+def test_run_requires_cron_key(client, monkeypatch):
+    from routers import reminders
+    monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
+    assert client.post("/test-series/run", headers={"X-Cron-Key": "wrong"}).status_code == 403
+
+
+def test_run_scores_then_publishes(client, fake_db, monkeypatch):
+    from routers import reminders
+    monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
+    monkeypatch.setattr(mod, "_notify_results", lambda _e: 0)
+    over = _event(start_opens_at=(NOW - timedelta(hours=12)).isoformat(),
+                  start_closes_at=(NOW - timedelta(hours=11)).isoformat(),
+                  results_at=(NOW - timedelta(minutes=1)).isoformat())
+    attempts = [
+        {"firebase_uid": "a", "answers": {"q1": "A", "q2": "B", "q3": "C"}, "started_at": over["start_closes_at"],
+         "deadline_at": (NOW - timedelta(hours=9)).isoformat(), "submitted_at": None},
+        {"firebase_uid": "b", "answers": {"q1": "B"}, "started_at": over["start_closes_at"],
+         "deadline_at": (NOW - timedelta(hours=9)).isoformat(), "submitted_at": None},
+    ]
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[over]), ExecuteResult(data=[]),
+                      ExecuteResult(data=[{"id": "ev-1"}]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]), ExecuteResult(data=attempts))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    fake_db.queue_for(mod.RESULTS, ExecuteResult(data=[]), ExecuteResult(data=[]))
+    body = client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()
+    assert body["done"] == [{"slug": "appsc-g1-mock-1", "scored": 2},
+                            {"slug": "appsc-g1-mock-1", "published": True, "pushes": 0}]
+
+
+def test_run_leaves_live_tests_alone(client, fake_db, monkeypatch):
+    from routers import reminders
+    monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    assert client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()["done"] == []

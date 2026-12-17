@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-17 — Test Series: free ranked open mocks, server side (not live yet)
+
+### Added
+- The server side of the new Test Series: students register for a free open mock, start any time inside a start window (e.g. 9–10 AM) and get the full time from their own start. Answers are autosaved, and correct answers never reach the phone before results. A scheduled job scores everyone on the server after the last student's time is up and publishes rank, percentile, subject marks, a top-100 leaderboard and a question-by-question review at the set results time (e.g. 9 PM), with a notification. The owner can build a paper from bank questions or new ones, check it and lock it.
+- Five new database tables and a scheduled job for this. The database change has not been run on the live database yet, and the student screens come next.
+
 ## 2026-12-16 — Faster discovery of new pages by search engines (not live yet)
 
 ### Added

@@ -165,6 +165,27 @@ gets their own data; **student** = signed in; **premium** = signed in with Premi
 | GET | `/telegram/preview` | admin | what would be posted |
 | POST | `/telegram/webhook` | Telegram (secret header) | Approve / Skip buttons and poll votes |
 
+### Test Series (`routers/test_series.py`)
+
+Free ranked open mocks: students start inside a window, answers stay on the server until
+results are published (plan: `docs/test-series-plan.md`). Scores are worked out on the
+server, never taken from the phone.
+
+| Method | Address | Access | What it does |
+|---|---|---|---|
+| GET | `/test-series` | anyone+ | tests to show, with the caller's registration and attempt |
+| GET | `/test-series/mine` | student | every test the student took, with score and rank once published |
+| GET | `/test-series/{slug}` | anyone+ | one test, registered count, the caller's status |
+| POST | `/test-series/{slug}/register` | student | register (district, medium, leaderboard name on/off) |
+| POST | `/test-series/{slug}/start` | student | start or resume: paper without answers, server deadline, saved answers |
+| POST | `/test-series/{slug}/save`, `/submit` | student | autosave; final submit (both idempotent) |
+| GET | `/test-series/{slug}/result` | student | score, rank, subject marks, question-by-question review (after publish) |
+| GET | `/test-series/{slug}/leaderboard` | anyone+ | top 100 and the caller's row (after publish) |
+| POST | `/test-series/run` | cron | scores tests whose last deadline passed; publishes at `results_at` and sends the push |
+| GET/POST | `/admin/test-series`, `/admin/test-series/{slug}` | admin | list, create or update tests, see one with its paper |
+| PUT | `/admin/test-series/{slug}/questions` | admin | replace the paper (bank questions by id, or new questions in full) |
+| POST | `/admin/test-series/{slug}/lock`, `/unlock` | admin | check and open the paper to students; back to draft while nobody has started |
+
 ### Admin (`routers/admin.py` and `main.py`, 66 addresses)
 
 All need admin access. Grouped by job:
