@@ -4,6 +4,15 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-18 — Current affairs: stricter story choice, up to 12, regional papers as backup (not live yet)
+
+### Changed
+- The daily current affairs now put quality before quantity. A story is picked only if it fits a real syllabus topic with a fact an exam could ask; crime, raids, protests, political visits, film news, daily prices, temple crowds, local civic events and routine match results are left out. The AI is no longer told to fill a full list, and a weak spare story never pads a thin day: such a day simply publishes fewer stories.
+- A day can now have up to 12 stories (7 national, 5 Andhra Pradesh / Telangana) instead of 10. This needed the database limit on story numbers raised from 10 to 12.
+
+### Added
+- On days with too few good AP or Telangana stories, the build also reads Deccan Chronicle (its AP and Telangana sections only) and Hans India, and picks again from their stories. On normal days these papers are not read. For state stories they count as a trusted source on their own, the way The Hindu does.
+
 ## 2026-12-18 — Current affairs cards are more exam-first (not live yet)
 
 ### Changed
