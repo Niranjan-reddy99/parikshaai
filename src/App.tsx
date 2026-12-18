@@ -602,6 +602,7 @@ function AppContent() {
     examSession, setExamSession,
     examTimer, setExamTimer,
     mockBatchLoading,
+    mockLoadMoreError,
     updateExamSessionQuestion,
     loadMoreMockQuestions,
     loadMoreResultQuestions,
@@ -2138,6 +2139,9 @@ function AppContent() {
 
   useEffect(() => {
     if (!examSession || view !== "mock") return;
+    // After a failed load, wait for the student's "Try again" or the reconnect
+    // retry below instead of re-requesting in a loop while the phone is offline.
+    if (mockLoadMoreError) return;
     if (!examSession.hasMore || mockBatchLoading || examSession.questions.length < 10)
       return;
     if (examSession.questions.length - (examSession.currentIndex + 1) > 6)
@@ -2149,7 +2153,24 @@ function AppContent() {
     examSession?.questions.length,
     examSession?.hasMore,
     mockBatchLoading,
+    mockLoadMoreError,
   ]);
+
+  // A failed mock load retries by itself when the connection returns or the
+  // student comes back to the tab (phones drop requests while in the background).
+  useEffect(() => {
+    if (view !== "mock" || !mockLoadMoreError || !examSession?.hasMore) return;
+    const retry = () => {
+      if (document.visibilityState === "hidden") return;
+      void loadMoreMockQuestions();
+    };
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [view, mockLoadMoreError, examSession?.hasMore, loadMoreMockQuestions]);
 
   const startMockExam = async (examName: string, year: number) => {
     const parsed = parseExamName(examName);
@@ -3515,6 +3536,7 @@ function AppContent() {
                           void loadMoreMockQuestions();
                         }}
                         loadingMoreQuestions={mockBatchLoading}
+                        loadMoreError={mockLoadMoreError}
                       />
                     </Suspense>
                   )}

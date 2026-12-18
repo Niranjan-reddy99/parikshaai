@@ -4,6 +4,11 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-18 — Mock exam handles a dropped connection (not live yet)
+
+### Fixed
+- In a full mock exam the app loads questions 20 at a time. If the internet dropped during that load (for example while the phone was put down), the error went unhandled and the Next button could keep spinning with no message. PostHog showed this happen to a student on 17 Dec, though the app recovered by itself that time. Now the exam shows "Could not load the next questions. Check your internet. Your answers are kept." with a Try again button. It also retries by itself when the connection comes back or the student returns to the app, and it no longer keeps re-requesting while the phone is offline.
+
 ## 2026-12-17 — Current Affairs link stays in the menu (not live yet)
 
 ### Fixed

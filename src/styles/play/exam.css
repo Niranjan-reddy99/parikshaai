@@ -257,6 +257,34 @@ html[data-theme="dark"] .mk-mark[data-on] { color: #fcd34d; }
 .mk-btn-ghost:not(:disabled):active { box-shadow: 0 1px 0 0 var(--pl-line); }
 .mk-btn:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 
+/* Next questions failed to load (connection dropped): message + retry */
+.mk-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--pl-amber-soft);
+  color: #92400e;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+html[data-theme="dark"] .mk-load-error { color: #fcd34d; }
+.mk-load-error button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pl-line);
+  background: var(--pl-card);
+  color: var(--pl-ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 /* ── Question list colours for Exam mode ─────────────────── */
 .mk-pal .pq-cell[data-state="current"] { background: var(--mk); box-shadow: 0 3px 0 0 var(--mk-deep); }
 .mk-pal .pq-cell[data-state="answered"] { border-color: transparent; background: var(--pl-teal-soft); color: var(--pl-teal-deep); }
