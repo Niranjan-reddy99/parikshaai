@@ -157,6 +157,33 @@ html[data-theme="dark"] .cs-progress i:not([data-state]) { background: rgba(255,
 .cs-tag { padding: 2px 8px; border: 1px solid var(--pl-line); border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--pl-ink-3); }
 .cs-src { min-width: 0; overflow: hidden; font-size: 12px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; color: var(--pl-ink-3); }
 .cs-headline { margin: 2px 0 0; font-size: clamp(20px, 6vw, 25px); font-weight: 900; line-height: 1.27; letter-spacing: -0.015em; }
+.cs-exam-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--pl-teal-deep);
+}
+.cs-exam-line svg { flex: none; margin-top: 1px; }
+.cs-exam { display: grid; justify-items: start; gap: 8px; }
+.cs-pyqs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1.5px solid color-mix(in srgb, var(--pl-teal) 40%, transparent);
+  border-radius: 999px;
+  background: var(--pl-teal-soft);
+  color: var(--pl-teal-deep);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cs-pyqs:active { transform: translateY(1px); }
 .cs-more {
   display: grid;
   flex: 1 1 auto;

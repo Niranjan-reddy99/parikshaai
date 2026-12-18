@@ -33,7 +33,10 @@ const EDITION = {
       id: 1, rank: 1, category: 'andhra-pradesh', tags: ['APPSC'], te: null, source_names: ['PIB', 'The Hindu'],
       en: { ...card('Solar plant opens in Kuppam', 'A 4.90 MW plant.'), context: { why: 'Cheaper **power** for farmers.' } },
     },
-    { id: 2, rank: 2, category: 'telangana', tags: ['TGPSC'], en: card('Nipah watch in Telangana', 'Seventh case confirmed.'), te: null },
+    {
+      id: 2, rank: 2, category: 'telangana', tags: ['TGPSC'], te: null,
+      en: { ...card('Nipah watch in Telangana', 'Seventh case confirmed.'), syllabus: { subject: 'Polity', topic: 'Health Policy', pyqs: 12 } },
+    },
     {
       id: 3, rank: 3, category: 'international', tags: ['UPSC', 'APPSC'],
       en: card('India and Canada sign CEPA', 'Zero-duty access.'),
@@ -90,13 +93,15 @@ describe('Current affairs swipe reader (phone)', () => {
     expect(slides()).toHaveLength(4);
     const first = within(slides()[0] as HTMLElement);
     expect(first.getByRole('heading', { name: 'Solar plant opens in Kuppam' })).toBeInTheDocument();
-    expect(first.getByText('A 4.90 MW plant.')).toBeInTheDocument();
+    // The facts carry the card, so the summary paragraph is left out.
+    expect(first.queryByText('A 4.90 MW plant.')).not.toBeInTheDocument();
+    expect(first.getByText('APPSC Gr-I & II Mains')).toBeInTheDocument();
     expect(first.getByText('4.90 MW')).toBeInTheDocument();
     expect(first.getByText(/PIB, The Hindu/)).toBeInTheDocument();
     expect(first.getByText('1 / 3')).toBeInTheDocument();
     expect(first.getByText('fact').tagName).toBe('STRONG');
-    expect(first.getByText('Why it matters')).toBeInTheDocument();
-    expect(first.getByText('Cheaper power for farmers.')).toBeInTheDocument();
+    expect(first.getByText('For the exam')).toBeInTheDocument();
+    expect(first.getByText('Know the scheme.')).toBeInTheDocument();
     expect(first.getByText('Swipe up for the next story')).toBeInTheDocument();
     expect(within(slides()[3] as HTMLElement).getByRole('heading', { name: /That’s all for/ })).toBeInTheDocument();
     // The story on screen counts as read after a moment.
@@ -142,6 +147,25 @@ describe('Current affairs swipe reader (phone)', () => {
     expect(within(quiz).getByText('Telangana.')).toBeInTheDocument();
     await user.click(within(quiz).getByRole('button', { name: /See my score/ }));
     expect(within(quiz).getByText('You got 1 of 1 right')).toBeInTheDocument();
+  });
+
+  it('opens past questions on the story’s topic, or sign-in when signed out', async () => {
+    const user = userEvent.setup();
+    const onPractiseTopic = vi.fn();
+    const { unmount } = render(<CurrentAffairsView signedIn onPractiseTopic={onPractiseTopic} />);
+    await screen.findByRole('dialog', { name: 'Current Affairs' });
+    // Only the story with a syllabus topic and past questions gets the button.
+    expect(within(slides()[0] as HTMLElement).queryByRole('button', { name: /past questions/ })).toBeNull();
+    await user.click(within(slides()[1] as HTMLElement).getByRole('button', { name: 'Practise 12 past questions' }));
+    expect(onPractiseTopic).toHaveBeenCalledWith('Polity', 'Health Policy');
+    unmount();
+
+    const onSignIn = vi.fn();
+    render(<CurrentAffairsView signedIn={false} onSignIn={onSignIn} onPractiseTopic={onPractiseTopic} />);
+    await screen.findByRole('dialog', { name: 'Current Affairs' });
+    await user.click(within(slides()[1] as HTMLElement).getByRole('button', { name: 'Practise 12 past questions' }));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(onPractiseTopic).toHaveBeenCalledTimes(1);
   });
 
   it('closes to the list, remembers it, and opens again from the list', async () => {

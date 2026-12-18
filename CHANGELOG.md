@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-18 — Current affairs cards are more exam-first (not live yet)
+
+### Changed
+- Each story in the phone swipe reader now shows, under the headline, which exam papers it belongs to (for example "TGPSC Gr-I P-III · Gr-II P-II · UPSC GS-II"). The line is built from the story's exam tags and syllabus area, not written by the AI. APPSC shows only "Gr-I & II Mains" until its paper numbers are checked.
+- A "Practise N past questions" button on the card opens past questions on the story's syllabus topic (sign-in first for signed-out visitors).
+- The card is shorter: the summary paragraph only appears when a story has no key facts, "Remember" is hidden when it just repeats the headline's name, and "Why it matters" is replaced by one line on how the exam can ask it.
+- The daily writer is told that "Remember" must add something the headline does not say, and to keep the exam line to 20 words.
+
 ## 2026-12-18 — Mock exam handles a dropped connection (not live yet)
 
 ### Fixed
