@@ -140,6 +140,13 @@ gets their own data; **student** = signed in; **premium** = signed in with Premi
 | POST | `/ca/publish` | cron or admin | publishes today's edition |
 | GET | `/ca/feeds-check` | cron or admin | which news feeds the server can read |
 
+How a day is built (`backend/current_affairs.py`): up to 12 stories (7 national, 5 Andhra Pradesh /
+Telangana), quality before quantity. A story needs an exam score of 6 or more to be picked, and a
+spare story needs 7 or more to fill a gap, so a thin day publishes fewer stories. On days with too few
+good AP/Telangana stories, the build also reads Deccan Chronicle and Hans India (`BACKUP_STATE_FEEDS`)
+and picks again from their AP and Telangana stories; those two papers count as a trusted source for
+state stories only. Each edition's `stats.state_backup` says whether the backup was used.
+
 ### Notifications (`routers/reminders.py`)
 
 | Method | Address | Access | What it does |

@@ -876,48 +876,49 @@ def _mix_cards(n_national, n_state):
     for i in range(n_national + n_state):
         pid = f"p{i + 1}"
         region = "national" if i < n_national else "state"
-        picks[pid] = {"pid": pid, "region": region}
+        picks[pid] = {"pid": pid, "region": region, "score": 8}
         cards.append({"pid": pid, "category": "economy" if region == "national" else "telangana",
                       "tags": ["UPSC"] if region == "national" else ["TGPSC"]})
     return cards, picks
 
 
-def test_final_mix_is_six_national_and_four_state():
+def test_final_mix_is_seven_national_and_five_state():
     cards, picks = _mix_cards(12, 6)
     final = ca.choose_final(cards, picks)
     regions = [ca.card_region(c, picks[c["pid"]]) for c in final]
-    assert regions.count("national") == 6 and regions.count("state") == 4
-    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 13, 14, 15, 16)]
+    assert regions.count("national") == 7 and regions.count("state") == 5
+    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 7, 13, 14, 15, 16, 17)]
 
 
 def test_a_full_day_never_has_more_cards_than_the_database_allows():
-    # ca_items.rank must be 1-10: 11 cards stopped 9 and 11 Dec 2026 from saving.
-    assert ca.MAX_CARDS == 10 and ca.NATIONAL_CARDS + ca.STATE_CARDS <= 10
+    # ca_items.rank must be 1-12 (migrations/20261218_ca_items_rank_12.sql); more
+    # cards than the database allows stopped 9 and 11 Dec 2026 from saving.
+    assert ca.MAX_CARDS == 12 and ca.NATIONAL_CARDS + ca.STATE_CARDS <= 12
     cards, picks = _mix_cards(20, 20)
-    assert len(ca.choose_final(cards, picks)) == 10
+    assert len(ca.choose_final(cards, picks)) == 12
     cards, picks = _mix_cards(3, 1)
     assert len(ca.choose_final(cards, picks)) == 4
 
 
 def test_final_rows_keep_only_ranks_the_database_accepts():
     state = {
-        "cards": [{"rank": r, "category": "economy", "tags": ["UPSC"], "headline": f"H{r}"} for r in range(1, 12)],
+        "cards": [{"rank": r, "category": "economy", "tags": ["UPSC"], "headline": f"H{r}"} for r in range(1, 14)],
         "mcqs": [{"rank": 1, "item_rank": 2, "answer": "A", "question": "Q", "options": {}},
-                 {"rank": 2, "item_rank": 11, "answer": "B", "question": "Q", "options": {}},
+                 {"rank": 2, "item_rank": 13, "answer": "B", "question": "Q", "options": {}},
                  {"rank": 6, "item_rank": 3, "answer": "C", "question": "Q", "options": {}}],
         "te_cards": {}, "te_mcqs": {},
     }
     items, mcqs = ca.final_rows(state, DAY)
-    assert [i["rank"] for i in items] == list(range(1, 11))
+    assert [i["rank"] for i in items] == list(range(1, 13))
     assert [(m["rank"], m["item_rank"]) for m in mcqs] == [(1, 2)]
 
 
-def test_a_short_side_is_filled_from_the_other_up_to_ten():
-    cards, picks = _mix_cards(3, 9)       # a thin national day
+def test_a_short_side_is_filled_from_the_other_up_to_twelve():
+    cards, picks = _mix_cards(3, 11)      # a thin national day
     final = ca.choose_final(cards, picks)
     regions = [ca.card_region(c, picks[c["pid"]]) for c in final]
-    assert len(final) == ca.TARGET_CARDS and regions.count("national") == 3 and regions.count("state") == 7
-    cards, picks = _mix_cards(11, 1)      # a thin state day
+    assert len(final) == ca.TARGET_CARDS and regions.count("national") == 3 and regions.count("state") == 9
+    cards, picks = _mix_cards(13, 1)      # a thin state day
     final = ca.choose_final(cards, picks)
     assert len(final) == ca.TARGET_CARDS
     assert sum(ca.card_region(c, picks[c["pid"]]) == "state" for c in final) == 1
@@ -1097,7 +1098,7 @@ def test_probe_feeds_tries_both_header_sets(monkeypatch):
 
     monkeypatch.setattr(ca, "http_fetch", fake_fetch)
     rows = ca.probe_feeds()
-    direct = [u for _, u, _ in ca.DEFAULT_FEEDS if "news.google.com" not in u]
+    direct = [u for _, u, _ in ca.DEFAULT_FEEDS + ca.BACKUP_STATE_FEEDS if "news.google.com" not in u]
     assert len(rows) == 2 * (len(direct) + len(ca.PROBE_EXTRAS))
     ie = [r for r in rows if r["feed"] == "Indian Express India"]
     assert {r["headers"]: r["result"] for r in ie} == {"feed": "HTTP 403", "browser": "ok"}
@@ -1220,10 +1221,19 @@ def _area_cards(spec):
     picks, cards = {}, []
     for i, (category, region, headline) in enumerate(spec, 1):
         pid = f"p{i}"
-        picks[pid] = {"pid": pid, "region": region}
+        picks[pid] = {"pid": pid, "region": region, "score": 8}
         cards.append({"pid": pid, "category": category, "headline": headline,
                       "tags": ["UPSC"] if region == "national" else ["APPSC"]})
     return cards, picks
+
+
+def test_only_strong_spare_cards_fill_a_thin_day():
+    # Quality before quantity: a spare card below FILL_MIN_SCORE never pads the day.
+    cards, picks = _mix_cards(3, 11)
+    for pid in ("p9", "p10", "p11", "p12", "p13", "p14"):
+        picks[pid]["score"] = ca.FILL_MIN_SCORE - 1
+    final = ca.choose_final(cards, picks)
+    assert [c["pid"] for c in final] == [f"p{i}" for i in (1, 2, 3, 4, 5, 6, 7, 8)]
 
 
 def test_national_cards_cover_every_area_and_put_landmarks_first():
@@ -1233,7 +1243,7 @@ def test_national_cards_cover_every_area_and_put_landmarks_first():
              ("environment", "national", "EU backs Alang ship-recycling yards"),
              ("defence", "national", "First fully indigenous AK-203 rifle"),
              ("polity", "national", "President assents to Constitution (107th Amendment) Bill")]
-    spec += [("andhra-pradesh", "state", f"AP story {i}") for i in range(1, 5)]
+    spec += [("andhra-pradesh", "state", f"AP story {i}") for i in range(1, 6)]
     cards, picks = _area_cards(spec)
     final = ca.choose_final(cards, picks)
     national = [c for c in final if ca.card_region(c, picks[c["pid"]]) == "national"]
@@ -1241,8 +1251,8 @@ def test_national_cards_cover_every_area_and_put_landmarks_first():
     assert final[0]["category"] == "polity"                        # the landmark is shown first
     areas = [c["category"] for c in national]
     assert {"polity", "international", "environment", "defence"} <= set(areas)
-    assert areas.count("science") == 1 and areas.count("economy") == 1   # best of the rest, at most 2 an area
-    assert [c["headline"] for c in national if c["category"] == "science"] == ["Science story 1"]
+    assert areas.count("science") == 2 and areas.count("economy") == 1   # best of the rest, at most 2 an area
+    assert [c["headline"] for c in national if c["category"] == "science"] == ["Science story 1", "Science story 2"]
 
 
 def test_a_crowded_area_still_fills_a_thin_day():
@@ -1331,3 +1341,102 @@ def test_pages_page_through_more_than_one_database_page(client, fake_db, monkeyp
 def test_pages_hidden_mode_is_404(client, monkeypatch):
     monkeypatch.setattr(mod._rem, "_setting", lambda name, default: "hidden")
     assert client.get("/ca/pages").status_code == 404
+
+
+# ── backup regional papers on thin state days ────────────────────────────────
+
+def _rss(items):
+    body = "".join(
+        f"<item><title>{t}</title><link>{u}</link><description>{t}.</description>"
+        f"<pubDate>Mon, 07 Dec 2026 10:00:00 +0530</pubDate></item>" for t, u in items)
+    return f"<rss><channel>{body}</channel></rss>"
+
+
+BACKUP_FEEDS = [("Deccan Chronicle", "https://dc.test/rss", "news"), ("Hans India Telangana", "https://hans.test/tg", "news")]
+BACKUP_BODIES = {
+    "https://dc.test/rss": _rss([
+        ("Telangana notifies new industrial policy", "https://www.deccanchronicle.com/southern-states/telangana/policy-1"),
+        ("AP Cabinet clears Polavaram funds", "https://www.deccanchronicle.com/southern-states/andhra-pradesh/polavaram-2"),
+        ("Chennai metro phase two opens", "https://www.deccanchronicle.com/southern-states/tamil-nadu/metro-3"),
+        ("Actor's film crosses 100 crore", "https://www.deccanchronicle.com/entertainment/tollywood/film-4"),
+    ]),
+    "https://hans.test/tg": _rss([
+        ("Telangana launches Indiramma housing phase two", "https://www.thehansindia.com/telangana/housing-5"),
+        ("Andhra Pradesh story 0", "https://www.thehansindia.com/telangana/dup-6"),   # already a candidate
+    ]),
+}
+
+
+def _select_llm(state_score):
+    calls = []
+
+    def llm(prompt, **kw):
+        region = "national" if "Pick NATIONAL" in prompt else "state"
+        ids = [json.loads(line)["id"] for line in prompt.splitlines() if line.startswith('{"id"')]
+        calls.append((region, ids))
+        return ca.LLMResult(json.dumps({"picks": [
+            {"ids": [i], "score": 8 if region == "national" else state_score([i]), "category": "national" if region == "national" else "telangana",
+             "tags": ["UPSC"] if region == "national" else ["TGPSC"]} for i in ids
+        ]}))
+    return llm, calls
+
+
+def _select_candidates(n_state):
+    return ca.merge_candidates(
+        [_row(f"National story {i}", url=f"https://www.thehindu.com/n{i}") for i in range(20)]
+        + [_row(f"Andhra Pradesh story {i}", url=f"https://www.thehindu.com/s{i}") for i in range(n_state)]
+    )
+
+
+def test_a_thin_state_day_reads_the_backup_papers():
+    llm, calls = _select_llm(lambda ids: 8)
+    candidates = _select_candidates(2)
+    state = ca.step_select({"candidates": candidates}, llm=llm, get=lambda u, t: BACKUP_BODIES.get(u),
+                           profile={}, recent_headlines=[], model="lite", day=DAY, backup_feeds=BACKUP_FEEDS)
+    backup_call = calls[-1]
+    assert backup_call[0] == "state" and len(calls) == 3
+    titles = {c["id"]: c["title"] for c in state["candidates"]}
+    # Only AP / Telangana sections of Deccan Chronicle, nothing already a candidate.
+    assert sorted(titles[i] for i in backup_call[1]) == [
+        "AP Cabinet clears Polavaram funds", "Telangana launches Indiramma housing phase two",
+        "Telangana notifies new industrial policy",
+    ]
+    state_picks = [p for p in state["picks"] if p["region"] == "state"]
+    assert len(state_picks) == 5
+    assert state["state_backup"]["used"] and state["state_backup"]["picks"] == 3
+    hans = next(p for p in state_picks if "Indiramma" in p["title"])
+    assert hans["domains"] == ["thehansindia.com"] and ca.source_ok(hans, set(hans["domains"]))
+
+
+def test_a_good_state_day_does_not_touch_the_backup_papers():
+    llm, calls = _select_llm(lambda ids: 8)
+    fetched = []
+    state = ca.step_select({"candidates": _select_candidates(12)}, llm=llm,
+                           get=lambda u, t: fetched.append(u) or BACKUP_BODIES.get(u),
+                           profile={}, recent_headlines=[], model="lite", day=DAY, backup_feeds=BACKUP_FEEDS)
+    assert len(calls) == 2 and "state_backup" not in state
+    assert not any(u in BACKUP_BODIES for u in fetched)
+
+
+def test_weak_state_picks_count_as_a_thin_day():
+    # The selector scores most state stories below MIN_PICK_SCORE: they are dropped,
+    # so the backup papers are read.
+    llm, calls = _select_llm(lambda ids: 8 if any(i in ("c21", "c22") for i in ids) else 4)
+    llm_calls_before = len(calls)
+    state = ca.step_select({"candidates": _select_candidates(12)}, llm=llm, get=lambda u, t: BACKUP_BODIES.get(u),
+                           profile={}, recent_headlines=[], model="lite", day=DAY, backup_feeds=BACKUP_FEEDS)
+    assert llm_calls_before == 0 and len(calls) == 3 and state["state_backup"]["used"]
+
+
+def test_regional_papers_stand_alone_only_for_state_stories():
+    assert ca.source_ok({"region": "state"}, {"deccanchronicle.com"})
+    assert ca.source_ok({"region": "state"}, {"thehansindia.com"})
+    assert not ca.source_ok({"region": "national"}, {"thehansindia.com"})
+    assert not ca.source_ok({"region": "state"}, {"telanganatoday.com"})
+
+
+def test_selection_prompt_asks_for_quality_not_a_full_list():
+    prompt = ca.select_prompt([{"id": "c1", "title": "T", "summary": ""}], {}, [], "national", 16)
+    assert "never add a weak story to fill the list" in prompt
+    assert "should be rare" not in prompt
+    assert "score 6 or more" in prompt

@@ -71,7 +71,7 @@ Row counts are rough, from 14 Dec 2026.
 | Table | Rows | Holds |
 |---|---|---|
 | `ca_editions` | 8 | one edition per day, with its status (`ready`, `published`, `failed`, ...) |
-| `ca_items` | 59 | the story cards (English and Telugu) |
+| `ca_items` | 59 | the story cards (English and Telugu); `rank` 1–12 (`20261218_ca_items_rank_12.sql`) |
 | `ca_mcqs` | 35 | the day's practice questions |
 | `ca_reports` | | "this card is wrong" reports from readers |
 

@@ -353,7 +353,7 @@ ${sections}
 ${pager}
 <section class="cta">
   <h2>Get each day's current affairs at 6 PM</h2>
-  <p>Up to 10 exam-relevant stories every evening, in English and తెలుగు, with a short quiz. Free to read, no sign-in needed.</p>
+  <p>Up to 12 exam-relevant stories every evening, in English and తెలుగు, with a short quiz. Free to read, no sign-in needed.</p>
   <div class="cta-row"><a class="btn" href="/current-affairs">Read today's current affairs</a><a class="btn btn-ghost" href="/">Practise past papers free</a></div>
 </section>
 `;
@@ -393,7 +393,7 @@ export function renderArchivePage(byMonth: Map<string, Day[]>): string {
   }).join('')}</ul></section>
 <section class="cta">
   <h2>Today's current affairs</h2>
-  <p>Up to 10 stories every evening at 6 PM, in English and తెలుగు, with a short quiz.</p>
+  <p>Up to 12 stories every evening at 6 PM, in English and తెలుగు, with a short quiz.</p>
   <div class="cta-row"><a class="btn" href="/current-affairs">Read today's current affairs</a></div>
 </section>
 `;
