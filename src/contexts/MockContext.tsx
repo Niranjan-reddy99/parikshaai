@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { type ExamSession, type Question } from '../types/index';
 import { useExam } from './ExamContext';
 
@@ -11,6 +11,9 @@ interface MockContextValue {
   setExamTimer: React.Dispatch<React.SetStateAction<number>>;
   mockBatchLoading: boolean;
   setMockBatchLoading: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Set when loading the next questions failed (e.g. the connection dropped); null otherwise. */
+  mockLoadMoreError: string | null;
+  setMockLoadMoreError: React.Dispatch<React.SetStateAction<string | null>>;
   updateExamSessionQuestion: (questionId: string, patch: Partial<Question>) => void;
   loadMoreMockQuestions: () => Promise<void>;
   loadMoreResultQuestions: () => Promise<void>;
@@ -26,6 +29,12 @@ export function MockProvider({ children }: { children: ReactNode }) {
   const [examSession, setExamSession] = useState<ExamSession | null>(null);
   const [examTimer, setExamTimer] = useState(0);
   const [mockBatchLoading, setMockBatchLoading] = useState(false);
+  const [mockLoadMoreError, setMockLoadMoreError] = useState<string | null>(null);
+
+  // A new (or retaken) exam starts without the previous exam's load error.
+  useEffect(() => {
+    setMockLoadMoreError(null);
+  }, [examSession?.startTime, examSession?.examName, examSession?.year]);
 
   const updateExamSessionQuestion = (questionId: string, patch: Partial<Question>) => {
     setExamSession((prev) =>
@@ -43,6 +52,7 @@ export function MockProvider({ children }: { children: ReactNode }) {
   const loadMoreMockQuestions = async () => {
     if (!examSession || mockBatchLoading) return;
     setMockBatchLoading(true);
+    setMockLoadMoreError(null);
     try {
       const page = await requestExamPage(examSession.examName, examSession.year, {
         pageSize: 20,
@@ -65,6 +75,10 @@ export function MockProvider({ children }: { children: ReactNode }) {
             }
           : prev
       );
+    } catch (e: unknown) {
+      // A dropped connection must not become an unhandled error or a silent spinner:
+      // keep the answers, tell the student, and let them (or the reconnect) retry.
+      setMockLoadMoreError(e instanceof Error && e.message ? e.message : 'Failed to load more questions');
     } finally {
       setMockBatchLoading(false);
     }
@@ -98,6 +112,7 @@ export function MockProvider({ children }: { children: ReactNode }) {
       examSession, setExamSession,
       examTimer, setExamTimer,
       mockBatchLoading, setMockBatchLoading,
+      mockLoadMoreError, setMockLoadMoreError,
       updateExamSessionQuestion,
       loadMoreMockQuestions,
       loadMoreResultQuestions,

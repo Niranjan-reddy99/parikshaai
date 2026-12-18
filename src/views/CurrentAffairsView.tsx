@@ -14,6 +14,7 @@ import { Confetti } from '../components/ui/Confetti';
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
 import { CaShorts, type ShortStory, type ShortsJump } from './currentAffairs/CaShorts';
 import { CaNotify } from './currentAffairs/CaNotify';
+import { caExamLine, keyFactRepeatsHeadline } from '../lib/caExamLine';
 import '../styles/play/ca-news.css';
 
 /* Daily current affairs. On a laptop the day's stories sit in a list beside a
@@ -1585,11 +1586,17 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
         headline: plain(text.headline),
         summary: plain(text.summary),
         facts: text.facts,
-        keyFact: text.key_fact,
-        why: text.context?.why ? plain(text.context.why) : null,
+        // "Remember" that only repeats the headline's own name adds nothing. Judged
+        // on the English card so the Telugu card hides the same one.
+        keyFact: text.key_fact && !(item.en.key_fact && keyFactRepeatsHeadline(item.en.key_fact.value, item.en.headline))
+          ? text.key_fact
+          : null,
+        examLine: caExamLine({ tags: item.tags, category: item.category, syllabus: item.en.syllabus }),
+        examAngle: text.exam_angle ? plain(text.exam_angle) : null,
+        pyqs: item.en.syllabus?.pyqs,
         keyFactLabel: cardUi.keyFact,
         sourceLabel: cardUi.source,
-        whyLabel: cardUi.whyMatters,
+        examAngleLabel: cardUi.tabExam,
         tags: item.tags,
         sources: item.source_names ?? [],
         hasQuiz: mcqs.some(m => m.item_rank === item.rank),
@@ -1624,6 +1631,7 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
         close: t.closeSwipe,
         readFull: t.readMore,
         quiz: t.quizTile,
+        pyqs: n => t.practisePyqs(n),
         share: t.share,
         copied: t.copied,
         swipeHint: t.swipeHint,
@@ -1644,6 +1652,13 @@ export function CurrentAffairsView({ signedIn, onSignIn, onPractiseTopic, isPrem
       onSeen={seeStory}
       onReadMore={readMore}
       onQuiz={openShortsQuiz}
+      onPyqs={practise || signIn ? id => {
+        const syllabus = items.find(i => i.id === id)?.en.syllabus;
+        if (!syllabus) return;
+        phCapture('ca_practise_topic', { subject: syllabus.subject, topic: syllabus.topic, signed_in: signedIn, place: 'swipe' });
+        if (!signedIn || !practise) signIn?.();
+        else practise(syllabus.subject, syllabus.topic);
+      } : undefined}
       onShare={id => {
         const item = items.find(i => i.id === id);
         if (item) void share(item, textFor(item).body);

@@ -18,9 +18,11 @@ interface MockViewProps {
   finishExam: () => void;
   loadMoreQuestions: () => void;
   loadingMoreQuestions: boolean;
+  /** Set when the next questions failed to load; shows a retry message. */
+  loadMoreError?: string | null;
 }
 
-export function MockView({ examSession, setExamSession, examTimer, finishExam, loadMoreQuestions, loadingMoreQuestions }: MockViewProps) {
+export function MockView({ examSession, setExamSession, examTimer, finishExam, loadMoreQuestions, loadingMoreQuestions, loadMoreError = null }: MockViewProps) {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [showNavigator, setShowNavigator] = useState(() => {
     try {
@@ -154,6 +156,12 @@ export function MockView({ examSession, setExamSession, examTimer, finishExam, l
             onLoadMoreQuestions={loadMoreQuestions}
             onSubmit={() => setShowSubmitConfirm(true)}
           />
+          {loadMoreError && examSession.hasMore && !loadingMoreQuestions && (
+            <div className="mk-load-error" role="alert">
+              <span>Could not load the next questions. Check your internet. Your answers are kept.</span>
+              <button type="button" onClick={loadMoreQuestions}>Try again</button>
+            </div>
+          )}
         </div>
 
         {showNavigator && (

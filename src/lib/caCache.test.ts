@@ -61,4 +61,13 @@ describe('current affairs cache', () => {
     writeCachedCaStatus('u1', null);
     expect(readCachedCaStatus('u1')).toBeNull();
   });
+
+  it('shows the Current Affairs link until the server says there is no edition', async () => {
+    const { showCaLink } = await import('./caCache');
+    expect(showCaLink(undefined)).toBe(true);                       // not known yet
+    expect(showCaLink({ latest: '2026-12-17' })).toBe(true);
+    expect(showCaLink({ latest: null })).toBe(false);               // live but no edition
+    expect(showCaLink({} as { latest?: string })).toBe(false);      // switched off ({ live: false })
+    expect(showCaLink(null)).toBe(false);                           // signed out
+  });
 });

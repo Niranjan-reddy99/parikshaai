@@ -111,6 +111,16 @@ export function writeCachedCaStatus(uid: string, data: unknown): void {
   } catch { /* storage blocked */ }
 }
 
+/**
+ * Whether the menu shows the Current Affairs link. `undefined` means the status
+ * is not known yet (first visit on this device): show it, since the page loads
+ * its own edition. `null` (signed out) or a status without an edition hides it.
+ */
+export function showCaLink(status: { latest?: string | null } | null | undefined): boolean {
+  if (status === undefined) return true;
+  return Boolean(status?.latest);
+}
+
 /** Forget cached editions (after an admin hides or shows a card). */
 export function clearCaEditionCache(): void {
   memory.clear();

@@ -80,7 +80,7 @@ Pages that work without signing in: Home (landing), Current Affairs, Study Mater
 | `daily.ts` | Daily 10 |
 | `platform.ts` | phone / laptop / Android app detection |
 | `seoRoutes.ts`, `seoContent.ts` | text for the static landing pages |
-| `caSlug.ts`, `caCategories.ts` | current-affairs story addresses and categories |
+| `caSlug.ts`, `caCategories.ts`, `caExamLine.ts` | current-affairs story addresses, categories, and the "which exam paper" line on each card |
 | `oauthReturn.ts` | returning from Google sign-in |
 | `secureConsole.ts` | hides debug logs in production |
 
