@@ -273,3 +273,28 @@ describe('MockView beforeunload guard', () => {
     expect(fakeEvent.preventDefault).not.toHaveBeenCalled();
   });
 });
+
+describe('MockView next-questions load error', () => {
+  it('shows a retry message when loading the next questions failed, and Try again reloads', async () => {
+    const loadMoreQuestions = vi.fn();
+    render(<MockView {...baseProps({
+      examSession: makeSession({ hasMore: true, totalCount: 200 }),
+      loadMoreQuestions,
+      loadMoreError: 'Failed to fetch',
+    })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the next questions');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(loadMoreQuestions).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the message while a retry is loading or when there is no error', () => {
+    const { rerender } = render(<MockView {...baseProps({
+      examSession: makeSession({ hasMore: true, totalCount: 200 }),
+      loadMoreError: 'Failed to fetch',
+      loadingMoreQuestions: true,
+    })} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(<MockView {...baseProps({ examSession: makeSession({ hasMore: true, totalCount: 200 }) })} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});

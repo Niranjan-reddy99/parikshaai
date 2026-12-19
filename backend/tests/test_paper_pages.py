@@ -39,6 +39,8 @@ def paper(n=40, **over):
 def _isolate(monkeypatch, fake_db):
     mod._cache.update({"at": 0.0, "data": None})
     monkeypatch.setattr(mod, "supabase", fake_db)
+    # The free list lives in subscriptions.py; tests that need it set their own.
+    monkeypatch.setattr(mod, "_free_paper_keys", lambda: None)
 
 
 # ── Pure helpers ────────────────────────────────────────────────────────────
@@ -186,3 +188,31 @@ def test_endpoint_keeps_last_good_copy_when_rebuild_fails(client, fake_db, monke
     resp = client.get("/meta/paper-pages")
     assert resp.status_code == 200
     assert resp.json() == {"generated_at": 1, "papers": []}
+
+
+# ── Free flags ──────────────────────────────────────────────────────────────
+
+def test_free_flags_mark_each_paper_and_leave_cache_alone():
+    data = {"generated_at": 1, "papers": [
+        {"exam_name": "TSLPRB  Constable Prelims", "exam_year": 2022},
+        {"exam_name": "TSLPRB Constable Mains", "exam_year": 2022},
+    ]}
+    out = mod.with_free_flags(data, frozenset({("tslprb constable prelims", 2022)}))
+    assert [p["free"] for p in out["papers"]] == [True, False]
+    assert "free" not in data["papers"][0]
+
+
+def test_free_flags_unknown_when_free_list_unreadable():
+    out = mod.with_free_flags({"papers": [{"exam_name": "X", "exam_year": 2020}]}, None)
+    assert out["papers"][0]["free"] is None
+
+
+def test_endpoint_adds_free_flags(client, fake_db, monkeypatch):
+    rows = paper(40)
+    fake_db.queue_for("questions", ExecuteResult(data=rows))
+    fake_db.queue_for("explanations", ExecuteResult(data=[
+        {"question_id": r["id"], "explanation": "Text", "created_at": "2026-12-02"} for r in rows
+    ]))
+    monkeypatch.setattr(mod, "_free_paper_keys", lambda: frozenset({("appsc group 2 prelims", 2023)}))
+    body = client.get("/meta/paper-pages").json()
+    assert body["papers"][0]["free"] is True

@@ -1,14 +1,15 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { ArrowRight, BookOpen, Check, ChevronUp, CircleCheck, List, Share2, Target, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronUp, CircleCheck, GraduationCap, History, List, Share2, Target, X, type LucideIcon } from 'lucide-react';
 import { onBack } from '../../lib/backHandlers';
 import '../../styles/play/ca-shorts.css';
 
 /* The day's current affairs as a swipe reader for phones: one story fills the
    screen, swipe up for the next (scroll snap, so it is the phone's own smooth
-   scrolling). Each card is all text (there are no pictures to show): the topic,
-   the headline, the summary, the number to remember, the key facts and why it
-   matters, with buttons for the full story and the quiz. The last screen offers the quiz and the
+   scrolling). Each card is short and exam-first (owner, Dec 2026: "keep it short
+   and crisp"): the topic, the headline, where it sits in the syllabus, the thing
+   to remember, the key facts and one line on how the exam can ask it, with
+   buttons for the full story, the quiz and past questions on the topic. The last screen offers the quiz and the
    previous day. Arrow keys and Page Up/Down move one story at a time; Escape,
    the × button and the phone's back button close it. */
 
@@ -24,12 +25,16 @@ export interface ShortStory {
   /** May hold **bold** markers. */
   facts: string[];
   keyFact: { label: string; value: string } | null;
-  /** Why the news matters, when the story explains it. */
-  why: string | null;
-  /** "Remember" / "Source" / "Why it matters" in the card's own language. */
+  /** Where it sits in the syllabus, e.g. "TGPSC Gr-I P-III · UPSC GS-II". */
+  examLine: string | null;
+  /** One line on how the exam can ask it. */
+  examAngle: string | null;
+  /** Past questions on the story's syllabus topic (0 or absent: no button). */
+  pyqs?: number;
+  /** "Remember" / "Source" / "For the exam" in the card's own language. */
   keyFactLabel: string;
   sourceLabel: string;
-  whyLabel: string;
+  examAngleLabel: string;
   tags: string[];
   sources: string[];
   /** The quiz has a question on this story. */
@@ -44,6 +49,8 @@ export interface ShortsLabels {
   close: string;
   readFull: string;
   quiz: string;
+  /** The past-questions button, e.g. "Practise 54 past questions". */
+  pyqs: (n: number) => string;
   share: string;
   copied: string;
   swipeHint: string;
@@ -81,6 +88,8 @@ interface Props {
   onSeen: (id: number) => void;
   onReadMore: (id: number) => void;
   onQuiz: (id: number | null) => void;
+  /** Opens past questions on the story's topic; no button when absent. */
+  onPyqs?: (id: number) => void;
   onShare: (id: number) => void;
   onOlder?: () => void;
   /** Shown on the last slide, under the progress line (the "get it at 6 PM" card). */
@@ -108,7 +117,7 @@ function Bold({ text }: { text: string }) {
 
 export function CaShorts({
   open, onClose, lang, onLang, dateLabel, stories, loading, labels, jump, copiedId,
-  readCount, total, quizCount, onSeen, onReadMore, onQuiz, onShare, onOlder, endExtra, children,
+  readCount, total, quizCount, onSeen, onReadMore, onQuiz, onPyqs, onShare, onOlder, endExtra, children,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
@@ -235,8 +244,21 @@ export function CaShorts({
                             </div>
                           ) : null}
                           <h2 className="cs-headline">{s.headline}</h2>
+                          {s.examLine || (onPyqs && s.pyqs) ? (
+                            <div className="cs-exam">
+                              {s.examLine ? (
+                                <p className="cs-exam-line"><GraduationCap size={14} aria-hidden /><span>{s.examLine}</span></p>
+                              ) : null}
+                              {onPyqs && s.pyqs ? (
+                                <button type="button" className="cs-pyqs" onClick={() => onPyqs(s.id)}>
+                                  <History size={14} aria-hidden />{labels.pyqs(s.pyqs)}<ArrowRight size={14} aria-hidden />
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
                           <div className="cs-more">
-                            <p className="cs-summary">{s.summary}</p>
+                            {/* The facts carry the story; the summary only stands in when there are none. */}
+                            {s.facts.length ? null : <p className="cs-summary">{s.summary}</p>}
                             {s.keyFact ? (
                               <div className="cs-fact">
                                 <small>{s.keyFactLabel} · {s.keyFact.label}</small>
@@ -248,10 +270,10 @@ export function CaShorts({
                                 {s.facts.map((f, k) => <li key={k}><Bold text={f} /></li>)}
                               </ul>
                             ) : null}
-                            {s.why ? (
+                            {s.examAngle ? (
                               <div className="cs-why">
-                                <small>{s.whyLabel}</small>
-                                <p>{s.why}</p>
+                                <small>{s.examAngleLabel}</small>
+                                <p>{s.examAngle}</p>
                               </div>
                             ) : null}
                           </div>

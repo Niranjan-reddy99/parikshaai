@@ -80,7 +80,7 @@ Pages that work without signing in: Home (landing), Current Affairs, Study Mater
 | `daily.ts` | Daily 10 |
 | `platform.ts` | phone / laptop / Android app detection |
 | `seoRoutes.ts`, `seoContent.ts` | text for the static landing pages |
-| `caSlug.ts`, `caCategories.ts` | current-affairs story addresses and categories |
+| `caSlug.ts`, `caCategories.ts`, `caExamLine.ts` | current-affairs story addresses, categories, and the "which exam paper" line on each card |
 | `oauthReturn.ts` | returning from Google sign-in |
 | `secureConsole.ts` | hides debug logs in production |
 
@@ -95,7 +95,7 @@ and AI search can read the content:
 | Script | Writes |
 |---|---|
 | `scripts/generate-seo-pages.ts` | landing pages: `/pricing`, `/exams`, `/upsc-pyq`, `/appsc-pyq`, `/tspsc-pyq`, `/police-si-pyq`, `/contact`, ... and `sitemap.xml` |
-| `scripts/generate-paper-pages.ts` | `/papers`, one page per paper (`/papers/<slug>`, 10 sample questions) and one hub per exam (`/papers/<exam>-previous-year-question-papers`, every paper of that exam), from `GET /meta/paper-pages`. Also adds them to `sitemap.xml` and `llms.txt` |
+| `scripts/generate-paper-pages.ts` | `/papers`, one page per paper (`/papers/<slug>`, 10 sample questions) and one hub per exam (`/papers/<exam>-previous-year-question-papers`, every paper of that exam), from `GET /meta/paper-pages`. Also adds them to `sitemap.xml` and `llms.txt`. Sample questions are tappable (right/wrong shown in the page; after 3 a nudge to practise). Every Practise button links to `/exam-detail?...&from=/papers/<slug>`; signed-out visitors get the sign-in box titled with that paper (`src/lib/paperIntent.ts` keeps the paper for 30 min) and land on it after Google sign-in; closing the box returns them to the paper page. The free/Premium line uses the `free` flag from the API |
 | `scripts/generate-ca-pages.ts` | one page per current-affairs story (`/current-affairs/<date>/<story>`), month archives, `/current-affairs/archive`, `ca-latest.json` |
 
 Exam hubs are defined in `scripts/paper-families.ts` (a name pattern per exam). A hub is written

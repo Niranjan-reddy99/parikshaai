@@ -302,6 +302,7 @@ def _save_final(day: date, state: dict) -> dict:
         "feeds": state.get("collect_report") or {},
         "feed_errors": state.get("feed_errors") or {},
         "select_errors": state.get("select_errors") or {},
+        "state_backup": state.get("state_backup") or {},
         "write_errors": state.get("write_errors") or [],
         "usage": state.get("usage") or {},
         "cost_inr": ca.usage_cost_inr(state.get("usage") or {}),

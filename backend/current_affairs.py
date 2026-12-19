@@ -58,16 +58,18 @@ from zoneinfo import ZoneInfo
 import xml.etree.ElementTree as ET
 
 IST = ZoneInfo("Asia/Kolkata")
-# Each edition: 10 cards, 6 national/international and 4 Andhra Pradesh / Telangana
-# (owner's mix, Dec 2026: "6-7 national, 3-4 regional"). When one side has too few
-# cards that pass the fact check, the other side fills in up to 10, so a thin state
-# day gives 7 national + 3 state. ca_items.rank is limited to 1-10 in the database
-# (and ca_mcqs.rank to 1-5), so MAX_CARDS must never exceed 10: 11 cards made the
-# save fail on 9 and 11 Dec 2026.
-NATIONAL_CARDS = 6
-STATE_CARDS = 4
-TARGET_CARDS = 10
-MAX_CARDS = 10
+# Each edition: up to 12 cards, 7 national/international and 5 Andhra Pradesh /
+# Telangana. Quality before quantity (owner, 18 Dec 2026: "even 12 stories, no
+# problem ... it's all about quality"): a day with fewer strong stories publishes
+# fewer, never weak ones to reach the number. When one side has too few cards that
+# pass the fact check, strong spare cards of the other side (pick score FILL_MIN_SCORE
+# or more) fill in up to 12. ca_items.rank is limited to 1-12 in the database
+# (migrations/20261218_ca_items_rank_12.sql; ca_mcqs.rank to 1-5), so MAX_CARDS must
+# never exceed 12: 11 cards made the save fail on 9 and 11 Dec 2026 under the old 1-10 limit.
+NATIONAL_CARDS = 7
+STATE_CARDS = 5
+TARGET_CARDS = 12
+MAX_CARDS = 12
 assert NATIONAL_CARDS + STATE_CARDS <= MAX_CARDS
 MAX_MCQS = 5
 MIN_CARDS_TO_PUBLISH = 3
@@ -76,11 +78,14 @@ PUBLISH_HOUR_IST = 18
 # are published. National and state stories are picked in separate calls so that a
 # busy state news day can never crowd out national news (or the other way round).
 SHORTLIST_NATIONAL = 16
-SHORTLIST_STATE = 8
+SHORTLIST_STATE = 10
 SHORTLIST_SIZE = SHORTLIST_NATIONAL + SHORTLIST_STATE
 WRITE_MAX = SHORTLIST_SIZE
 WRITE_BATCH = 8          # cards per writing call: smaller replies are more reliable
-MIN_PICK_SCORE = 5
+# Scores are exam likelihood 0-10 (see select_prompt). 6 is "clear syllabus hook";
+# a card that only fills a gap left by the other region needs 7.
+MIN_PICK_SCORE = 6
+FILL_MIN_SCORE = 7
 MAX_CANDIDATES = {"national": 220, "state": 120}
 EVIDENCE_CHARS = 4000
 # Cards that get Wikipedia background (one Flash call each): the likely final set
@@ -163,10 +168,28 @@ DEFAULT_FEEDS: list[tuple[str, str, str]] = [
     ]
 ]
 
+# Regional papers read only on thin state days (owner, 18 Dec 2026: Deccan Chronicle
+# and Hans India "if you did not get any APPSC or TGPSC related news ... not
+# mandatory every day"). When the main feeds give fewer than STATE_BACKUP_BELOW good
+# state picks, step_select reads these and picks again from their stories alone.
+# Deccan Chronicle has one feed for the whole paper, so only its AP and Telangana
+# sections are kept (BACKUP_URL_PARTS). Feeds checked 18 Dec 2026: Deccan Chronicle
+# ~600 items over two days (~240 AP/Telangana), Hans India ~60 per state.
+BACKUP_STATE_FEEDS: list[tuple[str, str, str]] = [
+    ("Deccan Chronicle", "https://www.deccanchronicle.com/rss_feed/", "news"),
+    ("Hans India Telangana", "https://www.thehansindia.com/telangana/feed", "news"),
+    ("Hans India Andhra Pradesh", "https://www.thehansindia.com/andhra-pradesh/feed", "news"),
+]
+BACKUP_URL_PARTS: dict[str, tuple[str, ...]] = {
+    "Deccan Chronicle": ("/southern-states/telangana/", "/southern-states/andhra-pradesh/"),
+}
+STATE_BACKUP_BELOW = STATE_CARDS + 3
+
 # Feeds whose items are Andhra Pradesh / Telangana news. Items from other feeds join
 # the state list when their headline names an AP or Telangana place or institution.
 STATE_FEEDS = frozenset({
     "The Hindu Andhra Pradesh", "The Hindu Telangana", "Google News: AP government", "Google News: Telangana government",
+    *(name for name, _, _ in BACKUP_STATE_FEEDS),
 })
 STATE_WORDS = re.compile(
     r"\b(andhra|telangana|hyderabad|secunderabad|amaravati|visakhapatnam|vizag|vijayawada|tirupati|tirumala|"
@@ -260,7 +283,8 @@ RULES = """WHAT THE EXAMS REWARD
 - Police: basic national and state facts (schemes, appointments, awards, sports, important days).
 
 INCLUDE: schemes, missions, policies, bills, acts, Cabinet decisions; constitutional and statutory bodies and appointments to them; judgments with policy impact; RBI decisions, GDP/inflation/GST/trade numbers, India's rank in indices (and who publishes them); summits, treaties, groupings, bilateral agreements with India; ISRO/DRDO missions, new technology, health; protected areas, Ramsar/UNESCO sites, species, climate agreements; awards, national appointments, national sports results, important days and themes; AP and Telangana schemes, projects, budgets, MoUs, firsts and records.
-EXCLUDE: crime and accidents (unless they change a law or institution), political statements, party matters, opinions, speculation, celebrity gossip, market moves, routine weather, hyper-local civic news, anything not clearly verifiable.
+EXCLUDE: crime, arrests, raids and accidents (unless they change a law or institution), political statements, protests, party matters and leaders' visits, opinions, speculation, film and celebrity news, daily market, gold and fuel prices, routine weather, temple crowds and darshan times, hyper-local civic news (a local road, an MLA's foundation stone, a ward-level event), routine league matches (keep finals, medals, records and firsts), anything not clearly verifiable.
+QUALITY OVER QUANTITY: every story must answer "which syllabus topic, and what fact could be asked?". If you cannot name both, leave it out. A short list of strong stories is better than a full list.
 Neutral tone: state who decided what, when, under which provision. No praise or blame.
 
 TAGS: AP-only item -> ["APPSC"]; Telangana-only -> ["TGPSC"]; both states -> ["APPSC","TGPSC"]; add "UPSC" for national significance; national/international basics (schemes, RBI, treaties, awards, ISRO, Ramsar, days) -> ["UPSC","APPSC","TGPSC"], add "Police" for simple one-line facts (appointments, awards, sports, days, schemes). Deep analytical items stay ["UPSC"].
@@ -307,10 +331,22 @@ def is_trusted_solo(domain: str) -> bool:
     return bool(d) and any(d == t or d.endswith("." + t) for t in TRUSTED_SOLO_OUTLETS)
 
 
+# Regional papers whose full article can stand alone for an AP / Telangana story
+# only (the backup feeds above; owner's choice, 18 Dec 2026).
+STATE_TRUSTED_SOLO_OUTLETS = ("deccanchronicle.com", "thehansindia.com")
+
+
+def is_state_trusted_solo(domain: str) -> bool:
+    d = domain_of(domain)
+    return bool(d) and any(d == t or d.endswith("." + t) for t in STATE_TRUSTED_SOLO_OUTLETS)
+
+
 def source_ok(pick: dict, sources: set[str]) -> bool:
-    """An official release, two different outlets, or one trusted national paper."""
+    """An official release, two different outlets, one trusted national paper, or (for
+    a state story) one trusted regional paper."""
     return bool(pick.get("official") or any(is_official(d) for d in sources)
-                or len(sources) >= 2 or any(is_trusted_solo(d) for d in sources))
+                or len(sources) >= 2 or any(is_trusted_solo(d) for d in sources)
+                or (pick.get("region") == "state" and any(is_state_trusted_solo(d) for d in sources)))
 
 
 def is_official(domain: str) -> bool:
@@ -748,9 +784,12 @@ def collect_feed_items(feeds: list[tuple[str, str, str]], day: date,
         if not rows:
             errors[name] = f"no items could be read ({len(body)} characters received)"
         kept = []
+        parts = BACKUP_URL_PARTS.get(name)
         for row in rows:
             when = _parse_date(row["published"]) if row["published"] else None
             if when is not None and not (start <= when <= end):
+                continue
+            if parts and not any(p in (row.get("url") or "") for p in parts):
                 continue
             kept.append(row)
         report[name] = len(kept)
@@ -831,7 +870,7 @@ def probe_feeds(timeout: float = 12.0, rpc: Optional[Rpc] = None) -> list[dict]:
     feed headers and once with a browser's, plus through the database relay for
     RELAY_HOSTS when rpc is given, and say what happened. Read-only; the addresses
     are fixed here, never taken from the request."""
-    targets = [(name, url) for name, url, _ in DEFAULT_FEEDS if "news.google.com" not in url] + PROBE_EXTRAS
+    targets = [(name, url) for name, url, _ in DEFAULT_FEEDS + BACKUP_STATE_FEEDS if "news.google.com" not in url] + PROBE_EXTRAS
     jobs = [(name, url, variant, headers) for name, url in targets
             for variant, headers in (("feed", FEED_HEADERS), ("browser", BROWSER_HEADERS))]
     if rpc is not None:
@@ -858,11 +897,11 @@ def probe_feeds(timeout: float = 12.0, rpc: Optional[Rpc] = None) -> list[dict]:
 
 REGION_BRIEF = {
     "national": """Pick NATIONAL and INTERNATIONAL stories only (Andhra Pradesh and Telangana stories are picked separately, skip them here).
-Return the best {want} different stories, best first, score 5 or more. Cover the whole day: Union Cabinet and ministries, schemes, polity, bills and judgments, economy, RBI and banking, international relations and summits, environment and species, science, health and space, defence, reports and indices, and two or three quick facts (awards, appointments, sports, important days). A national paper carries 20 or more exam-relevant stories a day, so a list shorter than {want} should be rare.
+Return up to {want} different stories, best first, score 6 or more; never add a weak story to fill the list. Cover the whole day: Union Cabinet and ministries, schemes, polity, bills and judgments, economy, RBI and banking, international relations and summits, environment and species, science, health and space, defence, reports and indices, and two or three quick facts (awards, appointments, sports, important days).
 COVERAGE: when the day has them, the list must include at least 2 Polity & Governance stories (constitutional amendments, bills, acts, ordinances, judgments, constitutional and statutory bodies), 2 International relations, 1-2 Environment, 1 Defence and security and 2 Economy. No single category should take more than 4 places.
 LANDMARKS FIRST: a constitutional amendment, the President's assent to a bill, a bill passed by Parliament, an act or ordinance coming into force, a Supreme Court Constitution Bench or law-changing judgment, delimitation, or a treaty signed or ratified by India is always picked, with score 9 or 10. Candidates with "landmark": true probably are one; check the headline.""",
     "state": """Pick ANDHRA PRADESH and TELANGANA stories only (national stories are picked separately, skip them here).
-Return the best {want} different stories, best first, score 5 or more, about half from each state when both have news: state schemes, Cabinet decisions, budgets and finances, projects, irrigation and infrastructure, MoUs and investments, institutions and appointments, culture, heritage, firsts and records.""",
+Return up to {want} different stories, best first, score 6 or more, about half from each state when both have news; never add a weak story to fill the list: state schemes, Cabinet decisions, budgets and finances, projects, irrigation and infrastructure, MoUs and investments, institutions and appointments, culture, heritage, firsts and records.""",
 }
 
 
@@ -892,9 +931,10 @@ Already covered in the last 7 days (skip unless there is a genuinely new develop
 
 {brief}
 
-Score every candidate 0-10 for exam likelihood: direct-question potential (scheme, appointment, treaty, index rank, first/record), link to a static syllabus topic, AP/Telangana relevance, new today. Put candidates that are the same story into one pick. A candidate with "full": false has only a headline: for the same story always add a "full": true candidate to the pick, and prefer stories that have one.
+Score every candidate 0-10 for exam likelihood: direct-question potential (scheme, appointment, treaty, index rank, first/record), link to a static syllabus topic, AP/Telangana relevance, new today.
+9-10: a fact very likely to be asked (landmark law or judgment, new scheme, treaty, index rank, first or record). 7-8: clear syllabus topic with a fact that can be asked. 6: useful but less likely. 5 or less: not exam material, leave it out. Put candidates that are the same story into one pick. A candidate with "full": false has only a headline: for the same story always add a "full": true candidate to the pick, and prefer stories that have one.
 Return ONLY JSON:
-{{"picks": [{{"ids": ["c3", "c17"], "score": 9, "category": one of [{cats}], "tags": ["UPSC","APPSC","TGPSC","Police"], "why": "short reason"}}]}}
+{{"picks": [{{"ids": ["c3", "c17"], "score": 9, "category": one of [{cats}], "tags": ["UPSC","APPSC","TGPSC","Police"], "why": "syllabus topic: the fact that can be asked"}}]}}
 
 Candidates:
 """ + "\n".join(lines)
@@ -968,7 +1008,27 @@ def _select_region(region: str, candidates: list[dict], *, llm: LLM, profile: di
     return picks
 
 
-def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_headlines: list[str], model: str) -> dict:
+def backup_state_candidates(candidates: list[dict], day: date, get: HttpGet,
+                            feeds: Optional[list[tuple[str, str, str]]] = None) -> tuple[list[dict], dict, dict]:
+    """AP / Telangana stories from the backup regional feeds that are not already
+    candidates (same title), numbered on from the existing candidates."""
+    rows, report, errors = collect_feed_items(feeds or BACKUP_STATE_FEEDS, day, get)
+    seen = {norm_title(c.get("title") or "") for c in candidates}
+    out: list[dict] = []
+    for row in merge_candidates(rows):
+        key = norm_title(row["title"])
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append({**row, "region": "state"})
+    out = out[: MAX_CANDIDATES["state"]]
+    for i, row in enumerate(out, len(candidates) + 1):
+        row["id"] = f"c{i}"
+    return out, report, errors
+
+
+def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_headlines: list[str], model: str,
+                day: Optional[date] = None, backup_feeds: Optional[list[tuple[str, str, str]]] = None) -> dict:
     candidates = state.get("candidates") or []
     wants = {"national": SHORTLIST_NATIONAL, "state": SHORTLIST_STATE}
     errors: dict[str, str] = {}
@@ -983,6 +1043,26 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         national, state_picks = pool.map(run, REGIONS)
+    backup: dict[str, Any] = {}
+    if day is not None and "state" not in errors and len(state_picks) < STATE_BACKUP_BELOW:
+        # A thin state day: read Deccan Chronicle and Hans India and pick again from
+        # their stories alone, skipping what is already picked.
+        extra, report, feed_errs = backup_state_candidates(candidates, day, get, backup_feeds)
+        backup = {"used": True, "candidates": len(extra), "feeds": report}
+        if feed_errs:
+            backup["feed_errors"] = feed_errs
+        if extra:
+            taken = [p["members"][0]["title"] for p in state_picks]
+            try:
+                more = _select_region("state", extra, llm=llm, profile=profile,
+                                      recent_headlines=taken + list(recent_headlines), model=model,
+                                      want=SHORTLIST_STATE - len(state_picks))
+            except Exception as exc:
+                errors["state_backup"] = str(exc)[:200]
+                more = []
+            state_picks = state_picks + more
+            backup["picks"] = len(more)
+            candidates = candidates + extra
     # Best first; on equal scores a state story goes first (students' home syllabus).
     picks = sorted(national + state_picks, key=lambda p: (-p["score"], 0 if p["region"] == "state" else 1))
     if len(picks) < MIN_CARDS_TO_PUBLISH:
@@ -1019,6 +1099,9 @@ def step_select(state: dict, *, llm: LLM, get: HttpGet, profile: dict, recent_he
             "evidence": evidence,
         })
     out = {**state, "picks": shortlisted}
+    if backup:
+        out["candidates"] = candidates
+        out["state_backup"] = backup
     if errors:
         out["select_errors"] = errors
     return out
@@ -1040,8 +1123,8 @@ Write one card for every item below that has enough clear facts (skip an item on
 - headline: plain, factual, at most 90 characters
 - summary: one sentence (at most 28 words) saying what happened
 - facts: 2 to 4 bullets, one fact each, at most 25 words each. Wrap the 1-2 words to memorise in **double asterisks**.
-- key_fact: the single number, date, rank or name to remember, as {{"label": "short label", "value": "short value"}}, e.g. {{"label": "Outlay", "value": "₹1,500 crore"}}. Omit it if there is none.
-- exam_angle: one line (at most 25 words) on how it can be asked and what to remember. Name the syllabus hook. Never write "important for exams".
+- key_fact: the single number, date, rank or name to remember, as {{"label": "short label", "value": "short value"}}, e.g. {{"label": "Outlay", "value": "₹1,500 crore"}}. It must add something the headline does not say: never the headline's own scheme, body or event name. Pick the figure, date, body, place or term most likely to be asked. Omit it if there is none.
+- exam_angle: one line (at most 20 words) on how it can be asked and what to remember. Name the syllabus hook. Never write "important for exams".
 - static_link: optional background line connecting it to a static fact (e.g. an Article, the body that publishes an index, where a place is). Only if the evidence states it; otherwise leave it empty.
 - syllabus: the one static syllabus area this news connects to, as {{"subject": "...", "topic": "..."}}, chosen ONLY from this list (subject: topics): {syllabus}. Omit it if none fits well.
 - mains_question: only when the news suits a descriptive answer (policy, governance, economy, environment, international relations, AP or Telangana development): one Group 1 / UPSC Mains-style question, at most 30 words, starting with Discuss, Examine, Analyse, Explain or Critically evaluate. Otherwise "". Skip it for appointments, awards, sports and days.
@@ -1256,8 +1339,8 @@ def _balanced(ranked: list[dict], picks: dict[str, dict], limit: int) -> list[di
 
 def choose_final(cards: list[dict], picks: dict[str, dict]) -> list[dict]:
     """Up to NATIONAL_CARDS national and STATE_CARDS state cards (see _balanced). When
-    one side is short, the best spare cards of the other side fill in up to
-    TARGET_CARDS. Landmarks are shown first, then the rest in pick order."""
+    one side is short, the best spare cards of the other side with a pick score of
+    FILL_MIN_SCORE or more fill in up to TARGET_CARDS. Landmarks are shown first, then the rest in pick order."""
     order = {pid: i for i, pid in enumerate(picks)}
     ranked = sorted(cards, key=lambda c: order.get(c["pid"], len(order)))
     national = [c for c in ranked if card_region(c, picks.get(c["pid"])) == "national"]
@@ -1266,7 +1349,9 @@ def choose_final(cards: list[dict], picks: dict[str, dict]) -> list[dict]:
     for card in [c for c in ranked if c not in chosen]:
         if len(chosen) >= TARGET_CARDS:
             break
-        chosen.append(card)
+        # Only a strong story fills a gap; a thin day publishes fewer cards.
+        if float((picks.get(card["pid"]) or {}).get("score") or 0) >= FILL_MIN_SCORE:
+            chosen.append(card)
     chosen.sort(key=lambda c: (0 if card_is_landmark(c, picks.get(c["pid"])) else 1, order.get(c["pid"], len(order))))
     return chosen[:MAX_CARDS]
 
@@ -1710,6 +1795,7 @@ class Deps:
     filter_model: str = "lite"    # pick + check: cheap (see MODEL_CHAINS)
     writer_model: str = "flash"   # cards + Telugu: quality matters
     feeds: Optional[list[tuple[str, str, str]]] = None
+    backup_feeds: Optional[list[tuple[str, str, str]]] = None   # thin state days (BACKUP_STATE_FEEDS)
 
 
 # US$ per million tokens (input, output), by model-name prefix; the longest matching
@@ -1778,7 +1864,8 @@ def run_stage(stage: str, state: dict, day: date, deps: Deps) -> dict:
         out = step_collect(state, day, get=deps.get, feeds=deps.feeds)
     elif stage == "select":
         out = step_select(state, llm=llm, get=deps.get, profile=deps.profile,
-                          recent_headlines=deps.recent_headlines, model=deps.filter_model)
+                          recent_headlines=deps.recent_headlines, model=deps.filter_model, day=day,
+                          backup_feeds=deps.backup_feeds)
     elif stage == "write":
         out = step_write(state, llm=llm, model=deps.writer_model)
     elif stage == "context":

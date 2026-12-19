@@ -104,7 +104,7 @@ export function CurrentAffairsSection() {
         <div className="ln-head">
           <span className="ln-kicker">Daily current affairs</span>
           <h2 id="ln-ca-title">Today’s news, picked for your exam</h2>
-          <p>Every evening at 6 PM: up to 10 stories for APPSC, TGPSC and UPSC, with key facts and a short quiz, in English and తెలుగు. Free to read.</p>
+          <p>Every evening at 6 PM: up to 12 stories for APPSC, TGPSC and UPSC, with key facts and a short quiz, in English and తెలుగు. Free to read.</p>
         </div>
 
         <div className="ln-ca" aria-busy={loading || undefined}>

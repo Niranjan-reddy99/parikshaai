@@ -120,6 +120,10 @@ export function shell(opts: {
   head?: string;
   /** What kind of static page this is, sent with PostHog events ("paper", "exam-hub", ...). */
   kind?: string;
+  /** The top bar's button; "Start free" to the home page unless set (a paper page sends it to that paper). */
+  start?: { href: string; label: string };
+  /** An inline <script> for this kind of page, placed at the end of <body>. */
+  script?: string;
 }): string {
   const url = `${SITE_URL}${opts.path}`;
   return `<!doctype html>
@@ -156,7 +160,7 @@ ${opts.jsonLd.map(j => `<script type="application/ld+json">${JSON.stringify(j).r
     <a href="/current-affairs">Current affairs</a>
     <a href="/exams">Exams</a>
     <a href="/pricing">Pricing</a>
-    <a class="btn" href="/">Start free</a>
+    <a class="btn" href="${esc(opts.start?.href ?? '/')}"${opts.start ? ' data-practise="header"' : ''}>${esc(opts.start?.label ?? 'Start free')}</a>
   </nav>
 </div></header>
 <main class="wrap">
@@ -168,6 +172,7 @@ ${opts.body}
   <p>&copy; ${new Date().getFullYear()} ParikshaGPT</p>
 </div></footer>
 ${analyticsSnippet(opts.kind ?? 'static')}
+${opts.script ?? ''}
 </body>
 </html>
 `;

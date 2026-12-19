@@ -4,6 +4,40 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-18 — Current affairs: stricter story choice, up to 12, regional papers as backup (not live yet)
+
+### Changed
+- The daily current affairs now put quality before quantity. A story is picked only if it fits a real syllabus topic with a fact an exam could ask; crime, raids, protests, political visits, film news, daily prices, temple crowds, local civic events and routine match results are left out. The AI is no longer told to fill a full list, and a weak spare story never pads a thin day: such a day simply publishes fewer stories.
+- A day can now have up to 12 stories (7 national, 5 Andhra Pradesh / Telangana) instead of 10. This needed the database limit on story numbers raised from 10 to 12.
+
+### Added
+- On days with too few good AP or Telangana stories, the build also reads Deccan Chronicle (its AP and Telangana sections only) and Hans India, and picks again from their stories. On normal days these papers are not read. For state stories they count as a trusted source on their own, the way The Hindu does.
+
+## 2026-12-18 — Current affairs cards are more exam-first (not live yet)
+
+### Changed
+- Each story in the phone swipe reader now shows, under the headline, which exam papers it belongs to (for example "TGPSC Gr-I P-III · Gr-II P-II · UPSC GS-II"). The line is built from the story's exam tags and syllabus area, not written by the AI. APPSC shows only "Gr-I & II Mains" until its paper numbers are checked.
+- A "Practise N past questions" button on the card opens past questions on the story's syllabus topic (sign-in first for signed-out visitors).
+- The card is shorter: the summary paragraph only appears when a story has no key facts, "Remember" is hidden when it just repeats the headline's name, and "Why it matters" is replaced by one line on how the exam can ask it.
+- The daily writer is told that "Remember" must add something the headline does not say, and to keep the exam line to 20 words.
+
+## 2026-12-18 — Mock exam handles a dropped connection (not live yet)
+
+### Fixed
+- In a full mock exam the app loads questions 20 at a time. If the internet dropped during that load (for example while the phone was put down), the error went unhandled and the Next button could keep spinning with no message. PostHog showed this happen to a student on 17 Dec, though the app recovered by itself that time. Now the exam shows "Could not load the next questions. Check your internet. Your answers are kept." with a Try again button. It also retries by itself when the connection comes back or the student returns to the app, and it no longer keeps re-requesting while the phone is offline.
+
+## 2026-12-17 — Current Affairs link stays in the menu (not live yet)
+
+### Fixed
+- The Current Affairs link in the side menu sometimes went missing. It only appeared after the server confirmed there was an edition, so it was hidden while the server was slow to answer, and one failed check hid it until a later check worked. Now the link shows straight away, a failed check keeps the last good answer, and only the server itself saying there is no edition hides it.
+
+## 2026-12-17 — Paper pages lead to practice (not live yet)
+
+### Changed
+- On the public paper pages and exam pages, the sample questions can now be answered: tap an option to see if it is right, with the explanation. After three answers a short box offers the full paper. PostHog showed visitors came to study but every practise button sent them to the home page, so none started.
+- "Practise" buttons now sit at the top of each paper page, in the header, and next to "Open" in each exam page's paper list. They say plainly whether the paper is the free one for that board or part of Premium (₹299 for 6 months), and link to the free paper when it is not.
+- Tapping Practise without being signed in now opens the Google sign-in box named for that paper, and after sign-in the student lands straight on that paper instead of the home page and welcome screens. Closing the box takes them back to the paper page.
+
 ## 2026-12-17 — Test Series: free ranked open mocks, server side (not live yet)
 
 ### Added
