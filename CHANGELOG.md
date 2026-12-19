@@ -4,6 +4,14 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-19 — Topic-wise question pages for Google (not live yet)
+
+### Added
+- About 115 new public pages, one per syllabus topic (for example "Telangana Movement MCQs with answers"), plus one per subject and an index at /questions. Each topic page shows how many past questions were asked on it, which papers and years asked them, its sub-topics, and up to 20 real previous-year questions with answers and explanations that students can tap to check. Until now, most of the question bank could not be found on Google; students search by topic as often as by paper.
+- Only questions with nothing known to be wrong appear on these public pages: the answer checked against an official key, an explanation written, no student error report, no pending review, four different options, no broken characters, and an explanation that agrees with the key. Each page says plainly that its questions are free and that all of the topic's questions come with Premium.
+- The "Practise" button on a topic page opens that same topic's practice in the app, not the home page. A visitor who is not signed in sees "Sign in to practise <topic> questions" and lands in those questions right after signing in; closing the box takes them back to the topic page.
+- The new pages are listed in the sitemap and llms.txt, linked from the papers index and from the menu and footer of every public page, and sent to Bing and other search engines automatically after each deploy.
+
 ## 2026-12-18 — Current affairs: stricter story choice, up to 12, regional papers as backup (not live yet)
 
 ### Changed

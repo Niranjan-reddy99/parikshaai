@@ -10,9 +10,11 @@ interface AuthModalProps {
   onGoogleSignIn: () => Promise<void>;
   /** Set when the visitor asked to practise one paper: the box then names it. */
   paperTitle?: string;
+  /** What opens right after sign-in, said under the title ("The paper opens ..." unless set). */
+  signInLead?: string;
 }
 
-export function AuthModal({ onClose, onGoogleSignIn, paperTitle }: AuthModalProps) {
+export function AuthModal({ onClose, onGoogleSignIn, paperTitle, signInLead }: AuthModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -48,7 +50,7 @@ export function AuthModal({ onClose, onGoogleSignIn, paperTitle }: AuthModalProp
         {paperTitle ? (
           <>
             <h2 id="au-title">Sign in to practise {paperTitle}</h2>
-            <p className="au-lead">One tap with your Google account. The paper opens as soon as you are in.</p>
+            <p className="au-lead">{signInLead ?? "One tap with your Google account. The paper opens as soon as you are in."}</p>
           </>
         ) : (
           <>

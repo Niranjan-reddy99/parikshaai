@@ -421,6 +421,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
                 <a href="/tspsc-pyq">TSPSC</a>
                 <a href="/police-si-pyq">Police SI</a>
                 <a href="/papers">Solved papers</a>
+                <a href="/questions">Topic-wise MCQs</a>
               </FooterCol>
               <FooterCol title="Previous papers" twoUp>
                 {FOOTER_HUBS.map(h => <a key={h.href} href={h.href}>{h.label}</a>)}

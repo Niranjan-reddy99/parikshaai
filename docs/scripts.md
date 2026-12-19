@@ -19,6 +19,7 @@ Run automatically by `npm run build`. See [frontend.md](frontend.md#static-pages
 |---|---|
 | `generate-seo-pages.ts` | static landing pages and `sitemap.xml` |
 | `generate-paper-pages.ts` | `/papers`, one page per paper, and one hub per exam (`paper-families.ts`) |
+| `generate-topic-pages.ts` | `/questions`, one page per subject and per syllabus topic, with solved previous-year questions |
 | `generate-ca-pages.ts` | current-affairs story pages, month archives, `ca-latest.json` |
 | `static-page.ts` | shared page frame for the paper and current-affairs pages |
 | `generate-og-image.py` | draws the 1200×630 social-share image (run by hand; not part of the build) |
