@@ -190,6 +190,7 @@ from routers import daily as _daily_router
 from routers import reminders as _reminders_router
 from routers import sprint as _sprint_router
 from routers import paper_pages as _paper_pages_router
+from routers import topic_pages as _topic_pages_router
 from routers import current_affairs as _current_affairs_router
 from routers import reviews as _reviews_router
 from routers import telegram as _telegram_router
@@ -203,6 +204,7 @@ app.include_router(_daily_router.router)
 app.include_router(_reminders_router.router)
 app.include_router(_sprint_router.router)
 app.include_router(_paper_pages_router.router)
+app.include_router(_topic_pages_router.router)
 app.include_router(_current_affairs_router.router)
 app.include_router(_reviews_router.router)
 app.include_router(_telegram_router.router)

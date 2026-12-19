@@ -11,6 +11,7 @@ Allow: /pricing
 Allow: /study-material
 Allow: /current-affairs
 Allow: /papers
+Allow: /questions
 Allow: /contact
 Allow: /legal
 Disallow: /dashboard/

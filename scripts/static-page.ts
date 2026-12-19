@@ -157,6 +157,7 @@ ${opts.jsonLd.map(j => `<script type="application/ld+json">${JSON.stringify(j).r
   <a class="logo" href="/">Pariksha<span>GPT</span></a>
   <nav aria-label="Main">
     <a href="/papers">Solved papers</a>
+    <a href="/questions">Topic-wise MCQs</a>
     <a href="/current-affairs">Current affairs</a>
     <a href="/exams">Exams</a>
     <a href="/pricing">Pricing</a>
@@ -168,7 +169,7 @@ ${opts.body}
 </main>
 <footer><div class="wrap">
   <p>ParikshaGPT is an independent practice platform and is not affiliated with any recruitment board or commission.</p>
-  <p><a href="/">Home</a><a href="/papers">Solved papers</a><a href="/current-affairs">Current affairs</a><a href="/exams">Exams</a><a href="/pricing">Pricing</a><a href="/contact">Contact</a><a href="/legal">Privacy &amp; Terms</a></p>
+  <p><a href="/">Home</a><a href="/papers">Solved papers</a><a href="/questions">Topic-wise MCQs</a><a href="/current-affairs">Current affairs</a><a href="/exams">Exams</a><a href="/pricing">Pricing</a><a href="/contact">Contact</a><a href="/legal">Privacy &amp; Terms</a></p>
   <p>&copy; ${new Date().getFullYear()} ParikshaGPT</p>
 </div></footer>
 ${analyticsSnippet(opts.kind ?? 'static')}

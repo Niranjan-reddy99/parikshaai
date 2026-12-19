@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-19 — Topic-wise question pages for Google (not live yet)
+
+### Added
+- About 115 new public pages, one per syllabus topic (for example "Telangana Movement MCQs with answers"), plus one per subject and an index at /questions. Each topic page shows how many past questions were asked on it, which papers and years asked them, its sub-topics, and up to 20 real previous-year questions with answers and explanations that students can tap to check. Until now, most of the question bank could not be found on Google; students search by topic as often as by paper.
+- The new pages are listed in the sitemap and llms.txt, linked from the papers index and from the menu and footer of every public page, and sent to Bing and other search engines automatically after each deploy.
+
 ## 2026-12-18 — Current affairs: stricter story choice, up to 12, regional papers as backup (not live yet)
 
 ### Changed

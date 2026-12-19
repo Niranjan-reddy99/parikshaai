@@ -450,6 +450,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           <a href="/police-si-pyq">Police SI</a>
           <a href="/exams">All Exams</a>
           <a href="/papers">Solved Papers</a>
+          <a href="/questions">Topic-wise MCQs</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Notes</a>
           <a href="/current-affairs">Current Affairs</a>
@@ -525,6 +526,7 @@ function renderPrerenderBody(path: PublicLandingPath): string {
           ${FOOTER_HUBS.map(h => `<a href="${escape(h.href)}">${escape(h.label)} previous papers</a>`).join('\n          ')}
           <a href="/exams">Exams</a>
           <a href="/papers">Solved papers</a>
+          <a href="/questions">Topic-wise MCQs</a>
           <a href="/pricing">Pricing</a>
           <a href="/study-material">Study Material</a>
           <a href="/current-affairs">Current Affairs</a>
