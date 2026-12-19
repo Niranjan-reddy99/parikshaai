@@ -1,7 +1,8 @@
 -- Test Series: free ranked open mocks (backend/routers/test_series.py, plan in
 -- docs/test-series-plan.md).
 --
--- test_series_events         one row per test. status: draft -> locked (paper final,
+-- test_series_events         one row per test. series groups tests of one exam
+--                            (e.g. 'appsc-group-1', 'appsc-group-2') for the tabs. status: draft -> locked (paper final,
 --                            visible to students) -> scored (8:30 PM job) -> published
 --                            (results visible). Students may START between
 --                            start_opens_at and start_closes_at; each gets
@@ -13,7 +14,8 @@
 --                            sent to a phone before the results are published.
 -- test_series_registrations  who registered (district, medium, leaderboard name choice).
 -- test_series_attempts       one attempt per student per test: autosaved answers,
---                            server deadline, question order seed.
+--                            server deadline, question order seed. ranked = false is a
+--                            practice attempt started after the results were out.
 -- test_series_results        score, rank and subject marks, written by the scoring job.
 --
 -- Students are keyed by firebase_uid, like the other student tables (a migrated
@@ -28,6 +30,7 @@
 CREATE TABLE IF NOT EXISTS public.test_series_events (
     id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     slug              text        NOT NULL UNIQUE,
+    series            text        NOT NULL DEFAULT '',
     title             text        NOT NULL,
     exam_name         text        NOT NULL,
     description       text        NOT NULL DEFAULT '',
@@ -51,6 +54,9 @@ CREATE TABLE IF NOT EXISTS public.test_series_events (
 );
 CREATE INDEX IF NOT EXISTS test_series_events_status_idx
     ON public.test_series_events (status, start_opens_at);
+ALTER TABLE public.test_series_events ADD COLUMN IF NOT EXISTS series text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS test_series_events_series_idx
+    ON public.test_series_events (series, start_opens_at);
 ALTER TABLE public.test_series_events ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.test_series_questions (

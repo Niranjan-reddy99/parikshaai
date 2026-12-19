@@ -4,6 +4,16 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-19 — Test Series: student screens and owner screen for APPSC Group 1 and Group 2 (not live yet)
+
+### Added
+- A Test Series page in the menu, open to everyone, with an APPSC Group 1 / Group 2 switch and four tabs: Upcoming, Live now, Results and My tests. When nothing is scheduled it says the next mock will be announced there, with no made-up dates.
+- Each test has its own page to share (parikshagpt.in/test-series/<name>) with date, start window, time allowed, marking, results time, a countdown and the real number registered. Students register with one tap (district, English or Telugu explanations, and whether their name shows on the rank list).
+- A full-screen exam: the clock follows the server, answers save every minute and whenever the phone goes to the background, they are also kept on the phone if the internet drops, there is a question grid with answered / marked / skipped colours, and the test submits itself when time ends.
+- The result page: rank, marks, percentile, right / wrong / left, time, comparison with the topper and the average, subject-wise marks with the weakest subject picked out, a review of every question with filters and Telugu explanations, the top-100 rank list, and a rank card picture to share on WhatsApp.
+- After results, a student who missed the test can write it as practice; the score shows straight away and does not change anyone's rank.
+- An owner screen in the admin app: create a test, pick its Group 1 or Group 2 series, fill the paper from checked bank questions of the chosen papers (each subject keeps its share; repeated questions and ones used in earlier tests are left out), fix any key or explanation, then lock it.
+
 ## 2026-12-18 — Current affairs: stricter story choice, up to 12, regional papers as backup (not live yet)
 
 ### Changed

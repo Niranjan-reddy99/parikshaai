@@ -25,8 +25,8 @@ between pages. It is not a router library: each page is a "view", and the addres
 
 ## Pages
 
-Pages that work without signing in: Home (landing), Current Affairs, Study Material, Legal
-(`GUEST_VIEWS` in `App.tsx`). Every other page asks the student to sign in.
+Pages that work without signing in: Home (landing), Current Affairs, Study Material, Legal,
+Test Series (list and test pages; registering and writing need sign-in) (`GUEST_VIEWS` in `App.tsx`). Every other page asks the student to sign in.
 
 | View | Address | File | What the student does there |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Pages that work without signing in: Home (landing), Current Affairs, Study Mater
 | ai-copilot | `/ai-copilot` | `AICopilotView.tsx` | AI tutor (Premium) |
 | battle | `/battle` | `BattleView.tsx` | quiz battle against ParikshaBot |
 | study-hall | `/study-hall` | `StudyHallView.tsx` | focus timer |
+| test-series | `/test-series`, `/test-series/<slug>` | `TestSeriesView.tsx`, `views/testSeries/`, `lib/testSeries.ts` | free ranked Sunday mocks for APPSC Group 1 and Group 2: tabs (series; Upcoming, Live now, Results, My tests), test page with register and countdown, full-screen exam (server deadline, autosave every minute and in the background, answers kept in phone storage, question palette, mark for review), result (rank, marks, percentile, topper/average, subject marks, weakest subject, review with filters and Telugu explanations, top-100 rank list, shareable rank card image). After results a paper can be written as unranked practice. Owner screen: Test Series tab in the admin app (`frontend/src/TestSeriesAdmin.tsx`) |
 | sprint | `/sprint/play` | `src/sprint/` | Daily Sprint inside the app |
 | legal | `/legal` | `LegalView.tsx` | terms and privacy |
 

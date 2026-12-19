@@ -1,6 +1,7 @@
 # Plan: Test Series (free Sunday open mock with 9 PM results)
 
-Status: **proposal, not built**. Written 2026-12-17.
+Status: **built on branch `claude/test-series`, not live** (server 17 Dec; student screens, admin screen,
+Group 1 / Group 2 series and practice after results 19 Dec). Written 2026-12-17.
 
 ## 1. What we are building
 

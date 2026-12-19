@@ -135,6 +135,9 @@ const BattleView = lazy(() =>
 const SprintApp = lazy(() =>
   import("./sprint/SprintApp").then((m) => (m ? { default: m.SprintApp } : waitForReload()))
 );
+const TestSeriesView = lazy(() =>
+  import("./views/TestSeriesView").then((m) => (m ? { default: m.TestSeriesView } : waitForReload()))
+);
 const StudyHallView = lazy(() =>
   import("./views/StudyHallView").then((m) => (m ? { default: m.StudyHallView } : waitForReload()))
 );
@@ -223,7 +226,7 @@ const PUBLIC_LANDING_PATHS = new Set([
 // quick test or chooses to explore; shown only to students who have not answered yet.
 const FIRST_RUN_KEY = (uid: string) => `pyq_firstrun_v1_${uid}`;
 /** Pages a signed-out visitor can open; every other page needs an account. */
-const GUEST_VIEWS = new Set<View>(["home", "current-affairs", "study-material", "legal"]);
+const GUEST_VIEWS = new Set<View>(["home", "current-affairs", "study-material", "legal", "test-series"]);
 
 
 export default function App() {
@@ -720,6 +723,10 @@ function AppContent() {
     if (v === "home") return "/";
     // /sprint itself is the public Sprint page; inside the app it lives one level down.
     if (v === "sprint") return "/sprint/play";
+    // A test's own page (/test-series/<slug>) keeps its address; the page manages it.
+    if (v === "test-series") {
+      return /^\/test-series\/[a-z0-9-]+\/?$/.test(window.location.pathname) ? window.location.pathname : "/test-series";
+    }
     if (v === "commission" && comm)
       return `/commission/${encodeURIComponent(comm)}`;
     if (v === "exam-detail" && comm && examName && year)
@@ -1013,7 +1020,7 @@ function AppContent() {
     }
     if (!user && view === "home") {
       // /current-affairs is readable without signing in, so its address stays.
-      if (!PUBLIC_LANDING_PATHS.has(window.location.pathname) && !window.location.pathname.startsWith("/current-affairs")) {
+      if (!PUBLIC_LANDING_PATHS.has(window.location.pathname) && !window.location.pathname.startsWith("/current-affairs") && !window.location.pathname.startsWith("/test-series")) {
         window.history.replaceState({ view }, "", "/");
       }
       return;
@@ -1047,7 +1054,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint", "test-series",
     ]);
     const restoreFromPath = (pathname: string) => {
       const parts = pathname.replace(/^\//, "").split("/").map(s => {
@@ -1125,7 +1132,7 @@ function AppContent() {
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
-      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint",
+      "premium", "legal", "study-material", "battle", "study-hall", "current-affairs", "sprint", "test-series",
     ]);
     const parts = pathname.replace(/^\//, "").split("/").map(s => {
       try { return decodeURIComponent(s); } catch { return s; }
@@ -2828,6 +2835,35 @@ function AppContent() {
       </div>
     );
 
+  if (!user && window.location.pathname.startsWith("/test-series"))
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch" as any,
+          background: "var(--pl-page, var(--c-bg))",
+        }}
+      >
+        <PublicPageBar onSignIn={() => setShowAuthModal(true)} />
+        <div style={{ padding: "16px 16px 0" }}>
+          <Suspense fallback={<ViewLoadingFallback label="Loading Test Series..." />}>
+            <TestSeriesView signedIn={false} onSignIn={() => setShowAuthModal(true)} />
+          </Suspense>
+        </div>
+        <AnimatePresence>
+          {showAuthModal && (
+            <AuthModal
+              onClose={closeAuthModal}
+              onGoogleSignIn={handleGoogleSignIn}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    );
+
   if (!user && isInstalledApp)
     return (
       <Suspense fallback={<AppBootFallback />}>
@@ -3324,6 +3360,15 @@ function AppContent() {
                           if (historyPushCountRef.current > 0) window.history.back();
                           else setView("home");
                         }}
+                      />
+                    </Suspense>
+                  )}
+                  {view === "test-series" && user && (
+                    <Suspense fallback={<ViewLoadingFallback label="Loading Test Series..." />}>
+                      <TestSeriesView
+                        signedIn
+                        onSignIn={() => setShowAuthModal(true)}
+                        setView={setView}
                       />
                     </Suspense>
                   )}

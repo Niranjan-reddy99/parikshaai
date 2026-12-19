@@ -79,6 +79,11 @@ function NavIcon({ name }: { name: string }) {
         <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
       </svg>
     ),
+    clipboard: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" />
+      </svg>
+    ),
     trophy: (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6 9H4.5A2.5 2.5 0 0 1 2 6.5V5h4" /><path d="M18 9h1.5A2.5 2.5 0 0 0 22 6.5V5h-4" />
@@ -285,6 +290,11 @@ export function Navbar({
       badge: { text: 'DAILY', color: '#0891b2', bg: 'rgba(8, 145, 178, 0.12)' },
       onClick: () => setView('current-affairs'),
     }] : []),
+    {
+      id: 'test-series', icon: 'clipboard', label: 'Test Series', isActive: view === 'test-series',
+      badge: { text: 'FREE', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)' },
+      onClick: () => setView('test-series'),
+    },
   ];
 
   const playItems: NavItemDef[] = [

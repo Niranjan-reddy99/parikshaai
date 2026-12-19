@@ -303,3 +303,127 @@ def test_run_leaves_live_tests_alone(client, fake_db, monkeypatch):
     monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
     fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
     assert client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()["done"] == []
+
+
+# ── Series, practice after results, paper from the bank ─────────────────────
+
+def test_pick_balanced_keeps_subject_shares_and_is_repeatable():
+    pool = [{"id": f"p{i}", "subject": "Polity"} for i in range(60)] + \
+           [{"id": f"h{i}", "subject": "History"} for i in range(30)] + \
+           [{"id": f"e{i}", "subject": "Economy"} for i in range(10)]
+    picked = mod.pick_balanced(pool, 20, seed=5)
+    counts = {}
+    for q in picked:
+        counts[q["subject"]] = counts.get(q["subject"], 0) + 1
+    assert counts == {"Polity": 12, "History": 6, "Economy": 2}
+    assert [q["id"] for q in picked] == [q["id"] for q in mod.pick_balanced(pool, 20, seed=5)]
+    assert len({q["id"] for q in picked}) == 20
+    assert len(mod.pick_balanced(pool[:5], 50, seed=1)) == 5
+    assert mod.pick_balanced([], 10, seed=1) == []
+
+
+def test_bank_ready_needs_text_four_options_and_a_key():
+    good = {"question_text": "Which article deals with X?", "option_a": "1", "option_b": "2",
+            "option_c": "3", "option_d": "4", "correct_answer": "c"}
+    assert mod.bank_ready(good)
+    assert not mod.bank_ready({**good, "option_d": " "})
+    assert not mod.bank_ready({**good, "correct_answer": "E"})
+    assert not mod.bank_ready({**good, "question_text": "short"})
+
+
+def test_event_problems_checks_series():
+    good = mod.EventIn(
+        slug="appsc-g2-mock-1", series="appsc-group-2", title="Mock 1", exam_name="APPSC G2",
+        start_opens_at=NOW, start_closes_at=NOW + timedelta(hours=1), duration_minutes=150,
+        results_at=NOW + timedelta(hours=12),
+    )
+    assert mod.event_problems(good) == []
+    assert any("Series" in p for p in mod.event_problems(good.model_copy(update={"series": "Group 2!"})))
+
+
+def test_event_public_includes_series():
+    assert mod.event_public(_event(series="appsc-group-1"), NOW)["series"] == "appsc-group-1"
+
+
+def test_start_while_scoring_is_refused(app, client, fake_db):
+    _as(app, STUDENT)
+    closed = _event(start_opens_at=(NOW - timedelta(hours=3)).isoformat(),
+                    start_closes_at=(NOW - timedelta(hours=2)).isoformat(), status="scored")
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[closed]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]))
+    res = client.post("/test-series/appsc-g1-mock-1/start")
+    assert res.status_code == 409 and "closed" in res.json()["detail"]
+
+
+def test_start_after_results_is_unranked_practice(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="published")]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]), ExecuteResult(data=[{"id": "at-9"}]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    body = client.post("/test-series/appsc-g1-mock-1/start").json()
+    assert body["attempt"]["ranked"] is False
+    assert len(body["questions"]) == 3
+    assert all("correct_answer" not in q for q in body["questions"])
+    assert not fake_db._table_queues.get(mod.REGISTRATIONS)   # practice does not register
+
+
+def test_practice_result_is_scored_on_the_fly(app, client, fake_db):
+    _as(app, STUDENT)
+    attempt = {"id": "at-9", "status": "submitted", "ranked": False, "answers": {"q1": "A", "q2": "C"},
+               "marked": [], "started_at": NOW.isoformat(),
+               "deadline_at": (NOW + timedelta(hours=2)).isoformat(),
+               "submitted_at": (NOW + timedelta(minutes=10)).isoformat()}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="published")]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    fake_db.queue_for(mod.RESULTS, ExecuteResult(data=[{"score": 6}]))      # only the stats read
+    body = client.get("/test-series/appsc-g1-mock-1/result").json()
+    assert body["ranked"] is False
+    assert body["result"]["score"] == 1.34 and body["result"]["rank"] is None
+    assert body["result"]["time_taken_s"] == 600
+    assert body["stats"]["students"] == 1
+
+
+def test_practice_result_waits_for_submit(app, client, fake_db):
+    _as(app, STUDENT)
+    attempt = {"id": "at-9", "status": "in_progress", "ranked": False, "answers": {},
+               "started_at": NOW.isoformat(), "deadline_at": (NOW + timedelta(hours=2)).isoformat()}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="published")]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    assert client.get("/test-series/appsc-g1-mock-1/result").status_code == 409
+
+
+def test_admin_fill_picks_ready_unused_questions(app, client, fake_db):
+    app.dependency_overrides[mod.verify_admin] = lambda: True
+
+    def bank(qid, subject, text=None, d="4"):
+        return {"id": qid, "question_text": text or f"Bank question {qid} asks what?", "passage": None,
+                "option_a": "1", "option_b": "2", "option_c": "3", "option_d": d, "correct_answer": "A",
+                "subject": subject, "canonical_subject": subject, "topic": "", "image_url": None,
+                "exam_name": "APPSC GROUP 2 PRELIMS", "exam_year": 2023}
+
+    pool = [bank("b1", "Polity"), bank("b2", "Polity"), bank("b3", "History"),
+            bank("b4", "History", d=""),                             # missing option: left out
+            bank("b5", "Polity", text="Bank question b1 asks what?"),  # same text as b1... different id
+            bank("used", "History")]
+    draft = {"id": "ev-2", "slug": "g2-mock", "status": "draft"}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[draft]), ExecuteResult(data=[draft]), ExecuteResult(data=[]))
+    fake_db.queue_for("questions", ExecuteResult(data=pool),
+                      ExecuteResult(data=[q for q in pool if q["id"] in ("b1", "b2", "b3")]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=[{"source_question_id": "used", "event_id": "ev-1"}]),
+                      ExecuteResult(data=[]), ExecuteResult(data=[]))
+    fake_db.queue_for("explanations", ExecuteResult(data=[]))
+    res = client.post("/admin/test-series/g2-mock/fill",
+                      json={"exam_names": ["APPSC GROUP 2 PRELIMS"], "count": 5, "seed": 3})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["pool"] == 3 and body["saved"] == 3 and body["short_by"] == 2
+    assert body["seed"] == 3 and body["problems"] == []
+
+
+def test_admin_fill_refuses_locked_test(app, client, fake_db):
+    app.dependency_overrides[mod.verify_admin] = lambda: True
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[{"id": "ev-2", "slug": "g2-mock", "status": "locked"}]))
+    res = client.post("/admin/test-series/g2-mock/fill", json={"exam_names": ["X"], "count": 5})
+    assert res.status_code == 409

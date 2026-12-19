@@ -26,6 +26,7 @@ import {
 } from 'firebase/auth';
 import { API_BASE, adminHeaders, hasAdminAuth, setAdminAuthToken } from './lib/adminApi';
 import { DiagramAwareText } from './DiagramPreview';
+import { TestSeriesAdmin } from './TestSeriesAdmin';
 import { auth } from './firebase';
 
 type Phase = 'idle' | 'uploading' | 'processing' | 'done' | 'error';
@@ -891,7 +892,7 @@ export default function App() {
   const [shiftLabel, setShiftLabel] = useState('');
   const [expectedCount, setExpectedCount] = useState('');
   const [mode, setMode] = useState<Mode>('auto');
-  const [adminTab, setAdminTab] = useState<'upload' | 'papers' | 'coverage' | 'tools'>('upload');
+  const [adminTab, setAdminTab] = useState<'upload' | 'papers' | 'coverage' | 'tests' | 'tools'>('upload');
   const [grantEmail, setGrantEmail] = useState('');
   const [grantDays, setGrantDays] = useState('1');
   const [grantLabel, setGrantLabel] = useState('temp_access');
@@ -1770,13 +1771,13 @@ export default function App() {
           Pariksha Admin
         </div>
         <nav className="admin-nav">
-          {(['upload', 'papers', 'coverage', 'tools'] as const).map(t => (
+          {(['upload', 'papers', 'coverage', 'tests', 'tools'] as const).map(t => (
             <button
               key={t}
               className={`admin-tab ${adminTab === t ? 'admin-tab-active' : ''}`}
               onClick={() => setAdminTab(t)}
             >
-              {t === 'upload' ? 'Upload' : t === 'papers' ? 'Papers' : t === 'coverage' ? 'Coverage' : 'Tools'}
+              {t === 'upload' ? 'Upload' : t === 'papers' ? 'Papers' : t === 'coverage' ? 'Coverage' : t === 'tests' ? 'Test Series' : 'Tools'}
             </button>
           ))}
         </nav>
@@ -2326,6 +2327,8 @@ export default function App() {
       )}
 
       {/* ══ TOOLS TAB ═══════════════════════════════════════════════════ */}
+      {adminTab === 'tests' && <TestSeriesAdmin />}
+
       {adminTab === 'tools' && (
         <div className="tab-content">
           <section className="panel" style={{ marginBottom: 20 }}>

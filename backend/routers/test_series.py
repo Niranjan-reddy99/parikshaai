@@ -1,11 +1,14 @@
 """Test Series: free ranked open mocks with results at a fixed time (plan: docs/test-series-plan.md).
 
 Students
-  GET  /test-series                      tests to show (upcoming, live, past), with the caller's status
+  GET  /test-series                      tests to show (upcoming, live, past), with the caller's status;
+                                         ?series=appsc-group-1 keeps one series
   GET  /test-series/mine                 every test the caller took, with score and rank once published
   GET  /test-series/{slug}               one test: details, registered count, the caller's status
   POST /test-series/{slug}/register      register (idempotent; also done by /start for late joiners)
-  POST /test-series/{slug}/start         start or resume: the paper WITHOUT answers, the server deadline
+  POST /test-series/{slug}/start         start or resume: the paper WITHOUT answers, the server deadline.
+                                         After results, a student who did not take it gets an
+                                         unranked practice attempt (scored on the fly in /result).
   POST /test-series/{slug}/save          autosave answers (the app calls it every couple of minutes)
   POST /test-series/{slug}/submit        final submit (idempotent)
   GET  /test-series/{slug}/result        own score, rank, subject marks and the full review (after publish)
@@ -19,6 +22,7 @@ Owner (admin app)
   GET  /admin/test-series                       all tests, drafts included
   GET  /admin/test-series/{slug}                one test with the full paper and answers
   PUT  /admin/test-series/{slug}/questions      replace the paper (draft only)
+  POST /admin/test-series/{slug}/fill           pick a draft paper from verified bank questions
   POST /admin/test-series/{slug}/lock           check the paper and open it to students
   POST /admin/test-series/{slug}/unlock         back to draft (only while nobody has started)
 
@@ -68,9 +72,10 @@ MAX_QUESTIONS = 300
 PAGE = 1000
 RESERVED_SLUGS = {"mine", "run"}
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
+_SERIES_RE = re.compile(r"^[a-z0-9-]{0,60}$")
 
 _EVENT_PUBLIC_FIELDS = (
-    "id, slug, title, exam_name, description, start_opens_at, start_closes_at, duration_minutes, "
+    "id, slug, series, title, exam_name, description, start_opens_at, start_closes_at, duration_minutes, "
     "results_at, marking, status, question_count, pdf_url, pdf_url_te, published_at"
 )
 
@@ -96,6 +101,7 @@ class SaveRequest(BaseModel):
 
 class EventIn(BaseModel):
     slug: str = Field(..., min_length=3, max_length=80)
+    series: str = Field("", max_length=60)
     title: str = Field(..., min_length=3, max_length=160)
     exam_name: str = Field(..., min_length=2, max_length=160)
     description: str = Field("", max_length=4000)
@@ -125,6 +131,14 @@ class PaperQuestionIn(BaseModel):
 
 class PaperIn(BaseModel):
     questions: list[PaperQuestionIn] = Field(..., min_length=1, max_length=MAX_QUESTIONS)
+
+
+class FillIn(BaseModel):
+    """Pick a paper from verified bank questions of these exams."""
+    exam_names: list[str] = Field(..., min_length=1, max_length=20)
+    count: int = Field(..., ge=1, le=MAX_QUESTIONS)
+    skip_used: bool = True          # leave out questions already used in another test
+    seed: Optional[int] = None      # same seed, same pick (to rebuild the same paper)
 
 
 # ── Pure helpers (unit-tested) ───────────────────────────────────────────────
@@ -296,6 +310,37 @@ def _count_lower(sorted_scores: list[float], value: float) -> int:
     return lo
 
 
+def pick_balanced(pool: list[dict], count: int, seed: int) -> list[dict]:
+    """Up to `count` questions, each subject getting its share of the pool (largest remainder),
+    random inside a subject, returned grouped by subject in the pool's subject order."""
+    if count <= 0 or not pool:
+        return []
+    count = min(count, len(pool))
+    rng = random.Random(seed)
+    by_subject: dict[str, list[dict]] = {}
+    for q in pool:
+        by_subject.setdefault(str(q.get("subject") or "General"), []).append(q)
+    total = len(pool)
+    shares = {s: count * len(qs) / total for s, qs in by_subject.items()}
+    take = {s: int(math.floor(v)) for s, v in shares.items()}
+    left = count - sum(take.values())
+    for s in sorted(shares, key=lambda k: (-(shares[k] - take[k]), k))[:left]:
+        take[s] += 1
+    out: list[dict] = []
+    for s, qs in by_subject.items():
+        chosen = list(qs)
+        rng.shuffle(chosen)
+        out.extend(chosen[:take[s]])
+    return out
+
+
+def practice_result(answers: dict[str, str], paper: list[dict], marking: tuple[float, float],
+                    attempt: dict) -> dict:
+    """Score for an unranked practice attempt (no rank or percentile)."""
+    marks = score_attempt(clean_answers(answers, paper), paper, marking)
+    return {**marks, "time_taken_s": time_taken_s(attempt), "rank": None, "percentile": None}
+
+
 def public_question(q: dict, number: int) -> dict:
     """A question as the phone sees it during the test: no answer, no explanation."""
     return {
@@ -357,7 +402,7 @@ def board_name(reg: Optional[dict], position: int) -> str:
 
 def event_public(event: dict, now: datetime) -> dict:
     out = {k: event.get(k) for k in (
-        "slug", "title", "exam_name", "description", "start_opens_at", "start_closes_at",
+        "slug", "series", "title", "exam_name", "description", "start_opens_at", "start_closes_at",
         "duration_minutes", "results_at", "question_count",
     )}
     plus, minus = marking_of(event)
@@ -488,6 +533,7 @@ def _attempt_view(attempt: dict, now: datetime) -> dict:
         "started_at": attempt.get("started_at"),
         "deadline_at": attempt.get("deadline_at"),
         "submitted_at": attempt.get("submitted_at"),
+        "ranked": attempt.get("ranked") is not False,
         "server_now": iso(now),
     }
 
@@ -500,13 +546,16 @@ def _can_still_write(attempt: dict, now: datetime) -> bool:
 # ── Student routes ───────────────────────────────────────────────────────────
 
 @router.get("/test-series")
-def list_tests(user: dict = Depends(optional_user)) -> dict[str, Any]:
+def list_tests(series: Optional[str] = None, user: dict = Depends(optional_user)) -> dict[str, Any]:
     now = _now()
     try:
-        events = (
+        query = (
             supabase.table(EVENTS).select(_EVENT_PUBLIC_FIELDS).eq("is_active", True)
-            .neq("status", "draft").order("start_opens_at", desc=True).limit(50).execute().data or []
+            .neq("status", "draft")
         )
+        if series and _SERIES_RE.match(series):
+            query = query.eq("series", series)
+        events = query.order("start_opens_at", desc=True).limit(50).execute().data or []
     except Exception as exc:
         raise HTTPException(503, "Test series unavailable right now.") from exc
     mine: dict[str, dict] = {}
@@ -542,7 +591,7 @@ def list_tests(user: dict = Depends(optional_user)) -> dict[str, Any]:
 def my_tests(user: dict = Depends(get_current_user)) -> dict[str, Any]:
     firebase_uid = _student(user)
     attempts = (
-        supabase.table(ATTEMPTS).select("event_id, status, started_at, submitted_at")
+        supabase.table(ATTEMPTS).select("event_id, status, started_at, submitted_at, deadline_at, ranked, answers")
         .eq("firebase_uid", firebase_uid).order("started_at", desc=True).limit(200).execute().data or []
     )
     if not attempts:
@@ -566,11 +615,19 @@ def my_tests(user: dict = Depends(get_current_user)) -> dict[str, Any]:
         if not e:
             continue
         published = e.get("status") == "published"
-        r = results.get(a["event_id"]) if published else None
+        ranked = a.get("ranked") is not False
+        r = results.get(a["event_id"]) if published and ranked else None
+        if published and not ranked and a.get("status") != "in_progress":
+            try:
+                r = practice_result(a.get("answers") or {}, _paper(e["id"]), marking_of(e), a)
+            except Exception:
+                r = None
         out.append({
             **event_public(e, now),
             "attempt": a.get("status"),
+            "ranked": ranked,
             "started_at": a.get("started_at"),
+            "deadline_at": a.get("deadline_at"),
             "result": None if not r else {
                 k: r.get(k) for k in ("score", "rank", "percentile", "correct", "wrong", "unattempted")
             },
@@ -627,11 +684,13 @@ def start(slug: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     attempt = _one(ATTEMPTS, _ATTEMPT_FIELDS, event["id"], firebase_uid)
 
     if attempt is None:
-        if phase(event, now) != "live":
-            if phase(event, now) == "upcoming":
+        current = phase(event, now)
+        if current not in ("live", "results"):
+            if current == "upcoming":
                 raise HTTPException(409, "This test has not opened yet.")
-            raise HTTPException(409, "The start window for this test has closed.")
-        if _one(REGISTRATIONS, "id", event["id"], firebase_uid) is None:
+            raise HTTPException(409, "The start window for this test has closed. Results come at the announced time.")
+        practice = current == "results"
+        if not practice and _one(REGISTRATIONS, "id", event["id"], firebase_uid) is None:
             try:
                 supabase.table(REGISTRATIONS).upsert(
                     _register_row(event, firebase_uid, user, RegisterRequest()),
@@ -646,7 +705,7 @@ def start(slug: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
             "deadline_at": iso(now + timedelta(minutes=int(event["duration_minutes"]))),
             "order_seed": random.SystemRandom().randint(1, 2_000_000_000),
             "status": "in_progress",
-            "ranked": True,
+            "ranked": not practice,
         }
         try:
             supabase.table(ATTEMPTS).insert(row).execute()
@@ -800,12 +859,18 @@ def result(slug: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     attempt = _one(ATTEMPTS, _ATTEMPT_FIELDS, event["id"], firebase_uid)
     if attempt is None:
         raise HTTPException(404, "You did not take this test.")
-    mine = _one(
-        RESULTS, "score, correct, wrong, unattempted, time_taken_s, subject_scores, rank, percentile",
-        event["id"], firebase_uid,
-    )
     paper = _paper(event["id"])
     answers = attempt.get("answers") or {}
+    ranked = attempt.get("ranked") is not False
+    if ranked:
+        mine = _one(
+            RESULTS, "score, correct, wrong, unattempted, time_taken_s, subject_scores, rank, percentile",
+            event["id"], firebase_uid,
+        )
+    else:
+        if _can_still_write(attempt, _now()):
+            raise HTTPException(409, "Submit your practice attempt first.")
+        mine = practice_result(answers, paper, marking_of(event), attempt)
     marked = set(attempt.get("marked") or [])
     review = []
     for q in paper:
@@ -824,7 +889,7 @@ def result(slug: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     return {
         "test": event_public(event, _now()),
         "result": None if not mine else {**mine, "score": float(mine["score"])},
-        "ranked": bool(attempt.get("ranked")) and mine is not None,
+        "ranked": ranked and mine is not None,
         "stats": _stats(event["id"]),
         "review": review,
     }
@@ -948,6 +1013,8 @@ def event_problems(body: EventIn) -> list[str]:
     problems = []
     if not _SLUG_RE.match(body.slug) or body.slug in RESERVED_SLUGS:
         problems.append("Slug must be 3-80 lowercase letters, digits or dashes, and not 'mine' or 'run'.")
+    if not _SERIES_RE.match(body.series.strip()):
+        problems.append("Series must be lowercase letters, digits or dashes (e.g. appsc-group-1).")
     opens, closes, results_at = (parse_ts(body.start_opens_at), parse_ts(body.start_closes_at),
                                  parse_ts(body.results_at))
     if closes < opens:
@@ -975,7 +1042,7 @@ def admin_upsert(body: EventIn) -> dict[str, Any]:
         raise HTTPException(409, "A published test cannot be changed.")
     now = _now()
     row = {
-        "slug": body.slug, "title": body.title.strip(), "exam_name": body.exam_name.strip(),
+        "slug": body.slug, "series": body.series.strip(), "title": body.title.strip(), "exam_name": body.exam_name.strip(),
         "description": body.description, "start_opens_at": iso(parse_ts(body.start_opens_at)),
         "start_closes_at": iso(parse_ts(body.start_closes_at)), "duration_minutes": body.duration_minutes,
         "results_at": iso(parse_ts(body.results_at)),
@@ -1059,12 +1126,14 @@ def admin_set_paper(slug: str, body: PaperIn) -> dict[str, Any]:
     for position, q in enumerate(body.questions, start=1):
         data = bank_to_paper(bank[q.question_id], explanations.get(q.question_id, "")) if q.question_id \
             else inline_to_paper(q)
-        # Owner overrides on a bank question (e.g. a better explanation) win.
+        # Owner overrides on a bank question (a better explanation, a corrected key) win.
         if q.question_id:
             for field in ("subject", "topic", "explanation", "explanation_te"):
                 value = getattr(q, field)
                 if value:
                     data[field] = value.strip()
+            if q.correct_answer and q.correct_answer.strip():
+                data["correct_answer"] = q.correct_answer.strip().upper()[:1]
         rows.append({"event_id": event["id"], "position": position, **data})
 
     problems = paper_problems(rows)
@@ -1075,6 +1144,79 @@ def admin_set_paper(slug: str, body: PaperIn) -> dict[str, Any]:
         .eq("id", event["id"]).execute()
     _forget(slug, event["id"])
     return {"saved": len(rows), "problems": problems, "warnings": paper_warnings(rows)}
+
+
+_BANK_FIELDS = (
+    "id, question_text, passage, option_a, option_b, option_c, option_d, correct_answer, "
+    "subject, canonical_subject, topic, image_url"
+)
+
+
+def bank_ready(row: dict) -> bool:
+    """A bank question that can go into a ranked paper as it is."""
+    options = [str(row.get(f"option_{k}") or "").strip() for k in "abcd"]
+    answer = str(row.get("correct_answer") or "").strip().upper()[:1]
+    return (
+        len(str(row.get("question_text") or "").strip()) >= 10
+        and all(options)
+        and answer in ("A", "B", "C", "D")
+    )
+
+
+def _used_bank_ids(except_event: str) -> set[str]:
+    rows = (
+        supabase.table(QUESTIONS).select("source_question_id, event_id")
+        .neq("event_id", except_event).not_.is_("source_question_id", "null").limit(20000).execute().data or []
+    )
+    return {str(r["source_question_id"]) for r in rows}
+
+
+@router.post("/admin/test-series/{slug}/fill", dependencies=[Depends(verify_admin)])
+def admin_fill(slug: str, body: FillIn) -> dict[str, Any]:
+    """Build the draft paper from verified, visible bank questions of the given exams.
+
+    Subjects keep their share of the pool. The owner still checks the paper before locking it.
+    """
+    event = _admin_event(slug)
+    if event["status"] != "draft":
+        raise HTTPException(409, "Unlock the test before changing its paper.")
+    pool: list[dict] = []
+    for name in body.exam_names:
+        offset = 0
+        while True:
+            rows = (
+                supabase.table("questions").select(_BANK_FIELDS + ", exam_name, exam_year")
+                .eq("exam_name", name).eq("is_active", True).eq("practice_ready", True)
+                .eq("has_key", True).eq("public_visibility", "visible")
+                .order("id").range(offset, offset + PAGE - 1).execute().data or []
+            )
+            pool.extend(rows)
+            if len(rows) < PAGE:
+                break
+            offset += PAGE
+    used = _used_bank_ids(event["id"]) if body.skip_used else set()
+    candidates = []
+    seen_text: set[str] = set()
+    for row in pool:
+        if str(row["id"]) in used or not bank_ready(row):
+            continue
+        text_key = re.sub(r"\W+", " ", str(row.get("question_text") or "").lower()).strip()[:160]
+        if text_key in seen_text:          # the same question asked in two years
+            continue
+        seen_text.add(text_key)
+        candidates.append({**row, "subject": row.get("canonical_subject") or row.get("subject") or "General"})
+    if not candidates:
+        raise HTTPException(422, {"problems": ["No verified questions found for these exams."]})
+    seed = body.seed if body.seed is not None else random.SystemRandom().randint(1, 2_000_000_000)
+    picked = pick_balanced(candidates, body.count, seed)
+    paper = PaperIn(questions=[PaperQuestionIn(question_id=str(q["id"])) for q in picked])
+    saved = admin_set_paper(slug, paper)
+    return {
+        **saved,
+        "seed": seed,
+        "pool": len(candidates),
+        "short_by": max(0, body.count - len(picked)),
+    }
 
 
 @router.post("/admin/test-series/{slug}/lock", dependencies=[Depends(verify_admin)])
