@@ -1,3 +1,5 @@
+import { NextTestCard } from "./components/testSeries/TestSeriesPromo";
+import { openTestPage } from "./lib/testSeries";
 import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ReactNode } from "react";
 import { phCapture } from "./lib/posthog";
 import { Capacitor } from "@capacitor/core";
@@ -3400,6 +3402,13 @@ function AppContent() {
                     <Suspense fallback={<ViewLoadingFallback label="Loading home..." />}>
                       <HomeView
                         key={homeRefreshKey}
+                        testSeries={
+                          <NextTestCard
+                            place="home"
+                            onOpen={(slug) => openTestPage(slug, setView)}
+                            onAll={() => openTestPage(null, setView)}
+                          />
+                        }
                         currentAffairs={caStatus && showCurrentAffairs ? (
                           <>
                             <CurrentAffairsHomeCard

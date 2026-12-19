@@ -117,6 +117,7 @@ html[data-theme="dark"] .ts-chip[data-tone="wait"] { color: #fbbf24; }
 .ts-detail { display: grid; gap: 6px; }
 .ts-detail-title { margin: 4px 0 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
 .ts-detail-exam { margin: 0; font-size: 13.5px; color: var(--pl-ink-3); font-weight: 600; }
+.ts-detail-exam [lang="te"] { font-weight: 500; font-family: "Noto Sans Telugu", var(--pl-font, inherit), sans-serif; }
 .ts-action { display: grid; gap: 10px; margin-top: 12px; }
 .ts-countdown { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 14px; background: var(--pl-sky-soft); color: var(--pl-sky); }
 .ts-countdown span { font-size: 13px; font-weight: 700; }
@@ -330,3 +331,67 @@ html[data-theme="dark"] .ts-expl strong { color: #7dd3fc; }
 @media (min-width: 900px) {
   .ts { padding-top: 12px; }
 }
+
+/* ── Telugu labels ── */
+.ts-te { font-weight: 600; color: var(--pl-ink-3); font-size: 0.85em; }
+
+/* ── Register button fixed at the bottom on phones ── */
+.ts-sticky {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  display: grid; gap: 4px; justify-items: center;
+  padding: 10px 16px max(12px, env(safe-area-inset-bottom));
+  background: var(--pl-card); border-top: 1px solid var(--pl-line);
+  box-shadow: 0 -8px 24px -12px rgba(15, 27, 45, 0.25);
+}
+.ts-sticky .ts-btn { max-width: 520px; }
+.ts-sticky small { font-size: 12px; color: var(--pl-ink-3); font-weight: 600; }
+body:has(.mobile-bottom-nav) .ts-sticky { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
+.ts-has-sticky { padding-bottom: 120px; }
+@media (min-width: 900px) {
+  .ts-sticky { display: none; }
+  .ts-has-sticky { padding-bottom: 40px; }
+}
+
+/* ── Hall ticket ── */
+.ts-ticket-card { display: grid; gap: 14px; }
+.ts-ticket { padding: 16px 18px; border: 2px dashed var(--pl-teal); border-radius: 18px; background: color-mix(in srgb, var(--pl-teal) 5%, var(--pl-card)); }
+.ts-ticket-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.ts-ticket-tag { padding: 3px 9px; border-radius: 999px; background: var(--pl-green-soft); color: var(--pl-green); font-size: 11px; font-weight: 800; letter-spacing: 0.05em; }
+.ts-ticket h2 { margin: 10px 0 2px; font-size: 18px; font-weight: 800; line-height: 1.3; }
+.ts-ticket-te { margin: 0 0 8px; font-size: 13px; color: var(--pl-ink-3); font-weight: 600; }
+.ts-ticket dl { margin: 0; display: grid; }
+.ts-ticket dl div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--pl-line); font-size: 14px; }
+.ts-ticket dl div:last-child { border-bottom: none; }
+.ts-ticket dt { color: var(--pl-ink-3); font-weight: 600; }
+.ts-ticket dd { margin: 0; font-weight: 800; text-align: right; }
+.ts-ticket-actions { display: grid; gap: 10px; }
+.ts-share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ts-btn-wa { color: #128c4a; }
+html[data-theme="dark"] .ts-btn-wa { color: #4ade80; }
+.ts-remind-on { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--pl-green-soft); color: var(--pl-green); font-size: 13.5px; font-weight: 700; }
+
+/* ── List page: two columns on a computer ── */
+.ts.ts-wide { width: min(100%, 1120px); }
+.ts-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ts-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.ts-aside { display: grid; gap: 14px; align-content: start; }
+@media (min-width: 1000px) {
+  .ts-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+  .ts-aside { position: sticky; top: 84px; }
+}
+.ts-next { border: 2px solid var(--pl-teal); display: grid; gap: 8px; }
+.ts-next-kicker { font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--pl-ink-3); }
+.ts-next strong.ts-next-title { font-size: 17px; font-weight: 800; line-height: 1.3; }
+.ts-next-count { font-size: 28px; font-weight: 800; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.ts-next-when { margin: 0; font-size: 13px; color: var(--pl-ink-3); font-weight: 600; }
+.ts-aside-card { display: grid; gap: 8px; }
+.ts-aside-card strong { font-size: 15px; font-weight: 800; }
+.ts-aside-card p { margin: 0; font-size: 13px; color: var(--pl-ink-3); line-height: 1.45; }
+.ts-aside-links { display: grid; gap: 8px; }
+.ts-aside-links a { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--pl-line); color: var(--pl-ink); font-weight: 700; font-size: 14px; text-decoration: none; }
+.ts-aside-links a:hover { border-color: var(--pl-teal); }
+.ts-hero-te { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--pl-ink-3); }
+
+/* ── Result: district rank ── */
+.ts-district { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--pl-violet-soft); color: var(--pl-violet); font-size: 14px; font-weight: 700; }
+html[data-theme="dark"] .ts-district { color: #c4b5fd; }

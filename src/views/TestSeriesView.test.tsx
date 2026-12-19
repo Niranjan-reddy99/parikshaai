@@ -55,7 +55,7 @@ describe('Test Series page', () => {
     render(<TestSeriesView signedIn onSignIn={vi.fn()} />);
 
     expect(await screen.findByText('APPSC Group 2 Open Mock 1')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Live now/, selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /Live now/, selected: true })).toBeInTheDocument();
     expect(screen.queryByText('APPSC Group 1 Open Mock 1')).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: /Upcoming/ }));
@@ -80,7 +80,7 @@ describe('Test Series page', () => {
     const onSignIn = vi.fn();
     const user = userEvent.setup();
     render(<TestSeriesView signedIn={false} onSignIn={onSignIn} />);
-    await user.click(await screen.findByRole('button', { name: 'Register free' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Register free' }))[0]);
     expect(onSignIn).toHaveBeenCalledTimes(1);
     expect(screen.getByText('12 registered')).toBeInTheDocument();
     expect(screen.getByText(/−0.33 wrong/)).toBeInTheDocument();

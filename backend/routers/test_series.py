@@ -15,7 +15,8 @@ Students
   GET  /test-series/{slug}/leaderboard   top 100 and the caller's row (after publish)
 
 Cron (pg_cron, X-Cron-Key)
-  POST /test-series/run                  scores tests whose last deadline has passed; publishes at results_at
+  POST /test-series/run                  reminds registered students (the day before and ~30 min before),
+                                         scores tests whose last deadline has passed; publishes at results_at
 
 Owner (admin app)
   POST /admin/test-series                       create or update a test
@@ -39,6 +40,7 @@ Rules that matter
 """
 from __future__ import annotations
 
+import bisect
 import concurrent.futures as _cf
 import math
 import random
@@ -47,6 +49,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -79,10 +82,20 @@ _EVENT_PUBLIC_FIELDS = (
     "results_at, marking, status, question_count, pdf_url, pdf_url_te, published_at"
 )
 
+_RUN_FIELDS = _EVENT_PUBLIC_FIELDS + ", reminded_day_at, reminded_soon_at"
+
+IST = ZoneInfo("Asia/Kolkata")
+REMIND_DAY_BEFORE = timedelta(hours=26)   # the "tomorrow" reminder goes out in this window...
+REMIND_DAY_MIN = timedelta(hours=3)       # ...but not this close to the start (the "soon" one covers that)
+REMIND_SOON = timedelta(minutes=35)
+DISTRICT_CACHE_S = 300
+ROLL_PREFIX = {"appsc-group-1": "G1", "appsc-group-2": "G2"}
+
 _cache_lock = threading.Lock()
 _event_cache: dict[str, tuple[float, Optional[dict]]] = {}
 _paper_cache: dict[str, tuple[float, list[dict]]] = {}
 _board_cache: dict[str, tuple[float, list[dict]]] = {}
+_district_cache: dict[str, tuple[float, dict[str, list[int]]]] = {}
 
 
 # ── Request bodies ───────────────────────────────────────────────────────────
@@ -380,6 +393,78 @@ def paper_warnings(paper: list[dict]) -> list[str]:
     return []
 
 
+def roll_no(series: Optional[str], registration_id: Any) -> Optional[str]:
+    """Hall-ticket number from the registration row: 'G2-00427'. None without an id."""
+    try:
+        number = int(registration_id)
+    except (TypeError, ValueError):
+        return None
+    return f"{ROLL_PREFIX.get(series or '', 'TS')}-{number:05d}"
+
+
+def district_key(text: Optional[str]) -> str:
+    """'  Guntur ' and 'guntur' are the same district."""
+    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
+
+
+def district_ranks(registrations: list[dict], results: list[dict]) -> dict[str, list[int]]:
+    """district -> sorted state ranks of the students from that district who were ranked."""
+    where = {r["firebase_uid"]: district_key(r.get("district")) for r in registrations}
+    out: dict[str, list[int]] = {}
+    for r in results:
+        key = where.get(r["firebase_uid"], "")
+        if key:
+            out.setdefault(key, []).append(int(r["rank"]))
+    for ranks in out.values():
+        ranks.sort()
+    return out
+
+
+def district_standing(ranks: list[int], my_rank: int) -> dict:
+    """Rank inside the district: 1 + students from the district ranked strictly above."""
+    return {"rank": bisect.bisect_left(ranks, my_rank) + 1, "students": len(ranks)}
+
+
+def reminder_due(event: dict, now: datetime) -> Optional[str]:
+    """'day' (the day before), 'soon' (about 30 minutes before, or while the window is open) or None."""
+    if event.get("status") != "locked":
+        return None
+    opens = parse_ts(event.get("start_opens_at"))
+    closes = parse_ts(event.get("start_closes_at"))
+    if opens is None or closes is None or now >= closes:
+        return None
+    if not event.get("reminded_soon_at") and now >= opens - REMIND_SOON:
+        return "soon"
+    if not event.get("reminded_day_at") and REMIND_DAY_MIN < opens - now <= REMIND_DAY_BEFORE:
+        return "day"
+    return None
+
+
+def _ist_time(when: datetime) -> str:
+    return when.astimezone(IST).strftime("%I:%M %p").lstrip("0")
+
+
+def reminder_message(event: dict, kind: str, now: datetime) -> dict:
+    title = str(event.get("title") or "Test Series")[:60]
+    opens = parse_ts(event.get("start_opens_at")) or now
+    closes = parse_ts(event.get("start_closes_at")) or opens
+    if kind == "day":
+        day = opens.astimezone(IST).date()
+        today = now.astimezone(IST).date()
+        when = "Today" if day == today else "Tomorrow" if (day - today).days == 1 else opens.astimezone(IST).strftime("%A")
+        head = f"{when}: {title}"
+        body = (f"Opens at {_ist_time(opens)}. Start any time till {_ist_time(closes)}. "
+                "Keep your phone charged and the full time free.")
+    elif now >= opens:
+        head = f"Open now: {title}"
+        body = f"Start any time till {_ist_time(closes)}. You get the full time from when you start."
+    else:
+        head = f"Starts at {_ist_time(opens)}: {title}"
+        body = f"Opens in about {max(1, round((opens - now).total_seconds() / 60))} minutes. Start any time till {_ist_time(closes)}."
+    return {"title": head[:120], "body": body[:200], "url": f"/test-series/{event.get('slug')}",
+            "tag": f"test-series-{event.get('slug')}-{kind}"}
+
+
 def short_name(full: str) -> str:
     """'Ravi Kumar Reddy' -> 'Ravi R.'; an email-ish or empty name -> 'Aspirant'."""
     parts = [p for p in re.split(r"\s+", (full or "").strip()) if p]
@@ -432,6 +517,7 @@ def _forget(slug: Optional[str] = None, event_id: Optional[str] = None) -> None:
         if event_id:
             _paper_cache.pop(event_id, None)
             _board_cache.pop(event_id, None)
+            _district_cache.pop(event_id, None)
 
 
 def _event(slug: str, *, fresh: bool = False, include_draft: bool = False) -> dict:
@@ -648,8 +734,16 @@ def test_detail(slug: str, user: dict = Depends(optional_user)) -> dict[str, Any
     out["me"] = None
     if user and user.get("uid"):
         firebase_uid = _student(user)
-        reg = _one(REGISTRATIONS, "district, medium, show_on_leaderboard", event["id"], firebase_uid)
+        reg = _one(REGISTRATIONS, "id, display_name, district, medium, show_on_leaderboard", event["id"], firebase_uid)
         attempt = _one(ATTEMPTS, _ATTEMPT_FIELDS, event["id"], firebase_uid)
+        if reg is not None:
+            reg = {
+                "name": reg.get("display_name") or "Aspirant",
+                "district": reg.get("district") or "",
+                "medium": reg.get("medium") or "en",
+                "show_on_leaderboard": reg.get("show_on_leaderboard") is not False,
+                "roll_no": roll_no(event.get("series"), reg.get("id")),
+            }
         out["me"] = {
             "registered": reg is not None,
             "registration": reg,
@@ -670,10 +764,11 @@ def register(
     firebase_uid = _student(user)
     row = _register_row(event, firebase_uid, user, body)
     try:
-        supabase.table(REGISTRATIONS).upsert(row, on_conflict="event_id,firebase_uid").execute()
+        saved = supabase.table(REGISTRATIONS).upsert(row, on_conflict="event_id,firebase_uid").execute().data or []
     except Exception as exc:
         raise HTTPException(503, "Could not register right now. Please try again.") from exc
-    return {"registered": True}
+    reg_id = saved[0].get("id") if saved and isinstance(saved[0], dict) else None
+    return {"registered": True, "roll_no": roll_no(event.get("series"), reg_id)}
 
 
 @router.post("/test-series/{slug}/start")
@@ -824,6 +919,39 @@ def _board_rows(event_id: str) -> list[dict]:
     return rows
 
 
+def _district_map(event_id: str) -> dict[str, list[int]]:
+    now = time.monotonic()
+    with _cache_lock:
+        cached = _district_cache.get(event_id)
+    if cached and now - cached[0] < DISTRICT_CACHE_S:
+        return cached[1]
+    ranks = district_ranks(
+        _paged(REGISTRATIONS, "firebase_uid, district", event_id),
+        _paged(RESULTS, "firebase_uid, rank", event_id),
+    )
+    with _cache_lock:
+        _district_cache[event_id] = (now, ranks)
+    return ranks
+
+
+def _my_district(event_id: str, firebase_uid: str, my_rank: Any) -> Optional[dict]:
+    """{"name", "rank", "students"} inside the student's district, or None (no district, or a failure)."""
+    if my_rank is None:
+        return None
+    try:
+        reg = _one(REGISTRATIONS, "district", event_id, firebase_uid)
+        name = re.sub(r"\s+", " ", str((reg or {}).get("district") or "")).strip()
+        if not name:
+            return None
+        ranks = _district_map(event_id).get(district_key(name)) or []
+        if not ranks:
+            return None
+        return {"name": name, **district_standing(ranks, int(my_rank))}
+    except Exception as exc:
+        print(f"WARN test-series district rank failed: {type(exc).__name__}: {str(exc)[:200]}")
+        return None
+
+
 def _stats(event_id: str) -> dict:
     rows = _paged(RESULTS, "score", event_id)
     scores = [float(r["score"]) for r in rows]
@@ -886,9 +1014,10 @@ def result(slug: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
             "explanation_te": q.get("explanation_te") or "",
             "topic": q.get("topic") or "",
         })
+    district = _my_district(event["id"], firebase_uid, mine.get("rank")) if ranked and mine else None
     return {
         "test": event_public(event, _now()),
-        "result": None if not mine else {**mine, "score": float(mine["score"])},
+        "result": None if not mine else {**mine, "score": float(mine["score"]), "district": district},
         "ranked": ranked and mine is not None,
         "stats": _stats(event["id"]),
         "review": review,
@@ -942,9 +1071,14 @@ def result_message(event: dict) -> dict:
 
 def _notify_results(event: dict) -> int:
     """Push 'results out' to every student who took the test. Returns pushes sent."""
+    uids = [r["firebase_uid"] for r in _paged(RESULTS, "firebase_uid", event["id"])]
+    return _push_to(uids, result_message(event))
+
+
+def _push_to(uids: list[str], message: dict) -> int:
+    """Send one notification to these students' phones and browsers. Returns pushes sent."""
     from routers.reminders import _notifications_on, _send_push
 
-    uids = [r["firebase_uid"] for r in _paged(RESULTS, "firebase_uid", event["id"])]
     subs: list[dict] = []
     for i in range(0, len(uids), 200):
         subs.extend(
@@ -955,7 +1089,6 @@ def _notify_results(event: dict) -> int:
     subs = [s for s in subs if _notifications_on(s)]
     if not subs:
         return 0
-    message = result_message(event)
     with _cf.ThreadPoolExecutor(max_workers=8) as pool:
         outcomes = list(pool.map(lambda s: _send_push(s, message), subs))
     return sum(1 for o in outcomes if o == "sent")
@@ -976,6 +1109,20 @@ def publish_event(event: dict, now: datetime) -> int:
         return 0
 
 
+def send_reminder(event: dict, kind: str, now: datetime) -> Optional[int]:
+    """Claim the reminder on the event row (so two runs never both send), then push it
+    to every registered student. None when another run already claimed it."""
+    column = "reminded_day_at" if kind == "day" else "reminded_soon_at"
+    claimed = (
+        supabase.table(EVENTS).update({column: iso(now)}).eq("id", event["id"]).is_(column, "null")
+        .execute().data or []
+    )
+    if not claimed:
+        return None
+    uids = [r["firebase_uid"] for r in _paged(REGISTRATIONS, "firebase_uid", event["id"])]
+    return _push_to(uids, reminder_message(event, kind, now)) if uids else 0
+
+
 @router.post("/test-series/run")
 def run(x_cron_key: Optional[str] = Header(None)) -> dict[str, Any]:
     from routers.reminders import _check_cron_key
@@ -983,11 +1130,19 @@ def run(x_cron_key: Optional[str] = Header(None)) -> dict[str, Any]:
     _check_cron_key(x_cron_key)
     now = _now()
     events = (
-        supabase.table(EVENTS).select(_EVENT_PUBLIC_FIELDS).eq("is_active", True)
+        supabase.table(EVENTS).select(_RUN_FIELDS).eq("is_active", True)
         .in_("status", ["locked", "scored"]).execute().data or []
     )
     done: list[dict] = []
     for e in events:
+        kind = reminder_due(e, now)
+        if kind:
+            try:
+                pushes = send_reminder(e, kind, now)
+                if pushes is not None:
+                    done.append({"slug": e["slug"], "reminded": kind, "pushes": pushes})
+            except Exception as exc:
+                print(f"WARN test-series reminder {e.get('slug')}: {type(exc).__name__}: {str(exc)[:300]}")
         try:
             if e["status"] == "locked" and now >= last_deadline(e) + SUBMIT_GRACE:
                 done.append({"slug": e["slug"], "scored": score_event(e, now)})

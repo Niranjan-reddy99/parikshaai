@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeft, CalendarClock, ChevronRight, Clock3, FileText, Radio, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, ChevronRight, Clock3, FileText, Radio, Send, Trophy, Users } from 'lucide-react';
 import {
-  SERIES, formatDuration, formatMarks, formatTime, formatWhen, seriesLabel, testSeriesApi,
-  type MyTest, type TestListItem,
+  SERIES, clockOffset, formatCountdownLong, formatDuration, formatMarks, formatTime, formatWhen, seriesLabel, spotlight,
+  telegramLink, testSeriesApi, whatsappLink, type MyTest, type TestListItem,
 } from '../../lib/testSeries';
 import { phCapture } from '../../lib/posthog';
+import { ReminderButton } from './ReminderButton';
 
 type Tab = 'upcoming' | 'live' | 'results' | 'mine';
 
@@ -38,6 +39,8 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
   });
   const [tab, setTab] = useState<Tab>('upcoming');
   const [tests, setTests] = useState<TestListItem[] | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [mine, setMine] = useState<MyTest[] | null>(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -46,7 +49,7 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
     let cancelled = false;
     setError('');
     testSeriesApi.list()
-      .then(res => { if (!cancelled) setTests(res.tests); })
+      .then(res => { if (!cancelled) { setTests(res.tests); setOffset(clockOffset(res.server_now)); } })
       .catch(err => { if (!cancelled) { setTests([]); setError(err.message); } });
     if (signedIn) {
       testSeriesApi.mine()
@@ -57,6 +60,11 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
   }, [signedIn, reload]);
 
   useEffect(() => { phCapture('test_series_list_viewed', { signed_in: signedIn }); }, [signedIn]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const chooseSeries = (key: string) => {
     setSeries(key);
@@ -93,7 +101,7 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
   const label = series ? seriesLabel(series) : 'APPSC Group 1 & 2';
 
   return (
-    <div className="ts">
+    <div className="ts ts-wide">
       <div className="ts-top">
         {onBack && (
           <button type="button" className="ts-back" onClick={onBack} aria-label="Back to home"><ArrowLeft size={18} /></button>
@@ -105,8 +113,9 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
       <section className="ts-hero ph-rise" style={{ '--i': 0 } as CSSProperties}>
         <div className="ts-hero-icon" aria-hidden="true"><Trophy size={22} /></div>
         <div>
-          <strong>Free Sunday mocks with a state rank</strong>
-          <p>Register, write the test in the morning, and see your score, rank and every explanation the same evening.</p>
+          <strong>Free All-AP mock tests with a state rank</strong>
+          <span className="ts-hero-te" lang="te">ఉచిత ఆల్-ఏపీ మాక్ టెస్టులు · రాష్ట్ర ర్యాంక్ · జిల్లా ర్యాంక్</span>
+          <p>Register, write the test in the start window, and see your score, state rank, district rank and every explanation the same evening.</p>
         </div>
       </section>
 
@@ -119,6 +128,8 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
         ))}
       </div>
 
+      <div className="ts-layout">
+      <div className="ts-main">
       <div className="ts-tabs" role="tablist" aria-label="Tests">
         {TABS.map(t => (
           <button
@@ -184,7 +195,62 @@ export function TestList({ signedIn, onOpen, onBack }: Props) {
           <li><FileText size={16} aria-hidden="true" /><span><b>After results</b>, the paper stays here to practise.</span></li>
         </ol>
       </section>
+      </div>
+
+      <aside className="ts-aside" aria-label="Your next test">
+        {tests && <NextBox tests={tests} now={now + offset} series={series} onOpen={onOpen} />}
+        {signedIn && (
+          <section className="ts-card ts-aside-card">
+            <strong>Get a reminder</strong>
+            <p>A notification one day before and 30 minutes before each test, and when results are out.</p>
+            <ReminderButton place="list" compact />
+          </section>
+        )}
+        <section className="ts-card ts-aside-card">
+          <strong>Warm up with real papers</strong>
+          <p>Solve the official previous papers before the mock.</p>
+          <div className="ts-aside-links">
+            {SERIES.filter(x => !series || x.key === series).map(x => (
+              <a key={x.key} href={`/papers/${x.key}-previous-year-question-papers`}
+                onClick={() => phCapture('test_series_warmup_clicked', { series: x.key })}>
+                {x.label} previous papers <ArrowRight size={15} aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </section>
+      </aside>
+      </div>
     </div>
+  );
+}
+
+/* The one test to act on next, with a countdown and share buttons. */
+function NextBox({ tests, now, series, onOpen }: { tests: TestListItem[]; now: number; series: string; onOpen: (slug: string) => void }) {
+  const spot = spotlight(tests, now, series || null);
+  if (!spot || spot.kind === 'result') return null;
+  const t = spot.test;
+  const live = spot.kind === 'live';
+  const label = live
+    ? (t.me.attempt === 'in_progress' ? 'Resume test' : 'Start test')
+    : t.me.registered ? 'See hall ticket' : 'Register free';
+  return (
+    <section className="ts-card ts-next">
+      <span className="ts-next-kicker">{live ? 'LIVE NOW' : t.me.registered ? 'YOUR NEXT TEST · REGISTERED ✓' : 'NEXT TEST'}</span>
+      <strong className="ts-next-title">{t.title}</strong>
+      <span className="ts-next-count">
+        {live ? `Till ${formatTime(t.start_closes_at)}` : formatCountdownLong(Date.parse(t.start_opens_at) - now)}
+      </span>
+      <p className="ts-next-when">{formatWhen(t.start_opens_at)} · {formatDuration(t.duration_minutes)}</p>
+      <button type="button" className="ts-btn" onClick={() => { phCapture('test_series_next_box_clicked', { slug: t.slug, live }); onOpen(t.slug); }}>
+        {label}
+      </button>
+      <div className="ts-share-row">
+        <a className="ts-btn ts-btn-ghost ts-btn-small ts-btn-wa" href={whatsappLink(t)} target="_blank" rel="noopener noreferrer"
+          onClick={() => phCapture('test_series_shared', { slug: t.slug, to: 'whatsapp', place: 'list' })}>WhatsApp</a>
+        <a className="ts-btn ts-btn-ghost ts-btn-small" href={telegramLink(t)} target="_blank" rel="noopener noreferrer"
+          onClick={() => phCapture('test_series_shared', { slug: t.slug, to: 'telegram', place: 'list' })}><Send size={14} aria-hidden="true" /> Telegram</a>
+      </div>
+    </section>
   );
 }
 

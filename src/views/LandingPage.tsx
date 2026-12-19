@@ -16,6 +16,7 @@ import { StudentReviews } from './landing/StudentReviews';
 import { CurrentAffairsSection } from './landing/CurrentAffairsSection';
 import { useCountUp } from './landing/landingHooks';
 import { PoliceSiPapers } from './landing/PoliceSiPapers';
+import { LandingMocks, LandingTopBar } from '../components/testSeries/TestSeriesPromo';
 import { POLICE_SI_FAQS } from '../lib/policeSiPapers';
 import { FOOTER_HUBS } from '../lib/footerHubs';
 import { ExamMarquee, Exams, Faq, FinalCta, HowItWorks, Pricing, StudyNotes, VideoDemo } from './landing/LandingSections';
@@ -39,9 +40,9 @@ interface LandingPageProps {
 
 const NAV = [
   { href: '/#features', label: 'Features' },
-  { href: '/#try', label: 'Try it' },
   { href: '/#play', label: 'Daily habit' },
   { href: '/#commissions', label: 'Exams' },
+  { href: '/test-series', label: 'Free mocks' },
   { href: '/current-affairs', label: 'Current affairs' },
   { href: '/#study-notes', label: 'Free notes' },
   { href: '/#pricing', label: 'Pricing' },
@@ -280,6 +281,7 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
 
   return (
     <div className="ln" ref={rootRef}>
+      {isHome && <LandingTopBar />}
       <header className="ln-header" ref={headerRef}>
         <span className="ln-scrollbar" ref={barRef} aria-hidden="true" />
         <div className="ln-header-inner">
@@ -351,6 +353,8 @@ export function LandingPage({ onLogin, onUpgrade, catalogSummary, theme, toggleT
             </div>
           </div>
         </section>
+
+        {isHome && <LandingMocks />}
 
         {!isHome && (
           <section className="ln-section ln-guide" aria-labelledby="ln-guide-title">

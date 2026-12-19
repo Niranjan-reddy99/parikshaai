@@ -158,3 +158,13 @@ Still do:
 4. Sunday notifications: the "one notification a day" rule would need an exception for the 9 PM
    result (registered students only).
 5. Do past tests stay free, or become Premium after 7 days?
+
+## Built in v2 (promotion and student extras)
+
+- Hall ticket with roll number, save/share/calendar/reminder buttons.
+- Reminder pushes: day before and ~35 min before the window (cron every 5 min, 7:30 AM–10:25 PM IST).
+- District rank on the result page.
+- Placements, all hidden when no test is scheduled: signed-in home card, landing top bar + section + "Free mocks" menu link, paper-page strip (app and static pages), owner poster downloads.
+- Desktop two-column Test Series page; sticky Register bar on phones; Telugu labels.
+- Rules kept: real registered counts only, no fake urgency or seat limits, no promise of selection.
+- Still needed from the owner: real dates, marking and duration per exam, Group 1 Prelims or Mains in January, and approval to apply `backend/migrations/20261217_test_series.sql` to production.

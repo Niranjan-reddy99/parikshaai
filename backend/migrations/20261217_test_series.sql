@@ -21,8 +21,11 @@
 -- Students are keyed by firebase_uid, like the other student tables (a migrated
 -- Supabase account resolves to its old id through user_id_mapping).
 --
--- pg_cron calls /test-series/run every 5 minutes, 11:30 AM-9:55 PM IST
--- (6:00-16:55 UTC). A call with nothing to score or publish does nothing.
+-- pg_cron calls /test-series/run every 5 minutes, 7:30 AM-10:25 PM IST
+-- (2:00-16:55 UTC): it sends the "tomorrow" and "starts soon" reminders (so a
+-- 10 AM test gets its 9:30 AM reminder), scores, and publishes. A call with
+-- nothing to do does nothing. reminded_day_at / reminded_soon_at mark a reminder
+-- as sent, so it goes out once.
 --
 -- RLS on, no policies: only the backend (service role) reads or writes.
 -- Idempotent: safe to run more than once.
@@ -44,6 +47,8 @@ CREATE TABLE IF NOT EXISTS public.test_series_events (
     question_count    integer     NOT NULL DEFAULT 0,
     pdf_url           text,
     pdf_url_te        text,
+    reminded_day_at   timestamptz,
+    reminded_soon_at  timestamptz,
     scored_at         timestamptz,
     published_at      timestamptz,
     is_active         boolean     NOT NULL DEFAULT true,
@@ -55,6 +60,8 @@ CREATE TABLE IF NOT EXISTS public.test_series_events (
 CREATE INDEX IF NOT EXISTS test_series_events_status_idx
     ON public.test_series_events (status, start_opens_at);
 ALTER TABLE public.test_series_events ADD COLUMN IF NOT EXISTS series text NOT NULL DEFAULT '';
+ALTER TABLE public.test_series_events ADD COLUMN IF NOT EXISTS reminded_day_at timestamptz;
+ALTER TABLE public.test_series_events ADD COLUMN IF NOT EXISTS reminded_soon_at timestamptz;
 CREATE INDEX IF NOT EXISTS test_series_events_series_idx
     ON public.test_series_events (series, start_opens_at);
 ALTER TABLE public.test_series_events ENABLE ROW LEVEL SECURITY;
@@ -133,7 +140,7 @@ ALTER TABLE public.test_series_results ENABLE ROW LEVEL SECURITY;
 
 SELECT cron.schedule(
     'test-series-run',
-    '*/5 6-16 * * *',
+    '*/5 2-16 * * *',
     $job$
     SELECT net.http_post(
         url := 'https://parikshagpt-api-578516808243.asia-northeast3.run.app/test-series/run',

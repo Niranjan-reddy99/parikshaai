@@ -30,6 +30,7 @@ interface HomeViewProps {
   userId: string;
   /** Today's current affairs card, shown under the greeting. */
   currentAffairs?: ReactNode;
+  testSeries?: ReactNode;
 }
 
 const COMMISSION_ORDER = ['APPSC', 'TSPSC', 'UPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
@@ -139,6 +140,7 @@ export function HomeView({
   userId,
   catalogSummary,
   currentAffairs,
+  testSeries,
 }: HomeViewProps) {
   const commissions = useMemo(() => Object.keys(commissionMap).sort((a, b) => {
     const ai = COMMISSION_ORDER.indexOf(a);
@@ -335,6 +337,7 @@ export function HomeView({
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
         onAllPapers={openQuestionBankHome}
         news={currentAffairs}
+        testSeries={testSeries}
       />
     </main>
   );

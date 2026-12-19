@@ -55,6 +55,7 @@ def _isolate(monkeypatch, fake_db):
     mod._event_cache.clear()
     mod._paper_cache.clear()
     mod._board_cache.clear()
+    mod._district_cache.clear()
     monkeypatch.setattr(mod, "supabase", fake_db)
     monkeypatch.setattr(mod, "_now", lambda: NOW)
 
@@ -261,7 +262,9 @@ def test_result_review_after_publish(app, client, fake_db):
     fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
     fake_db.queue_for(mod.RESULTS, ExecuteResult(data=[mine]), ExecuteResult(data=[{"score": 4}, {"score": 1.34}]))
     fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    fake_db.queue_for(mod.REGISTRATIONS, ExecuteResult(data=[{"district": ""}]))
     body = client.get("/test-series/appsc-g1-mock-1/result").json()
+    assert body["result"]["district"] is None
     assert [r["status"] for r in body["review"]] == ["correct", "wrong", "unattempted"]
     assert body["review"][1]["correct_answer"] == "B" and body["review"][1]["your_answer"] == "D"
     assert body["review"][2]["marked"] is True
@@ -301,7 +304,7 @@ def test_run_scores_then_publishes(client, fake_db, monkeypatch):
 def test_run_leaves_live_tests_alone(client, fake_db, monkeypatch):
     from routers import reminders
     monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
-    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event()]))
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(reminded_soon_at=NOW.isoformat())]))
     assert client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()["done"] == []
 
 
@@ -427,3 +430,101 @@ def test_admin_fill_refuses_locked_test(app, client, fake_db):
     fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[{"id": "ev-2", "slug": "g2-mock", "status": "locked"}]))
     res = client.post("/admin/test-series/g2-mock/fill", json={"exam_names": ["X"], "count": 5})
     assert res.status_code == 409
+
+
+# ── Hall ticket, district rank, reminders ───────────────────────────────────
+
+def test_roll_no_uses_series_prefix():
+    assert mod.roll_no("appsc-group-2", 427) == "G2-00427"
+    assert mod.roll_no("appsc-group-1", "12") == "G1-00012"
+    assert mod.roll_no("", 5) == "TS-00005"
+    assert mod.roll_no("appsc-group-1", None) is None
+
+
+def test_district_ranks_and_standing():
+    regs = [{"firebase_uid": "a", "district": "Guntur"}, {"firebase_uid": "b", "district": " guntur "},
+            {"firebase_uid": "c", "district": "Krishna"}, {"firebase_uid": "d", "district": ""}]
+    results = [{"firebase_uid": "a", "rank": 7}, {"firebase_uid": "b", "rank": 2},
+               {"firebase_uid": "c", "rank": 1}, {"firebase_uid": "d", "rank": 3}]
+    ranks = mod.district_ranks(regs, results)
+    assert ranks == {"guntur": [2, 7], "krishna": [1]}
+    assert mod.district_standing(ranks["guntur"], 7) == {"rank": 2, "students": 2}
+    assert mod.district_standing(ranks["guntur"], 2) == {"rank": 1, "students": 2}
+
+
+def test_result_includes_district_rank(app, client, fake_db):
+    _as(app, STUDENT)
+    attempt = {"id": "at-1", "status": "submitted", "ranked": True, "answers": {"q1": "A"}, "marked": []}
+    mine = {"score": 2, "correct": 1, "wrong": 0, "unattempted": 2, "time_taken_s": 600,
+            "subject_scores": {}, "rank": 5, "percentile": 50}
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(status="published")]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[attempt]))
+    fake_db.queue_for(mod.QUESTIONS, ExecuteResult(data=PAPER))
+    fake_db.queue_for(
+        mod.RESULTS, ExecuteResult(data=[mine]),
+        ExecuteResult(data=[{"firebase_uid": "fb-1", "rank": 5}, {"firebase_uid": "x", "rank": 1},
+                            {"firebase_uid": "y", "rank": 9}]),
+        ExecuteResult(data=[{"score": 2}]),
+    )
+    fake_db.queue_for(
+        mod.REGISTRATIONS, ExecuteResult(data=[{"district": "Guntur"}]),
+        ExecuteResult(data=[{"firebase_uid": "fb-1", "district": "Guntur"}, {"firebase_uid": "x", "district": "guntur"},
+                            {"firebase_uid": "y", "district": "Guntur"}]),
+    )
+    body = client.get("/test-series/appsc-g1-mock-1/result").json()
+    assert body["result"]["district"] == {"name": "Guntur", "rank": 2, "students": 3}
+
+
+def test_detail_gives_roll_no(app, client, fake_db):
+    _as(app, STUDENT)
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[_event(series="appsc-group-2")]))
+    fake_db.queue_for(mod.REGISTRATIONS, ExecuteResult(data=[], count=3),
+                      ExecuteResult(data=[{"id": 42, "display_name": "Ravi R.", "district": "Guntur", "medium": "te",
+                                          "show_on_leaderboard": True}]))
+    fake_db.queue_for(mod.ATTEMPTS, ExecuteResult(data=[]))
+    body = client.get("/test-series/appsc-g1-mock-1").json()
+    assert body["me"]["registration"] == {"name": "Ravi R.", "district": "Guntur", "medium": "te", "show_on_leaderboard": True,
+                                          "roll_no": "G2-00042"}
+
+
+def test_reminder_due_windows():
+    opens = NOW + timedelta(hours=24)
+    upcoming = _event(start_opens_at=opens.isoformat(), start_closes_at=(opens + timedelta(minutes=30)).isoformat())
+    assert mod.reminder_due(upcoming, NOW) == "day"
+    assert mod.reminder_due({**upcoming, "reminded_day_at": NOW.isoformat()}, NOW) is None
+    assert mod.reminder_due(upcoming, NOW - timedelta(hours=3)) is None              # too early
+    assert mod.reminder_due(upcoming, opens - timedelta(hours=2)) is None            # day one skipped this close
+    assert mod.reminder_due(upcoming, opens - timedelta(minutes=30)) == "soon"
+    assert mod.reminder_due(upcoming, opens + timedelta(minutes=10)) == "soon"       # window open, not yet sent
+    assert mod.reminder_due(upcoming, opens + timedelta(minutes=31)) is None         # window closed
+    assert mod.reminder_due({**upcoming, "status": "draft"}, opens) is None
+
+
+def test_reminder_message_says_tomorrow_in_india_time():
+    opens = datetime(2026, 12, 21, 4, 30, tzinfo=timezone.utc)                     # Mon 10:00 AM IST
+    event = _event(start_opens_at=opens.isoformat(), start_closes_at=(opens + timedelta(minutes=30)).isoformat())
+    day = mod.reminder_message(event, "day", NOW)
+    assert day["title"].startswith("Tomorrow: ") and "10:00 AM" in day["body"] and "10:30 AM" in day["body"]
+    soon = mod.reminder_message(event, "soon", opens - timedelta(minutes=30))
+    assert soon["title"].startswith("Starts at 10:00 AM") and soon["url"] == "/test-series/appsc-g1-mock-1"
+
+
+def test_run_sends_the_reminder_once(client, fake_db, monkeypatch):
+    from routers import reminders
+    monkeypatch.setattr(reminders, "_cached", lambda *_a, **_k: "secret")
+    sent = []
+    monkeypatch.setattr(mod, "_push_to", lambda uids, message: sent.append((uids, message["tag"])) or len(uids))
+    opens = NOW + timedelta(hours=20)
+    event = _event(start_opens_at=opens.isoformat(), start_closes_at=(opens + timedelta(minutes=30)).isoformat(),
+                   results_at=(opens + timedelta(hours=8)).isoformat())
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[event]), ExecuteResult(data=[{"id": "ev-1"}]))
+    fake_db.queue_for(mod.REGISTRATIONS, ExecuteResult(data=[{"firebase_uid": "a"}, {"firebase_uid": "b"}]))
+    body = client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()
+    assert body["done"] == [{"slug": "appsc-g1-mock-1", "reminded": "day", "pushes": 2}]
+    assert sent == [(["a", "b"], "test-series-appsc-g1-mock-1-day")]
+
+    # Another run already claimed it: nothing is sent.
+    sent.clear()
+    fake_db.queue_for(mod.EVENTS, ExecuteResult(data=[event]), ExecuteResult(data=[]))
+    assert client.post("/test-series/run", headers={"X-Cron-Key": "secret"}).json()["done"] == []
+    assert sent == []

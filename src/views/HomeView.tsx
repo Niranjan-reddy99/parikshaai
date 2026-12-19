@@ -33,6 +33,7 @@ interface HomeViewProps {
   userId: string;
   /** Today's current affairs card, shown under the greeting. */
   currentAffairs?: ReactNode;
+  testSeries?: ReactNode;
 }
 
 const ORDERED_COMMISSIONS = ['UPSC', 'APPSC', 'TSPSC', 'TSLPRB', 'APSLPRB', 'APHC', 'TSHC', 'SSC', 'IBPS', 'RRB', 'AP', 'TS'];
@@ -129,7 +130,7 @@ export function HomeView({
   catalogSummary, commissionMap, openCommission,
   startPractice, startCommissionPractice, startDailyPractice, dailyDoneAction, openExam,
   setView, openQuestionBankHome, openFeedWithSubject,
-  stats, userDisplayName, userId, currentAffairs,
+  stats, userDisplayName, userId, currentAffairs, testSeries,
 }: HomeViewProps) {
   const [showGoals, setShowGoals] = useState(false);
   const celebrateOpen = useDailyOpenCelebration(userId, (stats.totalAnswered || 0) > 0);
@@ -345,6 +346,7 @@ export function HomeView({
         onOpenBoard={(commission) => (openCommission ? openCommission(commission) : openQuestionBankHome())}
         onAllBoards={openQuestionBankHome}
         news={currentAffairs}
+        testSeries={testSeries}
       />
     </div>
   );

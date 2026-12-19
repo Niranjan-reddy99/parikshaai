@@ -63,9 +63,9 @@ Row counts are rough, from 14 Dec 2026.
 
 | Table | Holds |
 |---|---|
-| `test_series_events` | one row per open mock: series (`appsc-group-1`, `appsc-group-2`), window, duration, results time, marking, status (`draft` → `locked` → `scored` → `published`) |
+| `test_series_events` | one row per open mock: series (`appsc-group-1`, `appsc-group-2`), window, duration, results time, marking, status (`draft` → `locked` → `scored` → `published`), `reminded_day_at` / `reminded_soon_at` (when each reminder push went out) |
 | `test_series_questions` | the paper, frozen as a copy, with correct answers and explanations (never sent to phones before results) |
-| `test_series_registrations` | who registered, district, medium, leaderboard name choice |
+| `test_series_registrations` | who registered, district, medium, leaderboard name choice; the row id gives the hall-ticket roll number |
 | `test_series_attempts` | one attempt per student per test: autosaved answers, server deadline, question order seed; `ranked = false` for practice after results |
 | `test_series_results` | score, rank, percentile and subject marks, written by the scoring job |
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Check, Clock3, FileDown, Minus, Share2, Target, Trophy, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock3, FileDown, MapPin, Minus, Share2, Target, Trophy, X } from 'lucide-react';
 import {
   formatMarks, formatTaken, seriesLabel, testSeriesApi,
   type BoardResponse, type ResultResponse, type ReviewQuestion,
@@ -124,6 +124,12 @@ export function ResultScreen({ slug, onBack }: Props) {
                 </div>
               )}
             </div>
+            {ranked && result.district && (
+              <p className="ts-district">
+                <MapPin size={16} aria-hidden="true" />
+                Rank #{result.district.rank} of {result.district.students.toLocaleString('en-IN')} in {result.district.name}
+              </p>
+            )}
             <div className="ts-counts">
               <span data-k="correct"><Check size={14} aria-hidden="true" />{result.correct} right</span>
               <span data-k="wrong"><X size={14} aria-hidden="true" />{result.wrong} wrong</span>

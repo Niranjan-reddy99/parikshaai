@@ -3,10 +3,11 @@ import {
   ArrowLeft, CalendarClock, CheckCircle2, Clock3, FileDown, FileText, Hourglass, Medal, Play, Share2, Trophy, Users,
 } from 'lucide-react';
 import {
-  clockOffset, formatCountdown, formatDuration, formatMarks, formatTime, formatWhen, seriesLabel, testSeriesApi, testUrl,
-  type TestDetail,
+  AP_DISTRICTS, SERIES, clockOffset, forgetCachedList, formatCountdown, formatDuration, formatMarks, formatTime, formatWhen,
+  seriesLabel, testSeriesApi, testUrl, type TestDetail,
 } from '../../lib/testSeries';
 import { phCapture } from '../../lib/posthog';
+import { HallTicketCard } from './HallTicketCard';
 
 interface Props {
   slug: string;
@@ -81,6 +82,14 @@ export function TestDetailScreen({ slug, signedIn, onSignIn, onBack, onStart, on
   const resultsIn = Date.parse(test.results_at) - serverNow;
   const attemptLeft = attempt ? Date.parse(attempt.deadline_at) - serverNow : 0;
 
+  const askRegister = () => {
+    if (!signedIn) { phCapture('test_series_signin_prompted', { slug }); onSignIn(); return; }
+    setShowForm(true);
+    window.setTimeout(() => document.getElementById('ts-form-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  };
+  const seriesTe = SERIES.find(s => s.key === test.series)?.te ?? '';
+  const needsRegister = test.phase === 'upcoming' && !me?.registered && !showForm;
+
   const share = async () => {
     const url = testUrl(test.slug);
     const text = `${test.title}: free mock with a state rank on ParikshaGPT. ${formatWhen(test.start_opens_at)}.`;
@@ -96,24 +105,23 @@ export function TestDetailScreen({ slug, signedIn, onSignIn, onBack, onStart, on
   let action: ReactNode;
   if (test.phase === 'upcoming') {
     action = me?.registered ? (
-      <div className="ts-state ts-state-good">
-        <CheckCircle2 size={20} aria-hidden="true" />
-        <div>
-          <strong>You're registered</strong>
-          <p>The test opens in <b>{formatCountdown(opensIn)}</b>. Come back at {formatTime(test.start_opens_at)}.</p>
+      <>
+        <div className="ts-countdown"><span>Opens in</span><strong>{formatCountdown(opensIn)}</strong></div>
+        <div className="ts-state ts-state-good">
+          <CheckCircle2 size={20} aria-hidden="true" />
+          <div>
+            <strong>You're registered</strong>
+            <p>Your hall ticket is below. Come back at {formatTime(test.start_opens_at)} and tap Start.</p>
+          </div>
         </div>
-      </div>
+      </>
     ) : (
       <>
         <div className="ts-countdown"><span>Opens in</span><strong>{formatCountdown(opensIn)}</strong></div>
-        <button
-          type="button"
-          className="ts-btn ts-btn-big"
-          onClick={() => { if (!signedIn) { phCapture('test_series_signin_prompted', { slug }); onSignIn(); } else setShowForm(true); }}
-        >
+        <button type="button" className="ts-btn ts-btn-big" onClick={askRegister}>
           Register free
         </button>
-        {!signedIn && <p className="ts-note">Sign in with Google to register. It takes one tap.</p>}
+        <p className="ts-note">{signedIn ? 'Free. No payment.' : 'Sign in with Google to register. It takes one tap. No payment.'}</p>
       </>
     );
   } else if (test.phase === 'live') {
@@ -185,7 +193,7 @@ export function TestDetailScreen({ slug, signedIn, onSignIn, onBack, onStart, on
   }
 
   return (
-    <div className="ts">
+    <div className={`ts${needsRegister ? ' ts-has-sticky' : ''}`}>
       <TopBar onBack={onBack} title="Test Series" onShare={share} />
       {copied && <div className="ts-toast" role="status">Link copied</div>}
 
@@ -197,7 +205,7 @@ export function TestDetailScreen({ slug, signedIn, onSignIn, onBack, onStart, on
           </span>
         </div>
         <h1 className="ts-detail-title">{test.title}</h1>
-        <p className="ts-detail-exam">{test.exam_name}</p>
+        <p className="ts-detail-exam">{test.exam_name}{seriesTe ? <> · <span lang="te">{seriesTe}</span></> : null}</p>
 
         <div className="ts-action">{action}</div>
 
@@ -209,9 +217,20 @@ export function TestDetailScreen({ slug, signedIn, onSignIn, onBack, onStart, on
       {showForm && (
         <RegisterForm
           slug={test.slug}
-          onDone={() => { setShowForm(false); setReload(n => n + 1); }}
+          onDone={() => { setShowForm(false); forgetCachedList(); setReload(n => n + 1); }}
           onCancel={() => setShowForm(false)}
         />
+      )}
+
+      {me?.registered && me.registration && (test.phase === 'upcoming' || test.phase === 'live') && (
+        <HallTicketCard test={test} reg={me.registration} />
+      )}
+
+      {needsRegister && (
+        <div className="ts-sticky" role="region" aria-label="Register">
+          <button type="button" className="ts-btn ts-btn-big" onClick={askRegister}>Register free</button>
+          <small>{signedIn ? 'Free · no payment' : 'Google sign-in · free · no payment'}</small>
+        </div>
       )}
 
       <section className="ts-card ph-rise" style={{ '--i': 1 } as CSSProperties} aria-labelledby="ts-facts">
@@ -297,10 +316,20 @@ function RegisterForm({ slug, onDone, onCancel }: { slug: string; onDone: () => 
 
   return (
     <section className="ts-card ts-form ph-rise" aria-labelledby="ts-form-title">
-      <h2 id="ts-form-title" className="ts-h2">Register for this test</h2>
+      <h2 id="ts-form-title" className="ts-h2">Register for this test <span className="ts-te">· రిజిస్టర్</span></h2>
       <label className="ts-field">
-        <span>Your district <small>(shown on the rank list)</small></span>
-        <input value={district} onChange={e => setDistrict(e.target.value)} maxLength={60} placeholder="e.g. Guntur" autoComplete="address-level2" />
+        <span>Your district <small>(for your district rank; shown on the rank list)</small></span>
+        <input
+          value={district}
+          onChange={e => setDistrict(e.target.value)}
+          maxLength={60}
+          placeholder="e.g. Guntur"
+          autoComplete="address-level2"
+          list="ts-districts"
+        />
+        <datalist id="ts-districts">
+          {AP_DISTRICTS.map(d => <option key={d} value={d} />)}
+        </datalist>
       </label>
       <fieldset className="ts-field">
         <legend>Explanations in</legend>

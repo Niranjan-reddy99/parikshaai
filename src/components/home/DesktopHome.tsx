@@ -71,6 +71,8 @@ export interface DesktopHomeProps {
   onAllBoards: () => void;
   /** Today's current affairs card, shown under the greeting. */
   news?: ReactNode;
+  /** The next free mock (or a live test / fresh result), shown above the news. */
+  testSeries?: ReactNode;
 }
 
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
@@ -108,6 +110,7 @@ export function DesktopHome(p: DesktopHomeProps) {
         </div>
       </header>
 
+      {p.testSeries}
       {p.news ? <div className="dh-news ph-rise" style={{ '--i': 1 } as CSSProperties}>{p.news}</div> : null}
 
       {/* 2. Today + This week */}

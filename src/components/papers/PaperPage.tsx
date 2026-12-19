@@ -19,6 +19,9 @@ import './papers.css';
 
 const SECONDS_PER_QUESTION = 72; // same exam timer rule as before
 
+import { ExamMockCard } from '../testSeries/TestSeriesPromo';
+import { openTestPage, seriesForExam } from '../../lib/testSeries';
+
 export interface PaperPageProps {
   selectedCommission: string;
   selectedExamType: string;
@@ -61,6 +64,7 @@ function formatTaken(seconds: number | null) {
 }
 
 export function PaperPage(props: PaperPageProps) {
+  const mockSeries = seriesForExam(props.selectedExamName);
   const {
     selectedCommission, selectedExamType, selectedExamName, selectedYear, setSelectedYear, commissionMap,
     examPaperManifest, examPaperLoading, selectedPaperId, selectedShiftLabel, setSelectedPaperId, setSelectedShiftLabel,
@@ -112,6 +116,10 @@ export function PaperPage(props: PaperPageProps) {
           </div>
         </div>
       </header>
+
+      {mockSeries && (
+        <ExamMockCard series={mockSeries} signedIn onOpen={(slug) => openTestPage(slug, props.setView)} />
+      )}
 
       {/* ── Year and paper ── */}
       <section className="pp-card pp-pick ph-rise" style={{ '--i': 1 } as CSSProperties} aria-label="Choose the year">

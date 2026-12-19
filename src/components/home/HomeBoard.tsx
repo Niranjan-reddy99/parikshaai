@@ -113,6 +113,8 @@ export interface HomeBoardProps {
   onAllPapers: () => void;
   /** Today's current affairs card, shown under the greeting. */
   news?: ReactNode;
+  /** The next free mock (or a live test / fresh result), shown above the news. */
+  testSeries?: ReactNode;
 }
 
 export function HomeBoard(props: HomeBoardProps) {
@@ -159,6 +161,7 @@ export function HomeBoard(props: HomeBoardProps) {
           </div>
         </section>
 
+        {props.testSeries}
         {props.news ? <div className="hb-news ph-rise" style={{ '--i': 1 } as CSSProperties}>{props.news}</div> : null}
 
         {/* 2. Play */}

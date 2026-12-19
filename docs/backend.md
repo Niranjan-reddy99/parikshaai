@@ -183,12 +183,12 @@ server, never taken from the phone.
 | GET | `/test-series` | anyone+ | tests to show, with the caller's registration and attempt (`?series=appsc-group-1` keeps one series) |
 | GET | `/test-series/mine` | student | every test the student took, with score and rank once published |
 | GET | `/test-series/{slug}` | anyone+ | one test, registered count, the caller's status |
-| POST | `/test-series/{slug}/register` | student | register (district, medium, leaderboard name on/off) |
+| POST | `/test-series/{slug}/register` | student | register (district, medium, leaderboard name on/off); returns the hall-ticket roll number (`G1-00042`, `G2-…`, from the registration id) |
 | POST | `/test-series/{slug}/start` | student | start or resume: paper without answers, server deadline, saved answers. After results, a student who did not write it gets an unranked practice attempt, scored on the spot in `/result` |
 | POST | `/test-series/{slug}/save`, `/submit` | student | autosave; final submit (both idempotent) |
-| GET | `/test-series/{slug}/result` | student | score, rank, subject marks, question-by-question review (after publish) |
+| GET | `/test-series/{slug}/result` | student | score, rank, district rank (rank among ranked students of the same district, cached 5 min), subject marks, question-by-question review (after publish) |
 | GET | `/test-series/{slug}/leaderboard` | anyone+ | top 100 and the caller's row (after publish) |
-| POST | `/test-series/run` | cron | scores tests whose last deadline passed; publishes at `results_at` and sends the push |
+| POST | `/test-series/run` | cron (every 5 min, 7:30 AM–10:25 PM IST) | sends reminders to registered students (the day before and 35 min before the window opens; each sent once, claimed in `reminded_day_at` / `reminded_soon_at`), scores tests whose last deadline passed, publishes at `results_at` and sends the push |
 | GET/POST | `/admin/test-series`, `/admin/test-series/{slug}` | admin | list, create or update tests, see one with its paper |
 | PUT | `/admin/test-series/{slug}/questions` | admin | replace the paper (bank questions by id, with optional fixes to key, subject, topic and explanations; or new questions in full) |
 | POST | `/admin/test-series/{slug}/fill` | admin | build the draft paper from verified bank questions of chosen exams (practice-ready, visible, keyed, 4 options), each subject keeping its share, the same question from two years taken once, questions used in other tests skipped |

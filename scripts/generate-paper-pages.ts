@@ -268,6 +268,52 @@ function boardFreePaper(p: Paper, all: Paper[]): Paper | undefined {
 }
 
 /** The box that asks the reader to practise; also the template shown after a few sample questions. */
+// ── Free mock test box (APPSC Group 1 / Group 2 pages) ─────────────────────
+
+interface MockTest { slug: string; series: string; title: string; opens: string; closes: string }
+
+/** The next open or upcoming test per series, read from the backend at build time; set in main(). */
+let mockTests = new Map<string, MockTest>();
+
+function mockSeriesFor(examName: string): string | null {
+  const name = examName.toUpperCase();
+  if (!/APPSC/.test(name)) return null;
+  if (/GROUP[\s-]*(1|I)(?![IV0-9])/.test(name)) return 'appsc-group-1';
+  if (/GROUP[\s-]*(2|II)(?![IV0-9])/.test(name)) return 'appsc-group-2';
+  return null;
+}
+
+function istWhen(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+  return `${day}, ${time}`;
+}
+
+/** The box hides itself once the start window has closed (the page may be older than the test). */
+function mockBox(series: string | null): string {
+  const t = series ? mockTests.get(series) : undefined;
+  if (!t) return '';
+  return `<div class="mock-box" data-closes="${esc(t.closes)}"><div><b>Free mock test: ${esc(t.title)}</b><p>${esc(istWhen(t.opens))} · same time for everyone · your rank across Andhra Pradesh · answers explained.</p></div><a class="btn btn-ghost" href="/test-series/${esc(t.slug)}" data-mock="${esc(t.slug)}">Register free</a></div>
+<script>(function(){var b=document.currentScript.previousElementSibling;if(b&&Date.parse(b.getAttribute('data-closes'))<Date.now())b.remove();})();</script>`;
+}
+
+async function loadMockTests(api: string): Promise<void> {
+  try {
+    const data = await fetchJson<{ tests?: { slug: string; series: string; title: string; start_opens_at: string; start_closes_at: string; phase: string }[] }>(`${api}/test-series`);
+    const next = new Map<string, MockTest>();
+    const list = (Array.isArray(data?.tests) ? data.tests : [])
+      .filter(t => (t.phase === 'upcoming' || t.phase === 'live') && t.series && t.slug)
+      .sort((a, b) => a.start_opens_at.localeCompare(b.start_opens_at));
+    for (const t of list) {
+      if (!next.has(t.series)) next.set(t.series, { slug: t.slug, series: t.series, title: t.title, opens: t.start_opens_at, closes: t.start_closes_at });
+    }
+    mockTests = next;
+  } catch (error) {
+    console.warn(`generate-paper-pages: no mock tests (${(error as Error).message}).`);
+  }
+}
+
 function practiseBox(heading: string, line: string, href: string, label: string, where: string): string {
   return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="${href}" data-practise="${where}">${esc(label)}</a></div>`;
 }
@@ -396,6 +442,7 @@ function renderPaperPage(p: Paper, all: Paper[]): string {
 <p class="lead">${esc(summary)}</p>
 ${hub ? `<p class="hub-link"><a href="${hub.href}">All ${esc(hub.name)} previous year papers →</a></p>` : ''}
 ${practiseBox(`Practise all ${total} questions`, offer.line, practiceHref(p), offer.label, 'top')}
+${mockBox(mockSeriesFor(p.examName))}
 <div class="tiles">
   <div class="tile"><b>${total}</b><small>Questions</small></div>
   <div class="tile"><b>${p.subjects.length}</b><small>Subjects</small></div>
@@ -469,6 +516,11 @@ const HUB_CSS = `
 .practise-box .btn{flex:none}
 @media (max-width:640px){.practise-box .btn{width:100%}}
 .q + .practise-box{margin:0 0 14px}
+.mock-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;border:2px dashed var(--teal);border-radius:18px;padding:14px 18px;margin:-8px 0 22px}
+.mock-box > div{flex:1 1 260px;min-width:0}
+.mock-box b{display:block;font-size:16px}
+.mock-box p{margin:4px 0 0;font-size:14px;color:var(--ink-2)}
+@media (max-width:640px){.mock-box .btn{width:100%}}
 .cta .cta-note{font-size:14px;margin:-6px 0 16px}
 .cta .cta-note a{color:#fff}
 .opts li{display:block;padding:0;border:0}
@@ -612,6 +664,7 @@ function renderHubPage(family: PaperFamily, papers: Paper[], allHubs: { family: 
 <h1>${esc(heading)}</h1>
 <p class="lead">${esc(lead)}</p>
 ${practiseBox(`Practise ${family.name} papers`, offer.line, offer.href, offer.label, 'top')}
+${mockBox(mockSeriesFor(family.name))}
 <div class="tiles">
   <div class="tile"><b>${list.length}</b><small>Papers</small></div>
   <div class="tile"><b>${totalQ.toLocaleString('en-IN')}</b><small>Questions</small></div>
@@ -785,6 +838,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  await loadMockTests(api);
   const hubs = groupFamilies(papers);
   activeHubs = new Set(hubs.map(h => h.family.slug));
   const slugs = new Set(papers.map(p => p.slug));

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lock, RefreshCw, Trash2, Unlock, Wand2 } from 'lucide-react';
+import { ImageDown, Lock, RefreshCw, Trash2, Unlock, Wand2 } from 'lucide-react';
+import { downloadCanvas, drawPoster } from '../../src/lib/testSeriesImages';
 import { API_BASE, adminHeaders } from './lib/adminApi';
 
 /* Owner screen for the Test Series (backend/routers/test_series.py):
@@ -286,6 +287,23 @@ function TestForm({ form, setForm, busy, onSave, onCancel, isNew }: {
   );
 }
 
+const SERIES_TE: Record<string, string> = { 'appsc-group-1': 'గ్రూప్ 1', 'appsc-group-2': 'గ్రూప్ 2' };
+
+/** Download a poster made from the test's real details (date, time, questions). */
+async function poster(test: AdminTest, shape: 'square' | 'story'): Promise<void> {
+  const canvas = drawPoster({
+    title: test.title,
+    seriesLabel: SERIES.find(x => x.key === test.series)?.label ?? '',
+    seriesTe: SERIES_TE[test.series] ?? '',
+    opensAt: test.start_opens_at,
+    closesAt: test.start_closes_at,
+    durationMinutes: test.duration_minutes,
+    questionCount: test.question_count,
+    url: `https://parikshagpt.in/test-series/${test.slug}`,
+  }, shape);
+  await downloadCanvas(canvas, `${test.slug}-${shape}.png`);
+}
+
 function TestPanel({ detail, busy, run, onEdit, reload }: {
   detail: Detail; busy: boolean; run: (what: () => Promise<string | void>) => Promise<void>;
   onEdit: () => void; reload: () => Promise<void>;
@@ -376,6 +394,11 @@ function TestPanel({ detail, busy, run, onEdit, reload }: {
           <div><b>Marking</b><br />+{test.marking.correct} / −{test.marking.wrong}</div>
           <div><b>Registered</b><br />{detail.registered_count}</div>
           <div><b>Student page</b><br /><a href={`https://parikshagpt.in/test-series/${test.slug}`} target="_blank" rel="noreferrer">/test-series/{test.slug}</a></div>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12, alignItems: 'center' }}>
+          <b style={{ fontSize: 13 }}>Poster for Telegram / WhatsApp / Instagram:</b>
+          <button className="ghost-button" onClick={() => void poster(test, 'square')}><ImageDown size={14} /> Square (post)</button>
+          <button className="ghost-button" onClick={() => void poster(test, 'story')}><ImageDown size={14} /> Tall (status / story)</button>
         </div>
         {detail.problems.length > 0 && (
           <div style={{ marginTop: 12, padding: 10, borderRadius: 10, background: '#fef2f2', color: '#b91c1c', fontSize: 12.5 }}>

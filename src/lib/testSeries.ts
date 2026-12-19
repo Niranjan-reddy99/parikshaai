@@ -9,8 +9,25 @@ export type AttemptStatus = 'in_progress' | 'submitted' | 'auto_submitted';
 
 /** The exam series shown as tabs. A test belongs to one through its `series` field. */
 export const SERIES = [
-  { key: 'appsc-group-1', label: 'APPSC Group 1', short: 'Group 1' },
-  { key: 'appsc-group-2', label: 'APPSC Group 2', short: 'Group 2' },
+  { key: 'appsc-group-1', label: 'APPSC Group 1', short: 'Group 1', te: 'గ్రూప్ 1' },
+  { key: 'appsc-group-2', label: 'APPSC Group 2', short: 'Group 2', te: 'గ్రూప్ 2' },
+] as const;
+
+/** The series a bank exam belongs to ("APPSC GROUP 2 PRELIMS" → appsc-group-2), or null. */
+export function seriesForExam(examName: string | null | undefined): string | null {
+  const name = (examName || '').toUpperCase();
+  if (!/APPSC/.test(name)) return null;
+  if (/GROUP[\s-]*(1|I)(?![IV0-9])/.test(name)) return 'appsc-group-1';
+  if (/GROUP[\s-]*(2|II)(?![IV0-9])/.test(name)) return 'appsc-group-2';
+  return null;
+}
+
+/** Andhra Pradesh districts, suggested in the register form (students may type any other). */
+export const AP_DISTRICTS = [
+  'Alluri Sitharama Raju', 'Anakapalli', 'Ananthapuramu', 'Annamayya', 'Bapatla', 'Chittoor',
+  'Dr. B.R. Ambedkar Konaseema', 'East Godavari', 'Eluru', 'Guntur', 'Kakinada', 'Krishna', 'Kurnool',
+  'Nandyal', 'NTR', 'Palnadu', 'Parvathipuram Manyam', 'Prakasam', 'Sri Potti Sriramulu Nellore',
+  'Sri Sathya Sai', 'Srikakulam', 'Tirupati', 'Visakhapatnam', 'Vizianagaram', 'West Godavari', 'YSR Kadapa',
 ] as const;
 
 export function seriesLabel(key: string | null | undefined): string {
@@ -48,12 +65,22 @@ export interface AttemptView {
   server_now: string;
 }
 
+export interface Registration {
+  /** Short name as on the rank list: "Ravi R." */
+  name: string;
+  district: string;
+  medium: 'en' | 'te';
+  show_on_leaderboard: boolean;
+  /** Hall-ticket number, e.g. "G2-00427". */
+  roll_no: string | null;
+}
+
 export interface TestDetail extends TestInfo {
   server_now: string;
   registered_count: number | null;
   me: null | {
     registered: boolean;
-    registration: { district: string; medium: 'en' | 'te'; show_on_leaderboard: boolean } | null;
+    registration: Registration | null;
     attempt: AttemptView | null;
   };
 }
@@ -104,6 +131,8 @@ export interface ResultResponse {
   result: null | {
     score: number; correct: number; wrong: number; unattempted: number; time_taken_s: number;
     subject_scores: Record<string, SubjectScore>; rank: number | null; percentile: number | null;
+    /** Rank among the students from the same district (only for a ranked attempt with a district). */
+    district?: { name: string; rank: number; students: number } | null;
   };
   ranked: boolean;
   stats: { students: number; topper_score: number | null; average_score: number | null };
@@ -164,7 +193,7 @@ export const testSeriesApi = {
   mine: () => call<{ tests: MyTest[] }>('/test-series/mine'),
   detail: (slug: string) => call<TestDetail>(`/test-series/${enc(slug)}`),
   register: (slug: string, body: { district: string; medium: 'en' | 'te'; show_on_leaderboard: boolean }) =>
-    call<{ registered: boolean }>(`/test-series/${enc(slug)}/register`, { method: 'POST', body: JSON.stringify(body) }),
+    call<{ registered: boolean; roll_no: string | null }>(`/test-series/${enc(slug)}/register`, { method: 'POST', body: JSON.stringify(body) }),
   start: (slug: string) => call<StartResponse>(`/test-series/${enc(slug)}/start`, { method: 'POST' }),
   save: (slug: string, body: SaveBody) =>
     call<{ saved: boolean; reason?: string; attempt: AttemptView }>(`/test-series/${enc(slug)}/save`, {
@@ -280,6 +309,129 @@ export function slugFromPath(pathname: string): string | null {
   return m ? m[1] : null;
 }
 
+/** Inside the app: show one test's page (or the list) by its address, then switch view. */
+export function openTestPage(slug: string | null, setView: (view: 'test-series') => void): void {
+  const path = slug ? `/test-series/${slug}` : '/test-series';
+  if (window.location.pathname !== path) window.history.pushState({ view: 'test-series' }, '', path);
+  setView('test-series');
+}
+
 export function testUrl(slug: string): string {
   return `https://parikshagpt.in/test-series/${slug}`;
+}
+
+// ── Which test to show on the home page and the dashboard ────────────────────
+
+export type Spotlight =
+  | { kind: 'live'; test: TestListItem }        // open now and not yet written (or being written)
+  | { kind: 'upcoming'; test: TestListItem }    // the next one to register for or wait for
+  | { kind: 'result'; test: TestListItem };     // results out for a test the student wrote (first 3 days)
+
+const RESULT_SHOWN_MS = 3 * 86400_000;
+
+/** The one test worth a card right now, or null. `now` is the server's clock. */
+export function spotlight(tests: TestListItem[], now: number, series?: string | null): Spotlight | null {
+  const list = series ? tests.filter(t => t.series === series) : tests;
+  const live = list.find(t => t.phase === 'live' && (!t.me.attempt || t.me.attempt === 'in_progress'));
+  if (live) return { kind: 'live', test: live };
+  const result = list
+    .filter(t => t.phase === 'results' && t.me.attempt && t.me.attempt !== 'in_progress')
+    .filter(t => now - Date.parse(t.results_at) < RESULT_SHOWN_MS)
+    .sort((a, b) => b.results_at.localeCompare(a.results_at))[0];
+  if (result) return { kind: 'result', test: result };
+  const next = list
+    .filter(t => t.phase === 'upcoming')
+    .sort((a, b) => a.start_opens_at.localeCompare(b.start_opens_at))[0];
+  return next ? { kind: 'upcoming', test: next } : null;
+}
+
+/** Countdown for cards: "15d 04h 22m", "3h 05m", "12m". */
+export function formatCountdownLong(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60000));
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const min = m % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (d) return `${d}d ${pad(h)}h ${pad(min)}m`;
+  if (h) return `${h}h ${pad(min)}m`;
+  return `${Math.max(1, min)}m`;
+}
+
+/** Day and date in India time: "Sunday, 4 January". */
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+// ── Add to calendar (.ics) ───────────────────────────────────────────────────
+
+function icsStamp(iso: string): string {
+  return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+function icsText(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+}
+
+/** A calendar event from the start window, with a reminder 30 minutes before. */
+export function calendarFile(test: TestInfo): string {
+  const url = testUrl(test.slug);
+  const end = new Date(Date.parse(test.start_opens_at) + test.duration_minutes * 60000).toISOString();
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ParikshaGPT//Test Series//EN', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:${test.slug}@parikshagpt.in`,
+    `DTSTAMP:${icsStamp(new Date().toISOString())}`,
+    `DTSTART:${icsStamp(test.start_opens_at)}`,
+    `DTEND:${icsStamp(end)}`,
+    `SUMMARY:${icsText(`${test.title} (free mock)`)}`,
+    `DESCRIPTION:${icsText(`Start between ${formatTime(test.start_opens_at)} and ${formatTime(test.start_closes_at)}. ${url}`)}`,
+    `URL:${url}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(test.title)}`, 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR', '',
+  ].join('\r\n');
+}
+
+export function downloadCalendar(test: TestInfo): void {
+  const blob = new Blob([calendarFile(test)], { type: 'text/calendar;charset=utf-8' });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = `${test.slug}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+// ── Sharing ──────────────────────────────────────────────────────────────────
+
+export function shareText(test: TestInfo): string {
+  return `${test.title}: free mock test with a rank across Andhra Pradesh. ${formatWhen(test.start_opens_at)}. Register free:`;
+}
+
+export function whatsappLink(test: TestInfo): string {
+  return `https://wa.me/?text=${encodeURIComponent(`${shareText(test)} ${testUrl(test.slug)}`)}`;
+}
+
+export function telegramLink(test: TestInfo): string {
+  return `https://t.me/share/url?url=${encodeURIComponent(testUrl(test.slug))}&text=${encodeURIComponent(shareText(test))}`;
+}
+
+// ── One shared copy of the list (home card, landing, exam pages ask at once) ──
+
+let listCache: { at: number; signedIn: boolean; data: Promise<{ server_now: string; tests: TestListItem[] }> } | null = null;
+
+/** The test list, fetched at most once a minute per sign-in state. */
+export function cachedList(signedIn: boolean): Promise<{ server_now: string; tests: TestListItem[] }> {
+  const fresh = listCache && listCache.signedIn === signedIn && Date.now() - listCache.at < 60_000;
+  if (!fresh) {
+    const data = testSeriesApi.list();
+    listCache = { at: Date.now(), signedIn, data };
+    data.catch(() => { if (listCache?.data === data) listCache = null; });
+  }
+  return listCache!.data;
+}
+
+export function forgetCachedList(): void {
+  listCache = null;
 }

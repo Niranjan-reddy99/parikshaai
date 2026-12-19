@@ -4,6 +4,18 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-19 — Test Series: hall tickets, reminders, district rank and promotion across the site (not live yet)
+
+### Added
+- After registering, students get a hall ticket with a roll number (like G2-00427), their district, date and start window. They can save it as a picture, share it on WhatsApp or Telegram, add the test to their phone calendar, and turn on reminders.
+- Reminder notifications to registered students the day before a test and about 35 minutes before it opens. Each reminder goes out once.
+- The result page now also shows the student's rank inside their own district.
+- The mock tests are promoted only when one is actually scheduled: a card at the top of the signed-in home page, a thin bar and a "Free All-AP Mock Tests" section on the landing page, "Free mocks" in the landing menu, a strip on the Group 1 and Group 2 paper pages (app and Google pages), and square and tall poster pictures the owner can download for WhatsApp status and Instagram.
+- On computers the Test Series page has a side column with the next test's countdown and links to previous papers; on phones a Register button stays at the bottom of the test page. Labels carry Telugu next to English.
+
+### Changed
+- The daily Test Series job now runs every 5 minutes between 7:30 AM and 10:25 PM so reminders go out on time. This needs the updated database change, which has not been applied yet.
+
 ## 2026-12-19 — Test Series: student screens and owner screen for APPSC Group 1 and Group 2 (not live yet)
 
 ### Added
