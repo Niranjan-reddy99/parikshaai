@@ -191,7 +191,10 @@ import { Avatar } from "./components/avatar/Avatar";
 import { CurrentAffairsHomeCard, type CaStatus } from "./components/CurrentAffairsHomeCard";
 import { CaNotify } from "./views/currentAffairs/CaNotify";
 import { PublicPageBar } from "./components/PublicPageBar";
-import { clearPaperIntent, paperTitle, parseExamDetailPath, peekPaperIntent, rememberPaperIntent, takePaperIntent, type PaperIntent } from "./lib/paperIntent";
+import {
+  clearPaperIntent, clearTopicIntent, paperTitle, parseExamDetailPath, parseTopicPath, peekPaperIntent, peekTopicIntent,
+  rememberPaperIntent, rememberTopicIntent, takePaperIntent, takeTopicIntent, type PaperIntent, type TopicIntent,
+} from "./lib/paperIntent";
 import { prefetchCaEdition, readCachedCaStatus, showCaLink, writeCachedCaStatus } from "./lib/caCache";
 import {
   type ExamOutline,
@@ -700,7 +703,7 @@ function AppContent() {
     // either start the quick test or choose to explore on their own. A student who
     // signed in to practise one paper (from a public paper page) already chose: they
     // go straight to that paper (the effect after the history router opens it).
-    if (peekPaperIntent()) {
+    if (peekPaperIntent() || peekTopicIntent()) {
       try { localStorage.setItem(FIRST_RUN_KEY(user.uid), "paper"); } catch { /* storage blocked */ }
       return;
     }
@@ -730,9 +733,19 @@ function AppContent() {
   const [view, setRawView] = useState<View>("home");
   /** The paper a signed-out visitor asked to practise, while sign-in is open for it. */
   const [paperSignIn, setPaperSignIn] = useState<PaperIntent | null>(null);
+  /** The topic a signed-out visitor asked to practise (from a public topic page), while sign-in is open for it. */
+  const [topicSignIn, setTopicSignIn] = useState<TopicIntent | null>(null);
   /** Closing sign-in that was opened for one paper takes the visitor back to the page they came from. */
   const closeAuthModal = () => {
     setShowAuthModal(false);
+    const askedTopic = topicSignIn;
+    if (askedTopic) {
+      setTopicSignIn(null);
+      clearTopicIntent();
+      phCapture("topic_signin_closed", { subject: askedTopic.subject, topic: askedTopic.topic, from: askedTopic.from });
+      if (askedTopic.from) window.location.assign(askedTopic.from);
+      return;
+    }
     const asked = paperSignIn;
     if (!asked) return;
     setPaperSignIn(null);
@@ -1122,6 +1135,12 @@ function AppContent() {
   useEffect(() => {
     const pathname = window.location.pathname;
     if (pathname === "/" || pathname === "") return;
+    // "Practise" on a public topic page: keep the topic; it opens once sign-in is known.
+    const topicWanted = parseTopicPath(pathname, window.location.search);
+    if (topicWanted) {
+      rememberTopicIntent(topicWanted);
+      return;
+    }
     const SIMPLE_VIEWS = new Set([
       "home", "browse", "dashboard", "feed", "bookmarks",
       "badges", "leaderboard", "profile", "pattern-practice", "referral",
@@ -1759,6 +1778,29 @@ function AppContent() {
       );
     }
   };
+
+  // A topic asked for on a public topic page (see src/lib/paperIntent.ts): open its
+  // practice once signed in, or ask a signed-out visitor to sign in for it.
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      const wanted = peekTopicIntent();
+      if (!wanted || topicSignIn) return;
+      setTopicSignIn(wanted);
+      setShowAuthModal(true);
+      phCapture("topic_signin_prompted", { subject: wanted.subject, topic: wanted.topic, from: wanted.from });
+      return;
+    }
+    // Wait for Premium status, so a Premium student gets the whole topic, not the free sample.
+    if (!subscriptionLoaded) return;
+    const intent = takeTopicIntent();
+    setTopicSignIn(null);
+    if (!intent) return;
+    setShowOnboarding(false);
+    phCapture("topic_intent_opened", { subject: intent.subject, topic: intent.topic, from: intent.from });
+    void startTopicPractice(intent.subject, intent.topic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, authLoading, subscriptionLoaded]);
 
   // Loads a fixed set of questions (quick test, daily target practice, Daily 10) into
   // the practice screen. `loadQuestions` returns raw backend rows; an empty result is
@@ -2730,7 +2772,8 @@ function AppContent() {
             <AuthModal
               onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
-              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : topicSignIn ? `${topicSignIn.topic} questions` : undefined}
+              signInLead={topicSignIn ? "One tap with your Google account. The questions open as soon as you are in." : undefined}
             />
           )}
         </AnimatePresence>
@@ -2792,7 +2835,8 @@ function AppContent() {
             <AuthModal
               onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
-              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : topicSignIn ? `${topicSignIn.topic} questions` : undefined}
+              signInLead={topicSignIn ? "One tap with your Google account. The questions open as soon as you are in." : undefined}
             />
           )}
         </AnimatePresence>
@@ -2821,7 +2865,8 @@ function AppContent() {
             <AuthModal
               onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
-              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : topicSignIn ? `${topicSignIn.topic} questions` : undefined}
+              signInLead={topicSignIn ? "One tap with your Google account. The questions open as soon as you are in." : undefined}
             />
           )}
         </AnimatePresence>
@@ -2859,7 +2904,8 @@ function AppContent() {
             <AuthModal
               onClose={closeAuthModal}
               onGoogleSignIn={handleGoogleSignIn}
-              paperTitle={paperSignIn ? paperTitle(paperSignIn) : undefined}
+              paperTitle={paperSignIn ? paperTitle(paperSignIn) : topicSignIn ? `${topicSignIn.topic} questions` : undefined}
+              signInLead={topicSignIn ? "One tap with your Google account. The questions open as soon as you are in." : undefined}
             />
           )}
         </AnimatePresence>

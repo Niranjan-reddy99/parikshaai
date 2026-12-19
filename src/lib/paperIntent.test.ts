@@ -51,3 +51,26 @@ describe('paperIntent', () => {
     expect(paperTitle({ examName: 'TSPSC GROUP 1 PRELIMS', year: 2025 })).toBe('TSPSC Group 1 Prelims 2025');
   });
 });
+
+describe('topic intent', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('reads a /practice-topic address and keeps only our own topic pages as a way back', async () => {
+    const { parseTopicPath } = await import('./paperIntent');
+    expect(parseTopicPath('/practice-topic', '?subject=History&topic=Telangana%20Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement'))
+      .toEqual({ subject: 'History', topic: 'Telangana Movement', from: '/questions/history/telangana-movement' });
+    expect(parseTopicPath('/practice-topic', '?subject=History&topic=X&from=https://evil.example')?.from).toBeNull();
+    expect(parseTopicPath('/practice-topic', '?subject=History')).toBeNull();
+    expect(parseTopicPath('/practice', '?subject=History&topic=X')).toBeNull();
+  });
+
+  it('remembers a topic for half an hour and forgets it once taken', async () => {
+    const { rememberTopicIntent, peekTopicIntent, takeTopicIntent } = await import('./paperIntent');
+    rememberTopicIntent({ subject: 'Polity', topic: 'Judiciary', from: null }, 1_000);
+    expect(peekTopicIntent(2_000)?.topic).toBe('Judiciary');
+    expect(takeTopicIntent(2_000)?.subject).toBe('Polity');
+    expect(peekTopicIntent(2_000)).toBeNull();
+    rememberTopicIntent({ subject: 'Polity', topic: 'Judiciary', from: null }, 1_000);
+    expect(peekTopicIntent(1_000 + 31 * 60 * 1000)).toBeNull();
+  });
+});

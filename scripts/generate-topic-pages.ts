@@ -155,8 +155,18 @@ const TOPIC_CSS = `
 
 const PRACTISE_LINE = `Sign in free with Google in one tap. Practise topic-wise and as timed papers, with an explanation for every answer. One full paper from each exam board is free; Premium opens everything for ${PREMIUM_PLANS.half_yearly.price} for 6 months.`;
 
-function practiseBox(heading: string, line: string, where: string): string {
-  return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="/" data-practise="${where}">Start practising free</a></div>`;
+function practiseBox(heading: string, line: string, where: string, href = '/'): string {
+  return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="${esc(href)}" data-practise="${where}">Start practising free</a></div>`;
+}
+
+/**
+ * The topic's practice inside the app. A signed-out visitor is asked to sign in for
+ * this topic and lands in it afterwards; `from` brings them back here if they close
+ * sign-in (src/lib/paperIntent.ts, topics section).
+ */
+export function topicPracticeHref(t: Pick<Topic, 'subject' | 'name' | 'path'>): string {
+  const q = new URLSearchParams({ subject: t.subject, topic: t.name, from: t.path });
+  return `/practice-topic?${q.toString()}`;
 }
 
 function sourceLine(s: TopicSample): string {
@@ -191,6 +201,7 @@ function faqBlock(faqs: [string, string][]): { html: string; ld: object } {
 export function renderTopicPage(t: Topic, all: Topic[]): string {
   const span = yearsSpan(t.firstYear, t.lastYear);
   const top = t.papers[0];
+  const href = topicPracticeHref(t);
   const boards = boardsText(t.boards);
   const lead =
     `ParikshaGPT has ${t.total} previous year questions on ${t.name} (${t.subject}), asked in ${t.papers.length} paper${t.papers.length === 1 ? '' : 's'}` +
@@ -238,7 +249,7 @@ ${c.html}
 <h1>${esc(t.name)} MCQs with answers: ${t.total} previous year questions</h1>
 <p class="lead">${esc(lead)}</p>
 <p class="hub-link"><a href="/questions/${t.subjectSlug}">All ${esc(t.subject)} topics →</a></p>
-${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'top')}
+${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'top', href)}
 <div class="tiles">
   <div class="tile"><b>${t.total}</b><small>Questions on this topic</small></div>
   <div class="tile"><b>${t.papers.length}</b><small>Papers that asked it</small></div>
@@ -247,12 +258,12 @@ ${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'top
 </div>
 ${subtopics}
 <section><h2 style="margin:26px 0 4px">${t.samples.length} solved ${esc(t.name)} questions</h2><p class="lead" style="font-size:15px">Real questions from past papers. Tap an option to check your answer; the explanation opens below.</p>${samples}</section>
-<template id="practise-nudge">${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'nudge')}</template>
+<template id="practise-nudge">${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'nudge', href)}</template>
 ${papersCard}
 <section class="cta">
   <h2>Practise ${esc(t.name)} topic-wise</h2>
   <p>All ${t.total} questions on ${esc(t.name)}, with explanations, plus every other topic and full timed papers.</p>
-  <div class="cta-row"><a class="btn" href="/" data-practise="bottom">Start practising free</a><a class="btn btn-ghost" href="/papers">Solved papers</a></div>
+  <div class="cta-row"><a class="btn" href="${esc(href)}" data-practise="bottom">Start practising free</a><a class="btn btn-ghost" href="/papers">Solved papers</a></div>
 </section>
 ${relatedHtml}
 ${faq.html}
@@ -279,7 +290,7 @@ ${faq.html}
     path: t.path,
     title: `${topicTitle(t)} | ParikshaGPT`,
     description, body, jsonLd: [c.ld, faq.ld, quiz],
-    css: HUB_CSS + TOPIC_CSS, kind: 'topic', start: { href: '/', label: 'Start free' }, script: SAMPLE_JS,
+    css: HUB_CSS + TOPIC_CSS, kind: 'topic', start: { href, label: 'Practise' }, script: SAMPLE_JS,
   });
 }
 
@@ -302,7 +313,7 @@ export function renderSubjectPage(subject: string, subjectSlug: string, topics: 
 ${c.html}
 <h1>${esc(subject)} MCQs with answers: previous year questions by topic</h1>
 <p class="lead">${esc(`${total} ${subject} questions from real ${boardList || 'exam'} papers, sorted into ${topics.length} topics. Open a topic to see how often it is asked and solve real questions with explanations.`)}</p>
-${practiseBox(`Practise ${subject} topic-wise`, PRACTISE_LINE, 'top')}
+${practiseBox(`Practise ${subject} topic-wise`, PRACTISE_LINE, 'top', topicPracticeHref(topics[0]))}
 <section class="card"><h2>${esc(subject)} topics</h2><p class="sub">Most-asked first.</p><ul class="topic-grid">${topics
     .map(t => `<li><a href="${t.path}">${esc(t.name)}<small>${t.total} questions · ${t.papers.length} papers</small></a></li>`).join('')}</ul></section>
 ${samples ? `<section><h2 style="margin:26px 0 4px">Try ${picks.length} ${esc(subject)} questions</h2><p class="lead" style="font-size:15px">One from each of the most-asked topics.</p>${samples}</section>

@@ -33,7 +33,7 @@ function decode(part: string): string {
 export function safeFromPath(value: string | null | undefined): string | null {
   if (!value) return null;
   const path = value.trim();
-  if (!/^\/(papers\/[a-z0-9-]{1,160}|police-si-pyq)$/.test(path)) return null;
+  if (!/^\/(papers\/[a-z0-9-]{1,160}|police-si-pyq|questions(\/[a-z0-9-]{1,80}){1,2})$/.test(path)) return null;
   return path;
 }
 
@@ -105,4 +105,77 @@ export function paperTitle(intent: Pick<PaperIntent, 'examName' | 'year'>): stri
     .map(w => (KEEP_UPPER.test(w) || /\d/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
     .join(' ');
   return `${name} ${intent.year}`;
+}
+
+// ── Topics ──────────────────────────────────────────────────────────────────
+/*
+ * "Practise" on a public topic page (/questions/<subject>/<topic>, built by
+ * scripts/generate-topic-pages.ts) links to
+ *
+ *   /practice-topic?subject=<subject>&topic=<topic>&from=/questions/<subject>/<topic>
+ *
+ * A signed-in student goes straight into that topic's practice. A signed-out
+ * visitor is asked to sign in for that topic and lands in its practice right after;
+ * closing the sign-in box takes them back to the topic page.
+ */
+
+const TOPIC_KEY = 'pg_topic_intent_v1';
+
+export interface TopicIntent {
+  subject: string;
+  topic: string;
+  from: string | null;
+  at: number;
+}
+
+const cleanName = (v: string | null): string => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+
+/** Reads a /practice-topic address; null when it is not a complete one. */
+export function parseTopicPath(pathname: string, search = ''): Omit<TopicIntent, 'at'> | null {
+  if (pathname.replace(/\/+$/, '') !== '/practice-topic') return null;
+  const q = new URLSearchParams(search);
+  const subject = cleanName(q.get('subject'));
+  const topic = cleanName(q.get('topic'));
+  if (!subject || !topic) return null;
+  return { subject, topic, from: safeFromPath(q.get('from')) };
+}
+
+export function rememberTopicIntent(intent: Omit<TopicIntent, 'at'>, now = Date.now()): void {
+  try { localStorage.setItem(TOPIC_KEY, JSON.stringify({ ...intent, at: now })); } catch { /* storage blocked */ }
+}
+
+function readTopic(now: number): TopicIntent | null {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(TOPIC_KEY); } catch { return null; }
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<TopicIntent>;
+    const fresh = typeof v.at === 'number' && now - v.at >= 0 && now - v.at < MAX_AGE_MS;
+    const subject = cleanName(typeof v.subject === 'string' ? v.subject : null);
+    const topic = cleanName(typeof v.topic === 'string' ? v.topic : null);
+    if (!fresh || !subject || !topic) {
+      clearTopicIntent();
+      return null;
+    }
+    return { subject, topic, from: safeFromPath(v.from ?? null), at: v.at as number };
+  } catch {
+    clearTopicIntent();
+    return null;
+  }
+}
+
+/** The topic still waiting for sign-in, without using it up. */
+export function peekTopicIntent(now = Date.now()): TopicIntent | null {
+  return readTopic(now);
+}
+
+/** The topic still waiting for sign-in; it is forgotten once taken. */
+export function takeTopicIntent(now = Date.now()): TopicIntent | null {
+  const intent = readTopic(now);
+  clearTopicIntent();
+  return intent;
+}
+
+export function clearTopicIntent(): void {
+  try { localStorage.removeItem(TOPIC_KEY); } catch { /* storage blocked */ }
 }

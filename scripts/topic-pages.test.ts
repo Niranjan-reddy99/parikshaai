@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardsText, renderTopicPage, toTopics, topicTitle, yearsSpan } from './generate-topic-pages';
+import { boardsText, renderTopicPage, toTopics, topicPracticeHref, topicTitle, yearsSpan } from './generate-topic-pages';
 
 const sample = (n: number, exam = 'TSPSC GROUP 1 PRELIMS', year = 2023) => ({
   question_number: n,
@@ -65,5 +65,11 @@ describe('topic pages', () => {
     expect(html).toContain('"@type":"FAQPage"');
     expect(html).toContain('"@type":"Quiz"');
     expect(html).toContain('Asked in TSPSC Group 1 Prelims 2023, Q1');
+    expect(html).toContain('href="/practice-topic?subject=History&amp;topic=Telangana+Movement&amp;from=%2Fquestions%2Fhistory%2Ftelangana-movement"');
+  });
+
+  it('links Practise to the topic inside the app', () => {
+    const [t] = toTopics([apiTopic], () => false);
+    expect(topicPracticeHref(t)).toBe('/practice-topic?subject=History&topic=Telangana+Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement');
   });
 });
