@@ -4,6 +4,12 @@ Plain-language history of real changes to this project. Newest first. This only
 records changes that affect what the app does, how safe it is, or how the codebase
 is organized — not every commit.
 
+## 2026-12-19 — Topic page visitors see the Premium screen for their topic (not live yet)
+
+### Changed
+- A free student who taps "Get all questions" on a topic page and signs in now sees the Premium screen for that topic ("Unlock all 276 Telangana Movement questions", with the ₹299 6-month plan picked), instead of 5 more free questions in the app. They already had the page's 20 free questions. Premium students still go straight into the topic, and a student who pays on that screen lands in the topic. Students inside the app keep their 5 free questions per topic.
+- Note on the entry below: the topic pages are now live, and there are 107 topic pages (121 with the subject pages and the index), not about 115.
+
 ## 2026-12-19 — Topic-wise question pages for Google (not live yet)
 
 ### Added

@@ -58,7 +58,11 @@ describe('topic intent', () => {
   it('reads a /practice-topic address and keeps only our own topic pages as a way back', async () => {
     const { parseTopicPath } = await import('./paperIntent');
     expect(parseTopicPath('/practice-topic', '?subject=History&topic=Telangana%20Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement'))
-      .toEqual({ subject: 'History', topic: 'Telangana Movement', from: '/questions/history/telangana-movement' });
+      .toEqual({ subject: 'History', topic: 'Telangana Movement', from: '/questions/history/telangana-movement', total: null, free: null });
+    expect(parseTopicPath('/practice-topic', '?subject=History&topic=X&total=276&free=20'))
+      .toMatchObject({ total: 276, free: 20 });
+    expect(parseTopicPath('/practice-topic', '?subject=History&topic=X&total=-3&free=abc'))
+      .toMatchObject({ total: null, free: null });
     expect(parseTopicPath('/practice-topic', '?subject=History&topic=X&from=https://evil.example')?.from).toBeNull();
     expect(parseTopicPath('/practice-topic', '?subject=History')).toBeNull();
     expect(parseTopicPath('/practice', '?subject=History&topic=X')).toBeNull();
@@ -72,5 +76,7 @@ describe('topic intent', () => {
     expect(peekTopicIntent(2_000)).toBeNull();
     rememberTopicIntent({ subject: 'Polity', topic: 'Judiciary', from: null }, 1_000);
     expect(peekTopicIntent(1_000 + 31 * 60 * 1000)).toBeNull();
+    rememberTopicIntent({ subject: 'History', topic: 'Telangana Movement', from: null, total: 276, free: 20 }, 1_000);
+    expect(takeTopicIntent(2_000)).toMatchObject({ total: 276, free: 20 });
   });
 });

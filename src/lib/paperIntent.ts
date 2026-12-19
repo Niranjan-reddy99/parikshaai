@@ -112,11 +112,14 @@ export function paperTitle(intent: Pick<PaperIntent, 'examName' | 'year'>): stri
  * "Practise" on a public topic page (/questions/<subject>/<topic>, built by
  * scripts/generate-topic-pages.ts) links to
  *
- *   /practice-topic?subject=<subject>&topic=<topic>&from=/questions/<subject>/<topic>
+ *   /practice-topic?subject=<subject>&topic=<topic>&from=/questions/<subject>/<topic>&total=<N>&free=<M>
  *
- * A signed-in student goes straight into that topic's practice. A signed-out
- * visitor is asked to sign in for that topic and lands in its practice right after;
- * closing the sign-in box takes them back to the topic page.
+ * `total` is how many questions the topic has and `free` how many the page showed
+ * for free (both optional). A signed-out visitor is asked to sign in for that topic
+ * first; closing the sign-in box takes them back to the topic page. Once signed in,
+ * a Premium student goes straight into the topic's practice. A free student has
+ * already had the page's free questions, so they see the Premium screen for that
+ * topic instead of the app's 5-question free sample.
  */
 
 const TOPIC_KEY = 'pg_topic_intent_v1';
@@ -125,10 +128,20 @@ export interface TopicIntent {
   subject: string;
   topic: string;
   from: string | null;
+  /** Questions in the topic, as the topic page said; null when unknown. */
+  total?: number | null;
+  /** Questions the topic page showed for free; null when unknown. */
+  free?: number | null;
   at: number;
 }
 
 const cleanName = (v: string | null): string => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+
+/** A whole count from an address or from storage; null unless it is 1 to 100,000. */
+const cleanCount = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,6}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 100_000 ? n : null;
+};
 
 /** Reads a /practice-topic address; null when it is not a complete one. */
 export function parseTopicPath(pathname: string, search = ''): Omit<TopicIntent, 'at'> | null {
@@ -137,7 +150,7 @@ export function parseTopicPath(pathname: string, search = ''): Omit<TopicIntent,
   const subject = cleanName(q.get('subject'));
   const topic = cleanName(q.get('topic'));
   if (!subject || !topic) return null;
-  return { subject, topic, from: safeFromPath(q.get('from')) };
+  return { subject, topic, from: safeFromPath(q.get('from')), total: cleanCount(q.get('total')), free: cleanCount(q.get('free')) };
 }
 
 export function rememberTopicIntent(intent: Omit<TopicIntent, 'at'>, now = Date.now()): void {
@@ -157,7 +170,14 @@ function readTopic(now: number): TopicIntent | null {
       clearTopicIntent();
       return null;
     }
-    return { subject, topic, from: safeFromPath(v.from ?? null), at: v.at as number };
+    return {
+      subject,
+      topic,
+      from: safeFromPath(v.from ?? null),
+      total: cleanCount(v.total),
+      free: cleanCount(v.free),
+      at: v.at as number,
+    };
   } catch {
     clearTopicIntent();
     return null;
