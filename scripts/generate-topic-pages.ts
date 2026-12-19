@@ -155,8 +155,13 @@ const TOPIC_CSS = `
 
 const PRACTISE_LINE = `Sign in free with Google in one tap. Practise topic-wise and as timed papers, with an explanation for every answer. One full paper from each exam board is free; Premium opens everything for ${PREMIUM_PLANS.half_yearly.price} for 6 months.`;
 
-function practiseBox(heading: string, line: string, where: string, href = '/'): string {
-  return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="${esc(href)}" data-practise="${where}">Start practising free</a></div>`;
+function practiseBox(heading: string, line: string, where: string, href = '/', label = 'Start practising free'): string {
+  return `<div class="practise-box" data-where="${where}"><div><b>${esc(heading)}</b><p>${line}</p></div><a class="btn" href="${esc(href)}" data-practise="${where}">${esc(label)}</a></div>`;
+}
+
+/** What a topic page says about the rest of the topic: the questions shown are free, all of them come with Premium. */
+export function topicOfferLine(shown: number, total: number): string {
+  return `The ${shown} questions on this page are free. All ${total}, topic-wise with explanations, come with Premium (${PREMIUM_PLANS.half_yearly.price} for 6 months). Sign in with Google first; that is free.`;
 }
 
 /**
@@ -202,11 +207,12 @@ export function renderTopicPage(t: Topic, all: Topic[]): string {
   const span = yearsSpan(t.firstYear, t.lastYear);
   const top = t.papers[0];
   const href = topicPracticeHref(t);
+  const offer = topicOfferLine(t.samples.length, t.total);
   const boards = boardsText(t.boards);
   const lead =
     `ParikshaGPT has ${t.total} previous year questions on ${t.name} (${t.subject}), asked in ${t.papers.length} paper${t.papers.length === 1 ? '' : 's'}` +
     (boards ? ` of ${boards}` : '') + (span ? ` between ${span}` : '') + '. ' +
-    `Below are ${t.samples.length} of them with answers and explanations, taken from different exams and years.`;
+    `Below are ${t.samples.length} of them, free, with answers and explanations, taken from different exams and years.`;
 
   const c = crumbs([
     { name: 'Home', href: '/' },
@@ -240,7 +246,7 @@ export function renderTopicPage(t: Topic, all: Topic[]): string {
     ...(t.statementLike > 0 ? [[`How are ${t.name} questions usually framed?`,
       `${pct(t.statementLike, t.total)}% of them are statement-based, match-the-following or assertion-reason questions; the rest ask for one direct answer.`] as [string, string]] : []),
     [`Where can I practise ${t.name} MCQs online?`,
-      `On ParikshaGPT you can practise all ${t.total} ${t.name} questions topic-wise, with an explanation for each answer. Sign in free with Google; one full paper from each exam board is free and Premium is ${PREMIUM_PLANS.half_yearly.price} for 6 months.`],
+      `The ${t.samples.length} questions on this page are free to solve. All ${t.total} ${t.name} questions, topic-wise with an explanation for each answer, come with ParikshaGPT Premium (${PREMIUM_PLANS.half_yearly.price} for 6 months). Sign-in with Google is free.`],
   ];
   const faq = faqBlock(faqs);
 
@@ -249,7 +255,7 @@ ${c.html}
 <h1>${esc(t.name)} MCQs with answers: ${t.total} previous year questions</h1>
 <p class="lead">${esc(lead)}</p>
 <p class="hub-link"><a href="/questions/${t.subjectSlug}">All ${esc(t.subject)} topics →</a></p>
-${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'top', href)}
+${practiseBox(`Practise all ${t.total} ${t.name} questions`, offer, 'top', href, `Get all ${t.total} questions`)}
 <div class="tiles">
   <div class="tile"><b>${t.total}</b><small>Questions on this topic</small></div>
   <div class="tile"><b>${t.papers.length}</b><small>Papers that asked it</small></div>
@@ -257,13 +263,13 @@ ${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'top
   <div class="tile"><b>${pct(t.statementLike, t.total)}%</b><small>Statement, match or assertion</small></div>
 </div>
 ${subtopics}
-<section><h2 style="margin:26px 0 4px">${t.samples.length} solved ${esc(t.name)} questions</h2><p class="lead" style="font-size:15px">Real questions from past papers. Tap an option to check your answer; the explanation opens below.</p>${samples}</section>
-<template id="practise-nudge">${practiseBox(`Practise all ${t.total} ${t.name} questions`, PRACTISE_LINE, 'nudge', href)}</template>
+<section><h2 style="margin:26px 0 4px">${t.samples.length} solved ${esc(t.name)} questions</h2><p class="lead" style="font-size:15px">Real questions from past papers, free to solve. Tap an option to check your answer; the explanation opens below.</p>${samples}</section>
+<template id="practise-nudge">${practiseBox(`Practise all ${t.total} ${t.name} questions`, offer, 'nudge', href, `Get all ${t.total} questions`)}</template>
 ${papersCard}
 <section class="cta">
-  <h2>Practise ${esc(t.name)} topic-wise</h2>
-  <p>All ${t.total} questions on ${esc(t.name)}, with explanations, plus every other topic and full timed papers.</p>
-  <div class="cta-row"><a class="btn" href="${esc(href)}" data-practise="bottom">Start practising free</a><a class="btn btn-ghost" href="/papers">Solved papers</a></div>
+  <h2>Get all ${t.total} ${esc(t.name)} questions</h2>
+  <p>${esc(`Premium opens all ${t.total} questions on ${t.name}, topic-wise with explanations, plus every other topic and full timed papers, for ${PREMIUM_PLANS.half_yearly.price} for 6 months. Sign-in with Google is free.`)}</p>
+  <div class="cta-row"><a class="btn" href="${esc(href)}" data-practise="bottom">Get all ${t.total} questions</a><a class="btn btn-ghost" href="/papers">Solved papers</a></div>
 </section>
 ${relatedHtml}
 ${faq.html}

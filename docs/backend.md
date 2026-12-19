@@ -95,7 +95,7 @@ gets their own data; **student** = signed in; **premium** = signed in with Premi
 | POST | `/feedback` | anyone | send feedback (emails the owner) |
 | GET | `/meta/warm` | anyone | refreshes caches (for the warm ping) |
 | GET | `/meta/paper-pages` (`paper_pages.py`) | anyone | data for the public `/papers/...` pages built at deploy; each paper carries `free` (true/false, or null if the free list could not be read) |
-| GET | `/meta/topic-pages` (`topic_pages.py`) | anyone | data for the public `/questions/...` topic pages built at deploy: per syllabus topic (25+ practice-ready questions), its question count, papers and years, sub-topics, formats, and up to 20 solved questions with explanations spread across exams |
+| GET | `/meta/topic-pages` (`topic_pages.py`) | anyone | data for the public `/questions/...` topic pages built at deploy: per syllabus topic (25+ practice-ready questions), its question count, papers and years, sub-topics, formats, and up to 20 solved questions with explanations spread across exams; only error-free questions are shown (`is_clean_sample`: verified key, explanation written and agreeing with the key, valid structure, no reports, no pending review, four distinct options) |
 
 ### Student progress (`routers/engagement.py`, `exam_sessions.py`, `daily.py`)
 

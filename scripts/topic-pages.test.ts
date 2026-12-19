@@ -65,6 +65,8 @@ describe('topic pages', () => {
     expect(html).toContain('"@type":"FAQPage"');
     expect(html).toContain('"@type":"Quiz"');
     expect(html).toContain('Asked in TSPSC Group 1 Prelims 2023, Q1');
+    expect(html).toContain('The 2 questions on this page are free. All 276, topic-wise with explanations, come with Premium');
+    expect(html).toContain('Get all 276 questions');
     expect(html).toContain('href="/practice-topic?subject=History&amp;topic=Telangana+Movement&amp;from=%2Fquestions%2Fhistory%2Ftelangana-movement"');
   });
 

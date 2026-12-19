@@ -28,6 +28,10 @@ def make_row(i, **over):
         "canonical_subject": "History",
         "canonical_topic_family": "Telangana Movement",
         "canonical_subtopic_family": ["1969 agitation", "Mulki rules"][i % 2],
+        "explanation_status": "generated",
+        "structural_status": "valid",
+        "flag_count": 0,
+        "review_required": False,
     }
     row.update(over)
     return row
@@ -99,6 +103,28 @@ def test_small_hidden_or_unready_topics_are_left_out():
 def test_topic_needs_enough_explained_samples():
     some = lambda ids: {i: "Why." for i in ids[: mod.MIN_TOPIC_SAMPLES - 1]}
     assert mod.build_topic_pages(rows(40), some) == []
+
+
+@pytest.mark.parametrize("over", [
+    {"answer_status": "unknown"},
+    {"answer_status": "ai_inferred"},
+    {"explanation_status": "contradiction"},
+    {"structural_status": "invalid"},
+    {"flag_count": 2},
+    {"review_required": True},
+    {"option_d": "first"},
+    {"question_text": "Which one of these broken \ufffd characters is the right answer here?"},
+])
+def test_only_error_free_questions_are_shown(over):
+    assert not mod.is_clean_sample(make_row(1, **over))
+    assert mod.is_clean_sample(make_row(1))
+
+
+def test_explanation_naming_another_answer_is_rejected():
+    row = make_row(1)  # key C
+    assert mod.is_clean_sample(row, "The correct answer is (C) because ...")
+    assert not mod.is_clean_sample(row, "Hence the correct answer is (B).")
+    assert mod.is_clean_sample(row, "No letter named here.")
 
 
 def test_unsuitable_questions_never_become_samples():

@@ -5,6 +5,8 @@ GET /meta/topic-pages   one entry per syllabus topic that has enough questions: 
                         papers and years asked them, the sub-topics inside it, how
                         the questions were framed, and up to 20 solved questions
                         with answers and explanations, spread across exams and years.
+                        Only questions with nothing known to be wrong are shown
+                        (see is_clean_sample).
 
 Students search by topic ("Telangana Movement MCQs", "Fundamental Rights previous
 year questions") at least as often as by paper. The paper pages cover the second
@@ -42,7 +44,11 @@ TOPIC_COLUMNS = ",".join([
     "option_a", "option_b", "option_c", "option_d", "correct_answer", "answer_status",
     "subject", "topic", "question_type", "public_visibility", "needs_review", "has_image", "passage",
     "practice_ready", "canonical_subject", "canonical_topic_family", "canonical_subtopic_family",
+    "explanation_status", "structural_status", "flag_count", "review_required",
 ])
+
+# An explanation that names a different option as the answer than the key does.
+_EXPLAINED_ANSWER = re.compile(r"(?:correct\s+(?:answer|option)\s+is|answer\s+is|answer:)\s*\(?\s*([A-D])\b\s*\)?", re.I)
 
 _GENERIC = re.compile(r"^(general|other|others|misc|miscellaneous|unclassified)\b", re.I)
 
@@ -63,6 +69,35 @@ def topic_key(row: dict) -> tuple[str, str] | None:
     if not subject or not topic or _GENERIC.match(topic) or _GENERIC.match(subject):
         return None
     return subject, topic
+
+
+def is_clean_sample(row: dict, explanation: str | None = None) -> bool:
+    """Only questions with nothing known to be wrong go on a public topic page: the
+    answer checked against an official key, an explanation written, a valid
+    structure, no student report, no pending review, four different options, no
+    broken characters, and (when given) an explanation that agrees with the key."""
+    if not is_sample_candidate(row, allow_any_subject=True):
+        return False
+    if row.get("answer_status") != "verified":
+        return False
+    if row.get("explanation_status") not in (None, "generated"):
+        return False
+    if row.get("structural_status") not in (None, "valid"):
+        return False
+    if (row.get("flag_count") or 0) > 0 or row.get("review_required"):
+        return False
+    options = [_clean(row.get(f"option_{k}")).lower() for k in "abcd"]
+    if len(set(options)) < 4:
+        return False
+    text = " ".join([str(row.get("question_text") or "")] + options)
+    if "\ufffd" in text:
+        return False
+    if explanation is not None:
+        key = str(row.get("correct_answer") or "").strip().upper()
+        named = {m.upper() for m in _EXPLAINED_ANSWER.findall(explanation)}
+        if named and key not in named:
+            return False
+    return True
 
 
 def counts_by_paper(rows: list[dict]) -> list[dict]:
@@ -135,7 +170,7 @@ def build_topic_pages(all_rows: list[dict], explanations_for: Callable[[list[str
     for key, rows in groups.items():
         if len(rows) < MIN_TOPIC_QUESTIONS:
             continue
-        candidates = [r for r in rows if is_sample_candidate(r, allow_any_subject=True)]
+        candidates = [r for r in rows if is_clean_sample(r)]
         shortlists[key] = spread_across_exams(candidates, TOPIC_SAMPLE_COUNT * 3)
         formats = {"statement": 0, "howMany": 0, "match": 0, "assertion": 0, "direct": 0}
         for r in rows:
@@ -159,7 +194,7 @@ def build_topic_pages(all_rows: list[dict], explanations_for: Callable[[list[str
     out: list[dict] = []
     for t in topics:
         shortlist = shortlists.get((t["subject"], t["topic"]), [])
-        with_explanation = [r for r in shortlist if explanations.get(r["id"])]
+        with_explanation = [r for r in shortlist if explanations.get(r["id"]) and is_clean_sample(r, explanations[r["id"]])]
         chosen = spread_across_exams(with_explanation, TOPIC_SAMPLE_COUNT)
         if len(chosen) < MIN_TOPIC_SAMPLES:
             continue
