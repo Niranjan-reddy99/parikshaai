@@ -67,39 +67,7 @@ Also: browse, feed, pattern-practice, current-affairs, study-material, bookmarks
 profile, premium, referral, ai-copilot, battle, study-hall, sprint, legal.
 Without sign-in: home, current-affairs, study-material, legal.
 
-### File Structure
-
-```
-/
-├── src/                     # website + Android app
-│   ├── App.tsx
-│   ├── views/               # *.android.tsx = phone version
-│   ├── components/          # admin/, home/, papers/, play/, reviews/, sprint/, ui/
-│   ├── contexts/
-│   ├── lib/
-│   ├── sprint/
-│   └── types/
-├── frontend/                # admin app (local only)
-├── scripts/                 # build-time static page generators
-├── backend/
-│   ├── main.py              # app setup
-│   ├── routers/             # all REST endpoints
-│   ├── auth.py, subscriptions.py, config.py, ai_models.py, current_affairs.py, telegram_channel.py
-│   ├── pipeline.py          # PDF → questions pipeline
-│   ├── extractor/
-│   │   ├── universal_extractor.py     # PRIMARY: vision-based extractor (all exam types)
-│   │   ├── answer_key_parser.py       # Parse standalone answer key PDFs
-│   │   └── vision_extractor.py        # Fallback vision extractor (called by pipeline.py)
-│   ├── migrations/          # dated SQL migrations
-│   ├── scripts/             # hand-run tools (see docs/scripts.md)
-│   ├── tests/
-│   ├── cache/               # SHA256-keyed extraction cache (made on first run, not in git)
-│   └── archive/             # Dead/one-off scripts (do not import)
-├── deploy/cloudrun/         # Cloud Run setup
-├── docs/                    # project documentation (docs/history = old plans)
-├── .env.local
-└── backend/.env
-```
+Folder layout and every file's job: `docs/README.md` and `docs/frontend.md` / `docs/backend.md`.
 
 ## Commands
 
@@ -129,115 +97,29 @@ Nothing goes to `main` without the owner's approval. Details: `docs/operations.m
 ## Environment Variables
 
 Full list grouped by job: `docs/operations.md`. Live values are in Cloud Run settings and GitHub
-Actions secrets; local values in `.env.local` and `backend/.env`.
-
-```bash
-# .env.local (website)
-VITE_API_URL=           # backend address
-VITE_SUPABASE_URL=      # Supabase project URL (sign-in)
-VITE_SUPABASE_ANON_KEY= # Supabase public key
-VITE_POSTHOG_KEY=       # analytics
-VITE_POSTHOG_HOST=
-
-# backend/.env
-SUPABASE_URL=           # Supabase project URL
-SUPABASE_SERVICE_KEY=   # Supabase service-role key (bypasses RLS)
-SUPABASE_ANON_KEY=
-FIREBASE_PROJECT_ID=    # verifies old Firebase sign-ins
-ADMIN_API_KEY=          # required at startup; X-Admin-Key for local admin calls
-ADMIN_EMAILS=           # owner accounts (comma-separated)
-APP_ROLE=               # public (default, no /admin/*) | admin | both  — live server runs both (see docs/backend.md)
-CORS_ORIGINS=           # allowed website addresses
-
-# Vertex AI — required by ALL Gemini calls in Python backend
-GOOGLE_CLOUD_PROJECT=   # GCP project ID
-GOOGLE_CLOUD_LOCATION=  # GCP region (default: us-central1)
-GOOGLE_APPLICATION_CREDENTIALS=  # Path to GCP service account JSON key file
-GOOGLE_GENAI_USE_VERTEXAI=true
-
-# Payments, email, Telegram (only for those features)
-RAZORPAY_KEY_ID= RAZORPAY_KEY_SECRET= RAZORPAY_WEBHOOK_SECRET=
-RESEND_API_KEY= EMAIL_FROM=
-TELEGRAM_BOT_TOKEN= TELEGRAM_CHANNEL_ID= TELEGRAM_ADMIN_CHAT_ID=
-```
+Actions secrets; local values in `.env.local` (website: `VITE_API_URL`, `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_ANON_KEY`, `VITE_POSTHOG_*`) and `backend/.env` (Supabase keys, `ADMIN_API_KEY`,
+`ADMIN_EMAILS`, `APP_ROLE`, `CORS_ORIGINS`, Vertex AI `GOOGLE_*`, Razorpay, Resend, Telegram).
+`APP_ROLE`: public (default, no /admin/*) | admin | both — the live server runs both.
 
 Never hardcode these. Always use `os.getenv("KEY")` in Python (never `os.environ["KEY"]`
 which raises `KeyError` if missing). Use `process.env.KEY` in Node/TypeScript.
 
-## PDF Extraction Pipeline — Zero-Error Standard
+## PDF Extraction Pipeline
 
-This is the most critical component. Human intervention = failure. Every paper must extract 100% automatically.
+The zero-error extraction rules (pipeline stages, question detection, special question types,
+validation, auto-repair, error recovery, Python standards for the pipeline) are in
+`.claude/rules/pdf-extraction.md`. They load automatically when work touches `backend/pipeline.py`,
+`backend/extractor/`, or the repair scripts. Read that file before changing extraction code.
 
-### Pipeline Stages
+## Working Rules (owner)
 
-```
-PDF Upload
-  → Stage 1: Pre-processing  (deskew, denoise, contrast boost)
-  → Stage 2: OCR             (Tesseract + PyMuPDF hybrid)
-  → Stage 3: Layout Analysis (detect columns, tables, match-the-following)
-  → Stage 4: Question Parser (regex + structural heuristics)
-  → Stage 5: AI Tagging      (subject / topic / difficulty — cheap model)
-  → Stage 6: Validation      (completeness checks before DB insert)
-  → Stage 7: Repair Pass     (auto-fix any question that failed validation)
-  → Stage 8: DB Insert       (idempotent via question_hash)
-```
-
-### Question Detection Rules
-
-- Questions start with: `1.`, `1)`, `Q1`, `Q.1`, `(1)` — handle ALL variants
-- Multi-line questions must be joined (a question doesn't end until the next number or option starts)
-- Options: `(A)`, `A.`, `A)`, `(a)`, `a.`, `a)` — handle ALL variants
-- Always 4 options (A–D) unless explicitly 5 (A–E) — if less than 4 found, flag for repair
-
-### Special Question Types
-
-**Match-the-following** — store as structured JSON:
-```json
-{
-  "type": "match",
-  "column1": ["1. Item A", "2. Item B", "3. Item C"],
-  "column2": ["a. Desc X", "b. Desc Y", "c. Desc Z"],
-  "options": ["A-1, B-2, C-3", "A-2, B-3, C-1"]
-}
-```
-
-**Assertion-Reason:** `{"type": "assertion_reason", "assertion": "...", "reason": "...", "options": [...]}`
-
-**Statement-based:** Numbered statements stored as list, then options referring to them.
-
-**Image questions:** Tag `has_image: true`, store cropped image in Supabase Storage. Never discard.
-
-### Validation Checklist (run before every DB insert)
-
-```python
-def validate_question(q):
-    assert q.get("text") and len(q["text"]) > 10,       "Empty question text"
-    assert len(q.get("options", [])) >= 4,               "Less than 4 options"
-    assert all(opt.strip() for opt in q["options"]),     "Empty option detected"
-    assert q.get("subject"),                              "Missing subject tag"
-    assert q.get("topic"),                                "Missing topic tag"
-    if q.get("type") == "match":
-        assert "column1" in q and "column2" in q,        "Match columns missing"
-```
-
-### Auto-Repair Logic
-
-If validation fails, do NOT skip. Instead:
-1. Re-run OCR on just that page at 600 DPI (up from 300)
-2. Re-run AI extraction on the raw text of just that question
-3. If still failing: insert with `needs_review: true` — never silently discard
-
-### Error Recovery Matrix
-
-| Error | Auto-fix |
-|---|---|
-| OCR garbled text | Re-run at 600 DPI, use `--psm 6` mode |
-| Less than 4 options | Re-extract that question block only |
-| Match columns misaligned | Use AI to re-parse with explicit instruction |
-| Question text too short | Merge with next line |
-| Duplicate question | Skip silently (question_hash dedup handles it) |
-| AI tagging timeout | Retry 3x with exponential backoff, then tag as "Unclassified" |
-| DB insert failure | Queue in jobs table, retry async |
+- Nothing goes to `main` without the owner's approval ("Merge and go live"). Production database writes need it too.
+- Tell the owner what is happening before changing anything non-trivial; for question fixes, inspect question, options, key and explanation and change only when confident.
+- Exam facts (age limits, marks, dates, paper numbers) must be verified by the owner before they go live.
+- Never invent reviews, numbers or testimonials; never promise selection; no fake urgency. Take format ideas from competitors, never their content.
+- Never share students' personal details (emails, names) in chat, commits or outside services.
+- Explain things to the owner in plain words, and show visual changes as phone screenshots, not code.
 
 ## API Cost Optimization
 
@@ -257,45 +139,9 @@ Model names live in `backend/ai_models.py` and `backend/current_affairs.py`; see
 - Lazy explanations — generate only when user first clicks, not during ingestion
 - No streaming for bulk ops — streaming only for `/api/chat`
 
-**Prompt template for cheap model tagging:**
-```
-Tag each question. Return ONLY JSON array. No explanation.
-Schema: [{"id": 1, "subject": "...", "topic": "...", "difficulty": "easy|medium|hard"}]
-Questions:
-1. [question text]
-2. [question text]
-```
-
 ## Code Standards
 
-### Python
-
-```python
-# Always use type hints
-async def extract_questions(pdf_path: str, exam_name: str, year: int) -> list[Question]:
-
-# Always use Pydantic for validation
-class Question(BaseModel):
-    text: str
-    options: list[str] = Field(min_items=4, max_items=5)
-    subject: str
-    topic: str
-    difficulty: Literal["easy", "medium", "hard"]
-    type: Literal["mcq", "match", "assertion_reason", "statement"] = "mcq"
-    has_image: bool = False
-    needs_review: bool = False
-
-# Always handle DB operations with error recovery
-async def safe_insert(question: Question) -> bool:
-    try:
-        await supabase.table("questions").upsert(
-            question.dict(), on_conflict="question_hash"
-        ).execute()
-        return True
-    except Exception as e:
-        logger.error(f"Insert failed: {e} | question_hash: {question.question_hash}")
-        return False
-```
+Python: type hints, Pydantic models, `os.getenv` for settings, DB writes with error recovery (pipeline examples in `.claude/rules/pdf-extraction.md`).
 
 ### TypeScript
 
@@ -327,31 +173,9 @@ interface Question {
 - RLS: public can only read `is_active = true`
 - Admin writes use service-role key only
 
-## Error Handling Philosophy
-
-No human intervention. Ever. Every error must be handled in code.
-
-```python
-# WRONG
-if extraction_failed:
-    raise Exception("Extraction failed, please retry")
-
-# RIGHT
-if extraction_failed:
-    result = retry_with_higher_dpi(page)
-    if not result:
-        result = ai_fallback_extraction(page)
-    if not result:
-        insert_with_flag(question, needs_review=True)
-        log_for_admin_review(question)
-```
-
 ## Pre-Response Checklist
 
 Before every response, verify:
 - [ ] Complete, runnable code (no `# ... rest stays same`)
-- [ ] All question types handled: MCQ, Match, Assertion-Reason, Statement-based
-- [ ] Auto-repair added for extraction failures
 - [ ] API cost minimized (batching, caching, cheap models)
-- [ ] Solution works without human intervention after upload
 - [ ] No unnecessary commentary or token waste
