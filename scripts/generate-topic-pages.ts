@@ -166,11 +166,13 @@ export function topicOfferLine(shown: number, total: number): string {
 
 /**
  * The topic's practice inside the app. A signed-out visitor is asked to sign in for
- * this topic and lands in it afterwards; `from` brings them back here if they close
- * sign-in (src/lib/paperIntent.ts, topics section).
+ * this topic first; `from` brings them back here if they close sign-in. `total` and
+ * `free` (how many questions this page showed for free) let the app tell a free
+ * student what Premium adds for this topic (src/lib/paperIntent.ts, topics section).
  */
-export function topicPracticeHref(t: Pick<Topic, 'subject' | 'name' | 'path'>): string {
-  const q = new URLSearchParams({ subject: t.subject, topic: t.name, from: t.path });
+export function topicPracticeHref(t: Pick<Topic, 'subject' | 'name' | 'path' | 'total'>, free?: number): string {
+  const q = new URLSearchParams({ subject: t.subject, topic: t.name, from: t.path, total: String(t.total) });
+  if (free && free > 0) q.set('free', String(free));
   return `/practice-topic?${q.toString()}`;
 }
 
@@ -206,7 +208,7 @@ function faqBlock(faqs: [string, string][]): { html: string; ld: object } {
 export function renderTopicPage(t: Topic, all: Topic[]): string {
   const span = yearsSpan(t.firstYear, t.lastYear);
   const top = t.papers[0];
-  const href = topicPracticeHref(t);
+  const href = topicPracticeHref(t, t.samples.length);
   const offer = topicOfferLine(t.samples.length, t.total);
   const boards = boardsText(t.boards);
   const lead =

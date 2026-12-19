@@ -67,11 +67,12 @@ describe('topic pages', () => {
     expect(html).toContain('Asked in TSPSC Group 1 Prelims 2023, Q1');
     expect(html).toContain('The 2 questions on this page are free. All 276, topic-wise with explanations, come with Premium');
     expect(html).toContain('Get all 276 questions');
-    expect(html).toContain('href="/practice-topic?subject=History&amp;topic=Telangana+Movement&amp;from=%2Fquestions%2Fhistory%2Ftelangana-movement"');
+    expect(html).toContain('href="/practice-topic?subject=History&amp;topic=Telangana+Movement&amp;from=%2Fquestions%2Fhistory%2Ftelangana-movement&amp;total=276&amp;free=2"');
   });
 
   it('links Practise to the topic inside the app', () => {
     const [t] = toTopics([apiTopic], () => false);
-    expect(topicPracticeHref(t)).toBe('/practice-topic?subject=History&topic=Telangana+Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement');
+    expect(topicPracticeHref(t)).toBe('/practice-topic?subject=History&topic=Telangana+Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement&total=276');
+    expect(topicPracticeHref(t, 20)).toBe('/practice-topic?subject=History&topic=Telangana+Movement&from=%2Fquestions%2Fhistory%2Ftelangana-movement&total=276&free=20');
   });
 });

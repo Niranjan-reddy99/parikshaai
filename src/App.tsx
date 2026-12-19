@@ -735,6 +735,12 @@ function AppContent() {
   const [paperSignIn, setPaperSignIn] = useState<PaperIntent | null>(null);
   /** The topic a signed-out visitor asked to practise (from a public topic page), while sign-in is open for it. */
   const [topicSignIn, setTopicSignIn] = useState<TopicIntent | null>(null);
+  /**
+   * A free student who came from a public topic page already had that topic's free
+   * questions there, so the Premium popup is shown for that topic (not the app's
+   * 5-question free sample).
+   */
+  const [premiumTopicOffer, setPremiumTopicOffer] = useState<TopicIntent | null>(null);
   /** Closing sign-in that was opened for one paper takes the visitor back to the page they came from. */
   const closeAuthModal = () => {
     setShowAuthModal(false);
@@ -1797,10 +1803,24 @@ function AppContent() {
     setTopicSignIn(null);
     if (!intent) return;
     setShowOnboarding(false);
+    if (!hasPremiumAccess) {
+      // They already had this topic's free questions on its page: show what Premium
+      // adds for this topic, at the 6-month price the page quoted.
+      phCapture("topic_premium_offered", { subject: intent.subject, topic: intent.topic, from: intent.from, topic_total: intent.total ?? null });
+      setPremiumTopicOffer(intent);
+      setPremiumModalPlan("half_yearly");
+      setShowPremiumModal(true);
+      return;
+    }
     phCapture("topic_intent_opened", { subject: intent.subject, topic: intent.topic, from: intent.from });
     void startTopicPractice(intent.subject, intent.topic);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, authLoading, subscriptionLoaded]);
+
+  // The topic offer belongs to the popup it was opened with.
+  useEffect(() => {
+    if (!showPremiumModal) setPremiumTopicOffer(null);
+  }, [showPremiumModal]);
 
   // Loads a fixed set of questions (quick test, daily target practice, Daily 10) into
   // the practice screen. `loadQuestions` returns raw backend rows; an empty result is
@@ -3819,9 +3839,21 @@ function AppContent() {
           <PremiumGateModal
             freePaperLabel="one free paper per commission"
             initialPlan={premiumModalPlan}
-            source={view}
+            source={premiumTopicOffer ? "topic-page" : view}
             totalQuestions={catalogSummary?.total_questions}
-            onClose={() => setShowPremiumModal(false)}
+            topicOffer={premiumTopicOffer
+              ? { topic: premiumTopicOffer.topic, total: premiumTopicOffer.total ?? null, free: premiumTopicOffer.free ?? null }
+              : undefined}
+            onBackToFree={premiumTopicOffer?.from
+              ? () => { window.location.assign(premiumTopicOffer.from as string); }
+              : undefined}
+            onClose={() => {
+              const offered = premiumTopicOffer;
+              setShowPremiumModal(false);
+              setPremiumTopicOffer(null);
+              // Paid in the popup: open the topic they came for.
+              if (offered && hasPremiumAccess) void startTopicPractice(offered.subject, offered.topic);
+            }}
           />
         )}
         {user && !isNativeRuntime && (
